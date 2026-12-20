@@ -80,7 +80,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (OnHaul(u) && u.Owner == Owners.Player) TickTruck(ref u, i);
+            if (OnHaul(u) && FullSide(u.Owner)) TickTruck(ref u, i);
         }
     }
 
@@ -167,7 +167,8 @@ public sealed partial class BattleSim
 
             case TruckJob.ToHub:
                 var pos = u.Pos;
-                var nearest = _hubs.Where(h => h.Complete && h.Owner == Owners.Player).MinBy(h => Vector2.DistanceSquared(h.Center, pos));
+                int side = u.Owner;
+                var nearest = _hubs.Where(h => h.Complete && h.Owner == side).MinBy(h => Vector2.DistanceSquared(h.Center, pos));
                 if (nearest == null || Drive(ref u, index, nearest, null)) u.Job = TruckJob.None;
                 break;
 

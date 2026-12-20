@@ -208,7 +208,7 @@ public partial class TerrainView : Node3D
     {
         int side = _map.Size * RoadTexels;
         var bytes = new byte[side * side * 3];
-        var queued = _sim.State.RoadQueue.ToHashSet();
+        var queued = _sim.Roads(Owners.Player).Queue.ToHashSet();
         float texel = MapState.CellSize / RoadTexels;
         void Stamp(Vec2 a, Vec2 b, int channel)
         {

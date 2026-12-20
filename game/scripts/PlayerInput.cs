@@ -225,7 +225,7 @@ public partial class PlayerInput : Node3D
                 break;
             case Tool.Road:
                 if (_roadFrom < 0) _roadFrom = cell;
-                else if (Report(_sim.BuildRoad(_roadFrom, cell)))
+                else if (Report(_sim.BuildRoad(_roadFrom, cell, Owners.Player)))
                 {
                     _roadFrom = shift ? cell : -1;
                     Sound("place_road");
@@ -335,7 +335,7 @@ public partial class PlayerInput : Node3D
             string? assigned = damaged != null ? _sim.AssignBuild(engineers, damaged.Id, Owners.Player)
                 : _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: Owners.Player, Complete: false } site
                 ? _sim.AssignBuild(engineers, site.Id, Owners.Player)
-                : _sim.State.RoadQueue.Contains(cell) ? _sim.AssignRoads(engineers, Owners.Player) : "";
+                : _sim.Roads(Owners.Player).Queue.Contains(cell) ? _sim.AssignRoads(engineers, Owners.Player) : "";
             if (assigned == null)
             {
                 Sound("move_order");

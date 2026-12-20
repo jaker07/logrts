@@ -21,6 +21,8 @@ public sealed class EntryPointState
 {
     public string Id { get; set; } = "";
     public string Kind { get; set; } = "road";
+    /// <summary>Whose supplies from home arrive here.</summary>
+    public int Owner { get; set; } = 1;
     public int X { get; set; }
     public int Z { get; set; }
 }

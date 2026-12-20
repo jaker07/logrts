@@ -16,13 +16,13 @@ changes between milestones.
 
 Tick a task when its tests pass and the user has seen the result.
 
-- [ ] 1.1 Full sides and payment
-- [ ] 1.2 Engineers and construction
-- [ ] 1.3 A road queue for each side
-- [ ] 1.4 Trucks, convoys and remote mines
-- [ ] 1.5 Fuel, ammunition and company lines
-- [ ] 1.6 Even maps
-- [ ] 1.7 The base-against-base battle
+- [x] 1.1 Full sides and payment
+- [x] 1.2 Engineers and construction
+- [x] 1.3 A road queue for each side
+- [x] 1.4 Trucks, convoys and remote mines
+- [x] 1.5 Fuel, ammunition and company lines
+- [x] 1.6 Even maps
+- [x] 1.7 The base-against-base battle
 - [ ] 2.1 Fog and memory for each side
 - [ ] 2.2 Network and targeting for each side
 - [ ] 2.3 Roads nobody has seen

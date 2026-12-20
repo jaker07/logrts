@@ -82,7 +82,7 @@ public sealed partial class BattleSim
         foreach (var b in State.Buildings)
         {
             if (b.Complete) continue;
-            int builders = Builders(b.Id);
+            int builders = Builders(b.Id, b.Owner);
             b.Status = builders > 0 ? BuildingStatus.Constructing : BuildingStatus.WaitingForEngineer;
             b.Progress += builders * TickSeconds / Def(b).BuildSeconds;
             if (b.Progress < 1) continue;

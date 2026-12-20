@@ -12,14 +12,14 @@ public sealed partial class BattleSim
 
     public bool IsEngineer(in Unit u) => Data.Units[u.Type].Role == "engineer";
 
-    /// <summary>Engineers of the player's that are on a job and close enough to work on it.</summary>
-    public int Builders(int job)
+    /// <summary>One side's engineers that are on a job and close enough to work on it.</summary>
+    public int Builders(int job, int owner)
     {
         int n = 0;
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.BuildJob == job && u.Health > 0 && AtJob(u)) n++;
+            if (u.BuildJob == job && u.Owner == owner && u.Health > 0 && AtJob(u)) n++;
         }
         return Math.Min(n, Data.Rules.Construction.MaxBuilders);
     }
@@ -28,14 +28,14 @@ public sealed partial class BattleSim
     public string? AssignBuild(IReadOnlyList<int> unitIds, int buildingId, int owner)
     {
         if (FindBridge(buildingId) is { } bridge)
-            return owner == Owners.Player && bridge.Health < 1 ? Assign(unitIds, bridge.Id, owner) : "That bridge isn't damaged";
+            return FullSide(owner) && bridge.Health < 1 ? Assign(unitIds, bridge.Id, owner) : "That bridge isn't damaged";
         if (FindBuilding(buildingId) is not { } b || b.Owner != owner || b.Complete) return "That isn't a construction site of yours";
         return Assign(unitIds, buildingId, owner);
     }
 
     /// <summary>Sends engineers to work on the planned roads.</summary>
     public string? AssignRoads(IReadOnlyList<int> unitIds, int owner) =>
-        State.RoadQueue.Count == 0 ? "No road is waiting to be built" : Assign(unitIds, RoadJob, owner);
+        Roads(owner).Queue.Count == 0 ? "No road is waiting to be built" : Assign(unitIds, RoadJob, owner);
 
     string? Assign(IReadOnlyList<int> unitIds, int job, int owner)
     {
@@ -70,8 +70,9 @@ public sealed partial class BattleSim
         range = 0;
         if (u.BuildJob == RoadJob)
         {
-            if (State.RoadQueue.Count == 0) return false;
-            at = Map.Center(State.RoadQueue[0]);
+            var queue = Roads(u.Owner).Queue;
+            if (queue.Count == 0) return false;
+            at = Map.Center(queue[0]);
             range = rules.RoadRange;
             return true;
         }
@@ -123,20 +124,22 @@ public sealed partial class BattleSim
         }
         if (State.Tick % AssignTicks != 0) return;
         foreach (var b in State.Buildings)
-            if (!b.Complete && b.Owner == Owners.Player) SendFreeEngineer(b.Id, b.Id, b.Center);
-        if (State.RoadQueue.Count > 0) SendFreeEngineer(RoadJob, State.RoadOrder, Map.Center(State.RoadQueue[0]));
+            if (!b.Complete && FullSide(b.Owner)) SendFreeEngineer(b.Owner, b.Id, b.Id, b.Center);
+        foreach (int owner in Sides)
+            if (FullSide(owner) && Roads(owner) is { Queue.Count: > 0 } roads) SendFreeEngineer(owner, RoadJob, roads.Order, Map.Center(roads.Queue[0]));
     }
 
     /// <summary>Gives a job nobody has to the nearest engineer with nothing to do.</summary>
-    void SendFreeEngineer(int job, int orderedAs, Vector2 at)
+    void SendFreeEngineer(int owner, int job, int orderedAs, Vector2 at)
     {
         int best = -1;
         float bestD = float.MaxValue;
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
+            if (u.Owner != owner) continue;
             if (u.BuildJob == job) return;
-            if (u.Owner != Owners.Player || u.BuildJob != 0 || u.Company != 0 || u.Mode != UnitMode.Idle || orderedAs < u.HeldBefore || !IsEngineer(u)) continue;
+            if (u.BuildJob != 0 || u.Company != 0 || u.Mode != UnitMode.Idle || orderedAs < u.HeldBefore || !IsEngineer(u)) continue;
             float d = Vector2.DistanceSquared(u.Pos, at);
             if (d < bestD) { best = i; bestD = d; }
         }

@@ -1,6 +1,6 @@
 # AI Opponent (real-time battles)
 
-Status: **Designed, not built.** This document says what the opponent does and how its code is put
+Status: **Milestone 1 (equal rules) built; no commander yet.** This document says what the opponent does and how its code is put
 together. [AI_TASKS.md](AI_TASKS.md) splits the work into tasks. The turn-based strategic AI is not
 covered here ([CAMPAIGN.md](CAMPAIGN.md), section 11).
 
@@ -181,6 +181,9 @@ when the setup says `"equalSides": true`. Rules that ask today whether the owner
 - **Fair** means the driving distance to each matching deposit and entry point differs by no more than a
   third between the sides.
 - **Supply from home** is rolled once, and both sides get the same.
+- **How fairness is reached:** the enemy starts across the map's middle from the player, entry points are
+  level with their owner's headquarters, and deposits are placed after the roads, where the driving distance
+  is known. A seed that still comes out unfair is varied up to five times.
 
 ## 6. Facts the plans rest on
 

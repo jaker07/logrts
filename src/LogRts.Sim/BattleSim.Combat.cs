@@ -24,8 +24,8 @@ public sealed partial class BattleSim
     int[] _targetHead = Array.Empty<int>(), _targetNext = Array.Empty<int>();
 
     public bool IsArmed(in Unit u) => Stats.Units[u.Type].Range > 0;
-    /// <summary>Like fuel, ammunition is only counted for the player: the enemy has no economy.</summary>
-    public bool UsesAmmo(in Unit u) => u.Owner == Owners.Player && Stats.Units[u.Type].AmmoCapacity > 0;
+    /// <summary>Like fuel, ammunition is only counted for full sides: scripted enemies have no economy.</summary>
+    public bool UsesAmmo(in Unit u) => FullSide(u.Owner) && Stats.Units[u.Type].AmmoCapacity > 0;
     public float AmmoShare(in Unit u) => UsesAmmo(u) ? u.Ammo / Stats.Units[u.Type].AmmoCapacity : 1;
     public bool IsLowOnAmmo(in Unit u) => AmmoShare(u) < Data.Rules.Ammo.LowShare;
     public bool CanFire(in Unit u) => IsArmed(u) && (!UsesAmmo(u) || u.Ammo >= Stats.Units[u.Type].AmmoPerShot - 1e-4f);

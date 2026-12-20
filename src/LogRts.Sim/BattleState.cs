@@ -205,6 +205,18 @@ public sealed class Convoy
     public float Waited { get; set; }
 }
 
+/// <summary>One side's road building: what is waiting to be laid and how far the engineers have got.</summary>
+public sealed class RoadWork
+{
+    public int Owner { get; set; }
+    /// <summary>Road cells waiting to be built, in order.</summary>
+    public List<int> Queue { get; set; } = new();
+    public float Progress { get; set; }
+    public bool Stalled { get; set; }
+    /// <summary>The id of the latest road order.</summary>
+    public int Order { get; set; }
+}
+
 /// <summary>Everything that changes during a battle. Saving a battle is saving this.</summary>
 public sealed class BattleState
 {
@@ -223,12 +235,8 @@ public sealed class BattleState
     public List<Building> Memories { get; set; } = new();
     public List<Building> Buildings { get; set; } = new();
     public List<ConvoyRoute> Routes { get; set; } = new();
-    /// <summary>Road cells waiting to be built, in order.</summary>
-    public List<int> RoadQueue { get; set; } = new();
-    public float RoadProgress { get; set; }
-    public bool RoadStalled { get; set; }
-    /// <summary>The id of the latest road order.</summary>
-    public int RoadOrder { get; set; }
+    /// <summary>Each side's planned roads.</summary>
+    public List<RoadWork> RoadWorks { get; set; } = new();
     public List<Raid> Raids { get; set; } = new();
     /// <summary>Strike drones in the air.</summary>
     public List<Drone> Drones { get; set; } = new();
@@ -237,6 +245,8 @@ public sealed class BattleState
     public BattleOutcome Outcome { get; set; }
     /// <summary>Enemy buildings at the start: the outposts to clear.</summary>
     public int Outposts { get; set; }
+    /// <summary>The enemy started with a headquarters: destroying it wins.</summary>
+    public bool EnemyHeadquarters { get; set; }
     /// <summary>Buildings with this id or higher were put up during the battle.</summary>
     public int FirstBuiltId { get; set; }
     public int[] UnitsLost { get; set; } = Array.Empty<int>();

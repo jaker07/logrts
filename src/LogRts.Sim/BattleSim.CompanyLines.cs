@@ -17,10 +17,10 @@ public sealed partial class BattleSim
     /// <summary>Whether a type can carry the load on a line: the line's good, or for a company anything a tender does.</summary>
     public bool Carries(ConvoyRoute route, int type) => route.Company > 0 ? IsTender(type) : CanHaul(type, route.Good);
 
-    public ConvoyRoute? CompanyLine(int number) => State.Routes.Find(r => r.Company == number && r.Owner == Owners.Player);
+    public ConvoyRoute? CompanyLine(int number, int owner = Owners.Player) => State.Routes.Find(r => r.Company == number && r.Owner == owner);
 
     /// <summary>The middle of a company, leaving out the vehicles away on its supply line.</summary>
-    public Vector2? CompanyCentre(int number)
+    public Vector2? CompanyCentre(int number, int owner = Owners.Player)
     {
         var sum = Vector2.Zero;
         var all = Vector2.Zero;
@@ -28,7 +28,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Company != number || u.Owner != Owners.Player) continue;
+            if (u.Company != number || u.Owner != owner) continue;
             all += u.Pos;
             total++;
             if (u.Route != 0) continue;
@@ -43,12 +43,13 @@ public sealed partial class BattleSim
     {
         foreach (var gone in State.Routes.Where(r => r.Company > 0 && CompanyMembers(r.Company, r.Owner).Count == 0).ToList())
             DeleteRoute(gone.Id, gone.Owner);
-        for (int number = 1; number <= MaxCompanies; number++)
+        foreach (int owner in Sides)
+        for (int number = 1; number <= MaxCompanies && FullSide(owner); number++)
         {
-            var line = CompanyLine(number);
-            if (CompanyCentre(number) is not { } centre || NearestBase(centre, Owners.Player) is not { } nearest) continue;
+            var line = CompanyLine(number, owner);
+            if (CompanyCentre(number, owner) is not { } centre || NearestBase(centre, owner) is not { } nearest) continue;
             if (line == null)
-                State.Routes.Add(new ConvoyRoute { Id = State.NextId++, Owner = Owners.Player, From = nearest.Id, Company = number, Good = -1, Status = RouteStatus.NoTrucks });
+                State.Routes.Add(new ConvoyRoute { Id = State.NextId++, Owner = owner, From = nearest.Id, Company = number, Good = -1, Status = RouteStatus.NoTrucks });
             else if (FindBuilding(line.From) is not { } now || Vector2.Distance(centre, nearest.Center) + BaseSwitch < Vector2.Distance(centre, now.Center))
                 line.From = nearest.Id;
         }
@@ -71,7 +72,7 @@ public sealed partial class BattleSim
     /// <summary>Moves a company's convoys on from loading to driving out, delivering and going back.</summary>
     void DispatchCompany(ConvoyRoute route)
     {
-        if (FindBuilding(route.From) is not { } from || CompanyCentre(route.Company) is not { } centre) return;
+        if (FindBuilding(route.From) is not { } from || CompanyCentre(route.Company, route.Owner) is not { } centre) return;
         float yard = Stats.Buildings[from.Type].HubRadius * 0.6f;
         foreach (var convoy in route.Convoys)
         {
@@ -124,7 +125,7 @@ public sealed partial class BattleSim
         else if (convoy.Threatened && Vector2.Distance(u.Pos, convoy.ThreatAt) < 260)
         {
             // Carries on if that leads away from the attacker; otherwise makes off.
-            var bound = convoy.Phase is ConvoyPhase.Out or ConvoyPhase.Delivering ? CompanyCentre(route.Company) ?? u.Pos : from.Center;
+            var bound = convoy.Phase is ConvoyPhase.Out or ConvoyPhase.Delivering ? CompanyCentre(route.Company, route.Owner) ?? u.Pos : from.Center;
             if (Vector2.Dot(bound - u.Pos, convoy.ThreatAt - u.Pos) >= 0)
             {
                 Chase(ref u, u.Pos + Vector2.Normalize(u.Pos - convoy.ThreatAt) * 150);
@@ -150,7 +151,7 @@ public sealed partial class BattleSim
                 else Chase(ref u, from.Center + aside * 2);
                 break;
             case ConvoyPhase.Out or ConvoyPhase.Delivering:
-                var target = (CompanyCentre(route.Company) ?? from.Center) + aside;
+                var target = (CompanyCentre(route.Company, route.Owner) ?? from.Center) + aside;
                 if (tender != null)
                 {
                     bool fuel = TenderGood(tender) == _fuel;

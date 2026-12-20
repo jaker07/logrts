@@ -58,6 +58,10 @@ public sealed partial class BattleSim
     void CheckOutcome()
     {
         if (!_hubs.Any(h => h.Owner == Owners.Player && Def(h).Id == "headquarters")) State.Outcome = BattleOutcome.Defeat;
+        else if (State.EnemyHeadquarters)
+        {
+            if (!_hubs.Any(h => h.Owner == Owners.Enemy && Def(h).Id == "headquarters")) State.Outcome = BattleOutcome.Victory;
+        }
         else if (State.Outposts > 0 && OutpostsLeft == 0) State.Outcome = BattleOutcome.Victory;
     }
 
@@ -68,7 +72,7 @@ public sealed partial class BattleSim
             Setup = State.Setup.Id, Operation = State.Setup.Operation, Outcome = State.Outcome.ToString().ToLowerInvariant(),
             RegionControl = State.Outcome == BattleOutcome.Defeat ? "lost" : "held",
             Seconds = (int)(State.Tick * TickSeconds),
-            EnemyOutposts = State.Outposts, EnemyOutpostsDestroyed = State.Outposts - OutpostsLeft,
+            EnemyOutposts = State.Outposts, EnemyOutpostsDestroyed = State.Outposts > 0 ? State.Outposts - OutpostsLeft : 0,
             RoadCellsBuilt = State.RoadsBuilt,
         };
         var goods = new float[Data.Goods.Count];

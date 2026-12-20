@@ -4,12 +4,12 @@ namespace LogRts.Sim;
 
 // Vehicle fuel and field supply. Driving and idling burn fuel, and vehicles near a headquarters or depot refill their
 // tanks and ammunition from that hub's stock.
-// Only the player's vehicles use it: the enemy has no economy to supply them from.
+// Only full sides use it: scripted enemies have no economy to supply them from.
 public sealed partial class BattleSim
 {
     readonly int _fuel, _ammo;
 
-    public bool BurnsFuel(in Unit u) => u.Owner == Owners.Player && Stats.Units[u.Type].FuelCapacity > 0;
+    public bool BurnsFuel(in Unit u) => FullSide(u.Owner) && Stats.Units[u.Type].FuelCapacity > 0;
 
     /// <summary>How full the tank is, 0..1. A vehicle that burns no fuel always counts as full.</summary>
     public float FuelShare(in Unit u) => BurnsFuel(u) ? u.Fuel / Stats.Units[u.Type].FuelCapacity : 1;
@@ -22,7 +22,7 @@ public sealed partial class BattleSim
     /// <summary>The same for ammunition; a launch vehicle's ammunition is the drones on its rack.</summary>
     public int AmmoLevel(in Unit u)
     {
-        if (IsLauncher(u)) return u.Owner != Owners.Player ? 0 : u.Drones < 1 ? 2 : IsLowOnDrones(u) ? 1 : 0;
+        if (IsLauncher(u)) return !FullSide(u.Owner) ? 0 : u.Drones < 1 ? 2 : IsLowOnDrones(u) ? 1 : 0;
         return !UsesAmmo(u) ? 0 : !CanFire(u) ? 2 : IsLowOnAmmo(u) ? 1 : 0;
     }
 
@@ -80,7 +80,7 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             if (UsesAmmo(u) && SupplySource(u, _ammo) is { } armory) Rearm(ref u, armory, loaded);
-            if (u.Owner == Owners.Player && IsLauncher(u) && SupplySource(u, _strikeDrones) is { } rackSource)
+            if (FullSide(u.Owner) && IsLauncher(u) && SupplySource(u, _strikeDrones) is { } rackSource)
                 LoadDrones(ref u, rackSource, Data.Units[u.Type].Drones!.LoadPerSecond * TickSeconds);
             if (!BurnsFuel(u)) continue;
             // A docked truck's engine is off.

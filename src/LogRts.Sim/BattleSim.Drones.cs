@@ -26,7 +26,7 @@ public sealed partial class BattleSim
 
     public bool IsLauncher(in Unit u) => Stats.Units[u.Type].DroneCapacity > 0;
     public float DroneShare(in Unit u) => IsLauncher(u) ? u.Drones / Stats.Units[u.Type].DroneCapacity : 1;
-    public bool IsLowOnDrones(in Unit u) => u.Owner == Owners.Player && DroneShare(u) < Data.Rules.Ammo.LowShare;
+    public bool IsLowOnDrones(in Unit u) => FullSide(u.Owner) && DroneShare(u) < Data.Rules.Ammo.LowShare;
 
     /// <summary>Sends a salvo from each launcher at an area, driving into range first if need be.</summary>
     public string? LaunchStrike(IReadOnlyList<int> unitIds, Vector2 area, int owner)

@@ -25,8 +25,8 @@ public partial class Hud
 
         var title = Ui.Text(_sim.State.Outcome switch
         {
-            BattleOutcome.Victory => "Victory: every outpost cleared",
-            BattleOutcome.Defeat => "Defeat: the headquarters is lost",
+            BattleOutcome.Victory => _sim.State.EnemyHeadquarters ? "Victory: the enemy headquarters fell" : "Victory: every outpost cleared",
+            BattleOutcome.Defeat => _sim.State.EnemyHeadquarters ? "Defeat: your headquarters fell" : "Defeat: the headquarters is lost",
             _ => "Battle ended",
         });
         title.AddThemeFontSizeOverride("font_size", 26);

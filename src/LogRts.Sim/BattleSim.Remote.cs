@@ -26,7 +26,7 @@ public sealed partial class BattleSim
     {
         foreach (var b in State.Buildings)
         {
-            if (b.Owner != Owners.Player || !b.Complete || !IsExtractor(b.Type)) continue;
+            if (!FullSide(b.Owner) || !b.Complete || !IsExtractor(b.Type)) continue;
             var route = CollectionRoute(b);
             if (!IsRemote(b))
             {

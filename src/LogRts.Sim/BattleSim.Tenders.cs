@@ -20,7 +20,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Owner != Owners.Player || u.Health <= 0 || u.Route != 0 || Data.Units[u.Type].Tender is not { } t) continue;
+            if (!FullSide(u.Owner) || u.Health <= 0 || u.Route != 0 || Data.Units[u.Type].Tender is not { } t) continue;
             int good = TenderGood(t);
 
             if (SupplySource(u, good) is { } source)

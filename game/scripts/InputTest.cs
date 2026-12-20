@@ -272,7 +272,7 @@ public sealed class InputTest
         await Press(Key.R);
         await Click(OnScreen(map.Center(map.Index(map.StartX, map.StartZ + 2))));
         await Click(OnScreen(map.Center(map.Index(depot.X + 1, depot.Z + depot.H))));
-        Check(Sim.State.RoadQueue.Count > 0, $"the road tool queues a road ({Sim.State.RoadQueue.Count} cells)");
+        Check(Sim.Roads(Owners.Player).Queue.Count > 0, $"the road tool queues a road ({Sim.Roads(Owners.Player).Queue.Count} cells)");
         await Press(Key.Escape);
         await Click(OnScreen(hq.Center));
         Check(_main.Input.BuildingId == hq.Id, "clicking the headquarters selects it");
@@ -609,7 +609,7 @@ public sealed class InputTest
         int spot = map.Nearest(map.Index(map.StartX + 30, map.StartZ), 60, i => Sim.CheckPlacement(depotType, i % map.Size, i / map.Size, Owners.Player) == null);
         Sim.PlaceBuilding(depotType, spot % map.Size, spot / map.Size, Owners.Player);
         var depot = Sim.State.Buildings[^1];
-        Sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(depot.X + 1, depot.Z + depot.H));
+        Sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(depot.X + 1, depot.Z + depot.H), Owners.Player);
         Sim.CreateRoute(west.Id, hq.Id, Sim.Data.Good("steel"), 3, Owners.Player);
         Sim.CreateRoute(hq.Id, depot.Id, Sim.Data.Good("fuel"), 3, Owners.Player);
         // Run ahead to just after the first raid arrives.
@@ -680,7 +680,7 @@ public sealed class InputTest
         Check(Sim.State.Units[Sim.UnitIndex(second)].BuildJob == site.Id, "right-clicking a site sends an engineer to it");
         if (!Looking) return;
 
-        await Until(() => Sim.Builders(site.Id) == 2);
+        await Until(() => Sim.Builders(site.Id, Owners.Player) == 2);
         await Snap("building");
         await Until(() => site.Complete);
 
@@ -688,12 +688,12 @@ public sealed class InputTest
         var start = hq.Center + new System.Numerics.Vector2(40, -40);
         int from = map.Nearest(map.CellAt(start), 10, i => Sim.PlanRoad(i, i) != null && map.RoadCells[i] == 0);
         int to = map.Nearest(map.CellAt(start + new System.Numerics.Vector2(200, -120)), 14, i => Sim.PlanRoad(from, i) != null && map.RoadCells[i] == 0);
-        Sim.BuildRoad(from, to);
+        Sim.BuildRoad(from, to, Owners.Player);
         _main.Rig.LookAtPoint(new Vector2((map.Center(from).X + map.Center(to).X) / 2, (map.Center(from).Y + map.Center(to).Y) / 2));
         _main.Rig.Set(330, 0);
-        await Until(() => Sim.State.RoadQueue.Count <= 14);
+        await Until(() => Sim.Roads(Owners.Player).Queue.Count <= 14);
         await Snap("road_building");
-        await Until(() => Sim.State.RoadQueue.Count == 0);
+        await Until(() => Sim.Roads(Owners.Player).Queue.Count == 0);
         await Snap("road_built");
 
         // Badges and bars: low, empty, hurt and badly hurt.

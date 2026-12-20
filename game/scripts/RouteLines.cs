@@ -45,7 +45,7 @@ public partial class RouteLines : Node3D
             if (cells != null) points = RoadGeometry.Smooth(Array.ConvertAll(cells, _sim.Map.Center)).Select(p => p + aside).ToList();
             else if (_sim.FindBuilding(r.From) is { } from && _sim.FindBuilding(r.To) is { } to)
                 points = Enumerable.Range(0, 33).Select(k => Vec2.Lerp(from.Center, to.Center, k / 32f)).ToList();
-            else if (r.Company > 0 && _sim.FindBuilding(r.From) is { } start && _sim.CompanyCentre(r.Company) is { } centre)
+            else if (r.Company > 0 && _sim.FindBuilding(r.From) is { } start && _sim.CompanyCentre(r.Company, r.Owner) is { } centre)
                 points = Enumerable.Range(0, 33).Select(k => Vec2.Lerp(start.Center, centre, k / 32f)).ToList();
             else continue;
             if (points.Count > 1) _lines.Add((r.Id, points));
