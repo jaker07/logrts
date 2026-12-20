@@ -47,6 +47,8 @@ Run what the change can break, not everything every time.
   a commit or when input handling, `Main` or the HUD's shared parts changed.
 - Screenshots (`--inputtest=<folder>`) only when there is something new to look at; with them the
   test also plays slow steps that exist just to be photographed.
+- `-- duel` (whole battles between two computer opponents, run with `-c Release`) after changes to
+  the AI opponent; `--check=N` holds them to milestone N's limits, `--log=FOLDER` writes what each did.
 - `-- bench` only after changes to movement, combat, convoys or anything done every tick.
 - New in-game checks are for input and interface; game rules go in the headless tests. Prefer
   adding to a section's existing battle over starting another, and remove checks that another

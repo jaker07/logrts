@@ -37,10 +37,11 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | F, then click a bridge | Shoot the bridge down |
 | Right-click a damaged bridge | With engineering vehicles selected: repair it (costs steel) |
 | F5, F9, F3 | Save, load, performance display |
+| F4 | Look into the computer opponent: what it wants and why, what it has seen (again: the next one, then off) |
 | Esc | Cancel the current tool, or open the menu |
 
 **Base against base** (in the menu) gives the enemy a headquarters, forces, goods and supplies like yours on an
-even map. Destroy theirs without losing yours. So far the enemy only builds a small base;
+even map. Destroy theirs without losing yours. So far the enemy builds its base, hauls its goods and expands;
 it doesn't scout or attack yet.
 
 The **Buildup operation** (in the menu) is a whole session: destroy the three enemy depots without
@@ -63,6 +64,7 @@ to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
 |---|---|
 | `dotnet run --project src/LogRts.SimTests` | Simulation tests |
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
+| `dotnet run --project src/LogRts.SimTests -c Release -- duel` | Whole battles between two computer opponents, with figures (`--seeds=1-8 --minutes=90 --a= --b= --openings= --log=FOLDER --check=3`) |
 | `.\run.ps1 --inputtest` | Plays through the controls with real input events |
 | `.\run.ps1 --inputtest --only=combat+companies` | Only those sections: controls, base, combat, operation, engineers, companies |
 | `.\run.ps1 --setup=stress_1000 --bench=30` | 1,000-unit benchmark with graphics |

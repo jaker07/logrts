@@ -61,6 +61,20 @@ public sealed class SideView
     /// <summary>How much of a mine's ground still has something in it.</summary>
     public float DepositShare(Building mine) => _sim.DepositShare(mine);
 
+    /// <summary>Whether two of its buildings are joined by road.</summary>
+    public bool RoadConnected(Building a, Building b) => _sim.RoadConnected(a, b);
+    /// <summary>The road cells one of its routes runs along, or null.</summary>
+    public int[]? RouteCells(ConvoyRoute route) => _sim.RouteCells(route);
+    /// <summary>Road cells its engineers still have to lay.</summary>
+    public int RoadsPlanned => _sim.State.RoadWorks.Find(r => r.Owner == Owner)?.Queue.Count ?? 0;
+    /// <summary>Why another convoy can't be put on one of its lines just now, or null.</summary>
+    public string? ConvoyShortfall(ConvoyRoute route) => _sim.ConvoyShortfall(route);
+    /// <summary>Bridges that have fallen, as it last saw them.</summary>
+    public IEnumerable<(int Id, Vector2 Center)> FallenBridges =>
+        _sim.State.Memory(Owner).Bridges.Where(m => m.Down).Select(m => _sim.FindBridge(m.Id)).OfType<Bridge>().Select(b => (b.Id, _sim.BridgeCenter(b)));
+    /// <summary>What a repair of a fallen bridge costs in steel.</summary>
+    public float RepairCost(int bridge) => _sim.FindBridge(bridge) is { } b ? _sim.RepairCost(b) : 0;
+
     /// <summary>Why a building can't go there, its cost included, or null. X and Z are its lowest corner.</summary>
     public string? CheckPlacement(int type, int x, int z) => _sim.CheckPlacement(type, x, z, Owner);
     /// <summary>Whether there is room for it, paid for or not.</summary>
@@ -90,6 +104,22 @@ public sealed class SideView
     /// <summary>The good in the ground, or -1.</summary>
     public int Deposit(int cell) => Map.DepositGood[cell] - 1;
     public IReadOnlyList<EntryPointState> EntryPoints => Map.EntryPoints;
+    /// <summary>Ground a vehicle could cross as the battle began, leaving buildings out: what a map tells anyone.</summary>
+    public bool Crossable(int cell) => Map.Blocked[cell] == 0 && (Map.Deck[cell] != MapState.NoDeck || Map.GroundAt(cell) is not (Ground.Water or Ground.Rock))
+        && !Reshaped.Contains(cell);
+    /// <summary>How slow it is to cross, 1 for open ground.</summary>
+    public float GroundCost(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing ? 0.7f : Map.GroundAt(cell) == Ground.Forest ? 1.8f : 1;
+    public bool Bridged(int cell) => Map.Deck[cell] != MapState.NoDeck;
+    HashSet<int>? _reshaped;
+    int _reshapedCount = -1;
+    HashSet<int> Reshaped
+    {
+        get
+        {
+            if (_reshaped == null || _reshapedCount != Map.Reshaped.Count) { _reshaped = Map.Reshaped.ToHashSet(); _reshapedCount = Map.Reshaped.Count; }
+            return _reshaped;
+        }
+    }
     /// <summary>Neutral houses, works and tracks.</summary>
     public IReadOnlyList<NeutralStructure> Towns => Map.Neutrals;
 

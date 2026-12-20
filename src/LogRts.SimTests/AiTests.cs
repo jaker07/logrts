@@ -734,4 +734,237 @@ public static partial class Tests
         }
         Check(CommanderOf(sim).OpeningDoneAt > 0 && !CommanderOf(sim).Log.Exists(e => e.Refused), LogText(sim));
     }
+
+    // ---- The map and where to build ----
+
+    public static void EveryEvenMapHasARouteAndStagingPoints()
+    {
+        var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
+        int two = 0;
+        Parallel.For(1, 21, seed =>
+        {
+            var setup = Setup("base_vs_base");
+            setup.Region.Seed = seed;
+            setup.Commanders.Clear();
+            var sim = BattleSim.New(Data, setup);
+            var map = new MapAnalysis(new SideView(sim, Owners.Enemy));
+            if (map.Routes.Count is < 1 or > 3) bad.Add($"{seed}: {map.Routes.Count} routes");
+            if (map.Routes.Count > 1) Interlocked.Increment(ref two);
+            foreach (var route in map.Routes)
+            {
+                if (route.Points.Any(p => !sim.Map.PassableAt(p) && sim.Map.Occupant[sim.Map.CellAt(p)] == 0)) bad.Add($"{seed}: a route can't be driven");
+                if (route.Staging.Count < 2) bad.Add($"{seed}: {route.Staging.Count} staging points on a route");
+                foreach (var at in route.Staging)
+                    if (map.FromHome(at) == float.MaxValue || map.FromEnemy(at) == float.MaxValue) bad.Add($"{seed}: a staging point can't be reached");
+            }
+            if (map.Sites.Count(s => s.IsDeposit) < 10 || map.Sites.Count(s => !s.IsDeposit) != 4) bad.Add($"{seed}: {map.Sites.Count} sites");
+        });
+        Check(bad.Count == 0, $"{bad.Count} problems: " + string.Join("; ", bad.Take(10)));
+        Check(two >= 12, $"only {two} of 20 maps have two routes or more");
+    }
+
+    /// <summary>An even battle whose enemy commander is at hand, with everything it could need in store.</summary>
+    static (BattleSim Sim, Commander Commander) Planning(int seed = 4207)
+    {
+        var setup = Setup("base_vs_base");
+        setup.Region.Seed = seed;
+        var sim = BattleSim.New(Data, setup);
+        var commander = sim.Commanders[0];
+        commander.State.Wants.Clear();
+        sim.Tick();
+        return (sim, commander);
+    }
+
+    public static void AMineIsPlacedWhereMostOfItIsOnTheDeposit()
+    {
+        var (sim, commander) = Planning();
+        var planner = new BasePlanner(commander.View, () => commander.Map, commander.Log);
+        foreach (string id in new[] { "oil_well", "iron_mine", "copper_mine" })
+        {
+            int type = Data.Building(id), good = Data.Good(Data.Recipe(Data.Buildings[type].Recipe!).Deposit!);
+            var (x, z) = planner.Site(type, null) ?? throw new Exception($"no place for a {id}");
+            var size = Data.Buildings[type].Size;
+            float Share(int atX, int atZ) => Enumerable.Range(0, size[0] * size[1])
+                .Count(k => sim.Map.DepositGood[sim.Map.Index(atX + k % size[0], atZ + k / size[0])] == good + 1) / (float)(size[0] * size[1]);
+            float best = 0;
+            for (int dz = -3; dz <= 3; dz++)
+                for (int dx = -3; dx <= 3; dx++)
+                    if (sim.CheckPlacement(type, x + dx, z + dz, Owners.Enemy, paid: true) == null) best = MathF.Max(best, Share(x + dx, z + dz));
+            Check(Share(x, z) > 0.5f && Share(x, z) >= best - 0.12f, $"a {id} with {Share(x, z):P0} on its deposit, where {best:P0} was to be had");
+        }
+    }
+
+    public static void ABaseLeavesRoomToDrive()
+    {
+        string[] ids =
+        {
+            "oil_well", "iron_mine", "diesel_generator", "refinery", "steel_mill", "vehicle_plant", "diesel_generator", "machine_shop", "chemical_plant",
+            "munitions_factory", "warehouse", "electronics_plant", "diesel_generator", "drone_factory", "warehouse",
+        };
+        Parallel.For(1, 6, seed =>
+        {
+            var (sim, commander) = Planning(seed);
+            var planner = new BasePlanner(commander.View, () => commander.Map, commander.Log);
+            var hq = HqOf(sim, Owners.Enemy);
+            var placed = new List<Building> { hq };
+            foreach (string id in ids)
+            {
+                Array.Fill(hq.Stock, 600);
+                int type = Data.Building(id);
+                // Long enough for the commander to have seen what was built last.
+                commander.State.Wants.Clear();
+                Run(sim, 2);
+                var (x, z) = planner.Site(type, null) ?? throw new Exception($"seed {seed}: no place for a {id} after {placed.Count - 1}");
+                string? error = sim.PlaceBuilding(type, x, z, Owners.Enemy);
+                Check(error == null, $"seed {seed}: {id}: {error}");
+                placed.Add(sim.State.Buildings[^1]);
+                placed[^1].Complete = true;
+            }
+            foreach (var a in placed)
+                foreach (var b in placed)
+                    Check(a == b || a.X > b.X + b.W || b.X > a.X + a.W || a.Z > b.Z + b.H || b.Z > a.Z + a.H, $"seed {seed}: the {sim.Def(a).Id} at {a.X},{a.Z} {a.W}x{a.H} touches the {sim.Def(b).Id} at {b.X},{b.Z} {b.W}x{b.H}");
+            var field = new FlowField();
+            foreach (var plant in placed.Where(b => sim.Def(b).Produces.Count > 0 && b != hq))
+            {
+                field.Build(sim.Map, sim.Map.Nearest(sim.Map.Index(plant.X + plant.W / 2, plant.Z + plant.H / 2), 20, sim.Map.Passable));
+                foreach (var e in sim.Map.EntryPoints)
+                {
+                    int entry = sim.Map.Nearest(sim.Map.Index(e.X, e.Z), 6, sim.Map.Passable);
+                    Check(field.Reaches(entry), $"seed {seed}: a vehicle from the {sim.Def(plant).Id} can't reach {e.Id}");
+                }
+            }
+        });
+    }
+
+    // ---- Openings ----
+
+    public static void EveryOpeningNamesRealThings()
+    {
+        // Steel, fuel and parts come from home whatever the map; everything else has to be made first.
+        var sent = Data.Rules.Supply.Lines.Where(l => l.Chance >= 1).Select(l => l.Good).ToHashSet();
+        foreach (var (name, opening) in Data.AiRules.Openings)
+        {
+            var made = new HashSet<string>(sent);
+            foreach (var step in opening.Steps)
+            {
+                if (step.Unit != null) { Data.Unit(step.Unit); continue; }
+                var def = Data.Buildings[Data.Building(step.Building!)];
+                if (def.Recipe == null) continue;
+                var recipe = Data.Recipe(def.Recipe);
+                foreach (string input in recipe.Inputs.Keys)
+                    Check(made.Contains(input), $"{name}: the {def.Id} comes before anything that gives it {input}");
+                made.UnionWith(recipe.Outputs.Keys);
+            }
+        }
+        Check(Data.AiRules.Openings.Count(o => o.Value.Weight > 0) == 3, "there should be three openings to draw from");
+    }
+
+    // ---- Roads and convoys ----
+
+    /// <summary>An even battle whose enemy wants nothing but what a test asks for.</summary>
+    static BattleSim Hauling()
+    {
+        var sim = BattleSim.New(Data, Setup("base_vs_base"));
+        CommanderOf(sim).Wants.Clear();
+        return sim;
+    }
+
+    static List<ConvoyRoute> RoutesOf(BattleSim sim, int owner = Owners.Enemy) => sim.State.Routes.Where(r => r.Owner == owner && r.Company == 0).ToList();
+
+    public static void ItFetchesWhatArrivesAtItsEntryPoints()
+    {
+        var sim = Hauling();
+        Run(sim, 240);
+        var entries = sim.State.Buildings.Where(b => b.Owner == Owners.Enemy && b.EntryPoint != null).Select(b => b.Id).ToHashSet();
+        var lines = sim.State.Setup.StrategicSupply.Where(l => entries.Contains(sim.State.Buildings.First(b => b.EntryPoint == l.EntryPoint).Id)).ToList();
+        foreach (var line in lines)
+        {
+            var route = RoutesOf(sim).Find(r => r.Good == Data.Good(line.Good) && entries.Contains(r.From));
+            Check(route != null && route.Delivered > 0, $"no {line.Good} brought in: {route?.Status} {route?.Trucks} trucks {route?.Delivered}; {LogText(sim)}");
+        }
+    }
+
+    public static void ARaidedRouteGetsEscorts()
+    {
+        var sim = Hauling();
+        Run(sim, 20);
+        int route = RoutesOf(sim).First(r => r.Good == Data.Good("steel")).Id;
+        for (int i = 0; i < sim.State.UnitCount; i++)
+            if (sim.State.Units[i].Route == route) { sim.State.Units[i].Health = 0; break; }
+        bool Escorted() => sim.State.Routes.Find(r => r.Id == route) is { } r && r.Design.Any(t => sim.Stats.Units[t].Range > 0) && r.Convoys.Count > 0;
+        for (int t = 0; t < 1800 && !Escorted(); t++) sim.Tick();
+        var r = sim.State.Routes.Find(r => r.Id == route)!;
+        Check(Escorted(), $"the raided route has no escorted convoy after {sim.State.Tick}: {string.Join(",", r.Design)} convoys {r.Convoys.Count} {r.Status} {sim.ConvoyShortfall(r)}; {LogText(sim)}");
+    }
+
+    public static void ADepotItBuildsGetsARoadAndSupplies()
+    {
+        var sim = Hauling();
+        var hq = HqOf(sim, Owners.Enemy);
+        CommanderOf(sim).Wants.Add(new Want { Kind = WantKind.Building, Type = Data.Building("depot"), Reason = "for the test" });
+        Building? Depot() => sim.State.Buildings.Find(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "depot");
+        int fuel = Data.Good("fuel");
+        for (int t = 0; t < 3000 && !(Depot() is { Complete: true } d && d.Stock[fuel] > 0); t++) sim.Tick();
+        Check(Depot() is { Complete: true } depot && sim.RoadConnected(hq, depot) && depot.Stock[fuel] > 0, $"no stocked depot on the road; {LogText(sim)}");
+    }
+
+    // ---- Expansion, rebuilding and rescue ----
+
+    public static void AnEmptyDepositIsReplaced()
+    {
+        var sim = Hauling();
+        CommanderOf(sim).Wants.Add(new Want { Kind = WantKind.Building, Type = Data.Building("iron_mine"), Reason = "for the test" });
+        Run(sim, 40);
+        var mine = sim.State.Buildings.First(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "iron_mine");
+        for (int z = mine.Z; z < mine.Z + mine.H; z++)
+            for (int x = mine.X; x < mine.X + mine.W; x++) sim.Map.DepositAmount[sim.Map.Index(x, z)] = 0;
+        Run(sim, 40);
+        Check(sim.State.Buildings.Count(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "iron_mine") == 2, $"the mine wasn't replaced; {LogText(sim)}");
+    }
+
+    public static void ALostBuildingIsRebuiltOnceTheEnemyHasGone()
+    {
+        var setup = Setup("base_vs_base");
+        setup.Commanders[0].Opening = "test";
+        var sim = BattleSim.New(Data, setup);
+        Run(sim, 90);
+        Building? Refinery() => sim.State.Buildings.Find(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "refinery");
+        var lost = Refinery()!;
+        // A tank of the player's beside where it stood, which the enemy can see.
+        var at = lost.Center;
+        int tank = Add(sim, "main_battle_tank", Owners.Player, Open(sim, at + new Vector2(0, -60)));
+        sim.NoDeaths = true;
+        Destroy(sim, lost);
+        Run(sim, 80);
+        Check(Refinery() == null, "rebuilt with the enemy on the spot");
+        sim.NoDeaths = false;
+        for (int i = 0; i < sim.State.UnitCount; i++)
+            if (sim.State.Units[i].Id == tank) sim.State.Units[i].Health = 0;
+        Run(sim, 200);
+        Check(Refinery() != null, $"never rebuilt; {LogText(sim)}");
+    }
+
+    public static void RescuesAreLimitedAndLogged()
+    {
+        var sim = Hauling();
+        // Nothing comes in and nothing can: no home supply, no deposits, and a want that can't be paid for.
+        sim.State.Setup.StrategicSupply.Clear();
+        sim = SaveGame.Read(SaveGame.Write(sim), Data);
+        NoMore(sim, "iron_ore");
+        var hq = HqOf(sim, Owners.Enemy);
+        CommanderOf(sim).Wants = new() { new Want { Kind = WantKind.Building, Type = Data.Building("drone_factory"), Count = 99, Reason = "for the test" } };
+        var times = new List<long>();
+        for (int round = 0; round < 8; round++)
+        {
+            Array.Clear(hq.Stock);
+            foreach (var b in sim.State.Buildings.Where(b => b.Owner == Owners.Enemy && sim.Def(b).Buildable).ToList()) sim.Demolish(b.Id, Owners.Enemy);
+            sim.State.Tick += 3100;
+            Run(sim, 3);
+        }
+        var given = sim.State.Rescued.Select(r => r.Tick).Distinct().ToList();
+        Check(given.Count == 4 && CommanderOf(sim).Rescues.Select(r => r.Tick).Distinct().Count() == 4, $"{given.Count} rescues; {LogText(sim)}");
+        Check(sim.State.Rescued.All(r => r.Amount <= 60) && given.Zip(given.Skip(1)).All(p => p.Second - p.First >= 3000), "too much or too soon");
+        Check(sim.GrantRescue(Owners.Enemy, Data.Good("steel"), 10) != null && sim.GrantRescue(Owners.Player, Data.Good("steel"), 10) != null, "granted past the limits");
+        Check(CommanderOf(sim).Log.Any(e => e.Text.StartsWith("Rescued with")), "rescues aren't logged");
+    }
 }

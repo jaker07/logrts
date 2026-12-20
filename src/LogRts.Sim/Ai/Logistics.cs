@@ -1,0 +1,297 @@
+using System.Numerics;
+
+namespace LogRts.Sim.Ai;
+
+/// <summary>
+/// Roads and convoys (AI_OPPONENT.md, section 7): joins its depots and remote mines to the road, sets up a route for
+/// whatever arrives at its entry points, keeps depots stocked, asks for the trucks that takes, and puts escorts on
+/// routes that have been raided.
+/// </summary>
+public sealed class Logistics
+{
+    readonly CommanderState _state;
+    readonly SideView _view;
+    readonly Orders _orders;
+    readonly CommanderLog _log;
+    readonly Quartermaster _quartermaster;
+
+    public Logistics(CommanderState state, SideView view, Orders orders, CommanderLog log, Quartermaster quartermaster)
+    {
+        _state = state;
+        _view = view;
+        _orders = orders;
+        _log = log;
+        _quartermaster = quartermaster;
+    }
+
+    AiRules.LogisticsRules Rules => _view.Rules.Logistics;
+    string Good(int good) => _view.Data.Goods[good].Name.ToLowerInvariant();
+
+    public void Think()
+    {
+        if (Headquarters() is not { } hq) return;
+        WatchRoutes();
+        SupplyRoutes(hq);
+        RemoteRoutes();
+        DepotRoutes(hq);
+        Roads(hq);
+        Bridges(hq);
+        Escorts(hq);
+        Upkeep();
+    }
+
+    Building? Headquarters() => _view.Bases.MaxBy(b => _view.Stats.Buildings[b.Type].HubRadius);
+    Building? Own(int id) => _view.OwnBuildings.FirstOrDefault(b => b.Id == id);
+    int Gate(Building b) => _view.Nearest(Math.Min(_view.MapSize - 1, b.Z + b.H) * _view.MapSize + b.X + b.W / 2, 6, _view.Crossable);
+
+    // ---- What has happened to the routes ----
+
+    RouteNote Note(int route)
+    {
+        if (_state.Routes.Find(n => n.Route == route) is { } note) return note;
+        note = new RouteNote { Route = route };
+        _state.Routes.Add(note);
+        return note;
+    }
+
+    /// <summary>A vehicle that was on a route and is no more was lost; a route short of trucks is timed.</summary>
+    void WatchRoutes()
+    {
+        var alive = _view.Own.Select(u => u.Id).ToHashSet();
+        _state.Routes.RemoveAll(n => !_view.OwnRoutes.Any(r => r.Id == n.Route));
+        foreach (var route in _view.OwnRoutes)
+        {
+            if (route.Company > 0) continue;
+            var note = Note(route.Id);
+            var now = _view.Own.Where(u => u.Route == route.Id).Select(u => u.Id).ToList();
+            int lost = note.Vehicles.Count(id => !alive.Contains(id));
+            if (lost > 0)
+            {
+                note.RaidedAt = _view.Tick;
+                _log.Write($"Lost {lost} from the route for {Good(route.Good)}", Own(route.From)?.Center);
+            }
+            note.Vehicles = now;
+            bool shortNow = route.Design.Count > 0 ? route.Short : now.Count < route.Trucks;
+            if (!shortNow) note.ShortSince = 0;
+            else if (note.ShortSince == 0) note.ShortSince = Math.Max(1, _view.Tick);
+        }
+    }
+
+    bool Raided(RouteNote note) => note.RaidedAt > 0 && _view.SecondsSince(note.RaidedAt) < Rules.RaidedSeconds;
+
+    // ---- Routes ----
+
+    /// <summary>One route for each good that arrives from home, the scarcest first.</summary>
+    void SupplyRoutes(Building hq)
+    {
+        bool adjust = _view.SecondsSince(_state.RoutesAdjustedAt) >= Rules.AdjustSeconds;
+        if (adjust) _state.RoutesAdjustedAt = _view.Tick;
+        foreach (var line in _view.Supply.OrderBy(l => hq.Stock[l.Good]).ThenBy(l => l.Good))
+        {
+            var route = _view.OwnRoutes.FirstOrDefault(r => r.From == line.Entry.Id && r.Good == line.Good);
+            if (route == null)
+            {
+                if (_view.RoadConnected(line.Entry, hq) && _orders.CreateRoute(line.Entry.Id, hq.Id, line.Good, Rules.TrucksPerRoute) == null)
+                    _log.Write($"Route for {Good(line.Good)} from home", line.Entry.Center);
+                continue;
+            }
+            if (!adjust || route.Design.Count > 0 || Note(route.Id).Paused) continue;
+            if (route.Status == RouteStatus.DestinationFull && route.Trucks > 1) _orders.SetRouteTrucks(route.Id, route.Trucks - 1);
+            else if (line.Entry.Stock[line.Good] > Rules.PileUp && route.Status != RouteStatus.DestinationFull && route.Trucks < Rules.MostTrucksPerRoute)
+                _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
+            else if (route.Trucks < Rules.TrucksPerRoute && line.Entry.Stock[line.Good] > Rules.PileUp / 2) _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
+        }
+    }
+
+    /// <summary>A remote mine or well has its route set up by itself, with one truck: more if ore piles up there.</summary>
+    void RemoteRoutes()
+    {
+        foreach (var route in _view.OwnRoutes.ToList())
+        {
+            if (!route.Auto || Own(route.From) is not { } site) continue;
+            if (site.Stock[route.Good] >= Rules.RemotePileUp && route.Trucks < Rules.MostTrucksPerRoute && _view.SecondsSince(_state.RoutesAdjustedAt) == 0)
+                _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
+        }
+    }
+
+    /// <summary>Fuel and ammunition out to the depots, and building materials to one that has buildings of its own,
+    /// once the headquarters has some to spare. What collects in a depot comes back.</summary>
+    void DepotRoutes(Building hq)
+    {
+        // Nothing goes out while the headquarters is itself running short of it.
+        foreach (var route in _view.OwnRoutes.ToList())
+        {
+            if (route.From != hq.Id || Note(route.Id).Paused) continue;
+            int trucks = hq.Stock[route.Good] < Rules.DepotKeep ? 0 : 1;
+            if (route.Trucks != trucks) _orders.SetRouteTrucks(route.Id, trucks);
+        }
+        foreach (var depot in _view.Bases.Where(b => b != hq).ToList())
+        {
+            if (!_view.RoadConnected(hq, depot)) continue;
+            bool built = _view.OwnBuildings.Any(b => b != depot && b.Hub == depot);
+            foreach (string id in built ? Rules.DepotGoods.Concat(Rules.BuildGoods) : Rules.DepotGoods)
+            {
+                int good = _view.Data.Good(id);
+                if (hq.Stock[good] < Rules.DepotKeep || _view.OwnRoutes.Any(r => r.To == depot.Id && r.Good == good)) continue;
+                if (_orders.CreateRoute(hq.Id, depot.Id, good, 1) == null) _log.Write($"Route to stock a depot with {Good(good)}", depot.Center);
+                return;
+            }
+            // Ore and the like that remote mines leave here is wanted at the headquarters.
+            for (int good = 0; good < depot.Stock.Length; good++)
+            {
+                string id = _view.Data.Goods[good].Id;
+                if (depot.Stock[good] < Rules.DepotSurplus || Rules.DepotGoods.Contains(id) || Rules.BuildGoods.Contains(id)
+                    || _view.OwnRoutes.Any(r => r.From == depot.Id && r.Good == good)) continue;
+                if (_orders.CreateRoute(depot.Id, hq.Id, good, 1) == null) _log.Write($"Route to bring {Good(good)} home from a depot", depot.Center);
+                return;
+            }
+        }
+    }
+
+    // ---- Roads and bridges ----
+
+    /// <summary>One road at a time: to whatever of its own has none, if the steel is there.</summary>
+    void Roads(Building hq)
+    {
+        if (_view.RoadsPlanned > 0) return;
+        int from = _view.Nearest(Gate(hq), 16, _view.Road);
+        if (from < 0) return;
+        foreach (var b in _view.OwnBuildings)
+        {
+            bool depot = b != hq && b.EntryPoint == null && _view.Data.Buildings[b.Type].Hub != null;
+            bool remote = b.Hub == null && _view.Data.Buildings[b.Type].Recipe != null && _view.BaseCovering(b.Center) == null;
+            if (!depot && !remote || _view.RoadConnected(b, hq)) continue;
+            // The nearest open cell beside it, from where the road comes.
+            int beside = -1;
+            float best = float.MaxValue;
+            for (int z = b.Z - 1; z <= b.Z + b.H; z++)
+                for (int x = b.X - 1; x <= b.X + b.W; x++)
+                {
+                    bool edge = (x == b.X - 1 || x == b.X + b.W) != (z == b.Z - 1 || z == b.Z + b.H);
+                    if (!edge || x < 0 || z < 0 || x >= _view.MapSize || z >= _view.MapSize || !_view.Crossable(z * _view.MapSize + x)) continue;
+                    float d = Vector2.DistanceSquared(_view.Center(z * _view.MapSize + x), _view.Center(from));
+                    if (d < best) { best = d; beside = z * _view.MapSize + x; }
+                }
+            if (beside < 0 || _view.PlanRoad(from, beside) is not { } path) continue;
+            var cost = _view.RoadCost(path);
+            if (cost.Where((need, g) => need > _quartermaster.Spare(hq, g)).Any())
+            {
+                _log.Again($"The road to the {_view.Data.Buildings[b.Type].Name.ToLowerInvariant()} waits for steel", b.Center);
+                continue;
+            }
+            if (_orders.BuildRoad(from, beside) == null) _log.Write($"Road to the {_view.Data.Buildings[b.Type].Name.ToLowerInvariant()}", b.Center);
+            return;
+        }
+    }
+
+    /// <summary>A route cut by a fallen bridge gets an engineer sent to it, if the steel is there.</summary>
+    void Bridges(Building hq)
+    {
+        if (!_view.OwnRoutes.Any(r => r.Status == RouteStatus.NoRoad)) return;
+        int steel = _view.Data.Good("steel");
+        foreach (var (id, center) in _view.FallenBridges.OrderBy(b => Vector2.DistanceSquared(b.Center, _view.Home)).ToList())
+        {
+            if (_view.RepairCost(id) > _quartermaster.Spare(hq, steel)) continue;
+            var free = _view.Own.Where(u => _view.Data.Units[u.Type].Role == "engineer" && u.BuildJob == 0 && u.Company == 0)
+                .OrderBy(u => Vector2.DistanceSquared(u.Pos, center)).Select(u => u.Id).Take(1).ToList();
+            if (free.Count == 0) return;
+            if (_orders.AssignBuild(free, id) == null) _log.Write("Sends an engineer to mend a bridge", center);
+            return;
+        }
+    }
+
+    // ---- Escorts ----
+
+    bool IdleAtBase(in Unit u) => u.Company == 0 && u.Route == 0 && !_state.ScoutIds.Contains(u.Id) && u.Mode != UnitMode.Moving
+        && u.Order == UnitOrder.None && _view.BaseCovering(u.Pos) != null;
+
+    int? EscortType()
+    {
+        foreach (string id in new[] { "recon_vehicle", "main_battle_tank" })
+            if (_view.Data.Units.FindIndex(u => u.Id == id) is >= 0 and var type) return type;
+        return null;
+    }
+
+    /// <summary>A raided route goes over to convoys with an escort, and back to plain trucks once it has been quiet.</summary>
+    void Escorts(Building hq)
+    {
+        int wanted = 0;
+        if (EscortType() is not { } escort) return;
+        int truck = _view.Data.Unit("cargo_truck");
+        foreach (var route in _view.OwnRoutes.ToList())
+        {
+            if (route.Company > 0 || route.Auto) continue;
+            var note = Note(route.Id);
+            if (route.Design.Count > 0)
+            {
+                if (!Raided(note))
+                {
+                    // Escorts first: a convoy of escorts alone isn't allowed.
+                    foreach (int type in route.Design.Distinct().Reverse().ToList()) _orders.SetDesign(route.Id, type, 0);
+                    _log.Write($"The route for {Good(route.Good)} has been quiet: plain trucks again");
+                }
+                else
+                {
+                    if (route.Convoys.Count == 0 && _view.ConvoyShortfall(route) == null) _orders.AddConvoy(route.Id);
+                    if (route.Convoys.Count == 0 || route.Short) wanted += Rules.Escorts;
+                }
+                continue;
+            }
+            if (!Raided(note) || _view.Data.Goods[route.Good].Carrier != null) continue;
+            wanted += Rules.Escorts;
+            if (_view.Own.Count(u => u.Type == escort && IdleAtBase(u)) < Rules.Escorts) continue;
+            // A convoy only as big as can be filled: one waiting for trucks that don't exist would carry nothing.
+            int trucks = Math.Min(Rules.ConvoyTrucks, _view.Own.Count(u => u.Type == truck && (u.Route == route.Id || IdleAtBase(u))));
+            if (trucks == 0 || _orders.SetDesign(route.Id, truck, trucks) != null) continue;
+            _orders.SetDesign(route.Id, escort, Rules.Escorts);
+            _log.Write($"Escorts for the route for {Good(route.Good)}: it was raided", Own(route.From)?.Center);
+        }
+        _state.EscortsWanted = wanted;
+        if (wanted > _view.Own.Count(u => u.Type == escort && u.Company == 0 && !_state.ScoutIds.Contains(u.Id)) && wanted > 0)
+            _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = escort, Count = Have(escort) + 1, Reason = "to escort a raided route" });
+    }
+
+    // ---- Vehicles to keep it going ----
+
+    int Have(int type) => _view.Own.Count(u => u.Type == type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == type));
+
+    void Keep(string unit, int count, string why)
+    {
+        int type = _view.Data.Unit(unit);
+        if (Have(type) < count) _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = why });
+    }
+
+    void Upkeep()
+    {
+        bool depot = _view.Bases.Count(b => _view.Data.Buildings[b.Type].Hub != null) > 1;
+        Keep("engineering_vehicle", depot ? Rules.EngineersWithDepot : Rules.Engineers, "it takes engineers to build");
+        foreach (var route in _view.OwnRoutes)
+        {
+            if (route.Company > 0 || Note(route.Id) is not { ShortSince: > 0 } note || _view.SecondsSince(note.ShortSince) < Rules.ShortSeconds) continue;
+            bool tanker = _view.Data.Goods[route.Good].Carrier != null;
+            string unit = tanker ? "fuel_tanker" : "cargo_truck";
+            int type = _view.Data.Unit(unit);
+            if (_view.OwnBuildings.Any(b => b.Queue.Contains(type))) continue;
+            if (Have(type) >= Rules.MostTrucks) continue;
+            _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"the route for {Good(route.Good)} is short" });
+            // One at a time: give it a while to get to work before asking again.
+            note.ShortSince = _view.Tick;
+        }
+        if (_state.OpeningDoneAt == 0) return;
+        Keep("fuel_tanker", Rules.Tankers, "to fuel the army in the field");
+        Keep("supply_truck", Rules.SupplyTrucks, "to rearm the army in the field");
+    }
+}
+
+/// <summary>What Logistics remembers about one of its routes.</summary>
+public sealed class RouteNote
+{
+    public int Route { get; set; }
+    /// <summary>The vehicles on it at the last look: one that has gone since was lost.</summary>
+    public List<int> Vehicles { get; set; } = new();
+    public long RaidedAt { get; set; }
+    public long ShortSince { get; set; }
+    /// <summary>Held back while there is an enemy on its road, and how many trucks it had.</summary>
+    public bool Paused { get; set; }
+    public int Trucks { get; set; }
+}

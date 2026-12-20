@@ -75,6 +75,28 @@ public sealed partial class BattleSim
         for (int g = 0; g < cost.Length; g++) to.Stock[g] += cost[g];
     }
 
+    /// <summary>
+    /// The one way goods come from nowhere: a commander whose economy has locked up (AI_OPPONENT.md, section 7).
+    /// The limits are checked here: so much of a good at a time, once in a while, and only a few times a battle.
+    /// Goods given on the same tick count as one rescue.
+    /// </summary>
+    public string? GrantRescue(int owner, int good, float amount)
+    {
+        var rules = Data.AiRules.Rescue;
+        if (!State.Commanders.Exists(c => c.Owner == owner)) return "Only a commander can be rescued";
+        if (amount <= 0 || amount > rules.PerGood) return "More than a rescue gives";
+        var given = State.Rescued.Where(r => r.Owner == owner).ToList();
+        if (given.Exists(r => r.Tick == State.Tick && r.Good == good)) return "That good was given already";
+        var before = given.Where(r => r.Tick != State.Tick).Select(r => r.Tick).Distinct().ToList();
+        if (before.Count >= rules.Most) return "No rescues are left";
+        if (before.Any(t => (State.Tick - t) * TickSeconds < rules.GapSeconds)) return "Too soon after the last rescue";
+        var home = _hubs.Where(h => IsBase(h, owner)).OrderByDescending(h => Stats.Buildings[h.Type].HubRadius).FirstOrDefault();
+        if (home == null) return "No base to give it to";
+        home.Stock[good] += amount;
+        State.Rescued.Add(new RescueGrant { Owner = owner, Tick = State.Tick, Good = good, Amount = amount });
+        return null;
+    }
+
     /// <summary>Takes a vehicle off a building's queue and gets its goods back, even if it was half built.</summary>
     public string? CancelQueued(int buildingId, int index, int owner)
     {

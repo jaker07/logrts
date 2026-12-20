@@ -39,6 +39,28 @@ public sealed class CommanderState
     /// <summary>The tick the last thing in the opening was finished with, or 0.</summary>
     public long OpeningDoneAt { get; set; }
 
+    // Logistics
+    public List<RouteNote> Routes { get; set; } = new();
+    public long RoutesAdjustedAt { get; set; }
+    /// <summary>Vehicles it wants left out of companies, to escort convoys.</summary>
+    public int EscortsWanted { get; set; }
+
+    // Expansion
+    public List<Standing> Standing { get; set; } = new();
+    public List<int> Rebuilding { get; set; } = new();
+    public List<int> Replaced { get; set; } = new();
+    public long ExpandedAt { get; set; }
+
+    // RescueRule: the last time it got anything done, and how much it had then
+    public long ProgressAt { get; set; }
+    public int Sites { get; set; }
+    public int Done { get; set; }
+    public int Ordered { get; set; }
+    public int NewestUnit { get; set; }
+
+    // Scouts: the vehicles that scout
+    public List<int> ScoutIds { get; set; } = new();
+
     /// <summary>The state a commander begins a battle with.</summary>
     public static CommanderState New(CommanderSpec spec, GameData data, int mapSeed)
     {
