@@ -1,0 +1,270 @@
+# Art and Audio Style Guide
+
+Status: **Draft.** This guide is the rulebook every generated asset is checked against.
+Its job is consistency: AI tools can make any single asset look good, but only shared
+rules make sixty assets look like one game. Items marked **Open** need a decision.
+
+---
+
+## 1. Visual pillars
+
+1. **Readable first.** At the default camera height, the player must tell unit type, owner,
+   and state (damaged, out of supply, carrying cargo) at a glance. Detail that doesn't help
+   that is noise.
+2. **Clean, modern, slightly stylized.** Physically based materials and modern lighting,
+   but simplified surfaces, chunky silhouettes, and exaggerated proportions. Think
+   "premium toy model under good lighting," not photoreal and not cartoon.
+3. **Logistics you can see.** Goods, convoys, depots, and supply state are visible in the
+   world, not just in menus. A player should be able to read the economy by looking at
+   the map.
+4. **One shared finish.** Every unit and building goes through the same shader, palette,
+   and wear treatment, whatever tool generated it.
+
+## 2. Camera and scale
+
+- **Default camera:** Perspective, pitched ~55° down, narrow-ish field of view (~35–40°)
+  to keep a near-isometric feel. Rotation allowed; zoom from close inspection to a wide
+  strategic view.
+- **Design for the default height.** Assets are judged at default zoom first, close zoom second.
+- **World units:** 1 Godot unit = 1 meter.
+- **Exaggerated scale for readability** (relative to real-world sizes):
+
+| Category | Scale vs. real life |
+|---|---|
+| Infantry | ~1.5× |
+| Vehicles | ~1.25× |
+| Aircraft | ~1.0–1.2× |
+| Buildings | ~0.75× |
+| Props (crates, barrels) | ~1.25× |
+
+- **Silhouettes:** Every unit must be identifiable from its silhouette alone at default
+  zoom. Exaggerate the defining feature (long gun, tall mast, wide tracks, big cargo bed).
+
+## 3. Faction design language
+
+**Open:** Which real-world military the first faction is inspired by. The faction uses an
+invented nation name, flag, and insignia, and original units, not copies of any existing
+game's roster.
+
+**Draft proposal (until decided):** a well-equipped, combined-arms "Western" style force.
+
+- **Shapes:** Angular, faceted armor; flat planes with clean bevels; boxy modular add-ons.
+- **Details:** Visible stowage (crates, jerry cans, tarps), antennas, smoke launchers.
+  Few, larger details, not many small ones.
+- **Base paint:** Flat matte, single neutral tone (see palette). **No baked-in camouflage**:
+  camo, if wanted, is applied by the shader so it stays consistent.
+- **Markings:** Added in-engine as decals (insignia, unit numbers), never generated into textures.
+
+A second faction later should differ in shape language first (e.g. rounded, heavier,
+older), color second.
+
+## 4. Color
+
+### 4.1 Base palette (all owned units and buildings)
+
+| Role | Color | Notes |
+|---|---|---|
+| Vehicle base paint | Desaturated olive-gray `#6B6E5A` | Matte. Team color is applied separately. |
+| Metal (bare, worn) | Steel gray `#8A8D91` | Edges and wear only. |
+| Dark trim | Charcoal `#2E3033` | Tracks, tires, vents, gun barrels. |
+| Building walls | Warm concrete `#B5AEA2` | Large flat areas. |
+| Building roofs | Mid gray `#7C7F82` | Roofs read from above; keep them clean. |
+| Hazard accents | Muted yellow `#C9A43A` | Sparingly: loading zones, cranes, hazard stripes. |
+
+### 4.2 Team colors
+
+- Applied only through a **team mask** (roughly 15–20% of a unit's visible surface,
+  favoring top-facing panels so it reads from above).
+- **Player:** Bright blue `#2F80ED`. **Enemy:** Red `#E5484D`. Extra factions (later):
+  Purple `#8E4EC6` and White `#F2F2F2`.
+- Team colors are reserved: no other element uses saturated blue or red.
+
+### 4.3 Goods colors and icons
+
+Each good has a color **and** a distinct icon shape. Never rely on color alone. The colors
+appear on cargo crates and containers in the world and in the UI.
+
+| Good | Color | Icon shape (draft) |
+|---|---|---|
+| Crude oil | Black-brown `#3B2F2A` | Droplet |
+| Fuel | Amber `#F2A93B` | Jerry can |
+| Chemicals | Lime green `#9ACD32` | Flask |
+| Iron ore | Rust `#9C5B3C` | Rock chunk |
+| Steel | Cool gray `#9FB3C8` | I-beam |
+| Parts | Bronze `#B08D57` | Gear |
+| Copper | Copper `#C97B4A` | Coil |
+| Electronics | Teal `#22B8B0` | Chip |
+| Explosives | Orange `#E86A33` | Burst |
+| Ammunition | Olive with brass `#7A7A3A` | Shell |
+| Power (grid, not cargo) | Electric yellow `#F5E050` | Lightning bolt |
+
+## 5. Materials and the shared unit shader
+
+All units and buildings use one Godot shader. Generated textures are inputs to it, not the
+final look.
+
+- **Inputs:** Generated base color (desaturated and value-normalized on import), plus a
+  combined occlusion/roughness/metallic map where available.
+- **The shader adds:** Team color via mask; palette tinting toward the base palette;
+  edge wear (curvature-based); dust/dirt toward the bottom; damage (scorching and sparks
+  by health); optional camo pattern; "out of supply" and selection highlights.
+- **Surface rules:** Mostly matte (roughness 0.6–0.85). Metal only on worn edges, barrels,
+  and machinery. No glossy plastic look. No mirror-like surfaces except glass, used sparingly.
+
+## 6. Technical asset specs
+
+### 6.1 Triangle and texture budgets (target 500–1,000 units on screen)
+
+| Category | Full detail (LOD0) | LOD1 | LOD2 | Texture size |
+|---|---|---|---|---|
+| Infantry | 1,500–3,000 | ~40% | ~15% or impostor | 512–1024 |
+| Light vehicle / truck | 4,000–8,000 | ~40% | ~15% | 1024 |
+| Tank / heavy vehicle | 6,000–12,000 | ~40% | ~15% | 1024 |
+| Aircraft | 5,000–10,000 | ~40% | ~15% | 1024 |
+| Building | 10,000–30,000 | ~40% | ~15% | 2048 |
+| Small prop | 200–1,500 | — | — | 256–512 (prefer shared atlas) |
+
+### 6.2 Orientation, pivots, and parts
+
+- **Format:** glTF binary (`.glb`).
+- **Forward:** −Z (Godot's forward). Up: +Y.
+- **Root pivot:** ground level, center of the footprint.
+- **Vehicles are split into parts:** `hull`, `turret` (pivot at turret ring center),
+  `barrel` (pivot at trunnion), plus wheels/tracks where animated.
+- **Sockets** (empty nodes): `muzzle_0..n`, `exhaust_0..n`, `cargo_0..n`,
+  `smoke_0..n` (damage smoke), `hit_0..n` (impact points), `rotor_0..n`.
+- **Team mask:** Vertex color or a mask texture channel, as the pipeline settles.
+
+### 6.3 File naming
+
+`<category>_<name>[_<part>]_lod<N>.glb`, lowercase with underscores.
+Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod0.glb`.
+
+## 7. Buildings
+
+- **Read from above.** Roofs carry identity: rooftop machinery, tanks, chimneys, solar,
+  helipads, and color-coded loading bays.
+- **Function is visible.** A refinery looks like it processes oil (tanks, pipes, flare
+  stack); a steel mill has a furnace glow and smoke; a depot shows stacked goods.
+- **Input/output points** are marked with painted bays in the good's color so the player
+  can see where trucks load and unload.
+- **Construction states:** Scaffold/frame → partially built → complete, driven by a shader
+  "build-up" effect, so the generator only needs the finished model.
+- **Damage states:** Shader-driven (scorch, smoke, sparks, fire sockets), plus a rubble
+  model for destroyed buildings (one generic rubble set per footprint size).
+
+## 8. Logistics readability
+
+- **Trucks and convoys** visibly carry cargo: crates, containers, or tanks colored by the
+  good they carry. Empty trucks look empty.
+- **Depots** show stockpile levels physically (stacks grow and shrink).
+- **Roads** are clean and clearly distinct from terrain.
+- **Supply state on units:** Small ammo and fuel bars under the health bar, shown when
+  low, when selected, or in the logistics overlay.
+- **Logistics overlay** (toggle): dims the world and shows supply flows as animated
+  lines, depot ranges, convoy routes, and shortages as pulsing icons.
+
+## 9. Terrain and environment
+
+- **Materials:** CC0 PBR sets (Poly Haven, ambientCG), tinted toward a shared palette.
+- **First biome (Draft):** Temperate farmland and low hills: greens, tans, and earth tones
+  that contrast with both team colors and the olive-gray units.
+- **Terrain stays calmer than units:** lower contrast, lower saturation, larger-scale variation.
+- **Vegetation and props** are sparse enough not to hide units; trees thin out or fade near
+  the cursor if they block the view.
+
+## 10. Lighting and post-processing
+
+- **Sun:** Warm, mid-afternoon key light (~45° elevation) with soft shadows; cool sky fill.
+- **Tonemapping:** AgX (or ACES if it reads better), modest contrast.
+- **Effects:** Mild ambient occlusion; light bloom only on genuine emitters (muzzle flashes,
+  fires, lights); light atmospheric haze at distance. No heavy lens effects, no chromatic
+  aberration, no film grain.
+- **Time of day and weather:** Later. The first build uses one fixed lighting setup.
+
+## 11. Visual effects
+
+- **Style:** Stylized-real: punchy, fast, readable, slightly oversized.
+- **Explosions:** Bright flash → fireball → dark smoke column, size scaled to the weapon.
+- **Muzzle flashes and tracers:** Clearly visible at default zoom; tracers in a neutral
+  warm white, not team-colored.
+- **Persistent effects:** Scorch decals, tread marks, and smoke from damaged buildings, all
+  fading over time.
+- **Budget:** Effects must stay cheap at 500–1,000 units: pooled particles, short lifetimes,
+  low-detail versions at distance.
+
+## 12. User interface
+
+- **Look:** Flat, modern, dark translucent panels (charcoal at ~85% opacity), thin borders,
+  one accent color (the player team blue), generous spacing.
+- **Fonts:** One clean sans-serif for body text (e.g. Inter, OFL) and one condensed
+  military-flavored face for headings (e.g. Rajdhani or Barlow Condensed, OFL).
+- **Icons:** Monoline, consistent stroke weight, drawn as vector (SVG). Goods icons follow
+  section 4.3.
+- **Build icons:** Rendered automatically from the in-game models (same angle, lighting,
+  and background), not generated separately.
+- **Information density:** Economy information is always one click away; the default HUD
+  shows top-level stockpiles, power, and alerts only.
+
+## 13. Generation prompts
+
+### 13.1 Concept image template (units)
+
+> Concept render of a [unit description], modern military vehicle, three-quarter
+> top-down view, full object visible and centered, chunky readable silhouette, slightly
+> exaggerated proportions, clean stylized PBR materials, flat matte olive-gray paint,
+> subtle edge wear, few large details, neutral light-gray studio background, soft even
+> lighting, no strong shadows, no text, no logos, no insignia, no camouflage pattern,
+> no people.
+
+### 13.2 Concept image template (buildings)
+
+> Concept render of a [building description], modern military-industrial building,
+> three-quarter top-down view, full building visible and centered on a flat square base,
+> function clearly visible from above, clean stylized PBR materials, warm concrete walls,
+> gray roof with rooftop machinery, few large details, neutral light-gray background,
+> soft even lighting, no text, no logos, no people, no vehicles.
+
+### 13.3 Rules for every generation
+
+- **Neutral, even lighting and a plain background.** Image-to-3D tools bake shadows into
+  textures otherwise.
+- **Front, side, and back views** of the same design if the 3D tool accepts multiple images.
+- **Style anchors:** The first three approved concepts become "golden references" and are
+  supplied as style references for every later generation.
+- **No text, insignia, or camo** in generated images; those come from decals and the shader.
+
+### 13.4 Review checklist (before an asset enters the game)
+
+- [ ] Identifiable by silhouette at default zoom
+- [ ] Matches the golden references in shape language and detail density
+- [ ] No baked lighting, text, insignia, or camo in the texture
+- [ ] Within triangle and texture budget; LODs generated
+- [ ] Correct scale, forward axis, and pivots; parts split and sockets placed
+- [ ] Team mask reads clearly from above
+- [ ] Looks right in-game next to existing assets (screenshot comparison)
+
+## 14. Audio direction
+
+- **Overall:** Punchy and clear, mid-heavy, nothing shrill. Gameplay sounds must cut
+  through during big battles; the economy should sound busy but calm.
+- **Weapons and explosions:** Recorded royalty-free sources first. Each sound has 3–5
+  variations with slight pitch and volume randomization. Distance and occlusion filtering
+  in-engine.
+- **Vehicles:** Engine loops that change with speed; distinct tones per vehicle class.
+- **Industry:** Quiet ambient loops per building type (furnace roar, pumps, conveyor
+  clatter) that layer into a recognizable "base hum."
+- **Voices:** Original synthetic voices only, processed through a radio filter (band-pass,
+  light distortion, squelch at start/end). Short, functional unit acknowledgments; a calm,
+  clear base announcer for alerts such as "Convoy under attack" or "Low on ammunition."
+- **UI:** Soft, short, tonal clicks and confirmations; distinct alert sounds for shortages
+  versus attacks.
+- **Music:** Modern hybrid orchestral/electronic, low intensity during building, rising
+  in combat (adaptive music later). Music sits well below effects in the mix.
+
+## 15. Open questions
+
+1. Which real-world military inspires the first faction?
+2. First biome: temperate farmland (draft), desert, or something else?
+3. Team colors: keep blue vs. red, or something else?
+4. Camouflage: none (flat paint, draft) or shader-applied camo?
