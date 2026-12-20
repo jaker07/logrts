@@ -277,7 +277,27 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - **Music:** Modern hybrid orchestral/electronic, low intensity during building, rising
   in combat (adaptive music later). Music sits well below effects in the mix.
 
-## 15. Decisions log
+## 15. Strategic map and 2D art
+
+- **Look:** A clean, modern "command table" map: a muted, slightly stylized relief map
+  (terrain shading, coastlines, rivers, major cities, rail lines), never photographic
+  satellite imagery.
+- **Regions:** Tinted by controller with semi-transparent fills; crisp borders; front lines
+  drawn as a bold, animated edge. Player nation in the team blue, enemies in red, allies and
+  neutrals in muted, desaturated tones so the war reads first.
+- **Icons:** The same monoline icon set as the battle UI. Resource and goods icons match
+  section 4.3 exactly, so the two layers feel like one game.
+- **Overlays:** Toggleable map modes (supply throughput, resources, industry, front lines,
+  intelligence) that recolor the map rather than piling icons on top of it.
+- **Forces on the map:** Clean counters or small unit silhouettes, not 3D models.
+- **Flags and insignia:** Invented, simple, bold designs (2–3 colors, one emblem) generated
+  as vector-friendly images and redrawn as SVG where possible.
+- **Tech tree:** Each technology gets a small illustration in one consistent treatment (for
+  example, a monochrome blueprint-style render of the unit or facility on a dark panel).
+- **Portraits and event images (if used):** One consistent painted style, desaturated, with
+  original faces only (no likenesses of real people).
+
+## 16. Decisions log
 
 | Question | Decision |
 |---|---|

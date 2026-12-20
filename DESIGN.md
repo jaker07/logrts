@@ -2,17 +2,38 @@
 
 Working title: LogRTS (placeholder)
 
-A single-player, modern-military real-time strategy game for one player on one Windows PC.
-The pace is slower than classic RTS games, and the focus is on a deep supply, production,
-and logistics system. The look is a clean, modernized take on early-2000s 3D RTS games:
-readable silhouettes, stylized PBR materials, strong effects, and no hyper-realism.
+A single-player, modern-military strategy game for one player on one Windows PC. Real-time
+battles are fought inside a turn-based strategic campaign. The real-time pace is slower than
+classic RTS games, and the focus on both layers is a deep supply, production, and logistics
+system. The look is a clean, modernized take on early-2000s 3D RTS games: readable
+silhouettes, stylized PBR materials, strong effects, and no hyper-realism.
 
 Status: pre-production. This document records the decisions made so far. Anything marked
 **Draft** is a starting point for discussion, not a commitment.
 
 ---
 
-## 1. Scope and constraints
+## 1. Game structure
+
+The game has two layers:
+
+- **Strategic layer (turn-based):** a 2D map of regions, a national economy driven by
+  controlled resources and industry, a tech tree, and simple politics focused on trade. The
+  player chooses where to fight next. Full design: [CAMPAIGN.md](CAMPAIGN.md).
+- **Battle layer (real-time):** 3D RTS operations in a single region, with in-battle
+  production chains, logistics, and field supply. Described in this document.
+
+The layers connect through two documents:
+
+- **Battle setup (campaign → battle):** the map, forces, supplies, strategic supply rate at
+  entry points, available tech, enemy forces, and operation rules.
+- **Battle result (battle → campaign):** region control, surviving units, leftover goods,
+  infrastructure built or destroyed, captures, and casualties.
+
+The first playable iteration is the real-time sandbox, which is the campaign's **buildup**
+operation type played on its own.
+
+## 2. Scope and constraints
 
 | Area | Decision |
 |---|---|
@@ -24,7 +45,7 @@ Status: pre-production. This document records the decisions made so far. Anythin
 | Asset budget | Up to ~$30/month for hosted generation tools during asset-heavy phases; $0 otherwise. |
 | Player's art role | Light Blender work is OK (~10–15 minutes per unit, following a checklist), mainly separating turrets and barrels. |
 
-## 2. Engine and technology
+## 3. Engine and technology
 
 - **Engine:** Godot 4.8 (.NET edition), MIT license.
 - **Language:** C# for gameplay and simulation. GDScript only where it is clearly simpler (editor tools, small glue).
@@ -34,6 +55,26 @@ Status: pre-production. This document records the decisions made so far. Anythin
 - **Rendering at scale:** Instanced rendering (MultiMesh) for vehicles and common props; lower-detail models at distance.
 - **Pathfinding:** Flow fields for groups, with local avoidance. Road network as a separate graph for convoys.
 - **Data-driven balance:** Units, buildings, recipes, and costs live in data files that can be edited without touching code.
+- **Strategic layer:** Built in the same Godot project. The 2D map and its menus use Godot's 2D and UI tools; the strategic simulation is plain C# that can run headless.
+
+### Architecture rules that build toward the campaign
+
+These apply from the first prototype, even though the campaign comes later:
+
+1. **Battles start from a battle setup and end with a battle result.** The sandbox loads a
+   battle setup file (hand-written at first) rather than hard-coding its start. When a
+   battle ends, it writes a battle result.
+2. **One shared data model.** Goods, recipes, unit types, buildings, and tech effects are
+   defined once in data files and read by both layers.
+3. **Tech applies through modifiers.** Unit and building stats are base values plus
+   modifiers, so tech upgrades never require duplicate unit definitions.
+4. **Battle maps are generated.** Battle maps are produced by a seeded generator from region
+   data (terrain type, urbanization, deposits, infrastructure), not built by hand (see
+   section 8).
+5. **Everything serializes.** Battle state and campaign state can be saved and loaded from
+   the start; save/load is not a late feature.
+6. **Simulations run headless.** Both simulations can run without graphics, so balance can
+   be tested by running many simulated turns and battles automatically.
 
 ### Candidate libraries (verify Godot 4.8 compatibility before adopting)
 
@@ -44,34 +85,39 @@ Status: pre-production. This document records the decisions made so far. Anythin
 | LimboAI | MIT | Behavior trees / state machines for raids and, later, the AI opponent |
 | GdUnit4 | MIT | Automated tests |
 
-## 3. Game modes
+## 4. Game modes
 
-1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: scripted raids on convoys and depots, enemy outposts to clear, and neutral targets.
-2. **Later, not ruled out:** scripted scenarios, then skirmish against a computer opponent. The economy should stay "legible to code" so an AI can eventually play it.
+1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: scripted raids on convoys and depots, enemy outposts to clear, and neutral targets. In campaign terms, this is the **buildup** operation.
+2. **Campaign (the main mode, built later).** The turn-based strategic war with real-time operations; see [CAMPAIGN.md](CAMPAIGN.md).
+3. **Custom battle.** Any operation type played on its own from a chosen battle setup (region type, forces, supplies, tech level). Comes almost for free once the campaign's battle setup exists, and is the main way to test operation types.
 
-## 4. Setting and factions
+The campaign requires an enemy that can fight in battles. The recommended approach is a commander AI with an abstracted economy (see [CAMPAIGN.md](CAMPAIGN.md), section 10).
+
+## 5. Setting and factions
 
 - **Setting:** Modern military, with nations inspired by real-world militaries.
 - **Names and insignia:** Invented nation names, flags, and insignia that are recognizably *inspired by* real militaries, rather than real ones. Units and factions are original, not copies of any existing game's roster.
-- **First playable version:** One faction, mirrored for the enemy, inspired by the modern US military. A second, asymmetric faction comes later.
-- **First map setting:** Industrial / mixed: plains with towns, rail yards, and old factories.
+- **First playable version:** One faction, mirrored for the enemy, inspired by the modern US military.
+- **Second faction:** Higher priority than before. A campaign war between nations with identical equipment is less interesting, so a second, asymmetric faction should arrive with the campaign.
+- **Purchased equipment:** Arms bought from other nations can be foreign designs. At first these reuse existing faction rosters.
+- **First map setting:** Industrial / mixed: plains with towns, rail yards, and old factories. This becomes the first of several region terrain types.
 - **Visual direction:** See [STYLE_GUIDE.md](STYLE_GUIDE.md).
 
-## 5. Pacing
+## 6. Pacing
 
 - Slower default speed than classic RTS games.
 - **Active pause:** orders can be given while paused.
 - **Adjustable game speed** at any time (target range roughly 0.5× to 3×).
 
-## 6. Economy and logistics
+## 7. Economy and logistics
 
-### 6.1 Logistics model: mixed
+### 7.1 Logistics model: mixed
 
 - **Inside a base:** Abstract flow. Buildings connected to a base network exchange goods automatically, limited by throughput and storage.
 - **Between bases and to the front:** Visible convoys (trucks first; trains or other transport later) travel along player-built roads. Convoys can be raided, escorted, and rerouted.
 - **Forward depots** store goods near the front and act as resupply points.
 
-### 6.2 Field supply: ammo and fuel
+### 7.2 Field supply: ammo and fuel
 
 - Combat units carry limited **ammunition** and **fuel**.
 - Out of ammo: the unit cannot fire (or fires at reduced effect; to be tuned).
@@ -79,7 +125,7 @@ Status: pre-production. This document records the decisions made so far. Anythin
 - Units resupply at depots or from supply trucks.
 - Cutting enemy supply lines, and protecting your own, is a core part of play.
 
-### 6.3 Production chains: medium depth (3–4 steps, ~8–12 goods)
+### 7.3 Production chains: medium depth (3–4 steps, ~8–12 goods)
 
 **Draft** chain:
 
@@ -97,18 +143,34 @@ Status: pre-production. This document records the decisions made so far. Anythin
 
 - **Power** is a grid resource (generated by power plants, consumed by most buildings), not a carried good.
 - **Example unit cost (draft):** a tank costs Steel + Parts + Electronics to build, and uses Fuel and Ammunition in the field.
+- **Shared with the campaign:** The same goods and recipes run the national economy on the strategic layer, abstracted to per-turn throughput.
+- **Manpower** is a strategic resource. In battles, infantry and crews arrive with committed forces and reinforcements rather than being produced from a goods chain.
 
-Open questions: whether manpower/recruits are a resource; storage limits per building; how much of the chain the player micromanages versus automates.
+Open questions: storage limits per building; how much of the chain the player micromanages versus automates.
 
-## 7. Scale and performance targets
+### 7.4 Strategic supply in battles
+
+- Goods from the national economy arrive during a battle at **entry points**: rail heads, ports, airfields, map-edge roads, and drop zones, depending on the region and operation type.
+- The arrival rate is set by the campaign's logistics throughput into the region. Holding, expanding, or losing entry points changes it during the battle.
+- In-battle production supplements strategic supply. In a buildup operation it can be most of the supply; in an airborne insertion it starts at zero.
+
+## 8. Scale and performance targets
 
 - **Unit count:** 500–1,000 units on the map in a large late-game situation, counting both sides and logistics vehicles.
 - **Frame rate:** Smooth on the target PC at the monitor's native resolution (exact target to be set once hardware is recorded).
 - A placeholder-unit stress test is part of Phase 1, before any final art exists.
 
-## 8. Art and audio pipeline
+## 9. Battle maps
 
-### 8.1 3D models
+- **Generated, not hand-built.** A campaign needs many battle maps, so maps come from a seeded generator that reads region data: terrain type, urbanization, resource deposits, existing infrastructure and industry, roads, rail, and coastline.
+- **Same region, same geography.** Each region has a fixed seed, so returning to it produces the same basic terrain. How much of a previous battle's buildings persist is an open question ([CAMPAIGN.md](CAMPAIGN.md), section 12).
+- **Hand-tuned templates are allowed** where generation falls short (a key city, a capital), but they are the exception.
+- **Entry points** (rail heads, ports, airfields, map-edge roads, drop zones) are placed by the generator according to the region's infrastructure and the operation type.
+- **First terrain type:** industrial / mixed. Others follow as the campaign map needs them.
+
+## 10. Art and audio pipeline
+
+### 10.1 3D models
 
 1. Concept image in one consistent style (style guide + prompt library).
 2. Image-to-3D with a hosted generator (Tripo or Meshy as primary). TRELLIS.2 locally as a backup.
@@ -117,14 +179,14 @@ Open questions: whether manpower/recruits are a resource; storage limits per bui
 5. Import into Godot through a **shared unit shader** (unified palette, team color, edge wear, damage) to keep every asset consistent.
 6. Build icons rendered automatically from the in-game models with fixed lighting.
 
-### 8.2 Free / CC0 sources
+### 10.2 Free / CC0 sources
 
 - **Textures, skies, props:** Poly Haven, ambientCG (CC0).
 - **UI and placeholders:** Kenney, Quaternius, KayKit (CC0).
 - **Infantry animation:** Mixamo (free, royalty-free use), plus text-to-motion tools to fill gaps.
 - **Fonts:** Google Fonts (OFL).
 
-### 8.3 Audio
+### 10.3 Audio
 
 - **Weapons, explosions, engines:** Recorded royalty-free libraries first (Sonniss GDC bundles, CC0 Freesound), AI generation to fill gaps.
 - **Sound effects (AI):** ElevenLabs Sound Effects (hosted) or local open models.
@@ -132,20 +194,33 @@ Open questions: whether manpower/recruits are a resource; storage limits per bui
 - **UI sounds:** Procedurally generated.
 - **Music:** Hosted AI music generator for background tracks.
 
-## 9. Development phases
+### 10.4 Strategic layer art (2D)
+
+- **Needs:** the strategic map, nation flags and insignia, tech icons, region and resource icons, leader portraits (if used), and event illustrations.
+- 2D images are where AI generation is strongest today, so this layer is lower-risk for art than the 3D battles.
+- Visual rules are in [STYLE_GUIDE.md](STYLE_GUIDE.md), section 15.
+
+## 11. Development phases
 
 | Phase | Goal | Done when |
 |---|---|---|
-| 0. Design | Decisions, economy spec, art style guide | This document plus a style guide exist |
-| 1. Gray-box prototype | Camera, terrain, roads, building placement, economy simulation, in-base flow and convoys, pause and speed controls | A 1,000-unit placeholder stress test runs smoothly on the target PC |
+| 0. Design | Decisions, economy spec, art style guide, campaign design | This document, the style guide, and the campaign design exist |
+| 1. Gray-box battle prototype | Camera, generated terrain from a seed, roads, building placement, economy simulation, in-base flow and convoys, pause and speed controls. Battle starts from a battle setup file and can be saved and loaded. | A 1,000-unit placeholder stress test runs smoothly on the target PC |
 | 2. Asset pipeline test | 3 vehicles, 2 buildings, ~20 sounds taken fully into the game | Go/no-go decision on AI art quality |
-| 3. Sandbox slice | Full production chain, forward depots, ammo and fuel use, raids and outposts | A satisfying sandbox session can be played start to finish |
-| 4. Content and polish | Full roster, effects, audio, UI polish | The one-faction sandbox feels finished |
-| 5. Later | Second faction, scenarios, skirmish AI, save/load, options | — |
+| 3. Sandbox slice (buildup operation) | Full production chain, forward depots, ammo and fuel use, raids and outposts, strategic supply at entry points, battle result written at the end | A satisfying sandbox session can be played start to finish |
+| 4. Strategic layer prototype | 2D region map, turns, macro economy, tech tree skeleton, trade, auto-resolve, strategic AI. Mostly code and UI, so it can overlap phases 2–3. | A full campaign can be played with every battle auto-resolved, and headless simulations show a sensible economy |
+| 5. Campaign integration | Campaign ↔ battle loop, offensive and defense operations, commander battle AI, battle-map persistence | A short campaign can be played with real-time operations that affect the map |
+| 6. Content and polish | Full first-faction roster and tech tree content, second faction, amphibious, airborne, and raid operations, more terrain types, effects, audio, UI polish | A full campaign feels finished |
+| 7. Later | More factions, events, deeper politics | — |
 
-## 10. Known risks
+## 12. Known risks
 
-1. **Computer opponent:** an AI that can run this economy well is the hardest programming problem. Deferred by starting with the sandbox.
-2. **Art consistency** across many AI-generated assets. Mitigated by the style guide, the shared unit shader, and the pipeline test in Phase 2.
-3. **Infantry animation** quality. Mitigated by Mixamo and by keeping infantry small on screen.
-4. **Feedback loop:** the developer cannot see or hear the game in real time; the player is art director and playtester, with screenshots and logs as the shared language.
+1. **Scope.** The campaign layer roughly doubles the project. Mitigated by building in playable stages: sandbox, then campaign with auto-resolve, then the two joined. Each stage is a game in its own right.
+2. **Battle AI.** The campaign needs an enemy that can fight in battles. Mitigated by the commander AI with an abstracted economy and by asymmetric operation types.
+3. **Making the layers matter to each other.** Battles must feel meaningful without becoming chores. Mitigated by player-chosen operations, auto-resolve for routine fights, and strong, visible links (strategic supply, persistent infrastructure, battle results on the map).
+4. **Balance across two layers.** Mitigated by the shared data model and headless simulations of many turns and battles.
+5. **Generated battle maps** may look repetitive or produce bad layouts. Mitigated by tuning the generator early (Phase 1) and allowing hand-tuned templates for key regions.
+6. **Content volume.** The tech tree multiplies unit variants. Mitigated by making most tech stat upgrades or visual variants of existing models.
+7. **Art consistency** across many AI-generated assets. Mitigated by the style guide, the shared unit shader, and the pipeline test in Phase 2.
+8. **Infantry animation** quality. Mitigated by Mixamo and by keeping infantry small on screen.
+9. **Feedback loop:** the developer cannot see or hear the game in real time; the player is art director and playtester, with screenshots and logs as the shared language.
