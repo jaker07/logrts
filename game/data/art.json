@@ -4,9 +4,16 @@
   "units": {
     "main_battle_tank": "veh_mbt_heavy",
     "cargo_truck": "veh_truck_cargo",
-    "recon_vehicle": "veh_recon_wheeled"
+    "recon_vehicle": "veh_recon_wheeled",
+    "engineering_vehicle": "veh_engineer",
+    "fuel_tanker": "veh_fuel_tanker",
+    "supply_truck": "veh_supply_truck",
+    "mobile_command_post": "veh_command_post",
+    "drone_launcher": "veh_drone_launcher",
+    "armed_robot": "veh_robot_armed"
   },
   "buildings": {
+    "headquarters": "bld_headquarters",
     "refinery": "bld_refinery",
     "depot": "bld_depot"
   }

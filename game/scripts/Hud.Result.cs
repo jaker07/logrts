@@ -18,12 +18,12 @@ public partial class Hud
         CloseCompany();
         _result?.QueueFree();
         _result = new PanelContainer();
-        Pin(_result, _root, 0.5f, 0.5f, 0);
+        Pin(_result, _root, 0.5f, 0.5f, 0, 0);
         var column = new VBoxContainer { CustomMinimumSize = new Vector2(520, 0) };
         column.AddThemeConstantOverride("separation", 8);
         _result.AddChild(column);
 
-        var title = MakeLabel(_sim.State.Outcome switch
+        var title = Ui.Text(_sim.State.Outcome switch
         {
             BattleOutcome.Victory => "Victory: every outpost cleared",
             BattleOutcome.Defeat => "Defeat: the headquarters is lost",
@@ -37,8 +37,8 @@ public partial class Hud
         column.AddChild(rows);
         void Row(string name, string value)
         {
-            rows.AddChild(MakeLabel(name, Dim));
-            var v = MakeLabel(value);
+            rows.AddChild(Ui.Text(name, color: Ui.Dim));
+            var v = Ui.Text(value);
             v.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             v.CustomMinimumSize = new Vector2(320, 0);
             rows.AddChild(v);
@@ -56,7 +56,7 @@ public partial class Hud
         Row("Buildings lost", Count(result.BuildingsLost, Building));
         Row("Goods left over", Count(result.LeftoverGoods, id => _sim.Data.Goods[_sim.Data.Good(id)].Name.ToLowerInvariant()));
 
-        var path = MakeLabel($"Saved to {file}", Dim);
+        var path = Ui.Text($"Saved to {file}", color: Ui.Dim);
         path.AddThemeFontSizeOverride("font_size", 13);
         path.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         column.AddChild(path);
@@ -64,9 +64,9 @@ public partial class Hud
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         buttons.AddThemeConstantOverride("separation", 10);
         column.AddChild(buttons);
-        buttons.AddChild(MakeButton("Play again", () => _main.StartSetup(_sim.State.Setup.Id, _sim.State.Setup.Region.Seed), "The same setup and map."));
-        buttons.AddChild(MakeButton("Look at the map", () => _result.Visible = false, "Esc opens the menu to start something else."));
-        buttons.AddChild(MakeButton("Quit", () => GetTree().Quit()));
+        buttons.AddChild(Ui.Button("Play again", () => _main.StartSetup(_sim.State.Setup.Id, _sim.State.Setup.Region.Seed), "The same setup and map."));
+        buttons.AddChild(Ui.Button("Look at the map", () => _result.Visible = false, "Esc opens the menu to start something else."));
+        buttons.AddChild(Ui.Button("Quit", () => GetTree().Quit()));
     }
 
     string Unit(string id) => _sim.Data.Units[_sim.Data.Unit(id)].Name.ToLowerInvariant();

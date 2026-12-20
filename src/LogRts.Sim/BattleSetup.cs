@@ -12,6 +12,8 @@ public sealed class BattleSetup
     public List<ForceSpec> Forces { get; set; } = new();
     public Dictionary<string, float> StartingGoods { get; set; } = new();
     public List<SupplySpec> StrategicSupply { get; set; } = new();
+    /// <summary>Set to have the supply rates rolled from the home economy instead of listed.</summary>
+    public EconomySpec? Economy { get; set; }
     public List<string> Tech { get; set; } = new();
     /// <summary>Buildings already standing, besides the headquarters and entry points.</summary>
     public List<BuildingSpec> Buildings { get; set; } = new();
@@ -80,6 +82,14 @@ public sealed class BuildingSpec
     public string Type { get; set; } = "";
     public float At { get; set; } = 1;
     public float Side { get; set; }
+}
+
+public sealed class EconomySpec
+{
+    /// <summary>1 is an ordinary home economy; zero means roll it.</summary>
+    public float Strength { get; set; }
+    /// <summary>Unset rolls from the map's seed.</summary>
+    public int? Seed { get; set; }
 }
 
 public sealed class SupplySpec

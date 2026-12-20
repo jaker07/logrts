@@ -55,7 +55,9 @@ Each turn:
   - **Owner and controller** (they differ when a region is occupied).
 - **Presentation:** a clean, modern "command table" map. Regions are tinted by controller,
   with icons for resources, industry, and forces, and toggleable overlays for supply
-  throughput, resources, front lines, and enemy intelligence. See the style guide.
+  throughput, resources, front lines, and enemy intelligence. The map follows
+  [STYLE_GUIDE.md](STYLE_GUIDE.md), section 16; everything around it follows the same interface rules as
+  battles, in [UI_GUIDE.md](UI_GUIDE.md) (section 11 for this layer).
 
 ## 3. Nations and politics (simple)
 

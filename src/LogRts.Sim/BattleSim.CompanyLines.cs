@@ -1,0 +1,191 @@
+using System.Numerics;
+
+namespace LogRts.Sim;
+
+// Company supply lines. Every company gets one, from the nearest base to wherever its vehicles are. Its convoys are
+// made of the company's own vehicles: tankers and supply trucks to carry, armed vehicles to escort them. They drive
+// across country, load at the base, take the load to the company, top up everyone they reach and go back for more.
+public sealed partial class BattleSim
+{
+    /// <summary>A company short of this share of fuel or ammunition is worth a run.</summary>
+    const float RunShare = 0.75f;
+    /// <summary>Above this share there is nothing more to deliver.</summary>
+    const float EnoughShare = 0.95f;
+    /// <summary>A base has to be this much nearer before a company's line moves to it.</summary>
+    const float BaseSwitch = 60;
+
+    /// <summary>Whether a type can carry the load on a line: the line's good, or for a company anything a tender does.</summary>
+    public bool Carries(ConvoyRoute route, int type) => route.Company > 0 ? IsTender(type) : CanHaul(type, route.Good);
+
+    public ConvoyRoute? CompanyLine(int number) => State.Routes.Find(r => r.Company == number && r.Owner == Owners.Player);
+
+    /// <summary>The middle of a company, leaving out the vehicles away on its supply line.</summary>
+    public Vector2? CompanyCentre(int number)
+    {
+        var sum = Vector2.Zero;
+        var all = Vector2.Zero;
+        int n = 0, total = 0;
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Company != number || u.Owner != Owners.Player) continue;
+            all += u.Pos;
+            total++;
+            if (u.Route != 0) continue;
+            sum += u.Pos;
+            n++;
+        }
+        return n > 0 ? sum / n : total > 0 ? all / total : null;
+    }
+
+    /// <summary>Gives each company its line, keeps it starting from the nearest base and drops those of companies gone.</summary>
+    void TickCompanyLines()
+    {
+        foreach (var gone in State.Routes.Where(r => r.Company > 0 && CompanyMembers(r.Company, r.Owner).Count == 0).ToList())
+            DeleteRoute(gone.Id, gone.Owner);
+        for (int number = 1; number <= MaxCompanies; number++)
+        {
+            var line = CompanyLine(number);
+            if (CompanyCentre(number) is not { } centre || NearestBase(centre, Owners.Player) is not { } nearest) continue;
+            if (line == null)
+                State.Routes.Add(new ConvoyRoute { Id = State.NextId++, Owner = Owners.Player, From = nearest.Id, Company = number, Good = -1, Status = RouteStatus.NoTrucks });
+            else if (FindBuilding(line.From) is not { } now || Vector2.Distance(centre, nearest.Center) + BaseSwitch < Vector2.Distance(centre, now.Center))
+                line.From = nearest.Id;
+        }
+    }
+
+    /// <summary>Whether some vehicle of the company is short of what a tender of this kind carries.</summary>
+    bool CompanyNeeds(ConvoyRoute route, int good, float share)
+    {
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0) continue;
+            if (Short(u, good == _fuel, share)) return true;
+        }
+        return false;
+    }
+
+    bool Short(in Unit u, bool fuel, float share) => fuel ? BurnsFuel(u) && FuelShare(u) < share : UsesAmmo(u) && AmmoShare(u) < share;
+
+    /// <summary>Moves a company's convoys on from loading to driving out, delivering and going back.</summary>
+    void DispatchCompany(ConvoyRoute route)
+    {
+        if (FindBuilding(route.From) is not { } from || CompanyCentre(route.Company) is not { } centre) return;
+        float yard = Stats.Buildings[from.Type].HubRadius * 0.6f;
+        foreach (var convoy in route.Convoys)
+        {
+            var members = ConvoyMembers(route, convoy).Select(UnitIndex).ToList();
+            var carriers = members.Where(i => IsTender(State.Units[i].Type)).ToList();
+            if (members.Count == 0) { convoy.Phase = ConvoyPhase.AtBase; continue; }
+            var next = convoy.Phase;
+            switch (convoy.Phase)
+            {
+                case ConvoyPhase.AtBase:
+                    bool gathered = !convoy.Threatened && members.Count >= route.Design.Count
+                        && members.All(i => Vector2.Distance(State.Units[i].Pos, from.Center) <= yard + 30);
+                    convoy.Waited = gathered ? convoy.Waited + 5 * TickSeconds : 0;
+                    // A company camped at the base fills up there without help.
+                    if (!gathered || Vector2.Distance(centre, from.Center) <= Stats.Buildings[from.Type].HubRadius) break;
+                    bool full = carriers.All(i => State.Units[i].Store >= Data.Units[State.Units[i].Type].Tender!.Capacity - 0.5f);
+                    if ((full || convoy.Waited > Data.Rules.ConvoyMaxWaitSeconds)
+                        && carriers.Any(i => State.Units[i].Store >= 1 && CompanyNeeds(route, TenderGood(Data.Units[State.Units[i].Type].Tender!), RunShare)))
+                        next = ConvoyPhase.Out;
+                    break;
+                case ConvoyPhase.Out:
+                    if (carriers.Count == 0) next = ConvoyPhase.Back;
+                    else if (carriers.Any(i => Vector2.Distance(State.Units[i].Pos, centre) < 50 || State.Units[i].Serving)) next = ConvoyPhase.Delivering;
+                    break;
+                case ConvoyPhase.Delivering:
+                    bool more = carriers.Any(i => State.Units[i].Store >= 0.5f && CompanyNeeds(route, TenderGood(Data.Units[State.Units[i].Type].Tender!), EnoughShare));
+                    convoy.Waited = more ? 0 : convoy.Waited + 5 * TickSeconds;
+                    if (convoy.Waited > 3) next = ConvoyPhase.Back;
+                    break;
+                case ConvoyPhase.Back:
+                    if (members.All(i => Vector2.Distance(State.Units[i].Pos, from.Center) <= yard + 30)) next = ConvoyPhase.AtBase;
+                    break;
+            }
+            if (next != convoy.Phase) { convoy.Phase = next; convoy.Waited = 0; }
+        }
+    }
+
+    /// <summary>One vehicle of a company's convoy: fight, get out of the way, or go where the run has got to.</summary>
+    void TickCompanyConvoy(ref Unit u, ConvoyRoute route)
+    {
+        int id = u.Convoy;
+        if (route.Convoys.Find(c => c.Id == id) is not { } convoy || FindBuilding(route.From) is not { } from) return;
+        var tender = Data.Units[u.Type].Tender;
+        u.Serving = false;
+        u.Job = convoy.Phase == ConvoyPhase.Out ? TruckJob.ToDestination : TruckJob.ToOrigin;
+        if (tender == null)
+        {
+            if (EscortFights(ref u, convoy)) return;
+        }
+        else if (convoy.Threatened && Vector2.Distance(u.Pos, convoy.ThreatAt) < 260)
+        {
+            // Carries on if that leads away from the attacker; otherwise makes off.
+            var bound = convoy.Phase is ConvoyPhase.Out or ConvoyPhase.Delivering ? CompanyCentre(route.Company) ?? u.Pos : from.Center;
+            if (Vector2.Dot(bound - u.Pos, convoy.ThreatAt - u.Pos) >= 0)
+            {
+                Chase(ref u, u.Pos + Vector2.Normalize(u.Pos - convoy.ThreatAt) * 150);
+                return;
+            }
+        }
+
+        // Places a little apart, so that they don't all make for one spot.
+        var members = ConvoyMembers(route, convoy);
+        int place = members.IndexOf(u.Id);
+        var aside = Direction(MathF.Tau * place / Math.Max(1, members.Count)) * (members.Count > 1 ? 16 : 0);
+        float yard = Stats.Buildings[from.Type].HubRadius * 0.6f;
+        switch (convoy.Phase)
+        {
+            case ConvoyPhase.AtBase or ConvoyPhase.Back:
+                if (tender != null && Vector2.Distance(u.Pos, from.Center) <= yard + 30)
+                {
+                    int good = TenderGood(tender);
+                    float take = MathF.Min(MathF.Min(tender.LoadPerSecond * TickSeconds, tender.Capacity - u.Store), from.Stock[good]);
+                    if (take > 0) { u.Store += take; from.Stock[good] -= take; }
+                }
+                if (Vector2.Distance(u.Pos, from.Center) <= yard) Halt(ref u);
+                else Chase(ref u, from.Center + aside * 2);
+                break;
+            case ConvoyPhase.Out or ConvoyPhase.Delivering:
+                var target = (CompanyCentre(route.Company) ?? from.Center) + aside;
+                if (tender != null)
+                {
+                    bool fuel = TenderGood(tender) == _fuel;
+                    float before = u.Store;
+                    if (u.Store > 0) Serve(ref u, tender, fuel, topUp: true);
+                    route.Delivered += before - u.Store;
+                    // Over to whoever is short and out of reach of the hose.
+                    if (convoy.Phase == ConvoyPhase.Delivering && u.Store >= 0.5f && NearestShort(u, route, fuel) is { } wanting)
+                    {
+                        if (Vector2.Distance(u.Pos, wanting) <= tender.Range * 0.7f) { Halt(ref u); return; }
+                        target = wanting;
+                    }
+                }
+                if (Vector2.Distance(u.Pos, target) <= 20) Halt(ref u);
+                else Chase(ref u, target);
+                break;
+        }
+
+        static void Halt(ref Unit u)
+        {
+            if (u.Mode == UnitMode.Moving) u.Mode = UnitMode.Idle;
+        }
+    }
+
+    Vector2? NearestShort(in Unit tender, ConvoyRoute route, bool fuel)
+    {
+        Vector2? best = null;
+        float bestD = float.MaxValue;
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0 || !Short(u, fuel, EnoughShare)) continue;
+            float d = Vector2.DistanceSquared(u.Pos, tender.Pos);
+            if (d < bestD) { best = u.Pos; bestD = d; }
+        }
+        return best;
+    }
+}

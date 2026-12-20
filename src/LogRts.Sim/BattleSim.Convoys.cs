@@ -31,31 +31,25 @@ public sealed partial class BattleSim
             if (State.Units[i].Route == id) Release(ref State.Units[i]);
     }
 
-    static void Release(ref Unit u)
-    {
-        u.Route = 0;
-        u.Job = TruckJob.None;
-        u.Path = null;
-        u.Timer = 0;
-    }
-
     /// <summary>Road cells touching a building's walls.</summary>
     List<int> RoadAccess(Building b)
     {
         var cells = new List<int>();
         void Add(int x, int z)
         {
-            if (Map.InBounds(x, z) && Map.RoadCells[Map.Index(x, z)] != 0) cells.Add(Map.Index(x, z));
+            if (Map.InBounds(x, z) && Drivable(Map.Index(x, z))) cells.Add(Map.Index(x, z));
         }
         for (int x = b.X; x < b.X + b.W; x++) { Add(x, b.Z - 1); Add(x, b.Z + b.H); }
         for (int z = b.Z; z < b.Z + b.H; z++) { Add(b.X - 1, z); Add(b.X + b.W, z); }
         return cells;
     }
 
+    bool Drivable(int cell) => Map.RoadCells[cell] != 0 && Map.Deck[cell] != MapState.FallenDeck;
+
     int[]? RoadPath(IEnumerable<int> starts, Building to)
     {
         var goals = RoadAccess(to);
-        return goals.Count == 0 ? null : _search.Find(Map.Size, starts, goals, i => Map.RoadCells[i] != 0 ? 1 : -1, diagonals: true);
+        return goals.Count == 0 ? null : _search.Find(Map.Size, starts, goals, i => Drivable(i) ? 1 : -1, diagonals: true);
     }
 
     public bool RoadConnected(Building a, Building b) => RoadPath(RoadAccess(a), b) != null;
@@ -64,32 +58,45 @@ public sealed partial class BattleSim
     {
         int n = 0;
         for (int i = 0; i < State.UnitCount; i++)
-            if (State.Units[i].Owner == owner && Stats.Units[State.Units[i].Type].IsTruck && test(State.Units[i])) n++;
+            if (State.Units[i].Owner == owner && OnHaul(State.Units[i]) && test(State.Units[i])) n++;
         return n;
     }
 
     void TickConvoys()
     {
         if (State.Tick % 10 == 0)
+        {
+            TickRemoteRoutes();
+            TickCompanyLines();
+        }
+        TickThreats();
+        if (State.Tick % 10 == 0)
             foreach (var r in State.Routes) StaffRoute(r);
         if (State.Tick % 5 == 0)
-            foreach (var r in State.Routes) DispatchConvoy(r);
+            foreach (var r in State.Routes)
+                if (r.Company > 0) DispatchCompany(r);
+                else if (r.Design.Count > 0) DispatchDesigned(r);
+                else DispatchConvoy(r);
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (Stats.Units[u.Type].IsTruck && u.Owner == Owners.Player) TickTruck(ref u, i);
+            if (OnHaul(u) && u.Owner == Owners.Player) TickTruck(ref u, i);
         }
     }
 
     /// <summary>Adds idle trucks to a route, or releases extra ones once they are back in a hub.</summary>
     void StaffRoute(ConvoyRoute route)
     {
+        if (route.Design.Count > 0) { StaffConvoys(route); return; }
+        route.Short = false;
+        // A company's line has no plain trucks: its tenders see to themselves until a convoy is designed.
+        if (route.Company > 0) { route.Status = RouteStatus.NoTrucks; return; }
         int assigned = 0;
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
             if (u.Route != route.Id) continue;
-            if (assigned >= route.Trucks && u.Mode == UnitMode.Docked) Release(ref u);
+            if (assigned >= route.Trucks && (u.Mode == UnitMode.Docked || !Stats.Units[u.Type].IsTruck)) Release(ref u);
             else assigned++;
         }
         var from = _buildingById[route.From];
@@ -100,7 +107,7 @@ public sealed partial class BattleSim
             for (int i = 0; i < State.UnitCount; i++)
             {
                 ref var u = ref State.Units[i];
-                if (u.Owner != route.Owner || u.Job != TruckJob.None || u.Mode != UnitMode.Docked || u.Cargo > 0 || !Stats.Units[u.Type].IsTruck) continue;
+                if (!FreeFor(u, route)) continue;
                 float d = Vector2.DistanceSquared(u.Pos, from.Center);
                 if (d < bestD) { best = i; bestD = d; }
             }
@@ -140,7 +147,14 @@ public sealed partial class BattleSim
     {
         int routeId = u.Route;
         var route = routeId == 0 ? null : State.Routes.Find(r => r.Id == routeId);
+        if (route is { Company: > 0 }) { TickCompanyConvoy(ref u, route); return; }
         float load = Data.Rules.TruckLoadPerSecond * TickSeconds;
+        bool escort = false;
+        if (route != null && u.Convoy != 0)
+        {
+            if (ReactToThreat(ref u, index, route)) return;
+            escort = !CanHaul(u.Type, route.Good);
+        }
         switch (u.Job)
         {
             case TruckJob.None:
@@ -162,10 +176,11 @@ public sealed partial class BattleSim
                 break;
 
             case TruckJob.Loading:
+                if (escort) { u.Job = TruckJob.Waiting; u.Timer = 0; break; }
                 var from = _buildingById[route!.From];
                 if (u.Cargo > 0 && u.CargoGood != route.Good) { Unload(ref u, from, load); break; }
                 u.CargoGood = route.Good;
-                float space = Stats.Units[u.Type].Cargo - u.Cargo;
+                float space = CarryCapacity(u) - u.Cargo;
                 float take = MathF.Min(MathF.Min(space, load), from.Stock[route.Good]);
                 from.Stock[route.Good] -= take;
                 u.Cargo += take;
@@ -188,6 +203,12 @@ public sealed partial class BattleSim
                 break;
 
             case TruckJob.Unloading:
+                // Escorts wait for the loads to be off before starting back.
+                if (escort)
+                {
+                    if (!CarriersStillDelivering(route!, u.Convoy)) u.Job = TruckJob.ToOrigin;
+                    break;
+                }
                 float moved = Unload(ref u, _buildingById[route!.To], load);
                 route.Delivered += moved;
                 u.Timer = moved > 0 ? 0 : u.Timer + TickSeconds;
@@ -210,6 +231,7 @@ public sealed partial class BattleSim
     bool Drive(ref Unit u, int index, Building target, ConvoyRoute? route)
     {
         if (u.Mode == UnitMode.Docked && u.Dock == target.Id) return true;
+        if (u.Mode == UnitMode.Moving) return false; // still making its way to the road
         if (u.Mode == UnitMode.Road && u.Path != null)
         {
             if (u.PathPos < u.Path.Length) return false;
@@ -230,7 +252,15 @@ public sealed partial class BattleSim
         if (u.Mode == UnitMode.Docked) path = RoadPath(RoadAccess(_buildingById[u.Dock]), target);
         else
         {
-            int road = Map.Nearest(Map.CellAt(u.Pos), 12, i => Map.RoadCells[i] != 0);
+            int road = Map.Nearest(Map.CellAt(u.Pos), 40, Drivable);
+            // Off in a field: across to the road first, since a truck on a road ignores what is in the way.
+            if (road >= 0 && Vector2.Distance(Map.Center(road), u.Pos) > 2 * MapState.CellSize)
+            {
+                u.Mode = UnitMode.Idle;
+                Chase(ref u, Map.Center(road));
+                u.Order = UnitOrder.None;
+                return false;
+            }
             path = road < 0 ? null : RoadPath(new[] { road }, target);
         }
         if (path == null)
@@ -244,7 +274,7 @@ public sealed partial class BattleSim
             // Trucks leave one at a time, which strings the convoy out along the road.
             var heading = path.Length > 1 ? Vector2.Normalize(Map.Center(path[1]) - Map.Center(path[0])) : new Vector2(0, -1);
             var exit = Map.Center(path[0]) + RightOf(heading) * LaneOffset;
-            if (TruckNear(exit, 13, index)) { u.Timer = 0.3f; return false; }
+            if (TruckNear(exit, 19, index)) { u.Timer = 0.3f; return false; }
             u.Pos = u.PrevPos = exit;
             u.Heading = u.PrevHeading = HeadingOf(heading);
             u.Dock = 0;

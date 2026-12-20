@@ -134,7 +134,7 @@ public sealed partial class BattleSim
                     ref var o = ref State.Units[j];
                     if (o.Owner == d.Owner || o.Health <= 0 || Vector2.DistanceSquared(o.Pos, d.Area) > rack.Leash * rack.Leash) continue;
                     float dist = Vector2.DistanceSquared(o.Pos, d.Pos);
-                    if (dist >= bestD || (dist > rack.Sight * rack.Sight && !(d.Linked && o.Shared))) continue;
+                    if (dist >= bestD || (!Notices(d.Pos, rack.Sight, -1, o, fromAbove: true) && !(d.Linked && o.Shared))) continue;
                     // Enough already on the way, counting what its armor will stop?
                     if (Doomed(o.Id, o.Health * Stats.Units[o.Type].MaxHealth, rack.Damage * ArmorFactor(Stats.Units[o.Type].Armor, rack.Piercing))) continue;
                     best = o.Id;
@@ -149,6 +149,10 @@ public sealed partial class BattleSim
             best = b.Id;
             bestD = dist;
         }
+        if (best != 0) return best;
+        // Nothing of the other side's there: a salvo aimed at a bridge goes for the bridge.
+        foreach (var bridge in State.Bridges)
+            if (bridge.Health > 0 && bridge.Cells.Any(c => Vector2.DistanceSquared(Map.Center(c), d.Area) <= MapState.CellSize * MapState.CellSize)) return bridge.Id;
         return best;
     }
 

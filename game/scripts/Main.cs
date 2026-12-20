@@ -18,11 +18,13 @@ public partial class Main : Node3D
     UnitsView _units = null!;
     BuildingsView _buildings = null!;
     EffectsView _effects = null!;
+    FogView _fog = null!;
     DronesView _drones = null!;
     StressDriver? _stress;
     public Alerts Alerts { get; private set; } = null!;
     public LogisticsOverlay Overlay { get; private set; } = null!;
     public NetworkOverlay Network { get; private set; } = null!;
+    public RouteLines Lines { get; private set; } = null!;
     Automation? _automation;
     double _accumulator;
     bool _resultShown;
@@ -68,16 +70,21 @@ public partial class Main : Node3D
     {
         AddChild(new DirectionalLight3D
         {
-            RotationDegrees = new Vector3(-45, 35, 0), LightColor = new Color(1, 0.95f, 0.86f), LightEnergy = 1.2f, ShadowEnabled = true,
+            RotationDegrees = new Vector3(-36, 35, 0), LightColor = new Color(1, 0.95f, 0.86f), LightEnergy = 1.2f, ShadowEnabled = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, DirectionalShadowMaxDistance = 1400,
         });
         AddChild(new WorldEnvironment
         {
             Environment = new Godot.Environment
             {
-                BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.55f, 0.6f, 0.64f),
-                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.72f, 0.8f, 0.9f), AmbientLightEnergy = 0.4f,
-                TonemapMode = Godot.Environment.ToneMapper.Agx, TonemapExposure = 1.0f, SsaoEnabled = true, SsaoRadius = 3, SsaoIntensity = 1.5f,
+                // A photographed sky lights the shade and shows in the water; haze softens the distance.
+                BackgroundMode = Godot.Environment.BGMode.Sky,
+                Sky = new Sky { SkyMaterial = new PanoramaSkyMaterial { Panorama = GD.Load<Texture2D>("res://assets/textures/sky.hdr") } },
+                AmbientLightSource = Godot.Environment.AmbientSource.Sky, AmbientLightEnergy = 0.4f,
+                ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
+                FogEnabled = true, FogMode = Godot.Environment.FogModeEnum.Depth, FogDepthBegin = 800, FogDepthEnd = 4500,
+                FogLightColor = new Color(0.62f, 0.68f, 0.74f), FogDensity = 0.4f, FogSkyAffect = 0,
+                TonemapMode = Godot.Environment.ToneMapper.Agx, TonemapExposure = 0.85f, SsaoEnabled = true, SsaoRadius = 3, SsaoIntensity = 1.5f,
             },
         });
     }
@@ -116,10 +123,14 @@ public partial class Main : Node3D
         Hud = new Hud(this, sim, Input);
         foreach (var n in new Node[] { Terrain, _units, _buildings, _effects, Rig, Input, Hud, new AudioDirector(this, sim) }) _battle.AddChild(n);
         Alerts = new Alerts(sim);
+        Lines = new RouteLines(sim, Input);
+        _battle.AddChild(Lines);
         Overlay = new LogisticsOverlay(sim);
         _battle.AddChild(Overlay);
         Network = new NetworkOverlay(sim, Input);
         _battle.AddChild(Network);
+        _fog = new FogView(sim);
+        _battle.AddChild(_fog);
         Rig.Camera.MakeCurrent();
         if (_stress != null) Hud.ShowPerformance = true;
     }
@@ -166,6 +177,7 @@ public partial class Main : Node3D
         if (Sim == null) { _automation?.Update(); return; } // the showroom
         if (!Paused) Advance(delta * Speed);
         Terrain.Refresh();
+        _fog.Refresh();
         _buildings.Refresh(Input.BuildingId);
         _units.Draw((float)(_accumulator / BattleSim.TickSeconds), Input.Units, Rig.Camera.GlobalPosition);
         _drones.Draw((float)(_accumulator / BattleSim.TickSeconds));

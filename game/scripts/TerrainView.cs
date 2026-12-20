@@ -9,15 +9,28 @@ namespace LogRts.Game;
 /// <summary>Draws the ground, water, roads and neutral scenery from the simulation's map.</summary>
 public partial class TerrainView : Node3D
 {
-    static readonly string[] GroundColors = { "#6F7550", "#8C8459", "#7D6B52", "#4C5A3A", "#77736A", "#6E6A63", "#4F564F" }; // order of Ground
+    static readonly string[] GroundColors = { "#69704A", "#8A8158", "#77654E", "#475236", "#77736A", "#6E6A63", "#5A5A4C" }; // order of Ground
+    /// <summary>Which photo texture each kind of ground uses, and how many meters one tile covers. Water shows its bed.</summary>
+    static readonly (string Name, float Meters)[] Layers =
+    {
+        ("grass", 14), ("dry_grass", 14), ("dirt", 12), ("forest_floor", 11), ("concrete", 16), ("rock", 18), ("bare_earth", 14),
+    };
+    static Texture2DArray? _albedo, _normal;
+    static Vector3[] _averages = Array.Empty<Vector3>();
+    ImageTexture _typeTex = null!;
 
     BattleSim _sim = null!;
     MapState _map = null!;
     MeshInstance3D[] _chunks = null!;
     ShaderMaterial _material = null!;
     ImageTexture _groundTex = null!, _roadTex = null!;
-    InstanceBatch _trees = null!;
+    InstanceBatch[] _trees = Array.Empty<InstanceBatch>();
     int _clearedForest = -1;
+    /// <summary>Grass tufts, one batch per square of the map so that far ones can be left out.</summary>
+    InstanceBatch[] _tufts = Array.Empty<InstanceBatch>();
+    int[] _tuftsCleared = Array.Empty<int>();
+    const int TuftCells = 24;
+    BridgesView _bridges = null!;
     int _roadVersion = -1, _queueVersion = -1, _buildingsVersion = -1;
 
     public TerrainView() { }
@@ -40,6 +53,14 @@ public partial class TerrainView : Node3D
         _roadTex = ImageTexture.CreateFromImage(RoadImage());
         _material.SetShaderParameter("ground_tex", _groundTex);
         _material.SetShaderParameter("road_tex", _roadTex);
+        _typeTex = ImageTexture.CreateFromImage(TypeImage());
+        _material.SetShaderParameter("type_tex", _typeTex);
+        LoadLayers();
+        _material.SetShaderParameter("albedo_tex", _albedo!);
+        _material.SetShaderParameter("normal_tex", _normal!);
+        _material.SetShaderParameter("layer_average", _averages);
+        _material.SetShaderParameter("layer_meters", Layers.Select(l => l.Meters).ToArray());
+        _material.SetShaderParameter("gravel_tex", TreeMeshes.Load("gravel_color.jpg"));
         _map.DirtyChunks.Clear();
 
         AddChild(new MeshInstance3D
@@ -47,24 +68,29 @@ public partial class TerrainView : Node3D
             Mesh = new PlaneMesh { Size = Vector2.One * _map.WorldSize },
             Position = new Vector3(_map.WorldSize / 2, MapState.WaterLevel, _map.WorldSize / 2),
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.16f, 0.24f, 0.25f, 0.88f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.25f, MetallicSpecular = 0.4f,
-            },
+            // Under the fog, which is drawn over everything with depth.
+            MaterialOverride = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/water.gdshader"), RenderPriority = -2 },
         });
         AddScenery();
+        AddChild(_bridges = new BridgesView(sim));
     }
 
     public bool ShowGrid { set => _material.SetShaderParameter("show_grid", value); }
 
     public void Refresh()
     {
-        if (_roadVersion != _map.RoadVersion || _buildingsVersion != _sim.BuildingsVersion) PlantTrees();
+        _bridges.Refresh();
+        if (_roadVersion != _map.RoadVersion || _buildingsVersion != _sim.BuildingsVersion)
+        {
+            PlantTrees();
+            PlantGrass();
+        }
         if (_map.DirtyChunks.Count > 0)
         {
             foreach (int c in _map.DirtyChunks) _chunks[c].Mesh = ChunkMesh(c);
             _map.DirtyChunks.Clear();
             _groundTex.Update(GroundImage());
+            _typeTex.Update(TypeImage());
         }
         if (_roadVersion != _map.RoadVersion || _queueVersion != _sim.RoadQueueVersion)
         {
@@ -115,6 +141,48 @@ public partial class TerrainView : Node3D
         return mesh;
     }
 
+    /// <summary>Loads the textures once; every battle shares them.</summary>
+    static void LoadLayers()
+    {
+        if (_albedo != null) return;
+        Image Load(string name)
+        {
+            var image = GD.Load<Texture2D>($"res://assets/textures/{name}.jpg").GetImage();
+            if (image.IsCompressed()) image.Decompress();
+            image.Convert(Image.Format.Rgb8);
+            if (image.GetWidth() != 1024 || image.GetHeight() != 1024) image.Resize(1024, 1024);
+            image.GenerateMipmaps();
+            return image;
+        }
+        var colors = new Godot.Collections.Array<Image>();
+        var normals = new Godot.Collections.Array<Image>();
+        _averages = new Vector3[Layers.Length];
+        for (int i = 0; i < Layers.Length; i++)
+        {
+            var color = Load(Layers[i].Name + "_color");
+            colors.Add(color);
+            normals.Add(Load(Layers[i].Name + "_normal"));
+            // The shader divides by the average, in linear light, so that only the texture's variation is left.
+            var small = (Image)color.Duplicate();
+            small.ClearMipmaps();
+            small.Resize(64, 64, Image.Interpolation.Bilinear);
+            var sum = Vector3.Zero;
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                {
+                    var c = small.GetPixel(x, y).SrgbToLinear();
+                    sum += new Vector3(c.R, c.G, c.B);
+                }
+            _averages[i] = sum / (64 * 64);
+        }
+        _albedo = new Texture2DArray();
+        _albedo.CreateFromImages(colors);
+        _normal = new Texture2DArray();
+        _normal.CreateFromImages(normals);
+    }
+
+    Image TypeImage() => Image.CreateFromData(_map.Size, _map.Size, false, Image.Format.R8, _map.GroundCells);
+
     Image GroundImage()
     {
         var palette = GroundColors.Select(c => Color.FromHtml(c)).ToArray();
@@ -122,7 +190,7 @@ public partial class TerrainView : Node3D
         for (int i = 0; i < _map.GroundCells.Length; i++)
         {
             var c = palette[_map.GroundCells[i]];
-            if (_map.DepositGood[i] != 0) c = c.Lerp(Color.FromHtml(_sim.Data.Goods[_map.DepositGood[i] - 1].Color), 0.75f);
+            if (_map.DepositGood[i] != 0) c = c.Lerp(Color.FromHtml(_sim.Data.Goods[_map.DepositGood[i] - 1].Color), 0.55f);
             bytes[i * 3] = (byte)c.R8; bytes[i * 3 + 1] = (byte)c.G8; bytes[i * 3 + 2] = (byte)c.B8;
         }
         return Image.CreateFromData(_map.Size, _map.Size, false, Image.Format.Rgb8, bytes);
@@ -130,7 +198,7 @@ public partial class TerrainView : Node3D
 
     /// <summary>Road texels per map cell, half the width of a road, and how far either side of its edge the texture counts.</summary>
     const int RoadTexels = 4;
-    const float RoadHalfWidth = 3.6f, EdgeRange = 3;
+    const float RoadHalfWidth = 4.4f, EdgeRange = 3;
 
     /// <summary>
     /// Distance to the road's edge, one channel per kind (existing, built, planned): 0.5 is the edge, more is inside.
@@ -167,7 +235,10 @@ public partial class TerrainView : Node3D
             var line = RoadGeometry.Smooth(run.ConvertAll(_map.Center));
             if (line.Length == 1) Stamp(line[0], line[0], Kind(run[0]));
             // A stretch is planned if either end is, and otherwise the player's if either end is.
-            for (int i = 1; i < line.Length; i++) Stamp(line[i - 1], line[i], Math.Max(Kind(run[i - 1]), Kind(run[i])));
+            for (int i = 1; i < line.Length; i++)
+                // Over water the bridge is the road.
+                if (_map.Deck[run[i - 1]] == MapState.NoDeck || _map.Deck[run[i]] == MapState.NoDeck)
+                    Stamp(line[i - 1], line[i], Math.Max(Kind(run[i - 1]), Kind(run[i])));
         }
         return Image.CreateFromData(side, side, false, Image.Format.Rgb8, bytes);
     }
@@ -195,11 +266,66 @@ public partial class TerrainView : Node3D
             else (s.Kind == "factory" ? factories : houses).Add(Basis.FromScale(new Vector3(s.W * cell * 0.82f, s.Height, s.H * cell * 0.82f)), at, default);
         }
 
-        _trees = Batch(new MeshBuilder().Cylinder(0, 0, 0, 0.35f, 0.3f, 1.6f, "#4A3F33", 5).Cylinder(0, 1.4f, 0, 2.3f, 0, 6, "#3F4D30", 6).Build(Models.Instanced));
-        foreach (var b in new[] { houses, factories, rails }) b.End();
+        ArrayMesh[] kinds =
+        {
+            TreeMeshes.Broadleaf(1, TreeMeshes.Maple, 2.9f, 4.8f), TreeMeshes.Broadleaf(2, TreeMeshes.Lime, 2.4f, 5.6f),
+            TreeMeshes.Broadleaf(3, TreeMeshes.Oak, 3.4f, 4.6f), TreeMeshes.Conifer(4, 2.5f, 9.5f), TreeMeshes.Conifer(5, 2.0f, 8.0f),
+            TreeMeshes.Bush(6, TreeMeshes.Shrub),
+        };
+        _trees = kinds.Select(Batch).ToArray();
+        foreach (var b in new[] { houses, factories, rails }.Concat(_trees)) b.End();
     }
 
-    /// <summary>Trees on every forest cell that hasn't been built over. Only replanted when that set changes.</summary>
+    /// <summary>Long grass in drifts across open ground, gone where it has been built or driven over.</summary>
+    void PlantGrass()
+    {
+        int side = (_map.Size + TuftCells - 1) / TuftCells;
+        if (_tufts.Length == 0)
+        {
+            var mesh = TreeMeshes.Tuft();
+            const float span = TuftCells * MapState.CellSize;
+            _tufts = new InstanceBatch[side * side];
+            _tuftsCleared = Enumerable.Repeat(-1, side * side).ToArray();
+            for (int c = 0; c < _tufts.Length; c++)
+                AddChild(_tufts[c] = new InstanceBatch(mesh, _map.WorldSize, shadows: false)
+                {
+                    CustomAabb = new Aabb(new Vector3(c % side * span, -10, c / side * span), new Vector3(span, 80, span)),
+                    VisibilityRangeEnd = 750,
+                });
+        }
+        bool Open(int i) => _map.GroundAt(i) is Ground.Grass or Ground.DryGrass;
+        bool Cleared(int i) => _map.RoadCells[i] != 0 || _map.Occupant[i] != 0;
+        for (int c = 0; c < _tufts.Length; c++)
+        {
+            int x0 = c % side * TuftCells, z0 = c / side * TuftCells;
+            int x1 = Math.Min(x0 + TuftCells, _map.Size), z1 = Math.Min(z0 + TuftCells, _map.Size);
+            int cleared = 0;
+            for (int z = z0; z < z1; z++)
+                for (int x = x0; x < x1; x++)
+                    if (Cleared(_map.Index(x, z))) cleared++;
+            if (cleared == _tuftsCleared[c]) continue;
+            _tuftsCleared[c] = cleared;
+            _tufts[c].Begin();
+            for (int z = z0; z < z1; z++)
+                for (int x = x0; x < x1; x++)
+                {
+                    int i = _map.Index(x, z);
+                    if (!Open(i) || Cleared(i)) continue;
+                    float drift = LogRts.Sim.Noise.Fbm(x / 5f, z / 5f, 977, 3);
+                    if (drift < 0.52f) continue;
+                    var rng = new Rng((ulong)i + 5_000_000);
+                    for (int k = (int)((drift - 0.52f) * 24) + 1; k > 0; k--)
+                    {
+                        var p = _map.Center(i) + new System.Numerics.Vector2(rng.Range(-4f, 4f), rng.Range(-4f, 4f));
+                        var basis = new Basis(Vector3.Up, rng.Range(0, Mathf.Tau)) * Basis.FromScale(Vector3.One * rng.Range(0.6f, 1.3f));
+                        _tufts[c].Add(basis, new Vector3(p.X, _map.HeightAt(p) - 0.05f, p.Y), default);
+                    }
+                }
+            _tufts[c].End();
+        }
+    }
+
+    /// <summary>Trees on every wooded cell that hasn't been built over. Only replanted when that set changes.</summary>
     void PlantTrees()
     {
         bool Cleared(int i) => _map.RoadCells[i] != 0 || _map.Occupant[i] != 0;
@@ -208,17 +334,25 @@ public partial class TerrainView : Node3D
             if (_map.GroundAt(i) == Ground.Forest && Cleared(i)) cleared++;
         if (cleared == _clearedForest) return;
         _clearedForest = cleared;
-        _trees.Begin();
+        foreach (var batch in _trees) batch.Begin();
         for (int i = 0; i < _map.GroundCells.Length; i++)
         {
             if (_map.GroundAt(i) != Ground.Forest || Cleared(i)) continue;
             var rng = new Rng((ulong)i); // per cell, so the other trees stay put
-            for (int k = 0; k < 2; k++)
+            // Stands of one sort of tree here and there, rather than an even mixture.
+            bool dark = LogRts.Sim.Noise.Fbm(i % _map.Size / 9f, i / _map.Size / 9f, 4242, 2) > 0.57f;
+            int count = rng.Chance(0.35f) ? 2 : 1;
+            for (int k = 0; k <= count; k++)
             {
-                var p = _map.Center(i) + new System.Numerics.Vector2(rng.Range(-3.6f, 3.6f), rng.Range(-3.6f, 3.6f));
-                _trees.Add(Basis.FromScale(Vector3.One * rng.Range(0.8f, 1.5f)), new Vector3(p.X, _map.HeightAt(p), p.Y), default);
+                bool bush = k == count;
+                if (bush && !rng.Chance(0.45f)) continue;
+                int kind = bush ? 5 : dark ? rng.Int(3, 5) : rng.Int(0, 3);
+                var p = _map.Center(i) + new System.Numerics.Vector2(rng.Range(-4f, 4f), rng.Range(-4f, 4f));
+                var basis = new Basis(Vector3.Up, rng.Range(0, Mathf.Tau))
+                    * Basis.FromScale(new Vector3(1, rng.Range(0.85f, 1.2f), 1) * rng.Range(0.7f, 1.3f));
+                _trees[kind].Add(basis, new Vector3(p.X, _map.HeightAt(p), p.Y), default);
             }
         }
-        _trees.End();
+        foreach (var batch in _trees) batch.End();
     }
 }

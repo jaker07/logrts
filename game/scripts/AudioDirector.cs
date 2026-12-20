@@ -167,7 +167,7 @@ public partial class AudioDirector : Node3D
         else
         {
             foreach (var b in _sim.State.Buildings)
-                if (_sim.IsVisible(b) && b.Status == BuildingStatus.Working && emitters.Contains(_sim.Def(b).Id))
+                if (_sim.InSight(b) && b.Status == BuildingStatus.Working && emitters.Contains(_sim.Def(b).Id))
                     found.Add((b.Id, UnitsView.Ground(_sim.Map, b.Center)));
         }
         float range = SoundBank.Defs[sound].Range;

@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit, DroneStrike }
+public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit, DroneStrike, BridgeDestroyed, ConvoyShort }
 
 /// <summary>Something that happened in the last tick, for the view to draw and play. Never saved.</summary>
 public readonly record struct BattleEvent(BattleEventKind Kind, int Type, int Owner, Vector2 Pos, Vector2 To = default, float Heading = 0);
@@ -32,14 +32,18 @@ public sealed partial class BattleSim
     public bool CanRearm(in Unit u) => SupplySource(u, _ammo) != null;
     public bool CanBeAttacked(Building b) => Stats.Buildings[b.Type].MaxHealth > 0;
 
-    /// <summary>Orders armed units to destroy one enemy unit or building, chasing it if need be.</summary>
+    /// <summary>Orders armed units to destroy one enemy unit or building, or a bridge, chasing it if need be.</summary>
     public string? Attack(IReadOnlyList<int> unitIds, int targetId, int owner)
     {
         int t = UnitIndex(targetId);
         var building = t < 0 ? FindBuilding(targetId) : null;
-        if (t >= 0 ? State.Units[t].Owner == owner : building == null || building.Owner == owner || !CanBeAttacked(building))
-            return "That can't be attacked";
-        if (owner == Owners.Player && (t >= 0 ? !IsVisible(State.Units[t]) : !IsVisible(building!))) return "Nothing of yours can see that";
+        // A bridge is nobody's, and everyone knows where it is.
+        if (t >= 0 || building != null || FindBridge(targetId) is not { Health: > 0 })
+        {
+            if (t >= 0 ? State.Units[t].Owner == owner : building == null || building.Owner == owner || !CanBeAttacked(building))
+                return "That can't be attacked";
+            if (owner == Owners.Player && (t >= 0 ? !IsVisible(State.Units[t]) : !IsVisible(building!))) return "Nothing of yours can see that";
+        }
         bool any = false, deaf = false;
         float pace = Pace(unitIds.Select(UnitIndex).Where(i => i >= 0 && State.Units[i].Owner == owner && CanFire(State.Units[i])));
         foreach (int id in unitIds)
@@ -48,7 +52,7 @@ public sealed partial class BattleSim
             if (i < 0 || State.Units[i].Owner != owner) continue;
             ref var u = ref State.Units[i];
             if (IsOutOfNetwork(u)) { deaf = true; continue; }
-            if (!CanFire(u)) continue;
+            if (!CanFire(u) || OnHaul(u)) continue;
             u.Order = UnitOrder.Attack;
             u.OrderTarget = targetId;
             u.Pace = pace;
@@ -126,6 +130,7 @@ public sealed partial class BattleSim
             pos = State.Units[i].Pos;
             return true;
         }
+        if (FindBridge(id) is { Health: > 0 } bridge) { pos = BridgeCenter(bridge); return true; }
         if (FindBuilding(id) is not { } b || b.Health <= 0) return false;
         pos = b.Center;
         return true;
@@ -223,6 +228,7 @@ public sealed partial class BattleSim
             // Only the player's losses are news.
             if (o.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.UnitHit, o.Type, o.Owner, o.Pos));
         }
+        else if (FindBridge(targetId) is { } bridge) DamageBridge(bridge, damage, piercing);
         else if (FindBuilding(targetId) is { } b)
         {
             b.Health = MathF.Max(floor, b.Health - damage / Stats.Buildings[b.Type].MaxHealth);

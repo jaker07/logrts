@@ -125,11 +125,15 @@ turn to aim.
 - A tank sees less far than it shoots, so it needs a scout and coverage to use its full range.
 - A robot out of coverage does 60% damage, takes 1.5 s to open fire on a new target, and takes no
   orders, including stop. It carries on with its last one.
-- Enemy units you lose sight of disappear. An attack on one turns into an attack-move to where it was.
-- Enemy buildings stay on the map once found. The enemy is always linked and knows where yours are.
+- An attack on an enemy you lose sight of turns into an attack-move to where it was.
+- **Fog of war:** ground you have never seen is nearly black. Ground you have seen but can't see now
+  is dimmed, and shows the enemy vehicles, buildings and bridges as you last saw them; nothing there
+  updates until you look again. A remembered vehicle can't be targeted; a remembered building can.
+  Woods hide ground from the fog as they hide vehicles from it (see Terrain, cover).
+- The enemy is always linked, keeps no fog memory, and doesn't forget where yours are once found.
 - The command post is built at the vehicle plant; the buildup operation starts with one.
-- The network view (N) also shows while a robot or command post is selected. Its links between
-  nodes don't animate yet.
+- The network view (N) also shows while a robot or command post is selected. Coverage is clear in
+  the middle and colors only toward its edge. Its links between nodes don't animate yet.
 
 ### 5. Strike drones
 
@@ -197,8 +201,8 @@ Changes asked for in playtesting.
   - Dragging a box over units leaves engineers out, unless there is nothing else in it.
 - **Roads** run at any angle and curve. They are still stored as map cells, which may join corner
   to corner; views and trucks follow a smoothed line through them.
-- **Companies** are up to ten numbered groups of vehicles (Ctrl+number), each with a card at the
-  bottom of the screen and a panel for removing vehicles, adding the nearest unassigned one of a
+- **Companies** are up to ten numbered groups of vehicles (Ctrl+number), each with a card in
+  the bar's fight mode and a panel for removing vehicles, adding the nearest unassigned one of a
   type, or disbanding.
   - A vehicle is in one company at most; trucks can't join. An empty company is gone.
   - A company ordered together marches in formation at the pace of its slowest vehicle: whoever
@@ -214,6 +218,69 @@ Changes asked for in playtesting.
     a command post.
   - Engineers in a company don't take up jobs by themselves; they can still be sent to one.
 - **Status displays** are as in [STYLE_GUIDE.md](STYLE_GUIDE.md), section 8.
+
+### Terrain
+
+- **Ground** uses CC0 photo textures (`game/assets/textures`), with ragged borders, rock on steep
+  slopes and stony wet banks. Flat grassland in parts of the map is drawn as farm plots, and drifts of
+  long grass grow on open ground. Both are looks only: they don't affect movement or sight.
+- **Relief:** open country rolls in ridges and hollows and rivers sit in valleys, more so with a
+  region's `hilliness`. Only slopes steep enough to be rock block driving, and very uneven spots can't
+  be built on. Height doesn't affect sight. The ground is shaded as if steeper than it is, so the
+  relief reads from above.
+- **Sky and water:** a photographed sky lights the scene, with haze in the distance; water ripples
+  and is clear in the shallows.
+- **Trees** grow in ragged woods, small groves, and lines along field edges and river banks. They are
+  built in code from photographed leaves and bark. Wooded cells still slow vehicles.
+- **Cover** (`rules.json`, `cover`): a vehicle among trees is noticed at 45% of the usual sighting
+  distance, and one with trees between it and the lookout at 65%. Drones look over tree lines but not
+  into them. Tech can change a vehicle's `concealment` or `scouting` stat. What another unit reports
+  over the network is still seen at any distance.
+- **Bridges:** a road over water is a steel truss bridge (`rules.json`, `bridge`: health 900, armor
+  6). Units never shoot one on their own; attack-move (F) onto it, or aim a drone salvo at it. A
+  fallen bridge stays in the river, can't be crossed, and takes vehicles on it down with it.
+  Engineering vehicles repair it for 12 steel per cell of road. The enemy can attack bridges too, but
+  nothing in their raids chooses to yet.
+
+### Building and supply
+
+- **Costs:** buildings and vehicles are paid for when ordered. Buttons grey out, with what is
+  missing in red. Calling off anything unfinished returns its goods;
+  demolishing a finished building returns half.
+- **From home:** a list at the top right shows what arrives at each entry point, how fast, what is waiting there and
+  whether a convoy collects it. Rates are rolled per map until the campaign sets them.
+- **Remote mines and wells:** buildable beyond the bases; an automatic route brings their output to
+  the nearest one by road (tanker for oil, cargo truck for ore). They need no base power.
+- **Vehicles** are drawn and take up room at 1.5 times their listed size (`rules.json`, `vehicleScale`),
+  and roads are wider to suit.
+
+### Convoys and escorts
+
+- Supply lines are always drawn faintly on the ground. Click one (or its list button in a base's
+  panel) to design its convoy.
+- **Design:** up to 7 vehicles, at least one carrier. Cargo trucks carry any solid good and fuel;
+  fuel tankers carry crude oil and fuel; supply trucks carry ammunition and strike drones. Escorts are
+  armed vehicles. A line without a design runs plain trucks as before.
+- **Convoys:** each is added only if every vehicle of the design is free: idle at a base, in no company.
+  A convoy drives at the speed of its slowest vehicle and sets out only when whole.
+- **Attack:** when an enemy comes within its own range of a convoy's vehicle, the escorts leave the road
+  and go for it (no farther than 300 m from where the fight began). Carriers drop the speed limit; one
+  whose road leads toward the attacker turns back to the other end. All carry on 5 s after it is over.
+- **Losses:** replaced automatically from free vehicles. A convoy that can't be made whole finishes the
+  run it is on and then waits; the line turns red and an alert is raised.
+
+### Company supply lines
+
+- Every company gets a supply line of its own, from the nearest base to the middle of the company
+  (not counting vehicles away on the line). It follows the company, and moves to another base once
+  that one is clearly nearer. Click it, or the supply line button in the company's panel.
+- Its convoys are made of the company's own vehicles: fuel tankers and supply trucks to carry, armed
+  vehicles to escort. They drive across country and need no road.
+- A convoy gathers at the base and loads. It sets out when the company is away from the base and some
+  vehicle is under 75% fuel or ammunition, tops everyone up to full, and goes back.
+- Attack, replacement and the red "short" state work as on other lines. Replacements come only from
+  the company.
+- Until a convoy is designed, tankers and supply trucks go back to refill on their own, as before.
 
 ## Not in this phase
 

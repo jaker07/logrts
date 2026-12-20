@@ -21,10 +21,6 @@
     { "owner": 1, "unit": "armed_robot", "count": 6 }
   ],
   "startingGoods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 60 },
-  "strategicSupply": [
-    { "entryPoint": "west_road", "good": "steel", "perMinute": 20 },
-    { "entryPoint": "west_road", "good": "fuel", "perMinute": 20 },
-    { "entryPoint": "south_rail", "good": "parts", "perMinute": 15 }
-  ],
+  "economy": {},
   "tech": []
 }

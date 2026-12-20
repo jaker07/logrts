@@ -6,29 +6,36 @@ using LogRts.Sim;
 
 namespace LogRts.Game;
 
-/// <summary>All interface panels, built in code. Reads the simulation a few times per second.</summary>
+public enum HudMode { Build, Fight }
+
+/// <summary>
+/// The interface, built in code: supplies along the top, the bar at the bottom with its build and fight modes, and the
+/// minimap to its right. Reads the simulation a few times per second. This file has the frame around the bar.
+/// </summary>
 public partial class Hud : CanvasLayer
 {
-    static readonly Color Dim = new(0.72f, 0.74f, 0.76f), Warn = new(1, 0.83f, 0.4f);
+    const float Margin = 12;
+    static readonly Color PowerColor = Color.FromHtml("#F5E050");
 
     Main _main = null!;
     BattleSim _sim = null!;
     PlayerInput _input = null!;
 
-    Label _hubName = null!, _power = null!, _clock = null!, _hint = null!, _message = null!, _perf = null!, _fuelWarning = null!, _alert = null!;
-    Label[] _stock = null!;
-    Button _pause = null!;
+    Label _hubName = null!, _power = null!, _clock = null!, _outposts = null!, _hint = null!, _message = null!, _perf = null!;
+    TextureRect _hubIcon = null!;
+    Meter _powerMeter = null!;
+    (Control Cell, Label Amount, Meter Share)[] _stock = null!;
+    readonly List<Action> _supplyRows = new();
+    Button _pause = null!, _alert = null!;
     readonly List<(Button Button, float Speed)> _speedButtons = new();
     readonly List<(Button Button, Func<bool> Active)> _toolButtons = new();
-    VBoxContainer _selection = null!;
-    PanelContainer _selectionPanel = null!, _menu = null!;
+    readonly List<Warning> _warnings = new();
+    PanelContainer _menu = null!;
     public PopupMenu GoodMenu { get; private set; } = null!;
+    public Minimap Minimap { get; private set; } = null!;
     Action<int>? _onGood;
     Control _overlay = null!, _root = null!;
-    Action? _updateSelection;
-    string _selectionKey = "";
     int _alerted;
-    int _warned = -1, _warnedAmmo = -1;
     double _nextUpdate, _messageUntil, _now;
 
     public Hud() { }
@@ -39,43 +46,9 @@ public partial class Hud : CanvasLayer
     }
 
     public bool ShowPerformance { get => _perf.Visible; set => _perf.Visible = value; }
-    public string FuelWarning => _fuelWarning.Text;
+    /// <summary>What the warnings below the top bar say in words.</summary>
+    public string FuelWarning => string.Join("\n", _warnings.Where(w => w.Button.Visible).Select(w => w.Button.TooltipText));
     public string AlertText => _alert.Text;
-
-    // ---- Look ----
-
-    static StyleBoxFlat Flat(Color color, int margin, Color? border = null)
-    {
-        var s = new StyleBoxFlat { BgColor = color, BorderColor = border ?? Colors.Transparent };
-        s.SetBorderWidthAll(border == null ? 0 : 1);
-        s.SetCornerRadiusAll(4);
-        s.ContentMarginLeft = s.ContentMarginRight = margin;
-        s.ContentMarginTop = s.ContentMarginBottom = margin * 0.6f;
-        return s;
-    }
-
-    static Theme MakeTheme()
-    {
-        var t = new Theme { DefaultFontSize = 16 };
-        t.SetStylebox("panel", "PanelContainer", Flat(new Color(0.11f, 0.12f, 0.13f, 0.87f), 12, new Color(1, 1, 1, 0.12f)));
-        t.SetStylebox("normal", "Button", Flat(new Color(1, 1, 1, 0.07f), 9));
-        t.SetStylebox("hover", "Button", Flat(new Color(1, 1, 1, 0.15f), 9));
-        t.SetStylebox("pressed", "Button", Flat(new Color(Palette.Player, 0.75f), 9));
-        t.SetStylebox("hover_pressed", "Button", Flat(new Color(Palette.Player, 0.9f), 9));
-        t.SetStylebox("focus", "Button", new StyleBoxEmpty());
-        return t;
-    }
-
-    static Button MakeButton(string text, Action pressed, string tooltip = "", bool toggle = false)
-    {
-        // Never keep keyboard focus: the keys belong to the camera and shortcuts.
-        var b = new Button { Text = text, TooltipText = tooltip, ToggleMode = toggle, FocusMode = Control.FocusModeEnum.None };
-        b.Pressed += () => AudioDirector.Current?.Play("ui_click");
-        b.Pressed += pressed;
-        return b;
-    }
-
-    static Label MakeLabel(string text, Color? color = null) => new() { Text = text, Modulate = color ?? Colors.White };
 
     static void Outline(Label l, int fontSize)
     {
@@ -85,30 +58,26 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>Anchors a panel to a point of the screen (0..1 each way) and lets it grow inward from there.</summary>
-    static void Pin(Control c, Control parent, float x, float y, float margin)
+    static void Pin(Control c, Control parent, float x, float y, float marginX, float marginY)
     {
         static Control.GrowDirection Grow(float a) => a == 0 ? Control.GrowDirection.End : a == 1 ? Control.GrowDirection.Begin : Control.GrowDirection.Both;
         static float Offset(float a, float m) => a == 0 ? m : a == 1 ? -m : 0;
         parent.AddChild(c);
         c.AnchorLeft = c.AnchorRight = x;
         c.AnchorTop = c.AnchorBottom = y;
-        c.OffsetLeft = c.OffsetRight = Offset(x, margin);
-        c.OffsetTop = c.OffsetBottom = Offset(y, margin);
+        c.OffsetLeft = c.OffsetRight = Offset(x, marginX);
+        c.OffsetTop = c.OffsetBottom = Offset(y, marginY);
         c.GrowHorizontal = Grow(x);
         c.GrowVertical = Grow(y);
     }
 
-    ColorRect Swatch(int good) => new()
-    {
-        Color = Color.FromHtml(_sim.Data.Goods[good].Color).Lightened(0.08f), CustomMinimumSize = new Vector2(14, 14),
-        SizeFlagsVertical = Control.SizeFlags.ShrinkCenter, MouseFilter = Control.MouseFilterEnum.Ignore,
-    };
+    TextureRect GoodPicture(int good, int size) => Ui.Picture("good_" + _sim.Data.Goods[good].Id, size, Ui.GoodColor(_sim.Data.Goods[good]));
 
     // ---- Panels ----
 
     public override void _Ready()
     {
-        var root = new Control { Theme = MakeTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var root = new Control { Theme = Ui.MakeTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(root);
         _root = root;
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
@@ -124,32 +93,21 @@ public partial class Hud : CanvasLayer
         };
 
         BuildTopBar(root);
-        BuildToolPanel(root);
+        BuildWarnings(root);
+        BuildSupplyPanel(root);
+        BuildBar(root);
+        BuildMinimap(root);
 
-        _selectionPanel = new PanelContainer { Visible = false, CustomMinimumSize = new Vector2(400, 0) };
-        Pin(_selectionPanel, root, 1, 1, 12);
-        _selection = new VBoxContainer();
-        _selectionPanel.AddChild(_selection);
-
-        var bottom = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        Pin(bottom, root, 0.5f, 1, 20);
-        _message = new Label { HorizontalAlignment = HorizontalAlignment.Center, Modulate = Warn };
-        _hint = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+        var lines = Ui.Spaced(new VBoxContainer(), 2);
+        Pin(lines, root, 0.5f, 1, 0, Margin + BarHeight + 8);
+        _message = Ui.Text("", 19, Ui.Warn);
+        _hint = Ui.Text("", 19);
         foreach (var l in new[] { _message, _hint })
         {
+            l.HorizontalAlignment = HorizontalAlignment.Center;
             Outline(l, 19);
-            bottom.AddChild(l);
+            lines.AddChild(l);
         }
-        _cards = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
-        bottom.AddChild(_cards);
-
-        _fuelWarning = new Label { HorizontalAlignment = HorizontalAlignment.Center, Modulate = Warn, MouseFilter = Control.MouseFilterEnum.Ignore };
-        Outline(_fuelWarning, 19);
-        Pin(_fuelWarning, root, 0.5f, 0, 58);
-
-        _alert = new Label { HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(1, 0.5f, 0.4f), MouseFilter = Control.MouseFilterEnum.Ignore };
-        Outline(_alert, 21);
-        Pin(_alert, root, 0.5f, 0, 112);
 
         _perf = new Label { Visible = false, Position = new Vector2(14, 70) };
         Outline(_perf, 16);
@@ -159,133 +117,193 @@ public partial class Hud : CanvasLayer
         root.AddChild(GoodMenu);
         GoodMenu.IdPressed += id => _onGood?.Invoke((int)id);
 
+        BuildStores(root);
         BuildCompanyPanel(root);
+        BuildDemolishDialog(root);
         BuildMenu(root);
     }
 
     void BuildTopBar(Control root)
     {
         var bar = new PanelContainer();
-        Pin(bar, root, 0.5f, 0, 8);
-        var row = new HBoxContainer();
-        row.AddThemeConstantOverride("separation", 13);
+        Pin(bar, root, 0.5f, 0, 0, 0);
+        var row = Ui.Spaced(new HBoxContainer(), 12);
         bar.AddChild(row);
-        _hubName = MakeLabel("", Dim);
+        _hubIcon = Ui.Picture("bld_headquarters", 22);
+        _hubName = Ui.Text("", 15, Ui.Dim);
+        row.AddChild(_hubIcon);
         row.AddChild(_hubName);
-        _stock = new Label[_sim.Data.Goods.Count];
+
+        // An icon and an amount, over a bar for how full the store is.
+        (Control, Label, Meter) Cell(TextureRect icon, string tooltip, float width, Color color, Action? pressed = null)
+        {
+            var cell = Ui.Spaced(new VBoxContainer(), 3);
+            Control outer = cell;
+            if (pressed == null) cell.MouseFilter = Control.MouseFilterEnum.Stop;
+            else
+            {
+                var b = Ui.Button("", pressed, toggle: true);
+                foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed" })
+                {
+                    var box = Ui.Box(state == "normal" ? Colors.Transparent : state == "hover" ? new Color(1, 1, 1, 0.14f) : Ui.Accent with { A = 0.3f }, 0, 0);
+                    box.ExpandMarginLeft = box.ExpandMarginRight = 5;
+                    box.ExpandMarginTop = box.ExpandMarginBottom = 4;
+                    b.AddThemeStyleboxOverride(state, box);
+                }
+                // A button doesn't grow around what is put in it.
+                cell.MinimumSizeChanged += () => b.CustomMinimumSize = cell.GetCombinedMinimumSize();
+                b.AddChild(cell);
+                cell.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+                outer = b;
+            }
+            outer.TooltipText = tooltip;
+            outer.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            var top = Ui.Spaced(new HBoxContainer(), 5);
+            cell.AddChild(top);
+            top.AddChild(icon);
+            var amount = Ui.Text("0", 18);
+            amount.CustomMinimumSize = new Vector2(width, 0);
+            top.AddChild(amount);
+            var meter = new Meter(color, 0, 2);
+            cell.AddChild(meter);
+            row.AddChild(outer);
+            return (outer, amount, meter);
+        }
+        _stock = new (Control, Label, Meter)[_sim.Data.Goods.Count];
         for (int g = 0; g < _stock.Length; g++)
         {
-            var cell = new HBoxContainer { TooltipText = _sim.Data.Goods[g].Name, MouseFilter = Control.MouseFilterEnum.Stop };
-            cell.AddThemeConstantOverride("separation", 5);
-            cell.AddChild(Swatch(g));
-            _stock[g] = MakeLabel("0");
-            _stock[g].CustomMinimumSize = new Vector2(34, 0);
-            cell.AddChild(_stock[g]);
-            row.AddChild(cell);
+            int good = g;
+            _stock[g] = Cell(GoodPicture(g, 22), "", 32, Ui.GoodColor(_sim.Data.Goods[g]), () => ToggleStores(good));
+            _stock[g].Cell.Name = $"Good_{_sim.Data.Goods[g].Id}";
+            _toolButtons.Add(((Button)_stock[g].Cell, () => OpenGood == good));
         }
-        _power = MakeLabel("");
-        row.AddChild(_power);
-        _clock = MakeLabel("", Dim);
+        row.AddChild(Ui.Rule());
+        (_, _power, _powerMeter) = Cell(Ui.Picture("power", 22, PowerColor), "Power used, of what the base makes", 42, PowerColor);
+        row.AddChild(Ui.Rule());
+
+        row.AddChild(Ui.Picture("clock", 20, Ui.Dim));
+        _clock = Ui.Text("", 18);
         row.AddChild(_clock);
-        _pause = MakeButton("Pause", () => _main.Paused = !_main.Paused, "Space. Orders still work while paused.", toggle: true);
-        row.AddChild(_pause);
+        bool operation = _sim.State.Outposts > 0;
+        if (operation) row.AddChild(Ui.Picture("flag", 20, Palette.Enemy.Lightened(0.2f)));
+        _outposts = Ui.Text("", 18);
+        _outposts.TooltipText = "Enemy outposts left";
+        _outposts.MouseFilter = Control.MouseFilterEnum.Stop;
+        _outposts.Visible = operation;
+        row.AddChild(_outposts);
+
+        var time = Ui.Spaced(new HBoxContainer(), 2);
+        row.AddChild(time);
+        _pause = Ui.Glyph("Pause", "pause", 18, () => _main.Paused = !_main.Paused, "Pause (Space). Orders still work while paused.", toggle: true);
+        time.AddChild(_pause);
         foreach (float s in Main.Speeds)
         {
-            var b = MakeButton($"{s:0.#}x", () => { _main.Speed = s; _main.Paused = false; }, "[ slower, ] faster", toggle: true);
+            var b = Ui.Button(s == 0.5f ? "½" : $"{s:0}×", () => { _main.Speed = s; _main.Paused = false; }, $"{s:0.#} times speed. [ slower, ] faster", toggle: true);
+            b.ThemeTypeVariation = "Glyph";
+            b.CustomMinimumSize = new Vector2(32, 0);
             _speedButtons.Add((b, s));
-            row.AddChild(b);
+            time.AddChild(b);
         }
-        row.AddChild(MakeButton("Menu", ToggleMenu, "Esc"));
+        row.AddChild(Ui.Glyph("Menu", "menu", 18, ToggleMenu, "Menu (Esc)"));
     }
 
-    void BuildToolPanel(Control root)
+    void BuildMinimap(Control root)
     {
+        var row = Ui.Spaced(new HBoxContainer(), 0);
+        Pin(row, root, 1, 1, Margin, Margin);
+        var back = new PanelContainer { SizeFlagsVertical = Control.SizeFlags.ShrinkEnd };
+        back.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Back, 3, 6));
+        row.AddChild(back);
+        var layers = Ui.Spaced(new VBoxContainer(), 8);
+        back.AddChild(layers);
+        void Layer(string name, string icon, Action toggle, Func<bool> on, string tooltip, string key = "")
+        {
+            var b = Ui.Glyph(name, icon, 24, toggle, tooltip, toggle: true, key);
+            _toolButtons.Add((b, on));
+            layers.AddChild(b);
+        }
+        Layer("LayerSupply", "overlay_supply", () => _main.Overlay.Toggle(), () => _main.Overlay.Visible, "Supply (L): depot ranges, convoy routes and shortages", "L");
+        Layer("LayerNetwork", "overlay_network", () => _main.Network.Toggle(), () => _main.Network.Pinned, "Control network (N): where robots take orders", "N");
+        Layer("LayerDeposits", "overlay_deposits", () => Minimap.Deposits = !Minimap.Deposits, () => Minimap.Deposits, "Ore and oil deposits, on the minimap");
+
+        // A ruler along the map's edge.
+        var ruler = new Control { CustomMinimumSize = new Vector2(14, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        ruler.Draw += () =>
+        {
+            for (int i = 0; i <= 20; i++)
+                ruler.DrawRect(new Rect2(i % 5 == 0 ? 2 : 8, Mathf.Round(i / 20f * (ruler.Size.Y - 1)), i % 5 == 0 ? 12 : 6, 1), Ui.Dim);
+        };
+        row.AddChild(ruler);
+        Minimap = new Minimap(_main, _sim, 264) { Name = "Minimap" };
+        row.AddChild(Minimap);
+    }
+
+    /// <summary>What home is sending, where it arrives, and what is waiting there to be trucked in.</summary>
+    void BuildSupplyPanel(Control root)
+    {
+        var lines = _sim.State.Setup.StrategicSupply;
+        if (lines.Count == 0) return;
         var panel = new PanelContainer();
-        Pin(panel, root, 0, 1, 12);
-        var column = new VBoxContainer();
+        Pin(panel, root, 1, 0, Margin, 0);
+        var column = Ui.Spaced(new VBoxContainer(), 3);
         panel.AddChild(column);
-        column.AddChild(MakeLabel("Build", Dim));
-        var grid = new GridContainer { Columns = 2 };
-        column.AddChild(grid);
-        for (int t = 0; t < _sim.Data.Buildings.Count; t++)
+        var strength = _sim.State.Setup.Economy?.Strength;
+        foreach (var entry in lines.GroupBy(l => l.EntryPoint))
         {
-            var def = _sim.Data.Buildings[t];
-            if (!def.Buildable) continue;
-            int type = t;
-            var b = MakeButton(def.Name, () => _input.SetTool(Tool.Build, type), BuildTooltip(def), toggle: true);
-            if (ModelLibrary.Icon(def.Id) is { } icon)
+            var hub = _sim.Hubs.FirstOrDefault(h => h.EntryPoint == entry.Key);
+            if (hub == null) continue;
+            var place = PlaceName(hub.Id);
+            var title = Ui.Button(place, () =>
             {
-                b.Icon = icon;
-                b.ExpandIcon = true;
-                b.CustomMinimumSize = new Vector2(0, 34);
+                _input.Select(hub.Id);
+                Mode = HudMode.Build;
+                _main.Rig.LookAtPoint(new Vector2(hub.Center.X, hub.Center.Y));
+            }, $"Supplies from home arrive at the {place.ToLowerInvariant()}" + (strength is > 0 ? $" (economy {strength * 100:0}%)" : "") + "\nClick to go there");
+            title.ThemeTypeVariation = "Glyph";
+            title.Icon = Ui.Icon("bld_entry_point", 15);
+            title.Alignment = HorizontalAlignment.Left;
+            title.AddThemeFontSizeOverride("font_size", 14);
+            column.AddChild(title);
+            foreach (var line in entry)
+            {
+                int good = _sim.Data.Good(line.Good);
+                var row = Ui.Spaced(new HBoxContainer(), 7);
+                row.MouseFilter = Control.MouseFilterEnum.Stop;
+                column.AddChild(row);
+                row.AddChild(GoodPicture(good, 17));
+                float rate = line.PerMinute;
+                var coming = Ui.Text($"+{rate:0}", 14);
+                coming.CustomMinimumSize = new Vector2(28, 0);
+                row.AddChild(coming);
+                var meter = new Meter(Ui.GoodColor(_sim.Data.Goods[good]), 52, 4);
+                row.AddChild(meter);
+                var waiting = Ui.Text("", 14);
+                waiting.CustomMinimumSize = new Vector2(26, 0);
+                waiting.HorizontalAlignment = HorizontalAlignment.Right;
+                row.AddChild(waiting);
+                var truck = Ui.Picture("overlay_supply", 16);
+                row.AddChild(truck);
+                _supplyRows.Add(() =>
+                {
+                    bool hauled = _sim.State.Routes.Any(r => r.From == hub.Id && r.Good == good);
+                    waiting.Text = $"{hub.Stock[good]:0}";
+                    waiting.Modulate = hub.Stock[good] >= hub.Capacity - 0.5f ? Ui.Warn : Colors.White;
+                    meter.Set(hub.Stock[good] / hub.Capacity);
+                    truck.Modulate = hauled ? Ui.Health : Ui.Faint;
+                    row.TooltipText = $"{_sim.Data.Goods[good].Name}: {rate:0} a minute from home, {hub.Stock[good]:0} of {hub.Capacity:0} waiting\n"
+                        + (hauled ? "A convoy route collects it" : "No convoy route collects it yet");
+                });
             }
-            b.CustomMinimumSize = new Vector2(158, 0);
-            _toolButtons.Add((b, () => _input.Tool == Tool.Build && _input.BuildType == type));
-            grid.AddChild(b);
         }
-        column.AddChild(MakeLabel("Logistics", Dim));
-        var tools = new HBoxContainer();
-        column.AddChild(tools);
-        void AddTool(string text, Tool tool, string tip, Func<bool> active)
-        {
-            var b = MakeButton(text, () => _input.SetTool(tool), tip, toggle: true);
-            _toolButtons.Add((b, active));
-            tools.AddChild(b);
-        }
-        AddTool("Road", Tool.Road, "R", () => _input.Tool == Tool.Road);
-        AddTool("Convoy route", Tool.RouteFrom, "C", () => _input.Tool is Tool.RouteFrom or Tool.RouteTo);
-        AddTool("Demolish", Tool.Demolish, "Or select a building and press Delete", () => _input.Tool == Tool.Demolish);
-        var overlay = MakeButton("Supply view", () => _main.Overlay.Toggle(), "L. Depot ranges, convoy routes and shortages.", toggle: true);
-        _toolButtons.Add((overlay, () => _main.Overlay.Visible));
-        var network = MakeButton("Network view", () => _main.Network.Toggle(), "N. Control network coverage.", toggle: true);
-        _toolButtons.Add((network, () => _main.Network.Pinned));
-        var views = new HBoxContainer();
-        column.AddChild(views);
-        views.AddChild(overlay);
-        views.AddChild(network);
-    }
-
-    string BuildTooltip(BuildingDef def)
-    {
-        var lines = new List<string> { def.Name, "Cost: " + CostText(_sim.Data.Amounts(def.Cost)) };
-        if (def.Recipe != null)
-        {
-            var r = _sim.Data.Recipe(def.Recipe);
-            string Side(Dictionary<string, float> goods) =>
-                string.Join(" + ", goods.Select(g => $"{g.Value:0.#} {_sim.Data.Goods[_sim.Data.Good(g.Key)].Name.ToLowerInvariant()}"));
-            lines.Add(r.Deposit != null ? $"Extracts {Side(r.Outputs)} every {r.Seconds:0} s (needs a deposit)" : $"{Side(r.Inputs)} → {Side(r.Outputs)} every {r.Seconds:0} s");
-        }
-        if (def.Power.Use > 0) lines.Add($"Uses {def.Power.Use:0.#} power");
-        if (def.Power.Output > 0) lines.Add($"Makes {def.Power.Output:0.#} power" + (def.Power.Fuel != null ? " from fuel" : ""));
-        if (def.Hub != null) lines.Add($"Starts a new base network ({def.Hub.Radius:0} m). Supply it with convoys over roads.\nVehicles within that range refuel from its stock.");
-        if (def.ExtraStoragePerGood > 0) lines.Add($"Adds {def.ExtraStoragePerGood:0} storage for each good");
-        if (def.Produces.Count > 0) lines.Add("Builds vehicles");
-        return string.Join("\n", lines);
-    }
-
-    /// <summary>A vehicle type's fighting figures, as tooltips show them.</summary>
-    public string UnitStatsText(int type)
-    {
-        var s = _sim.Stats.Units[type];
-        var lines = new List<string> { $"Armor {s.Armor:0}   Health {s.MaxHealth:0}" };
-        if (s.Range > 0) lines.Add($"Damage {s.Damage:0} (pierces {s.Piercing:0} armor), {60 / s.Cooldown:0} shots a minute, range {s.Range:0} m");
-        if (_sim.Data.Units[type].Drones is { } rack) lines.Add($"Drones: damage {rack.Damage:0} (pierces {rack.Piercing:0} armor), {rack.FireRate:0} launches a minute, range {rack.Range:0} m");
-        return string.Join("\n", lines);
-    }
-
-    public string CostText(float[] cost)
-    {
-        var parts = cost.Select((v, g) => (v, g)).Where(x => x.v > 0).Select(x => $"{x.v:0.#} {_sim.Data.Goods[x.g].Name.ToLowerInvariant()}").ToList();
-        return parts.Count == 0 ? "nothing" : string.Join(", ", parts);
     }
 
     void BuildMenu(Control root)
     {
         _menu = new PanelContainer { Visible = false };
-        Pin(_menu, root, 0.5f, 0.5f, 0);
+        Pin(_menu, root, 0.5f, 0.5f, 0, 0);
         var column = new VBoxContainer { CustomMinimumSize = new Vector2(280, 0) };
         _menu.AddChild(column);
-        void Item(string text, Action action) => column.AddChild(MakeButton(text, () => { _menu.Visible = false; action(); }));
+        void Item(string text, Action action) => column.AddChild(Ui.Button(text, () => { _menu.Visible = false; action(); }));
         Item("Resume", () => { });
         Item("Save (F5)", () => _main.Save());
         Item("Load (F9)", () => _main.Load());
@@ -312,10 +330,126 @@ public partial class Hud : CanvasLayer
         _onGood = chosen;
         GoodMenu.Clear();
         foreach (int g in Enumerable.Range(0, _sim.Data.Goods.Count).OrderByDescending(g => origin.Stock[g]))
-            GoodMenu.AddItem($"{_sim.Data.Goods[g].Name} ({origin.Stock[g]:0} in stock)", g);
+        {
+            GoodMenu.AddIconItem(Ui.Icon("good_" + _sim.Data.Goods[g].Id, 20), $"{_sim.Data.Goods[g].Name}   {origin.Stock[g]:0}", g);
+            GoodMenu.SetItemIconModulate(GoodMenu.ItemCount - 1, Ui.GoodColor(_sim.Data.Goods[g]));
+        }
         GoodMenu.ResetSize();
         GoodMenu.Position = (Vector2I)GetViewport().GetMousePosition();
         GoodMenu.Popup();
+    }
+
+    // ---- Warnings and alerts ----
+
+    /// <summary>An icon and a count below the top bar. Pressing it selects the vehicles concerned, or goes to the place.</summary>
+    sealed class Warning
+    {
+        public Button Button = null!;
+        public readonly List<int> Units = new();
+        public System.Numerics.Vector2 At;
+        public int Last = -1;
+        public Func<Warning, (int Count, bool Severe, string Text)> Look = null!;
+    }
+
+    void BuildWarnings(Control root)
+    {
+        var column = Ui.Spaced(new VBoxContainer(), 6);
+        Pin(column, root, 0.5f, 0, 0, 62);
+        var row = Ui.Spaced(new HBoxContainer(), 6);
+        row.Alignment = BoxContainer.AlignmentMode.Center;
+        column.AddChild(row);
+        void Add(string name, string icon, Func<Warning, (int, bool, string)> look)
+        {
+            var w = new Warning { Look = look };
+            w.Button = Ui.Glyph(name, icon, 22, () =>
+            {
+                _main.Rig.LookAtPoint(new Vector2(w.At.X, w.At.Y));
+                if (w.Units.Count == 0) return;
+                _input.Select(0);
+                _input.Units.UnionWith(w.Units);
+                Mode = HudMode.Fight;
+            }, "");
+            w.Button.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Back, 10, 4));
+            w.Button.IconAlignment = HorizontalAlignment.Left;
+            w.Button.AddThemeFontSizeOverride("font_size", 18);
+            w.Button.Visible = false;
+            _warnings.Add(w);
+            row.AddChild(w.Button);
+        }
+        static string S(int n) => n == 1 ? "" : "s";
+        Add("WarnFuel", "good_fuel", w =>
+        {
+            // Low, with nowhere to fill up where they are.
+            int empty = Gather(w, (in Unit u) => _sim.IsLowOnFuel(u) && !_sim.CanRefuel(u), (in Unit u) => _sim.IsOutOfFuel(u));
+            return (w.Units.Count, empty > 0, $"Low fuel: {w.Units.Count} vehicle{S(w.Units.Count)}" + (empty == 0 ? "" : $", {empty} out and crawling"));
+        });
+        Add("WarnAmmo", "good_ammunition", w =>
+        {
+            int silent = Gather(w, (in Unit u) => _sim.IsLowOnAmmo(u) && !_sim.CanRearm(u), (in Unit u) => !_sim.CanFire(u));
+            return (w.Units.Count, silent > 0, $"Low ammunition: {w.Units.Count} vehicle{S(w.Units.Count)}" + (silent == 0 ? "" : $", {silent} can't fire"));
+        });
+        Add("WarnNetwork", "overlay_network", w =>
+        {
+            Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.IsOutOfNetwork(u), (in Unit u) => false);
+            return (w.Units.Count, true, $"Out of network: {w.Units.Count} robot{(w.Units.Count == 1 ? " takes" : "s take")} no orders");
+        });
+        Add("WarnBridge", "bridge", w =>
+        {
+            var waiting = _sim.State.Bridges.Where(b => _sim.BridgeNeedsSteel(b)).ToList();
+            if (waiting.Count > 0) w.At = _sim.BridgeCenter(waiting[0]);
+            return (waiting.Count, false, string.Join("\n", waiting.Select(b => $"Bridge repair needs {_sim.RepairCost(b):0} steel at a base")));
+        });
+
+        _alert = Ui.Button("", () => { if (_main.Alerts.Last is { } at) _main.Rig.LookAtPoint(new Vector2(at.X, at.Y)); }, "Go there (J)");
+        _alert.Icon = Ui.Icon("alert", 20);
+        _alert.Modulate = Ui.Alarm;
+        _alert.Visible = false;
+        _alert.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        _alert.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Back, 12, 5, Colors.White));
+        column.AddChild(_alert);
+    }
+
+    delegate bool UnitTest(in Unit u);
+
+    /// <summary>Fills in the vehicles a warning is about; returns how many of them are in the worse state.</summary>
+    int Gather(Warning w, UnitTest counts, UnitTest worse)
+    {
+        w.Units.Clear();
+        int bad = 0;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (!counts(u)) continue;
+            if (w.Units.Count == 0) w.At = u.Pos;
+            w.Units.Add(u.Id);
+            if (worse(u)) bad++;
+        }
+        return bad;
+    }
+
+    void UpdateWarnings()
+    {
+        foreach (var w in _warnings)
+        {
+            var (count, severe, text) = w.Look(w);
+            w.Button.Visible = count > 0;
+            w.Button.Text = $"{count}";
+            if (w.Button.TooltipText != text) w.Button.TooltipText = text;
+            w.Button.Modulate = severe ? Ui.Alarm : Ui.Warn;
+            // Sound when it gets worse, not for what a loaded battle already had.
+            if (w.Last >= 0 && count > w.Last && w.Units.Count > 0) AudioDirector.Current?.Play("ui_alert");
+            w.Last = count;
+        }
+    }
+
+    void UpdateAlert()
+    {
+        var alerts = _main.Alerts;
+        if (alerts.Count > _alerted) AudioDirector.Current?.Play("ui_alert");
+        _alerted = alerts.Count;
+        bool fresh = alerts.Count > 0 && (_sim.State.Tick - alerts.Tick) * BattleSim.TickSeconds < 10;
+        _alert.Text = fresh ? alerts.Text : "";
+        _alert.Visible = fresh;
     }
 
     // ---- Updates ----
@@ -329,219 +463,44 @@ public partial class Hud : CanvasLayer
         if (_now < _nextUpdate) return;
         _nextUpdate = _now + 0.15;
 
-        var selected = _input.SelectedBuilding;
-        var hub = selected is { Owner: Owners.Player, Hub: { } own } ? own : _sim.Hubs.First(h => h.Owner == Owners.Player);
-        _hubName.Text = _sim.Def(hub).Name;
-        for (int g = 0; g < _stock.Length; g++)
-        {
-            _stock[g].Text = $"{hub.Stock[g]:0}";
-            _stock[g].Modulate = hub.Stock[g] >= hub.Capacity - 0.5f ? Warn : hub.Stock[g] < 0.5f ? Dim : Colors.White;
-        }
-        _power.Text = $"Power {hub.PowerDemand:0}/{hub.PowerSupply:0}";
-        _power.Modulate = hub.PowerDemand > hub.PowerSupply + 0.01f ? Warn : Colors.White;
-        int seconds = (int)(_sim.State.Tick * BattleSim.TickSeconds);
-        _clock.Text = $"{seconds / 60:00}:{seconds % 60:00}" + (_sim.State.Outposts > 0 ? $"   Outposts {_sim.OutpostsLeft}" : "");
-        _pause.SetPressedNoSignal(_main.Paused);
-        foreach (var (b, speed) in _speedButtons) b.SetPressedNoSignal(!_main.Paused && _main.Speed == speed);
-        foreach (var (b, active) in _toolButtons) b.SetPressedNoSignal(active());
+        UpdateTopBar();
         if (_sim.State.RoadStalled && _message.Text == "") Message("Road building is waiting for steel");
         else if (_sim.State.RoadQueue.Count > 0 && _message.Text == "" && !Enumerable.Range(0, _sim.State.UnitCount).Any(i => _sim.State.Units[i].BuildJob == BattleSim.RoadJob))
             Message("The planned road is waiting for an engineering vehicle");
         if (_perf.Visible) _perf.Text = _main.PerformanceText();
-        UpdateFuelWarning();
+        UpdateWarnings();
         UpdateAlert();
-        UpdateSelection(selected);
-        UpdateCompanies();
+        foreach (var row in _supplyRows) row();
+        UpdateBar();
+        UpdateStores();
+        UpdateDemolish();
+        foreach (var (b, active) in _toolButtons) b.SetPressedNoSignal(active());
+        if (_company != 0) UpdateRoster();
     }
 
-    void UpdateAlert()
+    void UpdateTopBar()
     {
-        var alerts = _main.Alerts;
-        if (alerts.Count > _alerted) AudioDirector.Current?.Play("ui_alert");
-        _alerted = alerts.Count;
-        bool fresh = alerts.Count > 0 && (_sim.State.Tick - alerts.Tick) * BattleSim.TickSeconds < 10;
-        _alert.Text = fresh ? $"{alerts.Text} (J to look)" : "";
-    }
-
-    /// <summary>Warns about vehicles that are low and have nowhere to fill up where they are.</summary>
-    void UpdateFuelWarning()
-    {
-        int low = 0, empty = 0;
-        for (int i = 0; i < _sim.State.UnitCount; i++)
+        var hub = _input.SelectedBuilding is { Owner: Owners.Player, Hub: { } own } ? own : _sim.Hubs.First(h => h.Owner == Owners.Player);
+        _hubIcon.Texture = Ui.Icon(Ui.BuildingIcon(_sim.Def(hub), _sim.Data), 22);
+        _hubName.Text = PlaceName(hub.Id);
+        for (int g = 0; g < _stock.Length; g++)
         {
-            ref var u = ref _sim.State.Units[i];
-            if (!_sim.IsLowOnFuel(u) || _sim.CanRefuel(u)) continue;
-            low++;
-            if (_sim.IsOutOfFuel(u)) empty++;
+            var (cell, amount, share) = _stock[g];
+            bool full = hub.Stock[g] >= hub.Capacity - 0.5f;
+            amount.Text = $"{hub.Stock[g]:0}";
+            amount.Modulate = full ? Ui.Warn : Colors.White;
+            share.Set(hub.Stock[g] / hub.Capacity);
+            cell.Modulate = hub.Stock[g] < 0.5f ? new Color(1, 1, 1, 0.4f) : Colors.White;
+            cell.TooltipText = $"{_sim.Data.Goods[g].Name}: {hub.Stock[g]:0} of {hub.Capacity:0}" + (full ? " (full)" : "") + "\nClick to see where it is stored";
         }
-        _fuelWarning.Text = low == 0 ? "" : $"Low fuel: {low} vehicle{(low == 1 ? "" : "s")}" + (empty == 0 ? "" : $", {empty} out and crawling");
-
-        int dry = 0, silent = 0;
-        for (int i = 0; i < _sim.State.UnitCount; i++)
-        {
-            ref var u = ref _sim.State.Units[i];
-            if (!_sim.IsLowOnAmmo(u) || _sim.CanRearm(u)) continue;
-            dry++;
-            if (!_sim.CanFire(u)) silent++;
-        }
-        if (dry > 0) _fuelWarning.Text += (_fuelWarning.Text == "" ? "" : "\n") + $"Low ammunition: {dry} vehicle{(dry == 1 ? "" : "s")}" + (silent == 0 ? "" : $", {silent} can't fire");
-        if (_warnedAmmo >= 0 && dry > _warnedAmmo) AudioDirector.Current?.Play("ui_alert");
-        _warnedAmmo = dry;
-        // Sound when it gets worse, not for what a loaded battle already had.
-        if (_warned >= 0 && low > _warned) AudioDirector.Current?.Play("ui_alert");
-        _warned = low;
-
-        int cut = 0;
-        for (int i = 0; i < _sim.State.UnitCount; i++)
-        {
-            ref var u = ref _sim.State.Units[i];
-            if (u.Owner == Owners.Player && _sim.IsOutOfNetwork(u)) cut++;
-        }
-        if (cut > 0) _fuelWarning.Text += (_fuelWarning.Text == "" ? "" : "\n") + $"Out of network: {cut} robot{(cut == 1 ? " takes" : "s take")} no orders";
-    }
-
-    /// <summary>The panel's rows are rebuilt only when what they show changes shape; numbers update in place.</summary>
-    void UpdateSelection(Building? b)
-    {
-        var routes = b == null ? new List<ConvoyRoute>() : _sim.State.Routes.Where(r => r.From == b.Id || r.To == b.Id).ToList();
-        bool launching = _input.Units.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i]));
-        string key = b != null ? $"b{b.Id} {b.Complete} {string.Join(",", routes.Select(r => r.Id))}" : _input.Units.Count > 0 ? (launching ? "units with launchers" : "units") : "";
-        if (key != _selectionKey)
-        {
-            _selectionKey = key;
-            foreach (var c in _selection.GetChildren()) { _selection.RemoveChild(c); c.QueueFree(); }
-            _selectionPanel.Visible = key != "";
-            _updateSelection = b != null ? ShowBuilding(b, routes) : key != "" ? ShowUnits() : null;
-            _selectionPanel.ResetSize();
-        }
-        _updateSelection?.Invoke();
-    }
-
-    Action ShowUnits()
-    {
-        var text = MakeLabel("");
-        _selection.AddChild(text);
-        _selection.AddChild(MakeLabel("Right-click to move or attack, F to attack-move, X to stop", Dim));
-        if (_input.Units.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsEngineer(_sim.State.Units[i])))
-            _selection.AddChild(MakeLabel("Right-click a construction site or planned road to work on it", Dim));
-        if (_input.Units.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i])))
-            _selection.AddChild(MakeButton("Drone strike (G)", () => _input.SetTool(Tool.Strike), "Send a salvo to hunt an area."));
-        return () => text.Text = string.Join("\n", _input.Units.Select(_sim.UnitIndex).Where(i => i >= 0)
-            .GroupBy(i => _sim.State.Units[i].Type).OrderBy(g => g.Key).Select(g => $"{g.Count()} × {_sim.Data.Units[g.Key].Name}{ConditionText(g.ToList())}{FuelText(g.ToList())}"));
-    }
-
-    string ConditionText(List<int> units)
-    {
-        var text = $"   health {units.Average(i => _sim.State.Units[i].Health) * 100:0}%";
-        var armed = units.Where(i => _sim.UsesAmmo(_sim.State.Units[i])).ToList();
-        int cut = units.Count(i => _sim.IsOutOfNetwork(_sim.State.Units[i]));
-        if (cut > 0) text = $"   {cut} out of network" + text;
-        var racks = units.Where(i => _sim.IsLauncher(_sim.State.Units[i])).ToList();
-        if (racks.Count > 0) text += $"   drones {racks.Sum(i => (int)_sim.State.Units[i].Drones)}/{racks.Sum(i => (int)_sim.Stats.Units[_sim.State.Units[i].Type].DroneCapacity)}";
-        var builders = units.Where(i => _sim.IsEngineer(_sim.State.Units[i])).ToList();
-        if (builders.Count > 0) text += $"   {builders.Count(i => _sim.State.Units[i].BuildJob != 0)} of {builders.Count} on a job";
-        var tenders = units.Where(i => _sim.IsTender(_sim.State.Units[i].Type)).ToList();
-        if (tenders.Count > 0) text += $"   load {tenders.Average(i => _sim.LoadShare(_sim.State.Units[i])) * 100:0}%";
-        return armed.Count == 0 ? text : text + $"   ammo {armed.Average(i => _sim.AmmoShare(_sim.State.Units[i])) * 100:0}%";
-    }
-
-    string FuelText(List<int> units)
-    {
-        var burning = units.Where(i => _sim.BurnsFuel(_sim.State.Units[i])).ToList();
-        if (burning.Count == 0) return "";
-        float average = burning.Average(i => _sim.FuelShare(_sim.State.Units[i]));
-        int empty = burning.Count(i => _sim.IsOutOfFuel(_sim.State.Units[i]));
-        int filling = burning.Count(i => _sim.FuelShare(_sim.State.Units[i]) < 0.98f && _sim.CanRefuel(_sim.State.Units[i]));
-        return $"   fuel {average * 100:0}%" + (empty > 0 ? $", {empty} out" : "") + (filling > 0 ? $", {filling} refueling" : "");
-    }
-
-    Action ShowBuilding(Building b, List<ConvoyRoute> routes)
-    {
-        var def = _sim.Def(b);
-        var updates = new List<Action>();
-        var title = MakeLabel(def.Name);
-        title.AddThemeFontSizeOverride("font_size", 20);
-        _selection.AddChild(title);
-        var status = MakeLabel("", Dim);
-        _selection.AddChild(status);
-        if (b.Owner != Owners.Player)
-        {
-            title.Text = "Enemy " + def.Name.ToLowerInvariant();
-            return () => status.Text = $"Health {b.Health * 100:0}%";
-        }
-        updates.Add(() => status.Text = StatusLine(b) + (b.Health < 1 ? $"\nDamaged: health {b.Health * 100:0}%" : ""));
-
-        if (b.Complete && def.Produces.Count > 0)
-        {
-            var row = new HFlowContainer();
-            _selection.AddChild(row);
-            foreach (string id in def.Produces)
-            {
-                int type = _sim.Data.Unit(id);
-                row.AddChild(MakeButton("+ " + _sim.Data.Units[type].Name, () =>
-                {
-                    if (_sim.QueueUnit(b.Id, type, Owners.Player) is { } error) Message(error);
-                }, "Cost: " + CostText(_sim.Stats.UnitCosts[type]) + "\n" + UnitStatsText(type)));
-            }
-            var queue = MakeLabel("", Dim);
-            _selection.AddChild(queue);
-            updates.Add(() => queue.Text = b.Queue.Count == 0 ? "Nothing in the build queue"
-                : $"Building {_sim.Data.Units[b.Queue[0]].Name} ({(b.QueuePaid ? $"{b.QueueProgress * 100:0}%" : "waiting for materials")}), {b.Queue.Count - 1} more queued");
-        }
-
-        if (b.Complete && def.Hub != null)
-        {
-            var trucks = MakeLabel("", Dim);
-            _selection.AddChild(trucks);
-            updates.Add(() => trucks.Text = $"Trucks here: {_sim.CountTrucks(Owners.Player, u => u.Dock == b.Id)}   Idle in all bases: {_sim.CountTrucks(Owners.Player, u => u.Job == TruckJob.None)}");
-            if (def.Hub.Radius > 0) _selection.AddChild(MakeLabel($"Vehicles within {_sim.Stats.Buildings[b.Type].HubRadius:0} m refuel from this stock", Dim));
-            foreach (var r in routes) updates.Add(RouteRow(r, b));
-            _selection.AddChild(MakeButton("New convoy route from here (C)", () => _input.SetTool(Tool.RouteFrom)));
-        }
-        if (def.Buildable) _selection.AddChild(MakeButton("Demolish", () => { _sim.Demolish(b.Id, Owners.Player); _input.Select(0); }, "Delete"));
-        return () => { foreach (var u in updates) u(); };
-    }
-
-    string StatusLine(Building b)
-    {
-        string status = BuildingsView.StatusText(b.Status);
-        status = char.ToUpperInvariant(status[0]) + status[1..];
-        if (!b.Complete) return b.Paid ? $"{status}, {b.Progress * 100:0}%" : $"{status}: needs {CostText(_sim.Stats.Buildings[b.Type].Cost)}";
-        if (_sim.Def(b).Hub != null) return $"Holds up to {b.Capacity:0} of each good";
-        if (_sim.Stats.Buildings[b.Type].Recipe is { } recipe)
-        {
-            if (b.Working) status += $", {b.RecipeProgress * 100:0}%";
-            if (recipe.Deposit != null) status += $" ({_sim.DepositShare(b) * 100:0}% of the site is on the deposit)";
-        }
-        return status;
-    }
-
-    Action RouteRow(ConvoyRoute r, Building shownFor)
-    {
-        var row = new HBoxContainer();
-        _selection.AddChild(row);
-        row.AddChild(Swatch(r.Good));
-        bool outgoing = r.From == shownFor.Id;
-        var other = _sim.FindBuilding(outgoing ? r.To : r.From)!;
-        string place = other.EntryPoint?.Replace('_', ' ') ?? _sim.Def(other).Name;
-        var text = new Label { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        row.AddChild(text);
-        row.AddChild(MakeButton("−", () => _sim.SetRouteTrucks(r.Id, r.Trucks - 1, Owners.Player), "Fewer trucks"));
-        row.AddChild(MakeButton("+", () => _sim.SetRouteTrucks(r.Id, r.Trucks + 1, Owners.Player), "More trucks"));
-        row.AddChild(MakeButton("✕", () => _sim.DeleteRoute(r.Id, Owners.Player), "Remove route"));
-        return () =>
-        {
-            int working = _sim.CountTrucks(Owners.Player, u => u.Route == r.Id);
-            string state = r.Status switch
-            {
-                RouteStatus.NoTrucks => "no idle trucks",
-                RouteStatus.NoRoad => "no road",
-                RouteStatus.OriginEmpty => "nothing to load",
-                RouteStatus.DestinationFull => "destination full",
-                _ => $"{r.Delivered:0} delivered",
-            };
-            text.Text = $"{_sim.Data.Goods[r.Good].Name} {(outgoing ? "to" : "from")} {place}\n{working}/{r.Trucks} trucks, {state}";
-            text.Modulate = r.Status == RouteStatus.Ok ? Colors.White : Warn;
-        };
+        bool overdrawn = hub.PowerDemand > hub.PowerSupply + 0.01f;
+        _power.Text = $"{hub.PowerDemand:0}/{hub.PowerSupply:0}";
+        _power.Modulate = overdrawn ? Ui.Alarm : Colors.White;
+        _powerMeter.Set(hub.PowerSupply > 0 ? hub.PowerDemand / hub.PowerSupply : 0, overdrawn ? Ui.Alarm : PowerColor);
+        int seconds = (int)(_sim.State.Tick * BattleSim.TickSeconds);
+        _clock.Text = $"{seconds / 60:00}:{seconds % 60:00}";
+        _outposts.Text = $"{_sim.OutpostsLeft}";
+        _pause.SetPressedNoSignal(_main.Paused);
+        foreach (var (b, speed) in _speedButtons) b.SetPressedNoSignal(!_main.Paused && _main.Speed == speed);
     }
 }

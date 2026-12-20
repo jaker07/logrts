@@ -63,7 +63,7 @@ public sealed partial class BattleSim
         float bestD = float.MaxValue;
         foreach (var hub in _hubs)
         {
-            if (hub.Owner != owner || !hub.Complete) continue;
+            if (!IsBase(hub, owner)) continue;
             float d = Vector2.DistanceSquared(hub.Center, pos);
             if (d < bestD && CanPay(hub, cost, factor)) { best = hub; bestD = d; }
         }
@@ -82,14 +82,6 @@ public sealed partial class BattleSim
         foreach (var b in State.Buildings)
         {
             if (b.Complete) continue;
-            if (!b.Paid)
-            {
-                var cost = Stats.Buildings[b.Type].Cost;
-                // A new depot isn't part of a base yet, so its materials come from the nearest hub that has them.
-                b.Paid = Def(b).Hub != null ? PayFromNearestHub(b.Center, b.Owner, cost) : b.Hub != null && Pay(b.Hub, cost);
-                b.Status = b.Paid ? BuildingStatus.WaitingForEngineer : b.Hub == null ? BuildingStatus.NoHub : BuildingStatus.WaitingForMaterials;
-                if (!b.Paid) continue;
-            }
             int builders = Builders(b.Id);
             b.Status = builders > 0 ? BuildingStatus.Constructing : BuildingStatus.WaitingForEngineer;
             b.Progress += builders * TickSeconds / Def(b).BuildSeconds;
@@ -116,7 +108,12 @@ public sealed partial class BattleSim
             Produce(hub, hub, 1); // headquarters can build vehicles on its own power
         }
         foreach (var b in State.Buildings)
-            if (b.Complete && b.Hub == null) { b.Status = BuildingStatus.NoHub; b.Working = false; }
+        {
+            if (!b.Complete || b.Hub != null) continue;
+            // A remote mine or well runs on its own power and keeps what it makes until it is collected.
+            if (IsExtractor(b.Type)) RunRecipe(b, Stats.Buildings[b.Type], 1);
+            else { b.Status = BuildingStatus.NoHub; b.Working = false; }
+        }
     }
 
     /// <summary>Moves goods between buildings and the hub's stock within both throughput limits.</summary>
@@ -206,7 +203,7 @@ public sealed partial class BattleSim
             {
                 if (s.Inputs[g] > b.Stock[g] + 1e-4f) inputs = false;
                 // One output with room is enough: a full chemicals tank must not stop fuel production.
-                if (s.Outputs[g] > 0 && b.Stock[g] + s.Outputs[g] <= s.Outputs[g] * Data.Rules.BufferCycles + 1e-3f) room = true;
+                if (s.Outputs[g] > 0 && b.Stock[g] + s.Outputs[g] <= OutputRoom(b, s.Outputs[g]) + 1e-3f) room = true;
             }
             if (!room) { b.Status = BuildingStatus.OutputFull; return; }
             if (!inputs) { b.Status = BuildingStatus.MissingInputs; return; }
@@ -223,9 +220,13 @@ public sealed partial class BattleSim
         {
             if (s.Outputs[g] <= 0) continue;
             float made = recipe.Deposit != null ? Extract(b, g, s.Outputs[g]) : s.Outputs[g];
-            b.Stock[g] = MathF.Min(b.Stock[g] + made, s.Outputs[g] * Data.Rules.BufferCycles);
+            b.Stock[g] = MathF.Min(b.Stock[g] + made, MathF.Max(b.Stock[g], OutputRoom(b, s.Outputs[g])));
         }
     }
+
+    /// <summary>How much of an output a building holds: a remote site, enough to be worth a truck's trip.</summary>
+    float OutputRoom(Building b, float perCycle) =>
+        MathF.Max(perCycle * Data.Rules.BufferCycles, b.Hub == null ? Data.Rules.RemoteStorage : 0);
 
     /// <summary>Share of a mine's footprint that still has ore under it.</summary>
     public float DepositShare(Building b)
@@ -260,6 +261,9 @@ public sealed partial class BattleSim
         if (FindBuilding(buildingId) is not { } b || b.Owner != owner || !b.Complete) return "That building isn't ready";
         if (!Def(b).Produces.Contains(Data.Units[unitType].Id)) return $"{Def(b).Name} can't build that";
         if (b.Queue.Count >= 20) return "The build queue is full";
+        if (b.Hub == null) return "Not connected to a base";
+        if (Shortfall(b.Hub, Stats.UnitCosts[unitType]) is { } lack) return lack;
+        Pay(b.Hub, Stats.UnitCosts[unitType]);
         b.Queue.Add(unitType);
         return null;
     }
@@ -268,18 +272,12 @@ public sealed partial class BattleSim
     {
         if (b.Queue.Count == 0) { b.Working = false; b.Status = BuildingStatus.Idle; return; }
         int type = b.Queue[0];
-        if (!b.QueuePaid)
-        {
-            b.QueuePaid = Pay(hub, Stats.UnitCosts[type]);
-            if (!b.QueuePaid) { b.Working = false; b.Status = BuildingStatus.WaitingForMaterials; return; }
-        }
         b.Working = true;
         b.Status = power < 0.05f ? BuildingStatus.NoPower : BuildingStatus.Working;
         b.QueueProgress += TickSeconds / Data.Units[type].BuildSeconds * s.ProductionSpeed * power;
         if (b.QueueProgress < 1) return;
         b.Queue.RemoveAt(0);
         b.QueueProgress = 0;
-        b.QueuePaid = false;
         int unit;
         if (Stats.Units[type].IsTruck) unit = AddDockedTruck(type, b.Owner, hub);
         else

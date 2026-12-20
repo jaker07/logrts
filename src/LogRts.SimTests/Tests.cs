@@ -26,6 +26,23 @@ public static class Tests
     // - Simulate only as long as the rule needs; anything over a second of real time needs a reason.
     // - When a new test covers an old one, delete the old one.
 
+    public static void EverythingHasItsInterfaceIcon()
+    {
+        // Drawn by the rules in UI_GUIDE.md, section 6. The game would fall back on another picture without a word.
+        string icons = Path.Combine(DataDir, "..", "assets", "ui");
+        foreach (string id in Data.Goods.Select(g => "good_" + g.Id).Concat(Data.Units.Select(u => "unit_" + u.Id)).Concat(Data.Buildings.Where(b => b.Buildable).Select(b => "cat_" + b.Category)))
+            Check(File.Exists(Path.Combine(icons, id + ".svg")), $"no icon {id}.svg");
+        foreach (string svg in Directory.GetFiles(icons, "*.svg"))
+            Check(File.Exists(svg + ".import") && File.ReadAllText(svg + ".import").Contains("importer=\"keep\""), $"{Path.GetFileName(svg)} has no .import file that keeps it as it is");
+    }
+
+    public static void BuildingsYouCanBuildAreInAMenuCategory()
+    {
+        string[] shown = { "base", "extraction", "materials", "arms" };
+        foreach (var def in Data.Buildings.Where(b => b.Buildable))
+            Check(shown.Contains(def.Category), $"{def.Id} has no category the build menu shows ('{def.Category}')");
+    }
+
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
     static void Near(float actual, float expected, float tolerance, string what) =>
         Check(MathF.Abs(actual - expected) <= tolerance, $"{what}: expected {expected}, got {actual}");
@@ -120,16 +137,245 @@ public static class Tests
         Check(shop.Complete, "not finished on time");
     }
 
-    public static void ConstructionWaitsForMaterials()
+    public static void OrdersTakeTheirGoodsAtOnceAndCancellingGivesThemBack()
     {
         var sim = Sandbox();
-        Array.Clear(Hq(sim).Stock);
-        var shop = Place(sim, "machine_shop", HqCell(sim));
-        Run(sim, 60);
-        Check(!shop.Paid && shop.Status == BuildingStatus.WaitingForMaterials, "didn't wait");
+        var hq = Hq(sim);
+        int steel = Data.Good("steel"), shop = Data.Building("machine_shop"), tank = Data.Unit("main_battle_tank");
+        Array.Clear(hq.Stock);
+        Check(sim.BuildingShortfall(shop)?.Contains("steel (need 40, have 0)") == true, $"no reason given: {sim.BuildingShortfall(shop)}");
+        // Goods still at the map edge buy nothing.
+        Array.Fill(sim.Hubs.First(h => h.EntryPoint == "west_road").Stock, 300);
+        Check(sim.BuildingShortfall(shop) != null, "paid for out of an entry point");
+        int n = sim.Map.Size, spot = sim.Map.Nearest(HqCell(sim), 40, i => sim.CheckPlacement(shop, i % n, i / n, Owners.Player)?.StartsWith("Not enough") == true);
+        Check(spot >= 0 && sim.PlaceBuilding(shop, spot % n, spot / n, Owners.Player) != null, "built with nothing");
+
         Fill(sim);
-        Run(sim, 32);
-        Check(shop.Complete, "didn't resume");
+        var site = Place(sim, "machine_shop", HqCell(sim));
+        Near(hq.Stock[steel], 560, 0.01f, "steel once the site is marked out");
+        Near(sim.DemolitionReturns(site)[steel], 600 - hq.Stock[steel], 0.01f, "steel promised for calling it off");
+        Check(sim.Demolish(site.Id, Owners.Player) == null, "couldn't call it off");
+        Near(hq.Stock[steel], 600, 0.01f, "steel after calling it off");
+
+        Fill(sim);
+        Check(sim.UnitShortfall(hq, Data.Unit("engineering_vehicle")) == null, "can't afford an engineer");
+        var plant = Place(sim, "vehicle_plant", HqCell(sim));
+        Run(sim, 52);
+        Fill(sim);
+        Check(sim.QueueUnit(plant.Id, tank, Owners.Player) == null && sim.QueueUnit(plant.Id, tank, Owners.Player) == null, "couldn't queue");
+        Near(hq.Stock[steel], 520, 0.01f, "steel with two tanks on order");
+        Run(sim, 10);
+        Check(plant.QueueProgress > 0 && sim.CancelQueued(plant.Id, 0, Owners.Player) == null, "couldn't cancel a half-built tank");
+        Near(hq.Stock[steel], 560, 0.01f, "steel after cancelling one");
+        Near(sim.DemolitionReturns(plant)[steel], 80, 0.01f, "steel promised for a finished plant (half of 80) with a tank on order (40)");
+        sim.Demolish(plant.Id, Owners.Player);
+        Near(hq.Stock[steel], 640, 0.01f, "steel after demolishing a finished plant");
+        hq.Stock[steel] = 1;
+        Check(sim.QueueUnit(hq.Id, Data.Unit("engineering_vehicle"), Owners.Player) != null && hq.Queue.Count == 0, "queued with nothing");
+    }
+
+    /// <summary>An extractor beyond the base, with a road to it.</summary>
+    static Building RemoteSite(BattleSim sim, string type)
+    {
+        int t = Data.Building(type), n = sim.Map.Size;
+        var def = Data.Buildings[t];
+        int wanted = Data.Good(Data.Recipe(def.Recipe!).Deposit!) + 1;
+        // Mostly on the ore, so that it produces at a fair rate.
+        bool Rich(int i) => Enumerable.Range(0, def.Size[0] * def.Size[1])
+            .Count(k => sim.Map.DepositGood[i + k % def.Size[0] + k / def.Size[0] * n] == wanted) * 2 > def.Size[0] * def.Size[1];
+        int spot = sim.Map.Nearest(HqCell(sim), n, i => sim.CheckPlacement(t, i % n, i / n, Owners.Player) == null
+            && Vector2.Distance(sim.Map.Center(i), Hq(sim).Center) > 200 && Rich(i));
+        Check(spot >= 0 && sim.PlaceBuilding(t, spot % n, spot / n, Owners.Player) == null, $"no remote place for a {type}");
+        var b = sim.State.Buildings[^1];
+        b.Complete = true;
+        var road = sim.PlanRoad(HqCell(sim) + 2 * n, sim.Map.Nearest(sim.Map.Index(b.X - 1, b.Z + b.H / 2), 4, c => sim.Map.Occupant[c] == 0 && sim.Map.Passable(c)));
+        Check(road != null, "no way to the site");
+        foreach (int c in road!) sim.Map.SetRoad(c, RoadKind.Built);
+        return b;
+    }
+
+    public static void RemoteSitesAreCollectedByTheRightTruck()
+    {
+        foreach (var (type, good, carrier) in new[] { ("iron_mine", "iron_ore", "cargo_truck"), ("oil_well", "crude_oil", "fuel_tanker") })
+        {
+            var sim = Sandbox();
+            Fill(sim, 300);
+            var hq = Hq(sim);
+            int g = Data.Good(good);
+            hq.Stock[g] = 0;
+            var site = RemoteSite(sim, type);
+            Check(sim.IsRemote(site), "it belongs to a base");
+            Run(sim, 2);
+            var route = sim.CollectionRoute(site);
+            Check(route != null && route.To == hq.Id && route.Trucks == 1, $"{type}: no route to the nearest base");
+            Run(sim, 4);
+            var hauler = Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.State.Units[i].Route == route!.Id).Select(i => sim.State.Units[i].Type).ToList();
+            Check(hauler.Count == 1 && hauler[0] == Data.Unit(carrier), $"{type}: collected by the wrong vehicle");
+            Run(sim, 240);
+            Check(route!.Delivered >= 10 && hq.Stock[g] >= 10, $"{type}: delivered {route.Delivered}, {route.Status}, {site.Stock[g]} on site");
+        }
+    }
+
+    /// <summary>A steel line from the west road to the headquarters, with plenty waiting to be fetched.</summary>
+    static (BattleSim Sim, ConvoyRoute Line) SteelLine(params (string Type, int Count)[] design)
+    {
+        var sim = Sandbox();
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        entry.Stock[Data.Good("steel")] = 400;
+        Check(sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 2, Owners.Player) == null, "no route");
+        var line = sim.State.Routes[0];
+        foreach (var (type, count) in design)
+            Check(sim.SetDesign(line.Id, Data.Unit(type), count, Owners.Player) == null, $"couldn't design in {count} {type}");
+        return (sim, line);
+    }
+
+    static List<Unit> Members(BattleSim sim, ConvoyRoute line) =>
+        Enumerable.Range(0, sim.State.UnitCount).Select(i => sim.State.Units[i]).Where(u => u.Route == line.Id).ToList();
+
+    public static void ConvoyDesignsNeedACarrierAndStopAtSeven()
+    {
+        var (sim, line) = SteelLine();
+        int truck = Data.Unit("cargo_truck"), tank = Data.Unit("main_battle_tank");
+        Check(sim.SetDesign(line.Id, tank, 1, Owners.Player) != null, "a convoy of nothing but escort");
+        Check(sim.SetDesign(line.Id, Data.Unit("fuel_tanker"), 1, Owners.Player) != null, "a tanker carrying steel");
+        Check(sim.SetDesign(line.Id, truck, 2, Owners.Player) == null && sim.SetDesign(line.Id, tank, 1, Owners.Player) == null, "couldn't design");
+        Check(sim.SetDesign(line.Id, truck, 7, Owners.Player) != null, "eight vehicles allowed");
+        Check(sim.SetDesign(line.Id, truck, 0, Owners.Player) != null, "left an escort with nothing to carry");
+        Run(sim, 2);
+        Check(Members(sim, line).Count == 0, "plain trucks kept serving a designed line");
+        int spare = sim.FreeCount(line, tank), added = 0;
+        while (sim.AddConvoy(line.Id, Owners.Player) == null) added++;
+        Check(added == Math.Min(spare, 4) && Members(sim, line).Count == added * 3, $"{added} convoys from {spare} tanks and 8 trucks");
+        Check(sim.ConvoyShortfall(line)!.Contains(spare <= 4 ? "main battle tank" : "cargo truck"), $"no reason: {sim.ConvoyShortfall(line)}");
+        sim.RemoveConvoy(line.Id, Owners.Player);
+        Check(Members(sim, line).Count == (added - 1) * 3, "a removed convoy kept its vehicles");
+        sim.SetDesign(line.Id, tank, 0, Owners.Player);
+        Check(Members(sim, line).All(u => u.Type == truck) && line.Convoys.Count == added - 1, "the escort wasn't stood down");
+    }
+
+    public static void ConvoysAreReplacedOrShownShort()
+    {
+        var (sim, line) = SteelLine(("cargo_truck", 1), ("main_battle_tank", 1));
+        Check(sim.AddConvoy(line.Id, Owners.Player) == null, "no convoy");
+        int tank = Data.Unit("main_battle_tank");
+        void Lose()
+        {
+            int i = sim.UnitIndex(Members(sim, line).First(u => u.Type == tank).Id);
+            sim.State.Units[i].Health = 0;
+            Run(sim, 2);
+        }
+        Lose();
+        Check(Members(sim, line).Any(u => u.Type == tank) && !line.Short && sim.FullConvoys(line) == 1, "not replaced");
+        for (int i = 0; i < sim.State.UnitCount; i++)
+            if (sim.State.Units[i].Type == tank && sim.State.Units[i].Route == 0) sim.State.Units[i].Company = 1;
+        int i0 = sim.UnitIndex(Members(sim, line).First(u => u.Type == tank).Id);
+        sim.State.Units[i0].Health = 0;
+        bool alarm = false;
+        for (int t = 0; t < 30; t++) { sim.Tick(); alarm |= sim.Events.Any(e => e.Kind == BattleEventKind.ConvoyShort); }
+        Check(alarm && line.Short && sim.FullConvoys(line) == 0, "no alarm for a convoy that can't be made whole");
+        Run(sim, 120);
+        Check(line.Delivered <= 0 && Members(sim, line).All(u => u.Job != TruckJob.ToDestination), "an incomplete convoy set out");
+    }
+
+    public static void ConvoysTravelWholeAndDeliver()
+    {
+        var (sim, line) = SteelLine(("cargo_truck", 2), ("main_battle_tank", 1));
+        sim.AddConvoy(line.Id, Owners.Player);
+        for (int t = 0; t < 3000 && Members(sim, line).All(u => u.Job != TruckJob.ToDestination); t++) sim.Tick();
+        Check(Members(sim, line).Count(u => u.Job == TruckJob.ToDestination) == 3, "didn't leave together");
+        Run(sim, 200);
+        Check(line.Delivered >= 40, $"delivered {line.Delivered}");
+    }
+
+    public static void AttackedConvoyEscortsFightAndTrucksGetClear()
+    {
+        var (sim, line) = SteelLine(("cargo_truck", 2), ("main_battle_tank", 2));
+        Check(sim.AddConvoy(line.Id, Owners.Player) == null, "no convoy");
+        var road = sim.RouteCells(line)!;
+        var trucks = Members(sim, line).Where(u => u.Type == Data.Unit("cargo_truck")).Select(u => u.Id).ToList();
+        Unit Truck(int id) => sim.State.Units[sim.UnitIndex(id)];
+        // Wait for the loaded convoy to be well out on the road, then put an enemy across it ahead.
+        int ahead = 0;
+        for (int t = 0; t < 4000; t++)
+        {
+            sim.Tick();
+            var lead = Truck(trucks[0]);
+            if (lead.Job != TruckJob.ToDestination || lead.Mode != UnitMode.Road || lead.Path == null || lead.PathPos < 4) continue;
+            ahead = Math.Min(lead.Path.Length - 1, lead.PathPos + 22);
+            break;
+        }
+        Check(ahead > 0, "the convoy never got going");
+        var at = sim.Map.Center(Truck(trucks[0]).Path![ahead]);
+        int enemy = Add(sim, "recon_vehicle", Owners.Enemy, at);
+        float before = trucks.Min(id => Vector2.Distance(Truck(id).Pos, at));
+        bool fought = false, fled = false;
+        for (int t = 0; t < 600 && sim.UnitIndex(enemy) >= 0; t++)
+        {
+            sim.Tick();
+            fought |= Members(sim, line).Any(u => u.Type == Data.Unit("main_battle_tank") && u.Order == UnitOrder.AttackMove);
+            fled |= trucks.Any(id => sim.UnitIndex(id) >= 0 && Truck(id).Retreating);
+        }
+        Check(fought, "the escorts didn't counter attack");
+        Check(fled, $"no truck turned back (they were {before:0} m off)");
+        Check(sim.UnitIndex(enemy) < 0, "the attacker survived two tanks");
+        float delivered = line.Delivered;
+        Run(sim, 240);
+        Check(line.Delivered > delivered && !line.Convoys[0].Threatened, $"the convoy didn't carry on: {line.Delivered}, {line.Status}");
+    }
+
+    public static void CompanySupplyLinesCarryFuelAndAmmunitionOutToTheCompany()
+    {
+        var sim = Sandbox();
+        Fill(sim, 500);
+        List<int> Of(string type) => Enumerable.Range(0, sim.State.UnitCount)
+            .Where(i => sim.State.Units[i].Type == Data.Unit(type)).Select(i => sim.State.Units[i].Id).ToList();
+        var tanks = Of("main_battle_tank").Take(3).ToList();
+        var members = tanks.Concat(Of("fuel_tanker").Take(1)).Concat(Of("supply_truck").Take(1)).Concat(Of("recon_vehicle").Take(1)).ToList();
+        Check(sim.FormCompany(1, members, Owners.Player) && sim.CompanyMembers(1, Owners.Player).Count == 6, "no company");
+        Run(sim, 2);
+        var line = sim.CompanyLine(1);
+        Check(line != null && line.From == Hq(sim).Id, "no line from the headquarters");
+        // Out in the field, well beyond the base, and running low.
+        var out_ = Open(sim, Hq(sim).Center + new Vector2(320, 0));
+        for (int k = 0; k < members.Count; k++)
+        {
+            ref var u = ref sim.State.Units[sim.UnitIndex(members[k])];
+            u.Pos = u.PrevPos = Open(sim, out_ + new Vector2(k % 3 * 20, k / 3 * 20));
+            if (tanks.Contains(members[k])) { u.Fuel *= 0.2f; u.Ammo *= 0.2f; }
+        }
+        Check(sim.SetDesign(line!.Id, Data.Unit("cargo_truck"), 1, Owners.Player) != null, "a cargo truck on a company's line");
+        foreach (string type in new[] { "fuel_tanker", "supply_truck", "recon_vehicle" })
+            Check(sim.SetDesign(line.Id, Data.Unit(type), 1, Owners.Player) == null, $"couldn't design in a {type}");
+        Check(sim.AddConvoy(line.Id, Owners.Player) == null && sim.ConvoyMembers(line, line.Convoys[0]).Count == 3, "the company's own vehicles didn't form it");
+        Check(sim.AddConvoy(line.Id, Owners.Player) != null, "a second convoy out of one tanker");
+        var phases = new HashSet<ConvoyPhase>();
+        for (int t = 0; t < 3000 && !(phases.Contains(ConvoyPhase.Delivering) && line.Convoys[0].Phase == ConvoyPhase.AtBase); t++)
+        {
+            sim.Tick();
+            phases.Add(line.Convoys[0].Phase);
+        }
+        Check(phases.Count == 4 && line.Convoys[0].Phase == ConvoyPhase.AtBase, $"got as far as {string.Join(", ", phases)}, now {line.Convoys[0].Phase}");
+        float fuel = tanks.Average(id => sim.FuelShare(Get(sim, id))), ammo = tanks.Average(id => sim.AmmoShare(Get(sim, id)));
+        Check(fuel > 0.7f && ammo > 0.7f, $"tanks left with fuel {fuel:P0}, ammunition {ammo:P0}");
+        sim.Disband(1, Owners.Player);
+        Run(sim, 2);
+        Check(sim.CompanyLine(1) == null && Enumerable.Range(0, sim.State.UnitCount).All(i => sim.State.Units[i].Convoy == 0), "the line outlived its company");
+    }
+
+    public static void RailSupplyFollowsTheHomeEconomy()
+    {
+        SupplySpec[] Roll(float strength, int seed)
+        {
+            var setup = Setup("sandbox");
+            setup.Economy = new EconomySpec { Strength = strength, Seed = seed };
+            return BattleSim.New(Data, setup).State.Setup.StrategicSupply.ToArray();
+        }
+        float Total(SupplySpec[] s) => s.Where(l => l.Good is "steel" or "fuel" or "parts").Sum(l => l.PerMinute);
+        var weak = Roll(0.7f, 5);
+        var strong = Roll(1.3f, 5);
+        Check(new[] { "steel", "fuel", "parts" }.All(g => weak.Any(l => l.Good == g && l.PerMinute > 0)), "a staple isn't sent");
+        Check(Total(strong) > Total(weak) * 1.5f, $"a strong economy sends {Total(strong)}, a weak one {Total(weak)}");
+        Check(Enumerable.Range(1, 8).Select(i => string.Join(",", Roll(1, i).Select(l => l.Good + l.PerMinute))).Distinct().Count() > 4, "the roll hardly varies");
     }
 
     /// <summary>Iron ore in, parts out, with every step fed by the one before it.</summary>
@@ -239,7 +485,7 @@ public static class Tests
         float price = sim.RoadCost(sim.State.RoadQueue.ToArray())[Data.Good("steel")];
         Check(price >= cells * 0.5f && price <= cells * 0.5f * 1.42f, $"price {price} for {cells} cells");
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(from));
-        Run(sim, cells * 2 + 5);
+        Run(sim, cells * 2 + 20); // including the drive out to the work
         Check(sim.Map.RoadCells[to] != 0 && sim.State.RoadQueue.Count == 0, "road not finished");
         Near(400 - Hq(sim).Stock[Data.Good("steel")], price, 1, "steel spent");
     }
@@ -526,6 +772,7 @@ public static class Tests
     public static void AttackOrderChasesAndKills()
     {
         var sim = Sandbox();
+        ClearTrees(sim);
         // Inside coverage, with a truck of our own beside the target to see it.
         var p = FromHq(sim, 40, 0);
         var there = FromHq(sim, 420, 0);
@@ -567,6 +814,62 @@ public static class Tests
         Check(sim.FindBuilding(depot.Id) == null, "the depot still stands");
         Check(sim.State.Routes.Count == 0, "its route still exists");
         Check(sim.Map.Occupant.All(o => o != depot.Id), "the map still shows it");
+    }
+
+    static void MoveTo(BattleSim sim, int id, Vector2 at)
+    {
+        int i = sim.UnitIndex(id);
+        sim.State.Units[i].Pos = sim.State.Units[i].PrevPos = at;
+        Run(sim, 0.6f); // until sight is worked out again
+    }
+
+    public static void FogOfWarRemembersWhatWasLastSeen()
+    {
+        var sim = BattleSim.New(Data, Setup("skirmish"));
+        ClearTrees(sim);
+        var depot = sim.State.Buildings.First(b => b.Owner == Owners.Enemy);
+        for (int i = sim.State.UnitCount - 1; i >= 0; i--)
+            if (sim.State.Units[i].Owner == Owners.Enemy) sim.State.Units[i].Health = 0;
+        Run(sim, 0.6f);
+        int far = sim.Map.CellAt(depot.Center);
+        Check(!sim.CellExplored(far) && !sim.InSight(depot) && sim.State.Memories.Count == 0, "the far side is known from the start");
+        var home = Hq(sim).Center + new Vector2(60, 0);
+        var by = Open(sim, depot.Center + new Vector2(-90, 0));
+
+        // A scout with no guns looks, and leaves.
+        int scout = Add(sim, "engineering_vehicle", Owners.Player, by);
+        int truck = Add(sim, "cargo_truck", Owners.Enemy, Open(sim, by + new Vector2(0, 30)));
+        var stood = Get(sim, truck).Pos;
+        Run(sim, 0.6f);
+        Check(sim.InSight(depot) && sim.State.Memories.Count == 1 && sim.State.Ghosts.Count == 1,
+            $"the scout sees too little: depot {sim.InSight(depot)}, {sim.State.Memories.Count} buildings, {sim.State.Ghosts.Count} vehicles");
+        stood = sim.State.Ghosts.Single().Pos;
+        MoveTo(sim, scout, home);
+        Check(sim.CellExplored(far) && !sim.CellInSight(far), "ground once seen is still lit, or forgotten");
+
+        // Out of sight, things change; what is remembered doesn't.
+        depot.Health = 0.5f;
+        MoveTo(sim, truck, Open(sim, stood + new Vector2(0, -250)));
+        Check(sim.State.Memories[0].Health == 1, "damage out of sight is known");
+        Check(sim.State.Ghosts.Single().Pos == stood, "an unseen vehicle's last known place moved");
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        Check(loaded.CellExplored(far) && loaded.State.Ghosts.Count == 1 && loaded.State.Memories.Count == 1, "the save forgets");
+
+        MoveTo(sim, scout, by);
+        Check(sim.State.Memories[0].Health == 0.5f, "a second look isn't noted");
+        Check(sim.State.Ghosts.All(g => g.Pos != stood), "a vehicle is still remembered where there is none");
+    }
+
+    public static void FogOfWarIsThickerInWoods()
+    {
+        var sim = Bare();
+        var from = FromHq(sim, 420, 0);
+        var at = from + new Vector2(100, 0);
+        Trees(sim, at);
+        Add(sim, "main_battle_tank", Owners.Player, from);
+        Run(sim, 0.6f);
+        Check(!sim.InSight(at), "a wood is seen into as far as open ground");
+        Check(sim.InSight(from + new Vector2(0, 100)), "open ground within sight is dark");
     }
 
     public static void SkirmishSetupPlacesTheEnemy()
@@ -703,6 +1006,7 @@ public static class Tests
     public static void EnemiesNobodySeesAreHidden()
     {
         var sim = Sandbox();
+        ClearTrees(sim);
         var far = FarAfield(sim);
         int enemy = Add(sim, "main_battle_tank", Owners.Enemy, far);
         Run(sim, 1);
@@ -850,7 +1154,8 @@ public static class Tests
             foreach (int id in driven.Keys)
                 if (sim.UnitIndex(id) is >= 0 and var i) driven[id] += Vector2.Distance(sim.State.Units[i].PrevPos, sim.State.Units[i].Pos);
         }
-        int stuck = driven.Count(d => d.Value < 50);
+        // One that parked at the end of its run is not stuck.
+        int stuck = driven.Count(d => d.Value < 50 && sim.UnitIndex(d.Key) is >= 0 and var i && sim.State.Units[i].Mode == UnitMode.Road);
         Check(driven.Count > 20 && stuck == 0, $"{stuck} of {driven.Count} trucks barely moved in a minute");
     }
 
@@ -937,6 +1242,7 @@ public static class Tests
         setup.Forces.Clear();
         var sim = BattleSim.New(Data, setup);
         sim.FullCoverage = true;
+        ClearTrees(sim); // rules are tried on open ground unless a test plants its own
         return sim;
     }
 
@@ -1067,6 +1373,190 @@ public static class Tests
             float shots = MathF.Ceiling(s.MaxHealth / (s.Damage * sim.ArmorFactor(s.Armor, s.Piercing)));
             Check(shots <= s.AmmoCapacity / s.AmmoPerShot, $"{def.Id} needs {shots} shots and carries {s.AmmoCapacity / s.AmmoPerShot}");
         }
+    }
+
+    // ---- Bridges ----
+
+    /// <summary>An empty map with a river dug across open ground and a road over it.</summary>
+    static (BattleSim Sim, Bridge Bridge, int X, int Z) River()
+    {
+        var sim = Bare();
+        var map = sim.Map;
+        int x = map.StartX + 20, z = map.StartZ;
+        for (int cz = z - 30; cz <= z + 30; cz++)
+            for (int cx = x - 8; cx <= x + 8; cx++)
+            {
+                int i = map.Index(cx, cz);
+                map.GroundCells[i] = (byte)(cx >= x - 2 && cx <= x + 2 ? Ground.Water : Ground.Grass);
+                map.Blocked[i] = 0;
+                map.SetRoad(i, RoadKind.None);
+            }
+        map.RebuildCosts();
+        for (int cx = x - 8; cx <= x + 8; cx++) map.SetRoad(map.Index(cx, z), RoadKind.Existing);
+        sim.Tick();
+        return (sim, sim.BridgeAt(map.Index(x, z))!, x, z);
+    }
+
+    static void Shell(BattleSim sim, Bridge bridge, int owner)
+    {
+        var gun = Add(sim, "main_battle_tank", owner, sim.BridgeCenter(bridge) + new Vector2(-90, 30));
+        sim.State.Units[sim.UnitIndex(gun)].Health = 100; // whatever shoots back
+        Check(sim.Attack(new[] { gun }, bridge.Id, owner) == null, "the bridge can't be attacked");
+        for (int i = 0; i < 1200 && !bridge.Down; i++)
+        {
+            sim.State.Units[sim.UnitIndex(gun)].Ammo = 12;
+            sim.Tick();
+        }
+        Check(bridge.Down, "still standing");
+        sim.State.Units[sim.UnitIndex(gun)].Health = 0; // out of the way
+    }
+
+    public static void ARoadOverWaterIsABridgeThatEitherSideCanShootDown()
+    {
+        foreach (int owner in new[] { Owners.Player, Owners.Enemy })
+        {
+            var (sim, bridge, x, z) = River();
+            var map = sim.Map;
+            int mid = map.Index(x, z), verge = map.Index(x, z + 1);
+            Check(map.GroundAt(mid) == Ground.Water && map.Passable(mid) && map.Passable(verge), "the river isn't bridged");
+            Check(sim.BridgeLength(bridge) == 5, $"{sim.BridgeLength(bridge)} cells of road on it");
+            int caught = Add(sim, "recon_vehicle", owner == Owners.Player ? Owners.Enemy : Owners.Player, map.Center(mid));
+            sim.State.Units[sim.UnitIndex(caught)].Health = 100; // only the fall should take it
+            Shell(sim, bridge, owner);
+            Check(!map.Passable(mid) && !map.Passable(verge), "still crossable");
+            sim.Tick();
+            Check(sim.UnitIndex(caught) < 0, "a vehicle on it stayed up in the air");
+        }
+    }
+
+    public static void BridgesEndOnDryLand()
+    {
+        var setup = Setup("sandbox");
+        int ends = 0;
+        foreach (int seed in new[] { setup.Region.Seed, 11, 12, 13, 14 })
+        {
+            setup.Region.Seed = seed;
+            var map = MapGenerator.Generate(setup.Region, Data);
+            for (int c = 0; c < map.RoadCells.Length; c++)
+            {
+                if (map.RoadCells[c] == 0 || map.GroundAt(c) == Ground.Water) continue;
+                int x = c % map.Size, z = c / map.Size;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (!map.InBounds(x + dx, z + dz)) continue;
+                        int n = map.Index(x + dx, z + dz);
+                        if (map.RoadCells[n] == 0 || map.GroundAt(n) != Ground.Water) continue;
+                        ends++;
+                        // Right across the width of the deck, where it comes ashore.
+                        var across = Vector2.Normalize(new Vector2(-dz, dx));
+                        for (float side = -10.5f; side <= 10.5f; side += 3.5f)
+                            Check(map.HeightAt(map.Center(c) + across * side) > MapState.WaterLevel, $"seed {seed}: a bridge ends in water at {x},{z}");
+                    }
+            }
+        }
+        Check(ends > 0, "no bridges to look at");
+    }
+
+    public static void EngineersRepairAFallenBridgeWhenThereIsSteel()
+    {
+        var (sim, bridge, x, z) = River();
+        Shell(sim, bridge, Owners.Enemy);
+        int steel = Data.Good("steel");
+        float cost = sim.RepairCost(bridge);
+        Near(cost, 5 * Data.Rules.Bridge.RepairSteelPerCell, 0.01f, "the price of a fallen bridge");
+        var hq = Hq(sim);
+        hq.Stock[steel] = cost - 1;
+        int engineer = Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(sim.Map.Index(x - 4, z)));
+        Check(sim.AssignBuild(new[] { engineer }, bridge.Id, Owners.Player) == null, "couldn't send an engineer");
+        Run(sim, 5);
+        Check(bridge.Health == 0 && sim.BridgeNeedsSteel(bridge) && hq.Stock[steel] == cost - 1, "repaired without the steel");
+        hq.Stock[steel] = cost + 10;
+        Run(sim, 10);
+        Check(bridge.Down && bridge.Health is > 0 and < 1 && !sim.Map.Passable(sim.Map.Index(x, z)), "usable before it is finished");
+        Near(hq.Stock[steel], 10, 0.01f, "steel left");
+        // Saved half built, it carries on from there.
+        sim = SaveGame.Read(SaveGame.Write(sim), Data);
+        sim.FullCoverage = true;
+        Run(sim, 15);
+        bridge = sim.State.Bridges.Single(b => b.Id == bridge.Id);
+        Check(!bridge.Down && bridge.Health == 1 && sim.Map.Passable(sim.Map.Index(x, z)), "not finished");
+    }
+
+    public static void ConvoysStopAtAFallenBridge()
+    {
+        var (sim, bridge, x, z) = River();
+        var map = sim.Map;
+        // A depot well beyond the river, with its road joined to the bridge and the bridge to the headquarters.
+        var east = Place(sim, "depot", map.Index(x + 24, z), 40);
+        sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(x - 8, z));
+        sim.BuildRoad(map.Index(x + 8, z), map.Index(east.X + 1, east.Z + east.H));
+        foreach (int c in sim.State.RoadQueue) map.SetRoad(c, RoadKind.Built);
+        sim.State.RoadQueue.Clear();
+        Check(sim.RoadConnected(Hq(sim), east), "the depot isn't joined");
+        Shell(sim, bridge, Owners.Enemy);
+        // Another way round may exist on this map; if so it mustn't use the fallen span.
+        var route = sim.RoadConnected(Hq(sim), east);
+        Check(!route, "trucks can still get across");
+    }
+
+    // ---- Trees ----
+
+    static void ClearTrees(BattleSim sim) => Array.ForEach(Enumerable.Range(0, sim.Map.GroundCells.Length).ToArray(), i =>
+    {
+        if (sim.Map.GroundAt(i) == Ground.Forest) sim.Map.GroundCells[i] = (byte)Ground.Grass;
+    });
+
+    /// <summary>Plants or clears one cell.</summary>
+    static void Trees(BattleSim sim, Vector2 at, bool on = true) => sim.Map.GroundCells[sim.Map.CellAt(at)] = (byte)(on ? Ground.Forest : Ground.Grass);
+
+    public static void TreesShortenTheDistanceAVehicleIsNoticedFrom()
+    {
+        var sim = Bare();
+        var from = FromHq(sim, 400, 0);
+        // Clear the ground along the line of sight, then add trees where each case wants them.
+        for (float x = -16; x <= 260; x += 4) Trees(sim, from + new Vector2(x, 0), false);
+        var target = from + new Vector2(150, 0);
+        int scout = Put(sim, "main_battle_tank", from);
+        int foe = Add(sim, "supply_truck", Owners.Enemy, target);
+        float Share() => sim.CoverFactor(from, Get(sim, scout).Type, Get(sim, foe));
+        Near(Share(), 1, 0.001f, "in the open");
+        Trees(sim, from + new Vector2(80, 0));
+        Near(Share(), Data.Rules.Cover.BehindTrees, 0.001f, "behind a tree line");
+        Near(sim.CoverFactor(from, -1, Get(sim, foe), fromAbove: true), 1, 0.001f, "a drone looks over a tree line");
+        Trees(sim, target);
+        Near(Share(), Data.Rules.Cover.InTrees, 0.001f, "among trees");
+        sim.Stats.Units[Get(sim, scout).Type].Scouting = 2;
+        Near(Share(), 1 - (1 - Data.Rules.Cover.InTrees) / 2, 0.001f, "with better scouting");
+        sim.Stats.Units[Get(sim, scout).Type].Scouting = 1;
+        // And it matters: 150 m is inside its sight, but not when the truck is among trees.
+        Check(sim.Stats.Units[Get(sim, scout).Type].Sight is > 160 and < 300, "the case no longer fits the tank's sight");
+        Run(sim, 1);
+        Check(!Get(sim, foe).Spotted, "noticed among trees");
+        Trees(sim, target, false);
+        Trees(sim, from + new Vector2(80, 0), false);
+        Run(sim, 1);
+        Check(Get(sim, foe).Spotted, "not noticed in the open");
+    }
+
+    public static void MapsHaveTreeLinesAndOpenCountry()
+    {
+        var map = Sandbox().Map;
+        int wooded = 0, thin = 0;
+        for (int z = 1; z < map.Size - 1; z++)
+            for (int x = 1; x < map.Size - 1; x++)
+            {
+                if (map.GroundAt(map.Index(x, z)) != Ground.Forest) continue;
+                wooded++;
+                int around = 0;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (map.GroundAt(map.Index(x + dx, z + dz)) == Ground.Forest) around++;
+                if (around <= 4) thin++;
+            }
+        float share = wooded / (float)(map.Size * map.Size);
+        Check(share is > 0.04f and < 0.25f, $"{share:P0} of the map is wooded");
+        Check(thin > wooded / 4, $"only {thin} of {wooded} wooded cells are in lines or small groups");
     }
 
     // ---- Engineering vehicles ----

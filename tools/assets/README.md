@@ -82,6 +82,8 @@ buttons in the showroom to hear each one.
 
 ## Build icons
 
+The interface no longer shows these: it uses drawn icons (see [UI_GUIDE.md](../../UI_GUIDE.md), section 6).
+
 ```powershell
 .\run.ps1 --showroom --icons
 ```

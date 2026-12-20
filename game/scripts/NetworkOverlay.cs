@@ -49,15 +49,16 @@ public partial class NetworkOverlay : Node3D
         var nodes = _sim.Coverage;
         foreach (var (at, radius) in nodes)
         {
-            Add(Disc(_sim.Map, at, radius), tint with { A = 0.13f });
-            Add(LogisticsOverlay.Ring(_sim.Map, at, radius), tint.Lightened(0.35f) with { A = 0.8f });
+            // Clear in the middle, so only the rim says where coverage ends.
+            Add(Glow(_sim.Map, at, radius), tint.Lightened(0.25f));
+            Add(LogisticsOverlay.Ring(_sim.Map, at, radius), tint.Lightened(0.35f) with { A = 0.35f });
         }
         // Links between providers that reach each other's coverage.
         for (int a = 0; a < nodes.Count; a++)
             for (int b = a + 1; b < nodes.Count; b++)
                 if (Vec2.Distance(nodes[a].At, nodes[b].At) < nodes[a].Radius + nodes[b].Radius)
                     Add(LogisticsOverlay.Ribbon(_sim.Map, Enumerable.Range(0, 33).Select(k => Vec2.Lerp(nodes[a].At, nodes[b].At, k / 32f)).ToList(), 1.5f),
-                        tint.Lightened(0.5f) with { A = 0.7f });
+                        tint.Lightened(0.5f) with { A = 0.45f });
     }
 
     void Add(ArrayMesh mesh, Color color)
@@ -65,27 +66,34 @@ public partial class NetworkOverlay : Node3D
         var material = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = color, CullMode = BaseMaterial3D.CullModeEnum.Disabled, NoDepthTest = true,
+            AlbedoColor = color, VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled, NoDepthTest = true,
         };
         AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
 
-    static ArrayMesh Disc(MapState map, Vec2 center, float radius)
+    /// <summary>How far in from the edge the color fades out, as a share of the radius, and how strong it is at the edge.</summary>
+    const float FadeDepth = 0.18f, EdgeAlpha = 0.13f;
+
+    static ArrayMesh Glow(MapState map, Vec2 center, float radius)
     {
-        const int sides = 72, rings = 10;
+        const int sides = 96, rings = 8;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         Vector3 At(int k, int r)
         {
             float a = Mathf.Tau * k / sides;
-            var p = center + new Vec2(Mathf.Cos(a), Mathf.Sin(a)) * radius * r / rings;
+            var p = center + new Vec2(Mathf.Cos(a), Mathf.Sin(a)) * radius * (1 - FadeDepth + FadeDepth * r / rings);
             p = Vec2.Clamp(p, Vec2.Zero, new Vec2(map.WorldSize - 1));
             return LogisticsOverlay.Lifted(map, p);
         }
         for (int r = 0; r < rings; r++)
             for (int k = 0; k < sides; k++)
-                foreach (var v in new[] { At(k, r), At(k, r + 1), At(k + 1, r + 1), At(k, r), At(k + 1, r + 1), At(k + 1, r) })
-                    st.AddVertex(v);
+                foreach (var (i, j) in new[] { (k, r), (k, r + 1), (k + 1, r + 1), (k, r), (k + 1, r + 1), (k + 1, r) })
+                {
+                    float out_ = j / (float)rings;
+                    st.SetColor(new Color(1, 1, 1, EdgeAlpha * out_ * out_));
+                    st.AddVertex(At(i, j));
+                }
         return st.Commit();
     }
 }

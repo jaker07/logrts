@@ -37,11 +37,15 @@ public sealed partial class BattleSim
         _ammo = data.Good("ammunition");
         _strikeDrones = data.Good("strike_drones");
         Map.RebuildCosts();
+        SyncBridges();
         foreach (var b in state.Buildings) _buildingById[b.Id] = b;
         for (int i = 0; i < state.UnitCount; i++) _unitIndex[state.Units[i].Id] = i;
         InitMovement();
         RefreshNetworks();
         BuildCoverage();
+        foreach (var b in state.Buildings)
+            if (b.Complete) _lookouts.Add(b);
+        LookAround();
         _supply = state.Setup.StrategicSupply.Select(s => (
             state.Buildings.Find(b => b.EntryPoint == s.EntryPoint) ?? throw new InvalidDataException($"Strategic supply: unknown entry point '{s.EntryPoint}'"),
             data.Good(s.Good), s.PerMinute / 60 * TickSeconds)).ToArray();
@@ -50,6 +54,7 @@ public sealed partial class BattleSim
     /// <summary>Starts a battle from a battle setup.</summary>
     public static BattleSim New(GameData data, BattleSetup setup)
     {
+        RollSupply(data, setup);
         var map = MapGenerator.Generate(setup.Region, data);
         var state = new BattleState { Setup = setup, Map = map, Rng = new Rng((ulong)setup.Region.Seed) };
 
@@ -109,7 +114,7 @@ public sealed partial class BattleSim
         foreach (var group in setup.Forces.GroupBy(f => (f.Owner, At: f.At ?? (f.Owner == Owners.Player ? 0f : 1f), f.Side)))
         {
             int owner = group.Key.Owner;
-            var spots = sim.SpawnSpots(Along(group.Key.At, group.Key.Side), group.Key.At == 0 && group.Key.Side == 0 ? 48 : 0, 11)
+            var spots = sim.SpawnSpots(Along(group.Key.At, group.Key.Side), group.Key.At == 0 && group.Key.Side == 0 ? 48 : 0, 15)
                 .Where(p => owner == Owners.Player || reach.Reaches(map.CellAt(p))).GetEnumerator();
             foreach (var f in group)
             {
@@ -130,6 +135,25 @@ public sealed partial class BattleSim
         return sim;
     }
 
+    /// <summary>What comes in from home. Until the campaign has an economy to say, it is rolled: how strong the
+    /// economy is sets every rate, and chance which extras are on offer.</summary>
+    static void RollSupply(GameData data, BattleSetup setup)
+    {
+        if (setup.Economy is not { } economy) return;
+        var rules = data.Rules.Supply;
+        var rng = new Rng((ulong)(economy.Seed ?? setup.Region.Seed));
+        if (economy.Strength <= 0) economy.Strength = rng.Range(rules.MinStrength, rules.MaxStrength);
+        var entries = setup.Region.EntryPoints;
+        setup.StrategicSupply = new();
+        foreach (var line in rules.Lines)
+        {
+            bool offered = rng.Range(0, 1) <= line.Chance;
+            float rate = MathF.Round(line.PerMinute * economy.Strength * rng.Range(0.75f, 1.25f));
+            int at = line.Entry >= 0 ? Math.Min(line.Entry, entries.Count - 1) : (int)rng.Range(0, entries.Count - 0.001f);
+            if (offered && entries.Count > 0) setup.StrategicSupply.Add(new SupplySpec { EntryPoint = entries[at].Id, Good = line.Good, PerMinute = rate });
+        }
+    }
+
     public void Tick()
     {
         Events.Clear();
@@ -138,6 +162,7 @@ public sealed partial class BattleSim
         TickSupply();
         TickConstruction();
         TickEngineers();
+        TickBridges();
         TickRoads();
         TickEconomy();
         TickConvoys();
@@ -241,8 +266,10 @@ public sealed partial class BattleSim
                 if (hub.Owner == owner && Vector2.Distance(hub.Center, center) < Stats.Buildings[hub.Type].HubRadius + Stats.Buildings[type].HubRadius)
                     return "Too close to another base or depot";
         }
-        else if (HubCovering(center, owner) == null) return "Must be near a headquarters or depot";
-        return null;
+        else if (!IsExtractor(type) && HubCovering(center, owner) == null) return "Must be near a headquarters or depot";
+        string? lack = null;
+        if (owner == Owners.Player) Payer(type, center, owner, out lack);
+        return lack;
     }
 
     /// <summary>True for a cell that a diagonal road passes beside; building on it could cut the road.</summary>
@@ -262,8 +289,14 @@ public sealed partial class BattleSim
         var b = new Building
         {
             Id = State.NextId++, Type = type, Owner = owner, X = x0, Z = z0, W = def.Size[0], H = def.Size[1],
-            Stock = new float[Data.Goods.Count], Status = BuildingStatus.WaitingForMaterials,
+            Stock = new float[Data.Goods.Count], Status = BuildingStatus.WaitingForEngineer, Paid = true,
         };
+        // The goods are set aside the moment the site is marked out.
+        if (owner == Owners.Player && Payer(type, b.Center, owner, out _) is { } payer)
+        {
+            Pay(payer, Stats.Buildings[type].Cost);
+            b.PaidFrom = payer.Id;
+        }
         State.Buildings.Add(b);
         _buildingById[b.Id] = b;
         Map.Level(x0, z0, b.W, b.H);
@@ -277,11 +310,40 @@ public sealed partial class BattleSim
         return null;
     }
 
+    /// <summary>Why a building can't be demolished, or null.</summary>
+    public string? CheckDemolish(int id, int owner) =>
+        FindBuilding(id) is not { } b || b.Owner != owner ? "No such building" : !Def(b).Buildable ? $"{Def(b).Name} can't be demolished" : null;
+
+    /// <summary>What comes back of a building's own cost: all of it while unfinished, part of it once it stands.</summary>
+    float[] CostReturned(Building b)
+    {
+        var cost = Stats.Buildings[b.Type].Cost;
+        return b.Complete ? cost.Select(v => MathF.Floor(v * Data.Rules.DemolishReturn)).ToArray() : b.PaidFrom != 0 ? cost : new float[cost.Length];
+    }
+
+    /// <summary>The goods that demolishing a building puts back in a base: its own share, and all of what it has on order.</summary>
+    public float[] DemolitionReturns(Building b)
+    {
+        var back = new float[Data.Goods.Count];
+        // With no other base there is nowhere to put them.
+        if (NearestBase(b.Center, b.Owner, h => h != b) == null) return back;
+        void Add(float[] cost) { for (int g = 0; g < back.Length; g++) back[g] += cost[g]; }
+        Add(CostReturned(b));
+        foreach (int type in b.Queue) Add(Stats.UnitCosts[type]);
+        return back;
+    }
+
     public string? Demolish(int id, int owner)
     {
-        if (FindBuilding(id) is not { } b || b.Owner != owner) return "No such building";
-        if (!Def(b).Buildable) return $"{Def(b).Name} can't be demolished";
+        if (CheckDemolish(id, owner) is { } error) return error;
+        var b = FindBuilding(id)!;
+        // Nothing unfinished is lost by calling it off. (What the enemy destroys is.)
+        var hub = b.Hub;
+        var queued = b.Queue.ToList();
+        var paidFrom = FindBuilding(b.PaidFrom);
         RemoveBuilding(b);
+        Refund(paidFrom, b.Center, owner, CostReturned(b));
+        foreach (int type in queued) Refund(hub == b ? null : hub, b.Center, owner, Stats.UnitCosts[type]);
         return null;
     }
 
@@ -433,6 +495,7 @@ public sealed partial class BattleSim
             done++;
         }
         if (done == 0) return;
+        SyncBridges();
         queue.RemoveRange(0, done);
         RoadQueueVersion++;
     }

@@ -14,7 +14,8 @@ icons) are starting points to refine once they're seen in-game.
    that is noise.
 2. **Clean, modern, slightly stylized.** Physically based materials and modern lighting,
    but simplified surfaces, chunky silhouettes, and exaggerated proportions. Think
-   "premium toy model under good lighting," not photoreal and not cartoon.
+   "premium toy model under good lighting," not photoreal and not cartoon. This is for units
+   and buildings. **The landscape aims to look real** (section 10).
 3. **Logistics you can see.** Goods, convoys, depots, and supply state are visible in the
    world, not just in menus. A player should be able to read the economy by looking at
    the map.
@@ -34,7 +35,7 @@ icons) are starting points to refine once they're seen in-game.
 |---|---|
 | Small drones | ~3–4× (must read at default zoom) |
 | Ground robots and large drones | ~1.25× |
-| Vehicles | ~1.25× |
+| Vehicles | ~1.9× (1.25× as modeled, then drawn at 1.5×) |
 | Aircraft | ~1.0–1.2× |
 | Buildings | ~0.75× |
 | Props (crates, barrels) | ~1.25× |
@@ -93,18 +94,22 @@ blue. Nation identity comes from shape language, base paint, and insignia.
 
 ### 4.2 Team colors
 
+On vehicles the team color is laid on at a little over half strength, so that paint and detail show
+through it; buildings carry it in full. (Vehicles are also drawn 1.5 times their listed size.)
+
 - Applied only through a **team mask** (roughly 15–20% of a unit's visible surface,
   favoring top-facing panels so it reads from above).
 - **Player:** Bright blue `#2F80ED`. **Enemy:** Red `#E5484D`. Extra factions (later):
   Purple `#8E4EC6` and White `#F2F2F2`.
-- Team colors are reserved: no other element uses saturated blue or red.
+- Team colors are reserved: no other element in the world uses saturated blue or red. (The interface
+  has a lighter alarm red of its own, see [UI_GUIDE.md](UI_GUIDE.md) section 4.)
 
 ### 4.3 Goods colors and icons
 
 Each good has a color **and** a distinct icon shape. Never rely on color alone. The colors
 appear on cargo crates and containers in the world and in the UI.
 
-| Good | Color | Icon shape (draft) |
+| Good | Color | Icon shape |
 |---|---|---|
 | Crude oil | Black-brown `#3B2F2A` | Droplet |
 | Fuel | Amber `#F2A93B` | Jerry can |
@@ -228,7 +233,24 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 
 ## 10. Terrain and environment
 
-- **Materials:** CC0 PBR sets (Poly Haven, ambientCG), tinted toward a shared palette.
+**The landscape should look realistic**, like good aerial photography of real countryside,
+not a model-railway layout. The benchmark for realism and detail in the terrain and natural
+elements is the look of *Wargame: Red Dragon* (the level of quality only: no art, maps or other
+content is copied from it). This covers ground, water, trees, roads, relief, sky and haze.
+Units and buildings stay slightly stylized and must still stand out from it.
+
+- **Vegetation has leaves.** Trees and bushes have textured, ragged crowns and real bark, in
+  several shapes, sizes and shades. No faceted blobs or smooth cones.
+- **Ground has detail and land use:** fields with visible furrows and edges, meadow, scrub,
+  worn tracks, stones and tufts. No large patches of one flat color.
+- **Water looks like water:** ripples, sky reflection, clear shallows, deeper color midstream,
+  and irregular banks.
+- **Relief is visible:** rolling ground, river valleys and embankments, not a flat board.
+- **Light has depth:** a sky that lights the scene, soft shadows, and haze with distance.
+- **Roads and bridges** show wear: shoulders, wheel tracks, joints, rust and stains.
+
+- **Materials:** CC0 PBR sets (Poly Haven, ambientCG), tinted toward a shared palette. The sets in
+  use are listed in `game/assets/textures/SOURCES.md`.
 - **First biome: industrial / mixed.** Open plains and fields broken up by small towns,
   rail yards, and old, disused factories. Ground tones are muted greens, dry grass, and
   gray-brown earth; built-up areas are faded concrete, rust, and dark asphalt.
@@ -241,7 +263,8 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
     clear lanes for convoys and armies.
   - Rail yards and old factories are scenery for now; their look should leave room for
     rail logistics later.
-- **Terrain stays calmer than units:** lower contrast, lower saturation, larger-scale variation.
+- **Units stay readable against it:** the landscape keeps natural, muted colors and never uses
+  saturated blue or red.
 - **Vegetation and props** are sparse enough not to hide units; trees thin out or fade near
   the cursor if they block the view.
 
@@ -269,16 +292,10 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 
 ## 13. User interface
 
-- **Look:** Flat, modern, dark translucent panels (charcoal at ~85% opacity), thin borders,
-  one accent color (the player team blue), generous spacing.
-- **Fonts:** One clean sans-serif for body text (e.g. Inter, OFL) and one condensed
-  military-flavored face for headings (e.g. Rajdhani or Barlow Condensed, OFL).
-- **Icons:** Monoline, consistent stroke weight, drawn as vector (SVG). Goods icons follow
-  section 4.3.
-- **Build icons:** Rendered automatically from the in-game models (same angle, lighting,
-  and background), not generated separately.
-- **Information density:** Economy information is always one click away; the default HUD
-  shows top-level stockpiles, power, and alerts only.
+The rules for the interface of both layers are in [UI_GUIDE.md](UI_GUIDE.md): layout, colors, type,
+icons, components, states, tooltips, questions and input. In short: white icons on dark translucent
+strips without frames, corner brackets around things to choose, amber for what is on or selected,
+pictures before words, and only the actions that apply now.
 
 ## 14. Generation prompts
 
@@ -385,7 +402,9 @@ in the shader, but warmer concept images would help more.
 - **Regions:** Tinted by controller with semi-transparent fills; crisp borders; front lines
   drawn as a bold, animated edge. Player nation in the team blue, enemies in red, allies and
   neutrals in muted, desaturated tones so the war reads first.
-- **Icons:** The same monoline icon set as the battle UI. Resource and goods icons match
+- **Interface:** The same as in battle: theme, components, colors, font and rules, from
+  [UI_GUIDE.md](UI_GUIDE.md); its section 11 covers the strategic layer.
+- **Icons:** The same set of solid silhouettes as the battle UI. Resource and goods icons match
   section 4.3 exactly, so the two layers feel like one game.
 - **Overlays:** Toggleable map modes (supply throughput, resources, industry, front lines,
   intelligence) that recolor the map rather than piling icons on top of it.
@@ -393,7 +412,8 @@ in the shader, but warmer concept images would help more.
 - **Flags and insignia:** Invented, simple, bold designs (2–3 colors, one emblem) generated
   as vector-friendly images and redrawn as SVG where possible.
 - **Tech tree:** Each technology gets a small illustration in one consistent treatment (for
-  example, a monochrome blueprint-style render of the unit or facility on a dark panel).
+  example, a monochrome blueprint-style render of the unit or facility on a dark panel), shown
+  inside the bracketed slots of the interface.
 - **Portraits and event images (if used):** One consistent painted style, desaturated, with
   original faces only (no likenesses of real people).
 
@@ -406,4 +426,5 @@ in the shader, but warmer concept images would help more.
 | Team colors | Blue (player) vs. red (enemy) |
 | Camouflage | None: flat matte paint plus team-color panels |
 | Second faction's inspiration | Modern Chinese military (invented nation, original designs) |
+| Interface | White icons on dark translucent strips, amber accent, build and fight modes; one style for both layers ([UI_GUIDE.md](UI_GUIDE.md)) |
 | Dismounted troops | None; no infantry models or animation needed |

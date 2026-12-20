@@ -35,8 +35,42 @@ public sealed partial class BattleSim
     /// <summary>Whether one unit can aim at another: with its own eyes, or through the network.</summary>
     bool CanSee(in Unit looker, in Unit target)
     {
-        float sight = Stats.Units[looker.Type].Sight;
-        return Vector2.DistanceSquared(looker.Pos, target.Pos) <= sight * sight || (looker.Linked && target.Shared);
+        return Notices(looker.Pos, Stats.Units[looker.Type].Sight, looker.Type, target) || (looker.Linked && target.Shared);
+    }
+
+    /// <summary>How far trees let a lookout at one place notice a unit, as a share of its usual sight.</summary>
+    /// <param name="lookerType">The looking unit's type, or -1 for a building or a drone.</param>
+    public float CoverFactor(Vector2 from, int lookerType, in Unit target, bool fromAbove = false)
+    {
+        var rules = Data.Rules.Cover;
+        float share = Map.GroundAt(Map.CellAt(target.Pos)) == Ground.Forest ? rules.InTrees
+            : !fromAbove && Screened(from, target.Pos) ? rules.BehindTrees : 1;
+        if (share >= 1) return 1;
+        float hidden = (1 - share) * Stats.Units[target.Type].Concealment / (lookerType < 0 ? 1 : Stats.Units[lookerType].Scouting);
+        return 1 - Math.Clamp(hidden, 0, 0.9f);
+    }
+
+    /// <summary>Is there a wooded cell on the way? Trees right beside the lookout don't count: it sees out between them.</summary>
+    bool Screened(Vector2 from, Vector2 to)
+    {
+        var d = to - from;
+        float length = d.Length();
+        if (length <= 20) return false;
+        var step = d / length;
+        for (float at = 12; at < length - 4; at += MapState.CellSize)
+            if (Map.GroundAt(Map.CellAt(from + step * at)) == Ground.Forest) return true;
+        return false;
+    }
+
+    bool Notices(Vector2 from, float sight, int lookerType, in Unit target, bool fromAbove = false)
+    {
+        float d = Vector2.DistanceSquared(from, target.Pos);
+        if (d > sight * sight) return false;
+        // Close enough that no amount of trees would matter: skip looking for them.
+        float sure = sight * Data.Rules.Cover.InTrees * 0.5f;
+        if (d <= sure * sure) return true;
+        float reach = sight * CoverFactor(from, lookerType, target, fromAbove);
+        return d <= reach * reach;
     }
 
     void BuildCoverage()
@@ -78,7 +112,7 @@ public sealed partial class BattleSim
         }
         foreach (var b in State.Buildings)
         {
-            if (b.Seen) continue;
+            if (b.Seen || b.Owner != Owners.Player) continue;
             float half = Math.Max(b.W, b.H) * MapState.CellSize * 0.5f;
             for (int i = 0; i < State.UnitCount && !b.Seen; i++)
             {
@@ -94,14 +128,14 @@ public sealed partial class BattleSim
                 b.Seen = d.Owner != b.Owner && Vector2.DistanceSquared(d.Pos, b.Center) <= sight * sight;
             }
         }
+        UpdateFog();
     }
 
     void Look(ref Unit u, int reach)
     {
         foreach (var b in _lookouts)
         {
-            float sight = Stats.Buildings[b.Type].Sight;
-            if (b.Owner == u.Owner || Vector2.DistanceSquared(b.Center, u.Pos) > sight * sight) continue;
+            if (b.Owner == u.Owner || !Notices(b.Center, Stats.Buildings[b.Type].Sight, -1, u)) continue;
             u.Spotted = true;
             // The enemy's buildings are always linked; the player's only inside coverage.
             if (b.Owner != Owners.Player || InCoverage(b.Center)) { u.Shared = true; return; }
@@ -109,8 +143,7 @@ public sealed partial class BattleSim
         // Drones carry cameras, so they spot for their side too.
         foreach (var d in State.Drones)
         {
-            float sight = Data.Units[d.Launcher].Drones!.Sight;
-            if (d.Owner == u.Owner || Vector2.DistanceSquared(d.Pos, u.Pos) > sight * sight) continue;
+            if (d.Owner == u.Owner || !Notices(d.Pos, Data.Units[d.Launcher].Drones!.Sight, -1, u, fromAbove: true)) continue;
             u.Spotted = true;
             if (d.Linked) { u.Shared = true; return; }
         }
@@ -121,8 +154,7 @@ public sealed partial class BattleSim
                 {
                     ref var o = ref State.Units[j];
                     if (o.Owner == u.Owner) continue;
-                    float sight = Stats.Units[o.Type].Sight;
-                    if (Vector2.DistanceSquared(o.Pos, u.Pos) > sight * sight) continue;
+                    if (!Notices(o.Pos, Stats.Units[o.Type].Sight, o.Type, u)) continue;
                     u.Spotted = true;
                     if (o.Linked) { u.Shared = true; return; }
                 }

@@ -5,7 +5,7 @@ namespace LogRts.Sim;
 // Unit movement: flow fields for groups, steering around neighbors, and lane-keeping for trucks on roads.
 public sealed partial class BattleSim
 {
-    const float HashCell = 16, LaneOffset = 1.9f, ArriveDistance = 1.5f, DirectRange = 150;
+    const float HashCell = 16, LaneOffset = 2.8f, ArriveDistance = 1.5f, DirectRange = 150;
 
     public readonly FlowFieldCache Fields = new();
 
@@ -46,7 +46,7 @@ public sealed partial class BattleSim
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
-            if (i < 0 || State.Units[i].Owner != owner || Stats.Units[State.Units[i].Type].IsTruck) continue;
+            if (i < 0 || State.Units[i].Owner != owner || OnHaul(State.Units[i])) continue;
             if (IsOutOfNetwork(State.Units[i])) { deaf = true; continue; }
             units.Add(i);
             radius = MathF.Max(radius, Stats.Units[State.Units[i].Type].Radius);
@@ -137,7 +137,7 @@ public sealed partial class BattleSim
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
-            if (i < 0 || State.Units[i].Owner != owner || Stats.Units[State.Units[i].Type].IsTruck) continue;
+            if (i < 0 || State.Units[i].Owner != owner || OnHaul(State.Units[i])) continue;
             ref var u = ref State.Units[i];
             if (IsOutOfNetwork(u)) continue;
             if (u.Resupplying && !onlyTenders) continue;
@@ -352,6 +352,8 @@ public sealed partial class BattleSim
 
         var forward = Direction(u.Heading);
         float speed = s.Speed * SpeedFactor(u);
+        // A convoy drives together, until its carriers have to get away.
+        if (u.Pace > 0 && !u.Retreating && !(u.Convoy != 0 && ConvoyThreatened(u.Route, u.Convoy))) speed = MathF.Min(speed, u.Pace);
         int hx = (int)(u.Pos.X / HashCell), hz = (int)(u.Pos.Y / HashCell);
         for (int z = Math.Max(0, hz - 1); z <= Math.Min(_hashSize - 1, hz + 1); z++)
             for (int x = Math.Max(0, hx - 1); x <= Math.Min(_hashSize - 1, hx + 1); x++)

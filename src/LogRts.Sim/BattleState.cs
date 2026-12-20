@@ -85,6 +85,9 @@ public struct Unit
     // Trucks
     public TruckJob Job;
     public int Route, Dock, CargoGood;
+    /// <summary>Which of its line's designed convoys it belongs to, or 0; and whether it is backing away from an attack.</summary>
+    public int Convoy;
+    public bool Retreating;
     public float Cargo, Timer;
     public int[]? Path;
     public int PathPos;
@@ -94,6 +97,32 @@ public enum BuildingStatus : byte
 {
     Idle, WaitingForMaterials, Constructing, Working, MissingInputs, OutputFull, NoPower, DepositEmpty, NoHub, NoFuel,
     WaitingForEngineer,
+}
+
+public sealed class Bridge
+{
+    public int Id { get; set; }
+    /// <summary>The decked cells, road and verges alike.</summary>
+    public List<int> Cells { get; set; } = new();
+    /// <summary>1 is undamaged, 0 fallen.</summary>
+    public float Health { get; set; } = 1;
+    /// <summary>Can't be crossed: from the moment it falls until it is wholly repaired.</summary>
+    public bool Down { get; set; }
+    /// <summary>The steel for the repair in hand has been paid.</summary>
+    public bool Funded { get; set; }
+    public bool Stalled { get; set; }
+    /// <summary>As the player last saw it.</summary>
+    public float SeenHealth { get; set; } = 1;
+    public bool SeenDown { get; set; }
+}
+
+/// <summary>Where an enemy vehicle was when the player last saw it.</summary>
+public sealed class Ghost
+{
+    public int Id { get; set; }
+    public int Type { get; set; }
+    public System.Numerics.Vector2 Pos { get; set; }
+    public float Heading { get; set; }
 }
 
 public sealed class Building
@@ -110,6 +139,8 @@ public sealed class Building
     public int W { get; set; }
     public int H { get; set; }
     public bool Paid { get; set; }
+    /// <summary>The base whose goods went into it, for giving them back if it is called off; 0 for none.</summary>
+    public int PaidFrom { get; set; }
     public bool Complete { get; set; }
     /// <summary>Construction progress, 0..1.</summary>
     public float Progress { get; set; }
@@ -118,7 +149,6 @@ public sealed class Building
     public bool Working { get; set; }
     public float RecipeProgress { get; set; }
     public List<int> Queue { get; set; } = new();
-    public bool QueuePaid { get; set; }
     public float QueueProgress { get; set; }
     public BuildingStatus Status { get; set; }
     /// <summary>Entry points: which map entry this is.</summary>
@@ -149,6 +179,30 @@ public sealed class ConvoyRoute
     public int Trucks { get; set; }
     public float Delivered { get; set; }
     public RouteStatus Status { get; set; }
+    /// <summary>Set up by itself to collect from a remote mine or well.</summary>
+    public bool Auto { get; set; }
+    /// <summary>The vehicle types of one convoy, one entry per vehicle. Empty for a line run by plain trucks.</summary>
+    public List<int> Design { get; set; } = new();
+    public List<Convoy> Convoys { get; set; } = new();
+    /// <summary>Some convoy has places nothing is free to fill.</summary>
+    public bool Short { get; set; }
+    /// <summary>The company a line supplies, or 0. Such a line has no destination building and no single good.</summary>
+    public int Company { get; set; }
+}
+
+/// <summary>How far a company's convoy has got on its run.</summary>
+public enum ConvoyPhase : byte { AtBase, Out, Delivering, Back }
+
+public sealed class Convoy
+{
+    public int Id { get; set; }
+    public bool Threatened { get; set; }
+    /// <summary>Where it was first attacked, and where the nearest attacker is now.</summary>
+    public Vector2 Anchor { get; set; }
+    public Vector2 ThreatAt { get; set; }
+    public float Quiet { get; set; }
+    public ConvoyPhase Phase { get; set; }
+    public float Waited { get; set; }
 }
 
 /// <summary>Everything that changes during a battle. Saving a battle is saving this.</summary>
@@ -161,6 +215,12 @@ public sealed class BattleState
     public MapState Map { get; set; } = new();
     public Unit[] Units { get; set; } = Array.Empty<Unit>();
     public int UnitCount { get; set; }
+    public List<Bridge> Bridges { get; set; } = new();
+    /// <summary>One per map cell: 1 where the player has ever had sight.</summary>
+    public byte[] Explored { get; set; } = Array.Empty<byte>();
+    /// <summary>Enemy vehicles and buildings as the player last saw them.</summary>
+    public List<Ghost> Ghosts { get; set; } = new();
+    public List<Building> Memories { get; set; } = new();
     public List<Building> Buildings { get; set; } = new();
     public List<ConvoyRoute> Routes { get; set; } = new();
     /// <summary>Road cells waiting to be built, in order.</summary>

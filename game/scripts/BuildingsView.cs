@@ -10,6 +10,7 @@ public partial class BuildingsView : Node3D
 {
     BattleSim _sim = null!;
     readonly Dictionary<int, (Node3D Model, Label3D Label)> _nodes = new();
+    readonly List<Building> _shown = new();
 
     public BuildingsView() { }
     public BuildingsView(BattleSim sim) => _sim = sim;
@@ -33,7 +34,14 @@ public partial class BuildingsView : Node3D
 
     public void Refresh(int selected)
     {
+        // The player's own as they are; the enemy's as they were last seen.
+        _shown.Clear();
         foreach (var b in _sim.State.Buildings)
+            if (b.Owner == Owners.Player) _shown.Add(b);
+        foreach (var memory in _sim.State.Memories)
+            if (!_sim.InSight(memory)) _shown.Add(memory);
+            else if (_sim.FindBuilding(memory.Id) is { } live) _shown.Add(live);
+        foreach (var b in _shown)
         {
             var def = _sim.Def(b);
             if (!_nodes.TryGetValue(b.Id, out var node))
@@ -50,16 +58,16 @@ public partial class BuildingsView : Node3D
                 AddChild(node.Label);
                 _nodes[b.Id] = node;
             }
-            node.Model.Visible = node.Label.Visible = _sim.IsVisible(b);
             node.Model.Scale = new Vector3(1, b.Complete ? 1 : Mathf.Max(0.06f, b.Progress), 1);
             string name = b.EntryPoint == null ? def.Name : $"{def.Name} ({b.EntryPoint.Replace('_', ' ')})";
             if (b.Owner == Owners.Enemy) name = "Enemy " + name.ToLowerInvariant();
             string text = !b.Complete ? (b.Status == BuildingStatus.Constructing ? $"{name}\n{b.Progress * 100:0}%" : $"{name}\n{StatusText(b.Status)}") : IsProblem(b.Status) && b.Owner == Owners.Player ? $"{name}\n{StatusText(b.Status)}" : name;
+            if (!_sim.InSight(b)) text += "\n(last seen)";
             if (node.Label.Text != text) node.Label.Text = text;
             node.Label.Modulate = b.Id == selected ? new Color(0.65f, 0.85f, 1) : b.Owner == Owners.Enemy ? new Color(1, 0.55f, 0.55f) : IsProblem(b.Status) ? new Color(1, 0.83f, 0.4f) : new Color(0.92f, 0.92f, 0.9f);
         }
-        if (_nodes.Count == _sim.State.Buildings.Count) return;
-        foreach (int id in _nodes.Keys.Where(id => _sim.FindBuilding(id) == null).ToList())
+        if (_nodes.Count == _shown.Count) return;
+        foreach (int id in _nodes.Keys.Where(id => !_shown.Exists(b => b.Id == id)).ToList())
         {
             _nodes[id].Model.QueueFree();
             _nodes[id].Label.QueueFree();

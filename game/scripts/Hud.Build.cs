@@ -1,0 +1,435 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using LogRts.Sim;
+
+namespace LogRts.Game;
+
+// Build mode: the palette of buildings, one group at a time, and the panel for a selected building.
+public partial class Hud
+{
+    static readonly (string Id, string Name)[] Categories =
+        { ("base", "Base: storage and power"), ("extraction", "Mines and wells"), ("materials", "Materials"), ("arms", "Arms and vehicles") };
+
+    string _category = Categories[0].Id;
+    /// <summary>The building whose recipe is spelled out beside the palette: the last one pointed at.</summary>
+    int _described = -1;
+
+    void BuildCategories(Container into)
+    {
+        var groups = Ui.Spaced(new VBoxContainer(), 2);
+        groups.Alignment = BoxContainer.AlignmentMode.Center;
+        into.AddChild(groups);
+        foreach (var (id, name) in Categories)
+        {
+            var b = Ui.Glyph($"Category_{id}", $"cat_{id}", 28, () =>
+            {
+                if (_category != id) _described = -1;
+                _category = id;
+                if (_input.BuildingId != 0 || _input.RouteId != 0) _input.Select(0);
+                _nextUpdate = 0;
+            }, name, toggle: true);
+            _toolButtons.Add((b, () => _category == id && _buildPane.Key.StartsWith("palette")));
+            groups.AddChild(b);
+        }
+        into.AddChild(Ui.Rule());
+    }
+
+    /// <summary>The right end of the bar: the tools along the bottom, and above them whatever goes with the selection.</summary>
+    void BuildTools(Container into)
+    {
+        into.AddChild(Ui.Rule());
+        var column = Ui.Spaced(new VBoxContainer(), 6);
+        column.CustomMinimumSize = new Vector2(172, 0);
+        into.AddChild(column);
+        _sidePane.Box = Ui.Spaced(new HBoxContainer(), 0);
+        _sidePane.Box.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        column.AddChild(_sidePane.Box);
+        var tools = Ui.Spaced(new HBoxContainer(), 8);
+        tools.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
+        column.AddChild(tools);
+        void AddTool(string name, string icon, Tool tool, string tip, string key, Func<bool> active)
+        {
+            var b = Ui.Glyph(name, icon, 30, () => _input.SetTool(active() ? Tool.None : tool), tip, toggle: true, key);
+            _toolButtons.Add((b, active));
+            tools.AddChild(b);
+        }
+        AddTool("ToolRoad", "road", Tool.Road, "Build a road (R)", "R", () => _input.Tool == Tool.Road);
+        AddTool("ToolRoute", "route", Tool.RouteFrom, "Set up a convoy route (C)", "C", () => _input.Tool is Tool.RouteFrom or Tool.RouteTo);
+        AddTool("ToolDemolish", "bulldozer", Tool.Demolish, "Demolish. Or select a building and press Delete", "", () => _input.Tool == Tool.Demolish);
+    }
+
+    // ---- Shared pieces ----
+
+    /// <summary>What something costs, as icons and amounts. Amounts that can't be paid turn red.</summary>
+    Action CostRow(Container into, float[] cost, Func<int, bool> lacking, int size = 13)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 2);
+        row.Alignment = BoxContainer.AlignmentMode.Center;
+        into.AddChild(row);
+        var amounts = new List<(int Good, Label Label)>();
+        for (int g = 0; g < cost.Length; g++)
+        {
+            if (cost[g] <= 0) continue;
+            row.AddChild(GoodPicture(g, size));
+            var l = Ui.Text($"{cost[g]:0.#} ", size);
+            row.AddChild(l);
+            amounts.Add((g, l));
+        }
+        return () => { foreach (var (g, l) in amounts) l.Modulate = lacking(g) ? Ui.Alarm : Colors.White; };
+    }
+
+    /// <summary>A building's picture, with what it makes in the corner.</summary>
+    Control BuildingPicture(BuildingDef def, int height)
+    {
+        var picture = Ui.Picture(Ui.BuildingIcon(def, _sim.Data), height);
+        picture.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        if (def.Recipe == null) return picture;
+        var badge = GoodPicture(_sim.Data.Good(_sim.Data.Recipe(def.Recipe).Outputs.First().Key), height * 2 / 5);
+        picture.AddChild(badge);
+        badge.Position = new Vector2(height + 1, -2);
+        return picture;
+    }
+
+    void RecipeRow(Container into, BuildingDef def)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 5);
+        into.AddChild(row);
+        void Goods(Dictionary<string, float> goods)
+        {
+            foreach (var (good, amount) in goods)
+            {
+                row.AddChild(GoodPicture(_sim.Data.Good(good), 20));
+                row.AddChild(Ui.Text($"{amount:0.#}", 15));
+            }
+        }
+        void Power(string text)
+        {
+            row.AddChild(Ui.Picture("power", 18, PowerColor));
+            row.AddChild(Ui.Text(text, 15));
+        }
+        if (def.Recipe != null)
+        {
+            var r = _sim.Data.Recipe(def.Recipe);
+            if (r.Deposit != null) row.AddChild(Ui.Picture("overlay_deposits", 20, Ui.Dim));
+            Goods(r.Inputs);
+            row.AddChild(Ui.Picture("arrow", 16, Ui.Dim));
+            Goods(r.Outputs);
+            row.AddChild(Ui.Picture("clock", 16, Ui.Dim));
+            row.AddChild(Ui.Text($"{r.Seconds:0}s", 15));
+        }
+        if (def.Power.Fuel != null)
+        {
+            row.AddChild(GoodPicture(_sim.Data.Good(def.Power.Fuel), 20));
+            row.AddChild(Ui.Picture("arrow", 16, Ui.Dim));
+        }
+        if (def.Power.Output > 0) Power($"+{def.Power.Output:0.#}");
+        if (def.Power.Use > 0) Power($"−{def.Power.Use:0.#}");
+    }
+
+    /// <summary>A small label in a top corner of a slot.</summary>
+    static Label Corner(Control slot, string text, int size = 14, bool left = false)
+    {
+        var l = Ui.Text(text, size);
+        slot.AddChild(l);
+        l.AnchorLeft = l.AnchorRight = left ? 0 : 1;
+        l.GrowHorizontal = left ? Control.GrowDirection.End : Control.GrowDirection.Begin;
+        l.OffsetLeft = l.OffsetRight = left ? 8 : -8;
+        l.OffsetTop = 4;
+        return l;
+    }
+
+    // ---- The palette ----
+
+    Action ShowPalette(Container into)
+    {
+        var updates = new List<Action>();
+        var tiles = Ui.Spaced(new HBoxContainer(), 8);
+        into.AddChild(tiles);
+        for (int t = 0; t < _sim.Data.Buildings.Count; t++)
+        {
+            var def = _sim.Data.Buildings[t];
+            if (!def.Buildable || def.Category != _category) continue;
+            int type = t;
+            bool Placing() => _input.Tool == Tool.Build && _input.BuildType == type;
+            var (b, column) = Ui.Slot($"Build_{def.Id}", new Vector2(116, 0), () => _input.SetTool(Placing() ? Tool.None : Tool.Build, type), toggle: true);
+            b.MouseEntered += () => { _described = type; _nextUpdate = 0; };
+            column.AddThemeConstantOverride("separation", 8);
+            var picture = BuildingPicture(def, 48);
+            column.AddChild(picture);
+            var name = Ui.Text(def.Name, 14);
+            name.HorizontalAlignment = HorizontalAlignment.Center;
+            column.AddChild(name);
+            List<string> missing = new();
+            var cost = CostRow(column, _sim.Stats.Buildings[type].Cost, g => missing.Contains(_sim.Data.Goods[g].Name.ToLowerInvariant()));
+            tiles.AddChild(b);
+            string tip = BuildTooltip(def);
+            updates.Add(() =>
+            {
+                missing = _sim.MissingGoods(type);
+                cost();
+                b.Disabled = missing.Count > 0;
+                // The cost still has to be read, so only the picture fades.
+                picture.Modulate = b.Disabled ? Ui.Faint : Colors.White;
+                string wanted = missing.Count == 0 ? tip : _sim.BuildingShortfall(type) + "\n\n" + tip;
+                if (b.TooltipText != wanted) b.TooltipText = wanted;
+                b.SetPressedNoSignal(Placing());
+            });
+            if (_described < 0) _described = type;
+        }
+        return () => { foreach (var u in updates) u(); };
+    }
+
+    /// <summary>What the building last pointed at in the palette does.</summary>
+    Action ShowDescribed(Container into)
+    {
+        var about = Ui.Spaced(new VBoxContainer(), 6);
+        about.CustomMinimumSize = new Vector2(300, 0);
+        about.Alignment = BoxContainer.AlignmentMode.Center;
+        into.AddChild(about);
+        int shown = -1;
+        return () =>
+        {
+            if (_input.Tool == Tool.Build) _described = _input.BuildType;
+            if (shown == _described) return;
+            shown = _described;
+            Ui.Clear(about);
+            var def = _sim.Data.Buildings[shown];
+            about.AddChild(Ui.Text(def.Name, 19));
+            RecipeRow(about, def);
+            string note = def.Hub != null ? "Starts a new base, supplied by road" : def.ExtraStoragePerGood > 0 ? $"+{def.ExtraStoragePerGood:0} storage for each good"
+                : def.Produces.Count > 0 ? "Builds vehicles" : def.Recipe != null && _sim.Data.Recipe(def.Recipe).Deposit != null ? "Place on a deposit" : "";
+            if (note != "") about.AddChild(Ui.Text(note, 14, Ui.Dim));
+        };
+    }
+
+    string BuildTooltip(BuildingDef def)
+    {
+        var lines = new List<string> { def.Name, "Cost: " + CostText(_sim.Data.Amounts(def.Cost)) };
+        if (def.Recipe != null)
+        {
+            var r = _sim.Data.Recipe(def.Recipe);
+            string Side(Dictionary<string, float> goods) =>
+                string.Join(" + ", goods.Select(g => $"{g.Value:0.#} {_sim.Data.Goods[_sim.Data.Good(g.Key)].Name.ToLowerInvariant()}"));
+            lines.Add(r.Deposit != null ? $"Extracts {Side(r.Outputs)} every {r.Seconds:0} s (needs a deposit).\nMay be built away from every base: trucks then carry the output in." : $"{Side(r.Inputs)} → {Side(r.Outputs)} every {r.Seconds:0} s");
+        }
+        if (def.Power.Use > 0) lines.Add($"Uses {def.Power.Use:0.#} power");
+        if (def.Power.Output > 0) lines.Add($"Makes {def.Power.Output:0.#} power" + (def.Power.Fuel != null ? " from fuel" : ""));
+        if (def.Hub != null) lines.Add($"Starts a new base network ({def.Hub.Radius:0} m). Supply it with convoys over roads.\nVehicles within that range refuel from its stock.");
+        if (def.ExtraStoragePerGood > 0) lines.Add($"Adds {def.ExtraStoragePerGood:0} storage for each good");
+        if (def.Produces.Count > 0) lines.Add("Builds vehicles");
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>A vehicle type's fighting figures, as tooltips show them.</summary>
+    public string UnitStatsText(int type)
+    {
+        var s = _sim.Stats.Units[type];
+        var lines = new List<string> { $"Armor {s.Armor:0}   Health {s.MaxHealth:0}" };
+        if (s.Range > 0) lines.Add($"Damage {s.Damage:0} (pierces {s.Piercing:0} armor), {60 / s.Cooldown:0} shots a minute, range {s.Range:0} m");
+        if (_sim.Data.Units[type].Drones is { } rack) lines.Add($"Drones: damage {rack.Damage:0} (pierces {rack.Piercing:0} armor), {rack.FireRate:0} launches a minute, range {rack.Range:0} m");
+        return string.Join("\n", lines);
+    }
+
+    public string CostText(float[] cost)
+    {
+        var parts = cost.Select((v, g) => (v, g)).Where(x => x.v > 0).Select(x => $"{x.v:0.#} {_sim.Data.Goods[x.g].Name.ToLowerInvariant()}").ToList();
+        return parts.Count == 0 ? "nothing" : string.Join(", ", parts);
+    }
+
+    // ---- A selected building ----
+
+    Action ShowBuilding(Container into, Building b, List<ConvoyRoute> routes)
+    {
+        var def = _sim.Def(b);
+        var updates = new List<Action>();
+        Action all = () => { foreach (var u in updates) u(); };
+        var main = Ui.Spaced(new VBoxContainer(), 7);
+        // A plant with everything on offer and a queue has to fit the bar as well.
+        main.CustomMinimumSize = new Vector2(def.Produces.Count > 4 ? 186 : 232, 0);
+        main.Alignment = BoxContainer.AlignmentMode.Center;
+        into.AddChild(main);
+        var head = Ui.Spaced(new HBoxContainer(), def.Recipe == null ? 12 : 30);
+        main.AddChild(head);
+        head.AddChild(BuildingPicture(def, 44));
+        var words = Ui.Spaced(new VBoxContainer(), 1);
+        head.AddChild(words);
+        words.AddChild(Ui.Text(b.Owner == Owners.Player ? PlaceName(b.Id) : "Enemy " + def.Name.ToLowerInvariant(), 19));
+        var status = Ui.Text("", 13, Ui.Dim);
+        words.AddChild(status);
+        bool own = b.Owner == Owners.Player;
+        updates.Add(StatRow(main, "health", Ui.Health, () => b.Health < 1 || !own ? (b.Health, $"{b.Health * 100:0}%", b.Health < 0.5f ? 1 : 0) : null));
+        if (!own) return all;
+
+        var work = new Meter(Ui.Accent, 0, 4);
+        main.AddChild(work);
+        updates.Add(() =>
+        {
+            status.Text = StatusLine(b);
+            status.Modulate = b.Status is BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing ? Ui.Dim : Ui.Warn;
+            work.Visible = !b.Complete || b.Working;
+            work.Set(b.Complete ? b.RecipeProgress : b.Progress);
+        });
+        if (def.Recipe != null || def.Power.Use > 0 || def.Power.Fuel != null) RecipeRow(main, def);
+
+        var tools = Ui.Spaced(new HBoxContainer(), 6);
+        main.AddChild(tools);
+        if (b.Complete && def.Hub != null)
+        {
+            tools.MouseFilter = Control.MouseFilterEnum.Stop;
+            tools.AddChild(Ui.Picture("unit_cargo_truck", 16));
+            var trucks = Ui.Text("", 15);
+            tools.AddChild(trucks);
+            updates.Add(() =>
+            {
+                int here = _sim.CountTrucks(Owners.Player, u => u.Dock == b.Id), idle = _sim.CountTrucks(Owners.Player, u => u.Job == TruckJob.None);
+                trucks.Text = $"{here}";
+                tools.TooltipText = $"Trucks here: {here}. Idle in all bases: {idle}"
+                    + (def.Hub.Radius > 0 ? $"\nVehicles within {_sim.Stats.Buildings[b.Type].HubRadius:0} m refuel from this stock" : "");
+            });
+            tools.AddChild(Ui.Glyph("NewRoute", "route", 24, () => _input.SetTool(Tool.RouteFrom), "New convoy route from here (C)"));
+        }
+        if (def.Buildable)
+            tools.AddChild(Ui.Glyph("Demolish", "bulldozer", 24, () => _input.AskDemolish(b.Id), "Demolish (Delete)"));
+
+        if (b.Complete && def.Produces.Count > 0) Production(into, b, updates);
+
+        bool collected = _sim.IsExtractor(b.Type) && _sim.IsRemote(b);
+        if (!collected && (!b.Complete || def.Hub == null || routes.Count == 0)) return all;
+        into.AddChild(Ui.Rule());
+        var scroll = new ScrollContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        into.AddChild(scroll);
+        var list = Ui.Spaced(new VBoxContainer(), 4);
+        list.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        scroll.AddChild(list);
+        if (collected)
+        {
+            int good = Array.FindIndex(_sim.Stats.Buildings[b.Type].Outputs, o => o > 0);
+            var note = Ui.Text("", 14, Ui.Dim);
+            list.AddChild(note);
+            string carrier = _sim.Data.Goods[good].Carrier == null ? "cargo trucks" : "fuel tankers";
+            updates.Add(() => note.Text = $"Away from every base: {b.Stock[good]:0} waiting for {carrier}");
+        }
+        if (b.Complete) foreach (var r in routes) updates.Add(RouteRow(list, r, b));
+        return all;
+    }
+
+    /// <summary>Vehicles to order.</summary>
+    void Production(Container into, Building b, List<Action> updates)
+    {
+        var def = _sim.Def(b);
+        into.AddChild(Ui.Rule());
+        var grid = Ui.Spaced(new GridContainer { Columns = def.Produces.Count > 4 ? 5 : 2 }, 6);
+        into.AddChild(grid);
+        foreach (string id in def.Produces)
+        {
+            int type = _sim.Data.Unit(id);
+            var price = _sim.Stats.UnitCosts[type];
+            var (order, column) = Ui.Slot($"Order_{id}", new Vector2(96, 76), () =>
+            {
+                if (_sim.QueueUnit(b.Id, type, Owners.Player) is { } error) Message(error);
+                _nextUpdate = 0;
+            });
+            var picture = Ui.Picture(Ui.UnitIcon(_sim.Data.Units[type]), 28);
+            column.AddThemeConstantOverride("separation", 7);
+            column.AddChild(picture);
+            var cost = CostRow(column, price, g => b.Hub == null || b.Hub.Stock[g] < price[g], 12);
+            grid.AddChild(order);
+            string tip = _sim.Data.Units[type].Name + "\nCost: " + CostText(price) + "\n" + UnitStatsText(type);
+            updates.Add(() =>
+            {
+                cost();
+                var lack = _sim.UnitShortfall(b, type);
+                order.Disabled = lack != null;
+                picture.Modulate = order.Disabled ? Ui.Faint : Colors.White;
+                var wanted = lack == null ? tip : lack + "\n\n" + tip;
+                if (order.TooltipText != wanted) order.TooltipText = wanted;
+            });
+        }
+    }
+
+    /// <summary>What a building has on order. Runs of the same vehicle share a place; pressing one takes the last of the run back off.</summary>
+    Action ShowQueue(Container into, Building b)
+    {
+        var updates = new List<Action>();
+        if (b.Queue.Count == 0) return () => { };
+        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(172, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        into.AddChild(scroll);
+        var queue = Ui.Spaced(new GridContainer { Columns = 2 }, 6);
+        scroll.AddChild(queue);
+        for (int from = 0, to = 0; from < b.Queue.Count; from = to)
+        {
+            int type = b.Queue[from];
+            for (to = from; to < b.Queue.Count && b.Queue[to] == type;) to++;
+            int first = from, last = to - 1;
+            var (line, column) = Ui.Slot($"Queued{first}", new Vector2(78, 48), () => { _sim.CancelQueued(b.Id, last, Owners.Player); _nextUpdate = 0; },
+                $"{last - first + 1} × {_sim.Data.Units[type].Name}\nClick to cancel one and get its supplies back");
+            column.AddChild(Ui.Picture(Ui.UnitIcon(_sim.Data.Units[type]), 22));
+            queue.AddChild(line);
+            if (last > first) Corner(line, $"{last - first + 1}");
+            if (first > 0) continue;
+            var progress = new Meter(Ui.Accent, 0, 4);
+            column.AddChild(progress);
+            updates.Add(() => progress.Set(b.QueueProgress));
+        }
+        return () => { foreach (var u in updates) u(); };
+    }
+
+    string StatusLine(Building b)
+    {
+        string status = BuildingsView.StatusText(b.Status);
+        status = char.ToUpperInvariant(status[0]) + status[1..];
+        if (!b.Complete) return $"{status}, {b.Progress * 100:0}%";
+        if (_sim.Def(b).Hub != null) return $"Holds up to {b.Capacity:0} of each good";
+        if (_sim.Stats.Buildings[b.Type].Recipe is { } recipe)
+        {
+            if (b.Working) status += $", {b.RecipeProgress * 100:0}%";
+            if (recipe.Deposit != null) status += $" ({_sim.DepositShare(b) * 100:0}% of the site is on the deposit)";
+        }
+        return status;
+    }
+
+    Action RouteRow(Container into, ConvoyRoute r, Building shownFor)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 4);
+        row.MouseFilter = Control.MouseFilterEnum.Stop;
+        into.AddChild(row);
+        bool outgoing = r.From == shownFor.Id;
+        row.AddChild(GoodPicture(r.Good, 20));
+        var way = Ui.Picture("arrow", 14, Ui.Dim);
+        way.FlipH = !outgoing;
+        row.AddChild(way);
+        string place = PlaceName(outgoing ? r.To : r.From);
+        var name = Ui.Text(place, 15);
+        name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        name.ClipText = true;
+        row.AddChild(name);
+        row.AddChild(Ui.Picture("unit_cargo_truck", 14, Ui.Dim));
+        var count = Ui.Text("", 15);
+        row.AddChild(count);
+        if (r.Design.Count == 0)
+        {
+            row.AddChild(Ui.Glyph($"FewerTrucks{r.Id}", "minus", 14, () => { _sim.SetRouteTrucks(r.Id, r.Trucks - 1, Owners.Player); _nextUpdate = 0; }, "Fewer trucks"));
+            row.AddChild(Ui.Glyph($"MoreTrucks{r.Id}", "plus", 14, () => { _sim.SetRouteTrucks(r.Id, r.Trucks + 1, Owners.Player); _nextUpdate = 0; }, "More trucks"));
+        }
+        row.AddChild(Ui.Glyph($"Convoy{r.Id}", "roster", 16, () => _input.SelectRoute(r.Id), "Design the convoys and escorts for this line"));
+        // A collection route stands as long as the site does; it can only be given fewer trucks.
+        if (!r.Auto) row.AddChild(Ui.Glyph($"RemoveRoute{r.Id}", "close", 14, () => _sim.DeleteRoute(r.Id, Owners.Player), "Remove route"));
+        return () =>
+        {
+            int working = _sim.CountTrucks(Owners.Player, u => u.Route == r.Id);
+            string state = r.Status switch
+            {
+                RouteStatus.NoTrucks => r.Auto && _sim.Data.Goods[r.Good].Carrier != null ? "no idle fuel tanker at a base" : "no idle trucks",
+                RouteStatus.NoRoad => "no road",
+                RouteStatus.OriginEmpty => "nothing to load",
+                RouteStatus.DestinationFull => "destination full",
+                _ => $"{r.Delivered:0} delivered",
+            };
+            count.Text = r.Design.Count == 0 ? $"{working}/{r.Trucks}" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count}";
+            name.Modulate = count.Modulate = r.Short ? Ui.Alarm : r.Status == RouteStatus.Ok ? Colors.White : Ui.Warn;
+            row.TooltipText = $"{_sim.Data.Goods[r.Good].Name} {(outgoing ? "to" : "from")} {place}: {count.Text} {(r.Design.Count == 0 ? "trucks" : "convoys")}, {state}";
+        };
+    }
+}
