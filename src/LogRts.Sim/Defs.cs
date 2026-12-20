@@ -57,6 +57,10 @@ public sealed class BuildingDef
     public PowerDef Power { get; set; } = new();
     /// <summary>Zero means it can't be destroyed.</summary>
     public float Health { get; set; } = 500;
+    /// <summary>How far it sees, in meters.</summary>
+    public float Sight { get; set; } = 150;
+    /// <summary>Radius of the control network it provides; zero for none.</summary>
+    public float Network { get; set; }
     public List<string> Produces { get; set; } = new();
 }
 
@@ -97,6 +101,10 @@ public sealed class UnitDef
     public float Cargo { get; set; }
     public DriveDef Drive { get; set; } = new();
     public float Health { get; set; } = 100;
+    public float Sight { get; set; } = 150;
+    public float Network { get; set; }
+    /// <summary>Uncrewed: depends on the control network.</summary>
+    public bool Autonomous { get; set; }
     public WeaponDef? Weapon { get; set; }
     public float BuildSeconds { get; set; } = 15;
     public Dictionary<string, float> Cost { get; set; } = new();
@@ -140,8 +148,17 @@ public sealed class AmmoRules
     public float RearmPerSecond { get; set; } = 1.5f;
 }
 
+public sealed class NetworkRules
+{
+    /// <summary>Damage a robot outside coverage does, as a share of normal.</summary>
+    public float UncoveredAccuracy { get; set; } = 0.6f;
+    /// <summary>How long it takes to open fire on a new target.</summary>
+    public float UncoveredReactionSeconds { get; set; } = 1.5f;
+}
+
 public sealed class RulesDef
 {
+    public NetworkRules Network { get; set; } = new();
     public AmmoRules Ammo { get; set; } = new();
     public RoadRules Road { get; set; } = new();
     public FuelRules Fuel { get; set; } = new();
@@ -249,13 +266,14 @@ public sealed class ResolvedStats
         public float Speed, OffRoadFactor, Accel, TurnRate, Radius, Cargo;
         /// <summary>Zero for vehicles that don't burn fuel.</summary>
         public float FuelCapacity, FuelPerKm, FuelIdle; // FuelIdle is per second
-        public bool IsTruck;
+        public bool IsTruck, Autonomous;
+        public float Sight, Network;
         public float MaxHealth, Range, Damage, Cooldown, AmmoPerShot, AmmoCapacity; // Range is zero for unarmed units
     }
 
     public struct BuildingStats
     {
-        public float MaxHealth, ProductionSpeed, Throughput, PowerOutput, PowerUse, FuelPerSecond, Storage, HubRadius, HubThroughput;
+        public float Sight, Network, MaxHealth, ProductionSpeed, Throughput, PowerOutput, PowerUse, FuelPerSecond, Storage, HubRadius, HubThroughput;
         public int PowerFuel; // good index or -1
         public RecipeDef? Recipe;
         public float[] Inputs, Outputs, Cost;
@@ -296,6 +314,9 @@ public sealed class ResolvedStats
                 FuelIdle = Apply("unit", d.Id, "fuelIdle", d.Drive.IdlePerMinute / 60),
                 Radius = (d.Size[0] + d.Size[2]) * 0.25f,
                 IsTruck = d.Cargo > 0,
+                Autonomous = d.Autonomous,
+                Sight = Apply("unit", d.Id, "sight", d.Sight),
+                Network = Apply("unit", d.Id, "network", d.Network),
                 MaxHealth = Apply("unit", d.Id, "health", d.Health),
                 Range = d.Weapon == null ? 0 : Apply("unit", d.Id, "range", d.Weapon.Range),
                 Damage = Apply("unit", d.Id, "damage", d.Weapon?.Damage ?? 0),
@@ -314,6 +335,8 @@ public sealed class ResolvedStats
             Buildings[i] = new BuildingStats
             {
                 MaxHealth = Apply("building", d.Id, "health", d.Health),
+                Sight = Apply("building", d.Id, "sight", d.Sight),
+                Network = Apply("building", d.Id, "network", d.Network),
                 ProductionSpeed = Apply("building", d.Id, "productionSpeed", 1),
                 Throughput = Apply("building", d.Id, "throughput", d.Throughput),
                 PowerOutput = Apply("building", d.Id, "powerOutput", d.Power.Output),

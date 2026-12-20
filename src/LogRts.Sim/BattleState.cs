@@ -49,6 +49,12 @@ public struct Unit
     /// <summary>The raid an enemy unit belongs to, or 0.</summary>
     public int Raid;
 
+    // Sight and network, refreshed twice a second
+    /// <summary>Inside its own side's network coverage.</summary>
+    public bool Linked;
+    /// <summary>Seen by the other side at all, and by the other side's network.</summary>
+    public bool Spotted, Shared;
+
     // Trucks
     public TruckJob Job;
     public int Route, Dock, CargoGood;
@@ -69,6 +75,8 @@ public sealed class Building
     public int Owner { get; set; }
     /// <summary>1 is undamaged, 0 destroyed.</summary>
     public float Health { get; set; } = 1;
+    /// <summary>The other side has found it.</summary>
+    public bool Seen { get; set; }
     public int X { get; set; }
     public int Z { get; set; }
     public int W { get; set; }

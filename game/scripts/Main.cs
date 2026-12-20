@@ -21,6 +21,7 @@ public partial class Main : Node3D
     StressDriver? _stress;
     public Alerts Alerts { get; private set; } = null!;
     public LogisticsOverlay Overlay { get; private set; } = null!;
+    public NetworkOverlay Network { get; private set; } = null!;
     Automation? _automation;
     double _accumulator;
 
@@ -109,6 +110,8 @@ public partial class Main : Node3D
         Alerts = new Alerts(sim);
         Overlay = new LogisticsOverlay(sim);
         _battle.AddChild(Overlay);
+        Network = new NetworkOverlay(sim, Input);
+        _battle.AddChild(Network);
         Rig.Camera.MakeCurrent();
         if (_stress != null) Hud.ShowPerformance = true;
     }
@@ -145,6 +148,7 @@ public partial class Main : Node3D
             case Key.F5: Save(); break;
             case Key.F9: Load(); break;
             case Key.L: Overlay.Toggle(); break;
+            case Key.N: Network.Toggle(); break;
             case Key.J when Alerts.Last is { } at: Rig.LookAtPoint(new Vector2(at.X, at.Y)); break;
         }
     }

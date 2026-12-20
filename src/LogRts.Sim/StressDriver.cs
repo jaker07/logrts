@@ -15,6 +15,7 @@ public sealed class StressDriver
     {
         _sim = sim;
         sim.NoDeaths = true;
+        sim.FullCoverage = true;
         var hq = sim.Hubs.First(h => sim.Def(h).Id == "headquarters");
         var entries = sim.Hubs.Where(h => h.EntryPoint != null).ToList();
         var goods = new[] { "steel", "fuel", "parts" };

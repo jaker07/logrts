@@ -39,12 +39,14 @@ public sealed partial class BattleSim
         var building = t < 0 ? FindBuilding(targetId) : null;
         if (t >= 0 ? State.Units[t].Owner == owner : building == null || building.Owner == owner || !CanBeAttacked(building))
             return "That can't be attacked";
-        bool any = false;
+        if (owner == Owners.Player && (t >= 0 ? !IsVisible(State.Units[t]) : !IsVisible(building!))) return "Nothing of yours can see that";
+        bool any = false, deaf = false;
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
             if (i < 0 || State.Units[i].Owner != owner) continue;
             ref var u = ref State.Units[i];
+            if (IsOutOfNetwork(u)) { deaf = true; continue; }
             if (!CanFire(u)) continue;
             u.Order = UnitOrder.Attack;
             u.OrderTarget = targetId;
@@ -53,7 +55,7 @@ public sealed partial class BattleSim
             u.Mode = UnitMode.Idle;
             any = true;
         }
-        return any ? null : "No selected vehicle has ammunition to attack with";
+        return any ? null : deaf ? OutOfNetworkError : "No selected vehicle has ammunition to attack with";
     }
 
     /// <summary>A move that stops to fight whatever comes into range.</summary>
@@ -61,7 +63,7 @@ public sealed partial class BattleSim
     {
         if (MoveUnits(unitIds, target, owner) is { } error) return error;
         foreach (int id in unitIds)
-            if (UnitIndex(id) is >= 0 and var i && State.Units[i].Owner == owner && State.Units[i].Mode == UnitMode.Moving)
+            if (UnitIndex(id) is >= 0 and var i && State.Units[i].Owner == owner && State.Units[i].Mode == UnitMode.Moving && !IsOutOfNetwork(State.Units[i]))
                 State.Units[i].Order = UnitOrder.AttackMove;
         return null;
     }
@@ -96,14 +98,15 @@ public sealed partial class BattleSim
                 for (int j = _targetHead[z * _targetSize + x]; j >= 0; j = _targetNext[j])
                 {
                     ref var o = ref State.Units[j];
-                    if (o.Owner == u.Owner || o.Health <= 0) continue;
+                    if (o.Owner == u.Owner || o.Health <= 0 || !CanSee(u, o)) continue;
                     float d = Vector2.DistanceSquared(u.Pos, o.Pos);
                     if (d <= bestD) { best = o.Id; bestD = d; }
                 }
         if (best != 0) return best;
         foreach (var b in State.Buildings)
         {
-            if (b.Owner == u.Owner || !CanBeAttacked(b) || b.Health <= 0) continue;
+            // The enemy knows where the player's buildings are; the player has to find theirs.
+            if (b.Owner == u.Owner || !CanBeAttacked(b) || b.Health <= 0 || (u.Owner == Owners.Player && !b.Seen)) continue;
             float d = Vector2.DistanceSquared(u.Pos, b.Center);
             if (d <= bestD) { best = b.Id; bestD = d; }
         }
@@ -127,6 +130,8 @@ public sealed partial class BattleSim
     void TickCombat()
     {
         BuildTargetHash();
+        if (State.Tick % SightTicks == 0) UpdateSight();
+        var network = Data.Rules.Network;
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
@@ -140,12 +145,21 @@ public sealed partial class BattleSim
             if (u.Order == UnitOrder.Attack)
             {
                 if (!armed || !TargetPosition(u.OrderTarget, out var at)) EndAttack(ref u);
+                else if (UnitIndex(u.OrderTarget) is >= 0 and var t && !CanSee(u, State.Units[t]))
+                {
+                    // Lost sight of it: head for where it was, fighting whatever turns up.
+                    EndAttack(ref u);
+                    Chase(ref u, at);
+                    u.Order = UnitOrder.AttackMove;
+                }
                 else if (Vector2.DistanceSquared(u.Pos, at) <= range2) { u.Target = u.OrderTarget; u.Mode = UnitMode.Idle; }
                 else { u.Target = 0; Chase(ref u, at); }
             }
 
             Vector2 aim = default;
-            bool has = armed && u.Target != 0 && TargetPosition(u.Target, out aim) && Vector2.DistanceSquared(u.Pos, aim) <= range2;
+            bool has = armed && u.Target != 0 && TargetPosition(u.Target, out aim) && Vector2.DistanceSquared(u.Pos, aim) <= range2
+                && (UnitIndex(u.Target) is not (>= 0 and var seen) || CanSee(u, State.Units[seen]));
+            bool cutOff = IsOutOfNetwork(u);
             if (!has)
             {
                 u.Target = 0;
@@ -153,6 +167,7 @@ public sealed partial class BattleSim
                 {
                     u.Target = FindTarget(u, s.Range);
                     has = u.Target != 0 && TargetPosition(u.Target, out aim);
+                    if (has && cutOff) u.Cooldown = MathF.Max(u.Cooldown, network.UncoveredReactionSeconds);
                 }
             }
             // Only an attack-move halts for targets of opportunity; a plain move fires on the way past.
@@ -162,7 +177,7 @@ public sealed partial class BattleSim
             u.Cooldown = s.Cooldown;
             if (UsesAmmo(u)) u.Ammo = MathF.Max(0, u.Ammo - s.AmmoPerShot);
             Events.Add(new BattleEvent(BattleEventKind.Shot, u.Type, u.Owner, u.Pos, aim));
-            Damage(u.Target, s.Damage);
+            Damage(u.Target, cutOff ? s.Damage * network.UncoveredAccuracy : s.Damage);
         }
         RemoveDestroyed();
     }

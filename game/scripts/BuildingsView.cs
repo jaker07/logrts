@@ -49,6 +49,7 @@ public partial class BuildingsView : Node3D
                 AddChild(node.Label);
                 _nodes[b.Id] = node;
             }
+            node.Model.Visible = node.Label.Visible = _sim.IsVisible(b);
             node.Model.Scale = new Vector3(1, b.Complete ? 1 : Mathf.Max(0.06f, b.Progress), 1);
             string name = b.EntryPoint == null ? def.Name : $"{def.Name} ({b.EntryPoint.Replace('_', ' ')})";
             if (b.Owner == Owners.Enemy) name = "Enemy " + name.ToLowerInvariant();

@@ -98,7 +98,10 @@ public partial class PlayerInput : Node3D
                 break;
             case Key.R: SetTool(Tool.Road); break;
             case Key.C: SetTool(Tool.RouteFrom); break;
-            case Key.X: _sim.StopUnits(Units.ToList(), Owners.Player); break;
+            case Key.X:
+                _sim.StopUnits(Units.ToList(), Owners.Player);
+                ReportCutOff();
+                break;
             case Key.F when Units.Count > 0: SetTool(Tool.AttackMove); break;
             case Key.Delete:
                 if (SelectedBuilding != null && Report(_sim.Demolish(BuildingId, Owners.Player))) Select(0);
@@ -152,7 +155,7 @@ public partial class PlayerInput : Node3D
                 break;
             case Tool.AttackMove:
                 if (AttackAt(at, cell)) { }
-                else if (Report(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Sound("move_order");
+                else if (Report(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Ordered();
                 if (!shift) SetTool(Tool.None);
                 break;
             case Tool.Demolish:
@@ -193,7 +196,7 @@ public partial class PlayerInput : Node3D
         for (int i = 0; i < _sim.State.UnitCount; i++)
             if (PickPoint(_sim.State.Units[i]) is { } p && p.DistanceTo(screen) < bestD) { best = _sim.State.Units[i].Id; bestD = p.DistanceTo(screen); }
         if (!add) Units.Clear();
-        BuildingId = best < 0 ? _sim.Map.Occupant[cell] : 0;
+        BuildingId = best < 0 && _sim.FindBuilding(_sim.Map.Occupant[cell]) is { } at && _sim.IsVisible(at) ? at.Id : 0;
         if (best >= 0 && !Units.Add(best)) Units.Remove(best);
         if (best >= 0) Sound("select_unit");
     }
@@ -216,14 +219,27 @@ public partial class PlayerInput : Node3D
         if (Tool != Tool.None) { SetTool(Tool.None); return; }
         if (Units.Count == 0 || _rig.MapPoint(at) is not { } p) return;
         if (AttackAt(at, _sim.Map.CellAt(p))) return;
-        if (Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player))) Sound("move_order");
+        if (Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player))) Ordered();
+    }
+
+    void Ordered()
+    {
+        Sound("move_order");
+        ReportCutOff();
+    }
+
+    /// <summary>Says so when part of the selection didn't get the order.</summary>
+    void ReportCutOff()
+    {
+        int cut = Units.Count(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsOutOfNetwork(_sim.State.Units[i]));
+        if (cut > 0) _main.Hud.Message($"{cut} out of network kept their last orders");
     }
 
     /// <summary>Orders an attack if there is an enemy unit or building under the mouse.</summary>
     bool AttackAt(Vector2 screen, int cell)
     {
         if (EnemyAt(screen, cell) is not (var id and > 0)) return false;
-        if (Report(_sim.Attack(Units.ToList(), id, Owners.Player))) Sound("move_order");
+        if (Report(_sim.Attack(Units.ToList(), id, Owners.Player))) Ordered();
         return true;
     }
 
@@ -234,14 +250,14 @@ public partial class PlayerInput : Node3D
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
             ref var u = ref _sim.State.Units[i];
-            if (u.Owner == Owners.Player) continue;
+            if (u.Owner == Owners.Player || !_sim.IsVisible(u) || u.Mode == UnitMode.Docked) continue;
             var world = UnitsView.Ground(_sim.Map, u.Pos) + Vector3.Up;
             if (_rig.Camera.IsPositionBehind(world)) continue;
             float d = _rig.Camera.UnprojectPosition(world).DistanceTo(screen);
             if (d < bestD) { best = u.Id; bestD = d; }
         }
         if (best != 0) return best;
-        return _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: not Owners.Player } b ? b.Id : 0;
+        return _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: not Owners.Player } b && _sim.IsVisible(b) ? b.Id : 0;
     }
 
     /// <summary>The footprint corner that centers the current building on a point.</summary>

@@ -504,9 +504,13 @@ public static class Tests
     public static void AttackOrderChasesAndKills()
     {
         var sim = Sandbox();
-        var p = FarSpot(sim);
+        // Inside coverage, with a truck of our own beside the target to see it.
+        var p = FromHq(sim, 40, 0);
+        var there = FromHq(sim, 420, 0);
         int tank = Add(sim, "main_battle_tank", Owners.Player, p);
-        int prey = Add(sim, "cargo_truck", Owners.Enemy, Open(sim, p + new Vector2(-400, -100)));
+        int prey = Add(sim, "cargo_truck", Owners.Enemy, there);
+        Add(sim, "cargo_truck", Owners.Player, FromHq(sim, 420, 100));
+        Run(sim, 1);
         Check(sim.Attack(new[] { tank }, prey, Owners.Player) == null, "order refused");
         Run(sim, 90);
         Check(sim.UnitIndex(prey) < 0, $"target alive, tank {Vector2.Distance(p, Get(sim, tank).Pos)} m from start");
@@ -659,6 +663,97 @@ public static class Tests
         Run(sim, 250);
         Run(loaded, 250);
         Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
+    }
+
+    // ---- Control network and sight ----
+
+    /// <summary>A point so far from the headquarters toward the middle of the map, and so far to one side.</summary>
+    static Vector2 FromHq(BattleSim sim, float along, float side)
+    {
+        var out_ = Vector2.Normalize(new Vector2(sim.Map.WorldSize / 2) - Hq(sim).Center);
+        return Open(sim, Hq(sim).Center + out_ * along + new Vector2(-out_.Y, out_.X) * side);
+    }
+
+    /// <summary>A point well outside the headquarters' coverage.</summary>
+    static Vector2 FarAfield(BattleSim sim) => Open(sim, Hq(sim).Center + Vector2.Normalize(new Vector2(sim.Map.WorldSize / 2) - Hq(sim).Center) * 750);
+
+    public static void EnemiesNobodySeesAreHidden()
+    {
+        var sim = Sandbox();
+        var far = FarAfield(sim);
+        int enemy = Add(sim, "main_battle_tank", Owners.Enemy, far);
+        Run(sim, 1);
+        Check(!sim.IsVisible(Get(sim, enemy)), "seen from nowhere");
+        Check(sim.Attack(new[] { Add(sim, "main_battle_tank", Owners.Player, Hq(sim).Center + new Vector2(60, 60)) }, enemy, Owners.Player) != null, "attacked unseen");
+        Add(sim, "recon_vehicle", Owners.Player, Open(sim, far + new Vector2(0, 300)));
+        Run(sim, 1);
+        Check(sim.IsVisible(Get(sim, enemy)), "the scout saw nothing");
+    }
+
+    public static void CoveredTanksFireOnWhatScoutsSee()
+    {
+        float Fight(bool scoutCovered)
+        {
+            var sim = Sandbox();
+            float along = scoutCovered ? 330 : 750;
+            var tankAt = FromHq(sim, along, 0);
+            var enemyAt = FromHq(sim, along, 208);
+            Add(sim, "main_battle_tank", Owners.Player, tankAt);
+            int enemy = Add(sim, "cargo_truck", Owners.Enemy, enemyAt);
+            // A truck of the player's beside the enemy does the spotting.
+            Add(sim, "cargo_truck", Owners.Player, FromHq(sim, along + 100, 208));
+            var u = Get(sim, enemy);
+            Run(sim, 2);
+            return sim.UnitIndex(enemy) < 0 ? 0 : Get(sim, enemy).Health;
+        }
+        Check(Fight(true) < 1, "no shot on a shared sighting");
+        Check(Fight(false) == 1, "shot without the network at something beyond its own sight");
+    }
+
+    public static void RobotsOutOfCoverageTakeNoOrdersUntilACommandPostArrives()
+    {
+        var sim = Sandbox();
+        var far = FarAfield(sim);
+        int robot = Add(sim, "armed_robot", Owners.Player, far);
+        Run(sim, 1);
+        Check(sim.IsOutOfNetwork(Get(sim, robot)), "covered far from home");
+        Check(sim.MoveUnits(new[] { robot }, Hq(sim).Center, Owners.Player) != null, "took an order");
+        int tank = Add(sim, "main_battle_tank", Owners.Player, Open(sim, far + new Vector2(30, 0)));
+        Check(sim.MoveUnits(new[] { tank }, Hq(sim).Center, Owners.Player) == null, "a crewed tank refused an order");
+        Add(sim, "mobile_command_post", Owners.Player, Open(sim, far + new Vector2(0, 30)));
+        Run(sim, 1);
+        Check(!sim.IsOutOfNetwork(Get(sim, robot)), "the command post gives no coverage");
+        Check(sim.MoveUnits(new[] { robot }, Hq(sim).Center, Owners.Player) == null, "still refuses");
+    }
+
+    public static void RobotsOutOfCoverageShootWorse()
+    {
+        float Damage(bool covered)
+        {
+            var sim = Sandbox();
+            // Far enough from the starting army that only the robot shoots.
+            float along = covered ? 420 : 750;
+            var at = FromHq(sim, along, 0);
+            Add(sim, "armed_robot", Owners.Player, at);
+            int enemy = Add(sim, "cargo_truck", Owners.Enemy, FromHq(sim, along, 60));
+            Run(sim, 4);
+            return 1 - Get(sim, enemy).Health;
+        }
+        float near = Damage(true), far = Damage(false);
+        Check(far > 0 && far < near * 0.7f, $"covered {near:0.00}, cut off {far:0.00}");
+    }
+
+    public static void EnemyBuildingsStayOnceFound()
+    {
+        var sim = Operation();
+        var outpost = sim.State.Buildings.First(b => b.Owner == Owners.Enemy);
+        Check(!sim.IsVisible(outpost), "known from the start");
+        int scout = Add(sim, "recon_vehicle", Owners.Player, Open(sim, outpost.Center + new Vector2(0, -250)));
+        Run(sim, 1);
+        Check(sim.IsVisible(outpost), "not found");
+        sim.State.Units[sim.UnitIndex(scout)].Health = 0;
+        Run(sim, 1);
+        Check(sim.IsVisible(outpost), "forgotten");
     }
 
     // ---- Save and load ----

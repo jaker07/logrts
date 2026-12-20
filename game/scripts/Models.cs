@@ -135,6 +135,17 @@ public static class Models
                     .Box(0, 2.3f, -l * 0.30f, 0.25f, 0.25f, 2.4f, Palette.Trim)
                     .Box(w * 0.3f, 2.0f, l * 0.42f, 0.2f, 2.0f, 0.2f, Palette.Trim);
                 break;
+            case "mobile_command_post":
+                for (int i = 0; i < 4; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
+                b.Box(0, 0.7f, 0, w * 0.9f, 0.9f, l, Palette.Paint)
+                    .Box(0, 1.6f, -l * 0.36f, w * 0.85f, 1.1f, l * 0.24f, Palette.Paint)
+                    .Box(0, 1.6f, l * 0.16f, w * 0.95f, 1.8f, l * 0.62f, Palette.Paint)
+                    .Box(0, 3.4f, l * 0.16f, w * 0.7f, 0.12f, l * 0.4f, Palette.Paint, 1)
+                    .Box(0, 3.4f, l * 0.42f, 0.25f, 3.2f, 0.25f, Palette.Trim)
+                    .Box(0, 6.4f, l * 0.42f, 2.2f, 0.25f, 0.25f, Palette.Trim)
+                    .Box(0, 3.5f, -l * 0.04f, 1.8f, 0.9f, 0.3f, Palette.Trim);
+                break;
             default:
                 b.Box(-w * 0.4f, 0, 0, w * 0.22f, 0.8f, l, Palette.Trim).Box(w * 0.4f, 0, 0, w * 0.22f, 0.8f, l, Palette.Trim)
                     .Box(0, 0.35f, 0, w * 0.7f, 0.7f, l * 0.9f, Palette.Paint)
