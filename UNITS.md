@@ -113,7 +113,7 @@ shared vehicle bodies to keep the model count manageable. Target: ~30 unit types
 | **Ground forces** | Heavy tank with active protection; high-quality crewed vehicles | Large wheeled vehicle family on shared bodies |
 | **Fires and defense** | Precision artillery | Heavy, long-range rocket artillery; layered air defense (gun-missile combo vehicles) |
 | **Economy feel** | Electronics- and rare-earth-hungry | Parts-, explosives-, and volume-hungry |
-| **Energy (Draft)** | Hybrid drives and transportable reactors come earlier | Cheaper batteries and solar; electrifies earlier and more cheaply |
+| **Energy** | Hybrid drives and transportable reactors come earlier | Cheaper batteries and solar; electrifies earlier and more cheaply |
 
 ## 8. Tech tree branches
 

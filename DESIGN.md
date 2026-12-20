@@ -210,8 +210,8 @@ the player brings.
 | Source | Needs | Tradeoffs |
 |---|---|---|
 | **Diesel generator** (start) | Fuel | Cheap, mobile, reliable; burns fuel continuously; loud and hot |
-| **Tactical solar + battery storage** | Nothing once built | No fuel; modest output for the space it takes; large, fragile fields that are easy to damage |
-| **Small modular reactor (SMR)** (late) | Reactor fuel, supplied by the campaign; lasts the whole battle | Large, steady output with no fuel line; expensive; slow to deploy (arrives in modules and needs setup time); a high-value target |
+| **Tactical solar + battery storage** | Nothing once built | No fuel; steady but modest output for the space it takes; large, fragile fields that are easy to damage |
+| **Small modular reactor (SMR)** (late) | Reactor fuel, supplied by the campaign; lasts the whole battle | Large, steady output with no fuel line; expensive; slow to deploy (arrives in modules and needs setup time); a high-value target. If destroyed, it shuts down safely but leaves a temporary hazard zone |
 | **Captured local power plants** | Depends on the plant | Part of the region's infrastructure; can be captured, damaged, or cut off |
 
 **Planning an operation:**
@@ -229,16 +229,14 @@ Diesel engines and generators have the largest signatures, hybrids smaller, elec
 and solar the smallest. This ties the energy transition into the near-future detection game
 ([UNITS.md](UNITS.md)).
 
-**Open questions (energy):**
+**Energy decisions:**
 
-1. **Batteries as a good:** should battery packs be a produced, transported good (for
-   building electric vehicles and for battery swapping), or is charge drawn only from the
-   power grid (draft)?
-2. **A destroyed reactor:** safe shutdown only, or also a temporary hazard zone that blocks
-   building and movement nearby?
-3. **Day and night:** should solar output drop at night once a day/night cycle exists (draft:
-   steady output until then)?
-4. **Faction differences** (draft in [UNITS.md](UNITS.md), section 7).
+| Question | Decision |
+|---|---|
+| Batteries as a good | No. Charge comes only from the power grid (charging stations and battery carrier trucks); the goods list stays at 12 |
+| A destroyed reactor | Safe shutdown plus a temporary hazard zone nearby that blocks building and slows and damages units passing through, so reactors are risky to place near the front |
+| Solar and day/night | Solar stays a steady source, even if a day/night cycle is added later |
+| Faction differences | US-inspired: hybrids and transportable reactors earlier. Chinese-inspired: cheaper batteries and solar, electrifies sooner ([UNITS.md](UNITS.md), section 7) |
 
 ## 9. Scale and performance targets
 

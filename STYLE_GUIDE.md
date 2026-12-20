@@ -215,6 +215,9 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 - **Small modular reactors:** Containerized modules with cooling fins and a compact
   containment unit; clean, industrial, high-tech. No cartoon radiation symbols; a small,
   sober hazard marking at most.
+- **Reactor hazard zone:** When a reactor is destroyed, the area around it gets a faint,
+  pulsing amber-tinted boundary and light haze, plus a clear warning icon. It must read as a
+  no-go area at a glance without looking like a nuclear explosion.
 - **Charging stations:** Simple bays with cables and a lit status panel in the power color.
 - **Power overlay:** Shows generation and consumption per source and highlights fuel-burning
   buildings, so the player can see their fuel dependence.
