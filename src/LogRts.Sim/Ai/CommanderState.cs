@@ -60,6 +60,17 @@ public sealed class CommanderState
 
     // Scouts: the vehicles that scout
     public List<int> ScoutIds { get; set; } = new();
+    public List<PlaceSeen> Places { get; set; } = new();
+    public long LastSightAt { get; set; }
+    public long HintAt { get; set; }
+
+    // Forces: the most each group has had, by its number
+    public List<int> Peak { get; set; } = new();
+
+    // Raids
+    public List<TargetSeen> Trucks { get; set; } = new();
+    public List<TargetSeen> Raided { get; set; } = new();
+    public long NextRaidAt { get; set; }
 
     /// <summary>The state a commander begins a battle with.</summary>
     public static CommanderState New(CommanderSpec spec, GameData data, int mapSeed)

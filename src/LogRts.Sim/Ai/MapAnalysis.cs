@@ -186,7 +186,7 @@ public sealed class MapAnalysis
     Vector2? StagingNear(int cell)
     {
         int n = _view.MapSize, cx = cell % n, cz = cell / n;
-        bool Free(int c) => _view.Crossable(c) && !_view.Road(c) && _fromHome[c] < float.MaxValue && _fromEnemy[c] < float.MaxValue;
+        bool Free(int c) => _view.Crossable(c) && !_view.OldRoad(c) && _fromHome[c] < float.MaxValue && _fromEnemy[c] < float.MaxValue;
         int Room(Vector2 at)
         {
             int count = 0, reach = (int)(StagingRoom / _view.CellSize), mid = _view.CellAt(at);

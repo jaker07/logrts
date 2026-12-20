@@ -1,0 +1,169 @@
+using System.Numerics;
+
+namespace LogRts.Sim.Ai;
+
+/// <summary>
+/// The groups (AI_OPPONENT.md, section 9): puts every fighting vehicle in one, asks for what they lack, gives their
+/// supply lines convoys, joins up what is left of a beaten one, and has the idle ones wait by the base.
+/// </summary>
+public sealed class Forces
+{
+    const int Numbers = 11; // companies go from 1 to 10
+
+    readonly CommanderState _state;
+    readonly SideView _view;
+    readonly Orders _orders;
+    readonly CommanderLog _log;
+    readonly Squads _squads;
+    readonly Quartermaster _quartermaster;
+    readonly Scouts _scouts;
+
+    public Forces(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Quartermaster quartermaster, Scouts scouts)
+    {
+        _state = state;
+        _view = view;
+        _orders = orders;
+        _log = log;
+        _squads = squads;
+        _quartermaster = quartermaster;
+        _scouts = scouts;
+    }
+
+    AiRules.ForceRules Rules => _view.Rules.Forces;
+
+    public bool Busy(int company) => _state.Operations.Exists(o => o.Kind != OperationKind.Scout && (o.Company == company || o.Companies.Contains(company)));
+
+    int Type(string id) => _view.Data.Units.FindIndex(u => u.Id == id);
+    int Planned(AiRules.GroupDef group, int type) => group.Plan.GetValueOrDefault(_view.Data.Units[type].Id);
+    static int Size(AiRules.GroupDef group) => group.Plan.Values.Sum();
+
+    public void Think()
+    {
+        _scouts.Recruit();
+        Merge();
+        Join();
+        Ask();
+        Supply();
+        Wait();
+    }
+
+    /// <summary>The groups being filled: of the raiders, and of the main force, only one that isn't ready at a time.</summary>
+    List<AiRules.GroupDef> Filling()
+    {
+        var filling = new List<AiRules.GroupDef>();
+        var building = new HashSet<string>();
+        foreach (var group in Rules.Groups)
+            if (group.Purpose == "guard" || _squads.Members(group.Company).Count >= Size(group) * Rules.ReadyShare || building.Add(group.Purpose))
+                filling.Add(group);
+        return filling;
+    }
+
+    /// <summary>The home guard first, then whichever is farthest below its plan.</summary>
+    List<AiRules.GroupDef> Neediest() => Filling()
+        .OrderBy(g => g.Purpose != "guard")
+        .ThenBy(g => _squads.Members(g.Company).Count / (float)Math.Max(1, Size(g)))
+        .ThenBy(g => g.Company).ToList();
+
+    void Join()
+    {
+        int escort = Type("recon_vehicle"), held = 0;
+        foreach (var u in _view.Own.OrderBy(u => u.Id).ToList())
+        {
+            if (u.Company != 0 || u.Route != 0 || _state.ScoutIds.Contains(u.Id)) continue;
+            // Some are left for the convoys that want an escort.
+            if (u.Type == escort && held < _state.EscortsWanted) { held++; continue; }
+            int type = u.Type;
+            if (Neediest().Find(g => _squads.Members(g.Company).Count(m => m.Type == type) < Planned(g, type)) is not { } group) continue;
+            if (_orders.JoinCompany(u.Id, group.Company) == null) _view.Joined(u.Id, group.Company);
+        }
+    }
+
+    /// <summary>One vehicle at a time is asked for, of the kind the neediest group lacks most.</summary>
+    void Ask()
+    {
+        if (_state.OpeningDoneAt == 0) return;
+        if (_state.Wants.Exists(w => w.Kind == WantKind.Unit && w.Reason.StartsWith("for "))) return;
+        int Have(int type) => _view.Own.Count(u => u.Type == type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == type));
+        int scout = Type(_view.Rules.Scouting.Unit);
+        if (_state.ScoutIds.Count < _view.Rules.Scouting.Count && !_view.OwnBuildings.Any(b => b.Queue.Contains(scout)))
+        {
+            _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = scout, Count = Have(scout) + 1, Reason = "for scouting" });
+            return;
+        }
+        // An army it can't fuel is worse than a smaller one.
+        if (_view.Stock(_view.Data.Good("fuel")) < Rules.FuelToGrow) return;
+        var filling = Filling();
+        foreach (var group in Neediest())
+        {
+            var members = _squads.Members(group.Company);
+            int Lacks(string id) => group.Plan[id] - members.Count(m => m.Type == Type(id));
+            foreach (string id in group.Plan.Keys.OrderByDescending(Lacks).ThenBy(k => k, StringComparer.Ordinal))
+            {
+                int type = Type(id);
+                if (Lacks(id) <= 0) continue;
+                // One already on its way, or waiting to join, will do.
+                if (Have(type) >= filling.Sum(g => Planned(g, type)) + (type == scout ? _view.Rules.Scouting.Count : 0)) continue;
+                _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"for group {group.Company}" });
+                return;
+            }
+        }
+    }
+
+    /// <summary>What is left of a group that had filled up and is now under a third goes to others.</summary>
+    void Merge()
+    {
+        while (_state.Peak.Count < Numbers) _state.Peak.Add(0);
+        foreach (var group in Rules.Groups)
+        {
+            var members = _squads.Members(group.Company);
+            _state.Peak[group.Company] = Math.Max(_state.Peak[group.Company], members.Count);
+            if (members.Count == 0) { _state.Peak[group.Company] = 0; continue; }
+            if (_state.Peak[group.Company] * 2 < Size(group) || members.Count * 3 >= Size(group) || Busy(group.Company)) continue;
+            int moved = 0;
+            foreach (var u in members)
+            {
+                var into = Rules.Groups.Where(g => g.Company != group.Company && !Busy(g.Company))
+                    .OrderBy(g => g.Purpose != group.Purpose)
+                    .ThenByDescending(g => _squads.Members(g.Company).Count)
+                    .FirstOrDefault(g => _squads.Members(g.Company) is var m && m.Count > 0 && m.Count(x => x.Type == u.Type) < Planned(g, u.Type));
+                if (into == null) continue;
+                _orders.LeaveCompany(u.Id);
+                _view.Joined(u.Id, 0);
+                if (_orders.JoinCompany(u.Id, into.Company) == null) _view.Joined(u.Id, into.Company);
+                moved++;
+            }
+            if (moved > 0) _log.Write($"Group {group.Company} is down to {members.Count}: the rest join others", Squads.Centre(members));
+            _state.Peak[group.Company] = 0;
+        }
+    }
+
+    /// <summary>A group with a tanker or a supply truck has them run a convoy between it and the base.</summary>
+    void Supply()
+    {
+        foreach (var line in _view.OwnRoutes.Where(r => r.Company > 0).ToList())
+        {
+            var members = _squads.Members(line.Company);
+            foreach (string id in new[] { "fuel_tanker", "supply_truck" })
+            {
+                int type = Type(id);
+                if (members.Any(u => u.Type == type) && !line.Design.Contains(type)) _orders.SetDesign(line.Id, type, 1);
+            }
+            if (line.Design.Count > 0 && line.Convoys.Count == 0 && _view.ConvoyShortfall(line) == null) _orders.AddConvoy(line.Id);
+        }
+    }
+
+    /// <summary>A group with nothing to do waits in front of the headquarters, off the road.</summary>
+    void Wait()
+    {
+        for (int i = 0; i < Rules.Groups.Count; i++)
+        {
+            int company = Rules.Groups[i].Company;
+            if (Busy(company)) continue;
+            var free = _squads.Free(company);
+            if (free.Count == 0 || free.Any(u => u.Mode == UnitMode.Moving || u.Order != UnitOrder.None || u.Resupplying)) continue;
+            var post = _squads.Post(i);
+            if (Vector2.Distance(Squads.Centre(free), post) <= Rules.Drift && free.All(u => Vector2.Distance(u.Pos, post) <= Rules.Drift * 2.5f)) continue;
+            _orders.Move(free.Select(u => u.Id).ToList(), post);
+        }
+    }
+}

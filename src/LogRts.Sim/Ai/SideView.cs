@@ -109,6 +109,8 @@ public sealed class SideView
         && !Reshaped.Contains(cell);
     /// <summary>How slow it is to cross, 1 for open ground.</summary>
     public float GroundCost(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing ? 0.7f : Map.GroundAt(cell) == Ground.Forest ? 1.8f : 1;
+    /// <summary>A road that was there before the battle.</summary>
+    public bool OldRoad(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing;
     public bool Bridged(int cell) => Map.Deck[cell] != MapState.NoDeck;
     HashSet<int>? _reshaped;
     int _reshapedCount = -1;
@@ -128,6 +130,34 @@ public sealed class SideView
     public bool Road(int cell) => _sim.KnownRoad(cell, Owner);
     public int[]? PlanRoad(int from, int to) => _sim.PlanRoad(from, to, Owner);
     public float[] RoadCost(int[] cells) => _sim.RoadCost(cells, Owner);
+
+    /// <summary>Keeps its own list right after a vehicle has changed groups, until the next look.</summary>
+    internal void Joined(int unit, int company)
+    {
+        int i = _own.FindIndex(u => u.Id == unit);
+        if (i < 0) return;
+        var changed = _own[i];
+        changed.Company = company;
+        _own[i] = changed;
+    }
+
+    /// <summary>
+    /// A rough report of the enemy, for when it has found nothing (AI_OPPONENT.md, section 8): a point somewhere
+    /// near one of the enemy's buildings, never the building itself. Null unless it has been blind long enough.
+    /// </summary>
+    public Vector2? Hint(Rng rng, long lastSight, long lastHint)
+    {
+        var rules = Rules.Scouting;
+        bool none = _sim.State.Memory(Owner).Memories.Count == 0 && Seconds >= rules.HintMinute * 60;
+        bool blind = SecondsSince(lastSight) >= rules.BlindMinutes * 60;
+        if (!none && !blind || lastHint > 0 && SecondsSince(lastHint) < rules.BlindMinutes * 60) return null;
+        var theirs = _sim.State.Buildings.Where(b => b.Owner == Owners.Other(Owner) && b.EntryPoint == null).ToList();
+        if (theirs.Count == 0) return null;
+        var about = theirs[Math.Min(theirs.Count - 1, (int)rng.Range(0, theirs.Count))].Center;
+        float angle = rng.Range(0, MathF.Tau), meters = rng.Range(rules.HintMeters / 3, rules.HintMeters);
+        var at = about + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * meters;
+        return Vector2.Clamp(at, Vector2.Zero, new Vector2(Map.WorldSize - 1));
+    }
 
     /// <summary>Called by the commander before one of its parts thinks.</summary>
     internal void Refresh()

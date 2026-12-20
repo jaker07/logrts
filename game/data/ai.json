@@ -12,10 +12,21 @@
   "logistics": {
     "trucksPerRoute": 2, "mostTrucksPerRoute": 4, "pileUp": 120, "remotePileUp": 70, "adjustSeconds": 30, "shortSeconds": 60, "raidedSeconds": 600,
     "escorts": 1, "convoyTrucks": 3, "depotGoods": ["fuel", "ammunition"], "depotKeep": 80, "buildGoods": ["steel", "parts"], "depotSurplus": 30,
-    "engineers": 2, "engineersWithDepot": 3, "tankers": 1, "supplyTrucks": 1, "mostTrucks": 20
+    "engineers": 2, "engineersWithDepot": 3, "tankers": 1, "supplyTrucks": 1, "mostTrucks": 24, "mostTankers": 4
   },
   "expansion": { "emptyShare": 0.2, "everySeconds": 60, "minesPerGood": 3, "plenty": 150, "rebuildSeconds": 60, "rebuildSafeMeters": 200 },
   "rescue": { "stuckSeconds": 180, "perGood": 60, "gapSeconds": 300, "most": 4 },
+  // Sections 8 and 9: scouting, the groups, defense and raids
+  "scouting": { "unit": "recon_vehicle", "count": 2 },
+  "forces": { "groups": [
+    { "company": 1, "purpose": "guard", "plan": { "main_battle_tank": 2, "armed_robot": 2 } },
+    { "company": 2, "purpose": "raid", "plan": { "recon_vehicle": 2, "main_battle_tank": 2 } },
+    { "company": 3, "purpose": "raid", "plan": { "recon_vehicle": 2, "main_battle_tank": 2 } },
+    { "company": 4, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1 } },
+    { "company": 5, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1 } },
+    { "company": 6, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1 } }
+  ] },
+  "raids": { "gapMinutes": [3, 5], "fewestVehicles": 3 },
   // Section 12
   "difficulties": {
     "easy":   { "reactSeconds": [20, 40], "strengthError": 0.35, "operations": 1, "firstRaidMinute": 12, "firstAssaultMinute": 30, "assaultGapMinutes": 12, "feintShare": 0,    "goodsBonus": 0 },

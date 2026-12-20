@@ -565,6 +565,10 @@ public static partial class Tests
         // More group orders at once than may go out: some are waiting when it is saved.
         var commander = sim.Commanders[1];
         var tanks = commander.View.Own.Where(u => sim.IsArmed(u)).Select(u => u.Id).ToList();
+        // What it ordered for itself is out of the way: they stand, and no group order has just gone out.
+        commander.Orders.Stop(tanks);
+        commander.State.Sent.Clear();
+        commander.State.Waiting.Clear();
         foreach (int id in tanks) commander.Orders.Move(new[] { id }, commander.View.Home + new Vector2(-150, id % 7 * 20));
         int sent() => tanks.Count(id => Get(sim, id).Mode == UnitMode.Moving);
         Check(sent() == 2 && commander.State.Waiting.Count == tanks.Count - 2, $"{sent()} of {tanks.Count} sent at once");
@@ -572,7 +576,7 @@ public static partial class Tests
         var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
         Run(sim, 60);
         Run(loaded, 60);
-        Check(commander.State.Waiting.Count == 0 && commander.State.Operations.Count == 0, "orders or operations never left the queue");
+        Check(commander.State.Waiting.Count == 0 && commander.State.Operations.All(o => o.Kind == OperationKind.Scout), "orders or operations never left the queue");
         Check(CommanderOf(sim).Log.Count > 3 && CommanderOf(sim, Owners.Player).Log.Count > 3, "the commanders did nothing");
         Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
     }
@@ -966,5 +970,229 @@ public static partial class Tests
         Check(sim.State.Rescued.All(r => r.Amount <= 60) && given.Zip(given.Skip(1)).All(p => p.Second - p.First >= 3000), "too much or too soon");
         Check(sim.GrantRescue(Owners.Enemy, Data.Good("steel"), 10) != null && sim.GrantRescue(Owners.Player, Data.Good("steel"), 10) != null, "granted past the limits");
         Check(CommanderOf(sim).Log.Any(e => e.Text.StartsWith("Rescued with")), "rescues aren't logged");
+    }
+}
+
+public static partial class Tests
+{
+    // ---- Scouting, groups, defense and raids ----
+
+    static Vector2 Toward(BattleSim sim, Vector2 from, Vector2 to, float meters) => Open(sim, from + Vector2.Normalize(to - from) * meters);
+    static Vector2 HomeOf(BattleSim sim, int owner) => HqOf(sim, owner).Center;
+    /// <summary>Some way out in front of a side's headquarters.</summary>
+    static Vector2 Before(BattleSim sim, int owner, float meters) => Toward(sim, HomeOf(sim, owner), HomeOf(sim, Owners.Other(owner)), meters);
+
+    static List<int> Several(BattleSim sim, string type, int count, Vector2 at, int owner = Owners.Enemy) =>
+        Enumerable.Range(0, count).Select(i => Add(sim, type, owner, Open(sim, at + new Vector2(i % 4 * 9, i / 4 * 9)))).ToList();
+
+    static List<Unit> GroupOf(BattleSim sim, int company) =>
+        sim.State.Units.Take(sim.State.UnitCount).Where(u => u.Owner == Owners.Enemy && u.Company == company).ToList();
+
+    static void Destroy(BattleSim sim, IEnumerable<int> units)
+    {
+        foreach (int id in units) sim.State.Units[sim.UnitIndex(id)].Health = 0;
+    }
+
+    /// <summary>The even battle with the enemy's starting army gone, so that a test chooses what its groups hold.</summary>
+    static BattleSim Mustering()
+    {
+        var sim = Hauling();
+        Destroy(sim, sim.State.Units.Take(sim.State.UnitCount)
+            .Where(u => u.Owner == Owners.Enemy && !sim.Stats.Units[u.Type].IsTruck && sim.Data.Units[u.Type].Role != "engineer").Select(u => u.Id).ToList());
+        Run(sim, 0.1f);
+        return sim;
+    }
+
+    public static void ScoutsFindTheEnemyBase()
+    {
+        int found = 0;
+        for (int seed = 1; seed <= 5; seed++)
+        {
+            var (sim, _) = Planning(seed);
+            Several(sim, "recon_vehicle", 2, Before(sim, Owners.Enemy, 70));
+            for (int minute = 0; minute < 10 && !sim.Commanders[0].View.EnemyBuildings.Any(); minute++) Run(sim, 60);
+            if (sim.Commanders[0].View.EnemyBuildings.Any()) found++;
+        }
+        Check(found >= 4, $"found the enemy's base on {found} maps of 5");
+    }
+
+    public static void ScoutsTurnBackFromGuns()
+    {
+        var sim = Mustering();
+        int scout = Add(sim, "recon_vehicle", Owners.Enemy, Before(sim, Owners.Enemy, 70));
+        Run(sim, 10);
+        var op = CommanderOf(sim).Operations.Single(o => o.Kind == OperationKind.Scout && o.Unit == scout);
+        Check(Get(sim, scout).Mode == UnitMode.Moving, "the scout didn't set off");
+        Several(sim, "main_battle_tank", 2, Toward(sim, Get(sim, scout).Pos, op.Target, 120), Owners.Player);
+        Run(sim, 8);
+        Check(LogText(sim).Contains("armed enemies: turns back"), "the scout drove on into the guns");
+    }
+
+    public static void AHintComesOnlyAfterALongBlindSpell()
+    {
+        var sim = Hauling();
+        var view = sim.Commanders[0].View;
+        var rules = Data.AiRules.Scouting;
+        var rng = CommanderOf(sim).Rng;
+        Check(view.Hint(rng, 0, 0) == null, "told where the enemy is from the start");
+        sim.State.Tick = (long)((rules.HintMinute + rules.BlindMinutes) * 600);
+        Check(view.Hint(rng, sim.State.Tick - 600, sim.State.Tick - 600) == null, "told again at once");
+        var hint = view.Hint(rng, 0, 0);
+        Check(hint != null, "never told, though it has seen nothing");
+        var theirs = sim.State.Buildings.Where(b => b.Owner == Owners.Player && b.EntryPoint == null).ToList();
+        Check(theirs.Any(b => Vector2.Distance(b.Center, hint!.Value) <= rules.HintMeters + 1), "the report is nowhere near");
+        Check(theirs.All(b => Vector2.Distance(b.Center, hint!.Value) > 1), "told exactly where a building stands");
+    }
+
+    public static void NewVehiclesFillTheHomeGuardFirst()
+    {
+        var sim = Mustering();
+        var at = Before(sim, Owners.Enemy, 70);
+        var first = Several(sim, "main_battle_tank", 2, at);
+        Run(sim, 10);
+        Check(first.All(id => Get(sim, id).Company == 1), "the first tanks didn't join the home guard");
+        var next = Several(sim, "main_battle_tank", 2, at + new Vector2(0, 20));
+        Run(sim, 10);
+        var went = next.Select(id => Get(sim, id).Company).ToList();
+        Check(went.Contains(2) && went.All(c => c > 1), $"with the guard's tanks full, the next went to groups {string.Join(" and ", went)}");
+    }
+
+    static void Enlist(BattleSim sim, int company, IEnumerable<int> units)
+    {
+        foreach (int id in units) Check(sim.JoinCompany(id, company, Owners.Enemy) == null, "couldn't put it in the group");
+    }
+
+    public static void ABrokenGroupIsMerged()
+    {
+        var sim = Mustering();
+        var at = Before(sim, Owners.Enemy, 70);
+        Several(sim, "recon_vehicle", 2, at); // spare ones, for scouting
+        Enlist(sim, 2, Several(sim, "main_battle_tank", 2, at + new Vector2(0, 20)));
+        int left = Several(sim, "recon_vehicle", 1, at + new Vector2(0, 40))[0];
+        var rest = Several(sim, "main_battle_tank", 2, at + new Vector2(0, 60));
+        Enlist(sim, 3, rest.Append(left));
+        Run(sim, 10);
+        Check(Get(sim, left).Company == 3, "moved while its group was whole");
+        Destroy(sim, rest);
+        Run(sim, 20);
+        Check(Get(sim, left).Company == 2, $"the last of group 3 is in group {Get(sim, left).Company}");
+    }
+
+    public static void GroupsWaitOffTheRoad()
+    {
+        var sim = Mustering();
+        var tanks = Several(sim, "main_battle_tank", 2, Before(sim, Owners.Enemy, 60));
+        Run(sim, 90);
+        var post = sim.Commanders[0].View.Home;
+        foreach (int id in tanks)
+        {
+            var u = Get(sim, id);
+            Check(u.Mode != UnitMode.Moving, "still on its way to wait");
+            Check(sim.Map.RoadCells[sim.Map.CellAt(u.Pos)] == 0, "waits on the road");
+            Check(Vector2.Distance(u.Pos, HomeOf(sim, Owners.Enemy)) < 220, "waits far from the headquarters");
+        }
+    }
+
+    static (BattleSim Sim, List<int> Guard) Guarded()
+    {
+        var sim = Mustering();
+        var at = Before(sim, Owners.Enemy, 70);
+        var guard = Several(sim, "main_battle_tank", 2, at).Concat(Several(sim, "armed_robot", 2, at + new Vector2(0, 20))).ToList();
+        Run(sim, 10);
+        return (sim, guard);
+    }
+
+    public static void TheHomeGuardMeetsARaid()
+    {
+        var (sim, _) = Guarded();
+        int raider = Add(sim, "recon_vehicle", Owners.Player, Before(sim, Owners.Enemy, 170));
+        Run(sim, 60);
+        Check(LogText(sim).Contains("Defend"), "no defense began");
+        Check(sim.UnitIndex(raider) < 0 || Get(sim, raider).Health < 1, "the raider was left alone");
+    }
+
+    public static void ASmallProbeDoesntPullTheWholeArmyHome()
+    {
+        var (sim, _) = Guarded();
+        Several(sim, "main_battle_tank", 2, Before(sim, Owners.Enemy, 90));
+        Run(sim, 10);
+        Add(sim, "recon_vehicle", Owners.Player, Before(sim, Owners.Enemy, 190));
+        Run(sim, 8);
+        var op = CommanderOf(sim).Operations.First(o => o.Kind == OperationKind.Defend);
+        Check(op.Companies.SequenceEqual(new[] { 1 }), $"called groups {string.Join(",", op.Companies)} for one scout car");
+    }
+
+    public static void AWeakDefenseGathersFirst()
+    {
+        var sim = Mustering();
+        var depot = EnemyDepot(sim, sim.Map.CellAt(Before(sim, Owners.Enemy, Data.AiRules.Defense.LastStand + 250)));
+        int tank = Add(sim, "main_battle_tank", Owners.Enemy, Before(sim, Owners.Enemy, 70));
+        Run(sim, 10);
+        Several(sim, "main_battle_tank", 4, Open(sim, depot.Center + new Vector2(70, 0)), Owners.Player);
+        Add(sim, "recon_vehicle", Owners.Enemy, Open(sim, depot.Center - new Vector2(20, 0)));
+        Run(sim, 8);
+        var op = CommanderOf(sim).Operations.First(o => o.Kind == OperationKind.Defend);
+        Check(op.Phase == OperationPhase.Gather && op.Companies.Count > 0, $"{op.Phase} with {op.Companies.Count} group(s)");
+        Check(Vector2.Distance(Get(sim, tank).Slot, depot.Center) > 150, "sent one tank out against four");
+    }
+
+    /// <summary>A battle at the minute the first raid may go, with a raiding group just formed and trucks seen on the player's road.</summary>
+    static (BattleSim Sim, Vector2 Trucks) Raiding(float spread)
+    {
+        var sim = Mustering();
+        Run(sim, Data.AiRules.Difficulties["normal"].FirstRaidMinute * 60 - 6);
+        var at = Before(sim, Owners.Enemy, 90);
+        Several(sim, "recon_vehicle", 2, at); // spare ones, for scouting
+        Enlist(sim, 2, Several(sim, "recon_vehicle", 2, at + new Vector2(0, 20)).Concat(Several(sim, "main_battle_tank", 2, at + new Vector2(spread, 40))));
+        var trucks = Before(sim, Owners.Player, 250);
+        CommanderOf(sim).Trucks.Add(new TargetSeen { At = trucks, Tick = sim.State.Tick });
+        return (sim, trucks);
+    }
+
+    static Operation RaidOf(BattleSim sim, float within)
+    {
+        for (int i = 0; i < within; i++)
+        {
+            if (CommanderOf(sim).Operations.FirstOrDefault(o => o.Kind == OperationKind.Raid) is { } op) return op;
+            Run(sim, 1);
+        }
+        throw new Exception("no raid began: " + LogText(sim));
+    }
+
+    static void Until(BattleSim sim, float seconds, Func<bool> done, string otherwise)
+    {
+        for (int i = 0; i < seconds && !done(); i++) Run(sim, 1);
+        Check(done(), otherwise);
+    }
+
+    public static void ARaidHitsAConvoyRoadItHasSeen()
+    {
+        var (sim, trucks) = Raiding(0);
+        var op = RaidOf(sim, 30);
+        Check(Vector2.Distance(op.Target, trucks) < 1, $"raids {op.Why}, not where the trucks were seen");
+        Until(sim, 420, () => op.Phase >= OperationPhase.Strike, "never got there");
+        Check(Vector2.Distance(op.Waypoints[^1], trucks) <= Data.AiRules.Raids.AmbushMeters + 1, "lies in wait far from the road");
+    }
+
+    public static void RaidersGatherBeforeTheyGo()
+    {
+        var (sim, _) = Raiding(150);
+        var op = RaidOf(sim, 30);
+        Check(op.Phase == OperationPhase.Gather, "set out without gathering");
+        Until(sim, 150, () => op.Phase != OperationPhase.Gather, "never set out");
+        Check(op.Phase == OperationPhase.Approach, "gave up gathering");
+        foreach (int id in op.Units)
+            Check(Vector2.Distance(Get(sim, id).Pos, op.Staging) <= Data.AiRules.Raids.GatherMeters + 5, "one set out from somewhere else");
+    }
+
+    public static void RaidersLeaveWhenAStrongerForceArrives()
+    {
+        var (sim, trucks) = Raiding(0);
+        var op = RaidOf(sim, 30);
+        Until(sim, 150, () => op.Phase == OperationPhase.Approach, "never set out");
+        var first = Get(sim, op.Units[0]).Pos;
+        Several(sim, "main_battle_tank", 8, Toward(sim, first, trucks, 100), Owners.Player);
+        Until(sim, 40, () => op.Phase >= OperationPhase.Withdraw, "stayed to be destroyed");
+        Check(LogText(sim).Contains("a defense as strong as itself") || LogText(sim).Contains("too few are left"), "left for some other reason");
     }
 }

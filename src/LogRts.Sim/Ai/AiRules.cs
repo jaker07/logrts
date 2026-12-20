@@ -11,6 +11,10 @@ public sealed class AiRules
     public LogisticsRules Logistics { get; set; } = new();
     public ExpansionRules Expansion { get; set; } = new();
     public RescueRules Rescue { get; set; } = new();
+    public ScoutingRules Scouting { get; set; } = new();
+    public ForceRules Forces { get; set; } = new();
+    public DefenseRules Defense { get; set; } = new();
+    public RaidRules Raids { get; set; } = new();
     /// <summary>"easy", "normal" and "hard".</summary>
     public Dictionary<string, DifficultyDef> Difficulties { get; set; } = new();
     public Dictionary<string, OpeningDef> Openings { get; set; } = new();
@@ -86,6 +90,8 @@ public sealed class AiRules
         /// <summary>A route that lost a truck keeps its escort this long.</summary>
         public float RaidedSeconds { get; set; } = 600;
         public int Escorts { get; set; } = 1;
+        /// <summary>Trucks held for an enemy on their road wait until it has been clear this long.</summary>
+        public float HoldSeconds { get; set; } = 30;
         public int ConvoyTrucks { get; set; } = 3;
         /// <summary>What is carried out to depots, and what the headquarters keeps of it first.</summary>
         public List<string> DepotGoods { get; set; } = new();
@@ -98,7 +104,9 @@ public sealed class AiRules
         public int EngineersWithDepot { get; set; } = 3;
         public int Tankers { get; set; } = 1;
         /// <summary>It makes no more haulers of a kind than this for short routes.</summary>
-        public int MostTrucks { get; set; } = 20;
+        public int MostTrucks { get; set; } = 24;
+        /// <summary>Tankers burn what they carry: fewer of those.</summary>
+        public int MostTankers { get; set; } = 4;
         public int SupplyTrucks { get; set; } = 1;
     }
 
@@ -108,6 +116,8 @@ public sealed class AiRules
         public float EmptyShare { get; set; } = 0.2f;
         public float EverySeconds { get; set; } = 60;
         public int MinesPerGood { get; set; } = 3;
+        /// <summary>Most refineries it puts up for want of fuel.</summary>
+        public int Refineries { get; set; } = 3;
         /// <summary>A good stocked above this needs no new mine.</summary>
         public float Plenty { get; set; } = 150;
         public float RebuildSeconds { get; set; } = 60;
@@ -120,6 +130,107 @@ public sealed class AiRules
         public float PerGood { get; set; } = 60;
         public float GapSeconds { get; set; } = 300;
         public int Most { get; set; } = 4;
+    }
+
+    /// <summary>Looking about (section 8).</summary>
+    public sealed class ScoutingRules
+    {
+        public string Unit { get; set; } = "recon_vehicle";
+        public int Count { get; set; } = 2;
+        /// <summary>How much farther than an enemy's reach a scout stays.</summary>
+        public float Margin { get; set; } = 60;
+        /// <summary>A place seen within this needs no visit, and one a scout was driven off is left alone this long.</summary>
+        public float FreshSeconds { get; set; } = 90;
+        public float AvoidSeconds { get; set; } = 180;
+        public float GiveUpSeconds { get; set; } = 240;
+        public float BackSeconds { get; set; } = 30;
+        public float SamePlace { get; set; } = 80;
+        /// <summary>How far out from the enemy's base the rounds of it go, each way.</summary>
+        public float RoundBase { get; set; } = 180;
+        /// <summary>A report comes if nothing of theirs is found by this minute, or nothing seen for so long, within so far of a building.</summary>
+        public float HintMinute { get; set; } = 10;
+        public float BlindMinutes { get; set; } = 6;
+        public float HintMeters { get; set; } = 300;
+    }
+
+    /// <summary>The groups and where they wait (section 9).</summary>
+    public sealed class ForceRules
+    {
+        public List<GroupDef> Groups { get; set; } = new();
+        /// <summary>A group with this share of its planned number is ready.</summary>
+        public float ReadyShare { get; set; } = 0.6f;
+        /// <summary>No more army vehicles are ordered with less fuel than this in its bases.</summary>
+        public float FuelToGrow { get; set; } = 150;
+        public float PostMeters { get; set; } = 80;
+        public float PostSpacing { get; set; } = 50;
+        /// <summary>How far from its place an idle group may be before it is sent back.</summary>
+        public float Drift { get; set; } = 40;
+    }
+
+    public sealed class GroupDef
+    {
+        public int Company { get; set; }
+        /// <summary>"guard", "raid" or "main".</summary>
+        public string Purpose { get; set; } = "";
+        /// <summary>Vehicles of each type it should have.</summary>
+        public Dictionary<string, int> Plan { get; set; } = new();
+    }
+
+    public sealed class DefenseRules
+    {
+        /// <summary>Enemies this close to a base, mine or road are a threat, and those this close to each other one threat.</summary>
+        public float Reach { get; set; } = 350;
+        public float Together { get; set; } = 150;
+        /// <summary>A threat this close to an old one is the same.</summary>
+        public float Same { get; set; } = 200;
+        /// <summary>How many times its strength goes to meet it.</summary>
+        public float Odds { get; set; } = 1.3f;
+        public float ForgetSeconds { get; set; } = 30;
+        public float QuietSeconds { get; set; } = 30;
+        public float Chase { get; set; } = 400;
+        public float LastStand { get; set; } = 250;
+        public float Reorder { get; set; } = 60;
+        /// <summary>A threat this close to a route's road holds its trucks.</summary>
+        public float RoadReach { get; set; } = 150;
+    }
+
+    public sealed class RaidRules
+    {
+        public float[] GapMinutes { get; set; } = { 3, 5 };
+        public int FewestVehicles { get; set; } = 3;
+        /// <summary>Only vehicles with this share of a full tank go on a raid.</summary>
+        public float FuelToGo { get; set; } = 0.6f;
+        public float TruckValue { get; set; } = 100;
+        public float DepotValue { get; set; } = 90;
+        public float MineValue { get; set; } = 80;
+        public float GuessValue { get; set; } = 50;
+        public float RemoteMeters { get; set; } = 250;
+        /// <summary>Where on the way from their entry point to their base the supply road is watched.</summary>
+        public float AlongSupplyRoad { get; set; } = 0.45f;
+        public float RememberSeconds { get; set; } = 600;
+        public float StaleSeconds { get; set; } = 600;
+        public float PerSecondUnvisited { get; set; } = 0.05f;
+        public float PerMeter { get; set; } = 0.02f;
+        public float Same { get; set; } = 80;
+        public float GuardReach { get; set; } = 200;
+        public float LookSeconds { get; set; } = 180;
+        /// <summary>Added to the guess at a defense nobody has looked at lately.</summary>
+        public float Unseen { get; set; } = 0.3f;
+        public float Odds { get; set; } = 1.3f;
+        public float LeaveBelow { get; set; } = 0.6f;
+        public float LowAmmo { get; set; } = 0.25f;
+        public float GatherShare { get; set; } = 0.8f;
+        public float LateShare { get; set; } = 0.6f;
+        public float GatherMeters { get; set; } = 120;
+        public float GatherSeconds { get; set; } = 90;
+        public float WaypointMeters { get; set; } = 150;
+        public float Reached { get; set; } = 70;
+        public float ApproachSeconds { get; set; } = 300;
+        public float AmbushMeters { get; set; } = 150;
+        public float ChaseMeters { get; set; } = 250;
+        public float AfterSeconds { get; set; } = 30;
+        public float WaitSeconds { get; set; } = 180;
+        public float HomeSeconds { get; set; } = 90;
     }
 
     /// <summary>How well it plays (AI_OPPONENT.md, section 12). Read from milestone 4 on.</summary>
@@ -178,6 +289,14 @@ public sealed class AiRules
         Need(Planner.Candidates > 0 && Planner.Checks > 0, "the planner needs spots to look at");
         Need(Logistics.TrucksPerRoute > 0 && Logistics.MostTrucksPerRoute >= Logistics.TrucksPerRoute, "routes need trucks");
         foreach (string id in Economy.ReserveExempt) data.Building(id);
+        data.Unit(Scouting.Unit);
+        Need(Forces.Groups.Select(g => g.Company).Distinct().Count() == Forces.Groups.Count, "each group needs a number of its own");
+        foreach (var group in Forces.Groups)
+        {
+            Need(group.Company is >= 1 and <= 10 && group.Purpose is "guard" or "raid" or "main", $"group {group.Company} needs a number from 1 to 10 and a purpose");
+            foreach (string id in group.Plan.Keys) data.Unit(id);
+        }
+        Need(Raids.GapMinutes.Length == 2 && Raids.GapMinutes[0] <= Raids.GapMinutes[1], "raids need gapMinutes [shortest, longest]");
         foreach (string level in new[] { "easy", "normal", "hard" })
         {
             Need(Difficulties.TryGetValue(level, out var d), $"no difficulty '{level}'");

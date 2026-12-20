@@ -94,6 +94,13 @@ public sealed class Expansion
         // Nothing new while the last is still to be built.
         if (_state.Wants.Exists(w => w.Kind != WantKind.Unit && w.Kind != WantKind.Route && Digs(w.Type) >= 0)
             || _view.OwnBuildings.Any(b => !b.Complete && Digs(b.Type) >= 0)) return;
+        // Fuel is made, not dug: when it runs short another refinery is wanted, and what feeds it follows by itself.
+        int fuel = _view.Data.Good("fuel"), refinery = _view.Data.Buildings.FindIndex(b => b.Id == "refinery");
+        if (refinery >= 0 && _view.Stock(fuel) < Rules.Plenty && income.Net(fuel) <= 0 && Have(refinery) < Rules.Refineries)
+        {
+            _quartermaster.Ask(new Want { Kind = WantKind.Building, Type = refinery, Count = Have(refinery) + 1, Reason = "short of fuel" });
+            return;
+        }
         var types = Enumerable.Range(0, _view.Data.Buildings.Count).Where(t => Def(t).Buildable && Digs(t) >= 0);
         foreach (int type in types.OrderBy(t => _view.Stock(Digs(t)) + income.Net(Digs(t)) * 2).ThenBy(t => t))
         {

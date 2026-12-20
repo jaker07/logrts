@@ -59,6 +59,7 @@ public sealed class Orders
 
     public string? FormCompany(int number, IReadOnlyList<int> units) =>
         Try($"form company {number}", _sim.FormCompany(number, units, Owner) ? null : "None of them can join");
+    public string? JoinCompany(int unit, int number) => Try($"join group {number}", _sim.JoinCompany(unit, number, Owner));
     public void Disband(int number) => _sim.Disband(number, Owner);
     public void LeaveCompany(int unit) => _sim.RemoveFromCompany(unit, Owner);
 

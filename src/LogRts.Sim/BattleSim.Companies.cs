@@ -90,6 +90,16 @@ public sealed partial class BattleSim
         return MoveUnits(new[] { id }, at, owner);
     }
 
+    /// <summary>Puts one more vehicle in a company, where it stands.</summary>
+    public string? JoinCompany(int unitId, int number, int owner)
+    {
+        if (number < 1 || number > MaxCompanies) return "No such company";
+        if (UnitIndex(unitId) is not (>= 0 and var i) || !CanJoinCompany(State.Units[i], owner)) return "That can't join a company";
+        if (!HasRoom(number, State.Units[i].Type, owner)) return "The company has its full number of those";
+        State.Units[i].Company = number;
+        return null;
+    }
+
     /// <summary>The speed units ordered together keep: that of the slowest if they are one company, else 0 for no limit.</summary>
     float Pace(IEnumerable<int> indices)
     {

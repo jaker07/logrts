@@ -41,8 +41,8 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Esc | Cancel the current tool, or open the menu |
 
 **Base against base** (in the menu) gives the enemy a headquarters, forces, goods and supplies like yours on an
-even map. Destroy theirs without losing yours. So far the enemy builds its base, hauls its goods and expands;
-it doesn't scout or attack yet.
+even map. Destroy theirs without losing yours. So far the enemy builds its base, hauls its goods and expands, scouts, keeps its vehicles in groups,
+defends itself and raids your depots, mines and convoy roads; it doesn't assault your base yet.
 
 The **Buildup operation** (in the menu) is a whole session: destroy the three enemy depots without
 losing your headquarters, or end it early from the menu. Each finished battle writes a result file

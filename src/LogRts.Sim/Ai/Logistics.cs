@@ -54,6 +54,18 @@ public sealed class Logistics
         return note;
     }
 
+    /// <summary>Keeps a route's trucks at home while its road isn't safe, and sends them out again after.</summary>
+    public void Hold(ConvoyRoute route, bool held)
+    {
+        var note = Note(route.Id);
+        if (held) note.HeldAt = _view.Tick;
+        if (held == note.Paused || !held && _view.SecondsSince(note.HeldAt) < Rules.HoldSeconds) return;
+        note.Paused = held;
+        if (held) note.Trucks = route.Trucks;
+        _orders.SetRouteTrucks(route.Id, held ? 0 : note.Trucks);
+        _log.Write(held ? $"The {Good(route.Good)} trucks wait: the enemy is on their road" : $"The {Good(route.Good)} trucks go out again", Own(route.From)?.Center);
+    }
+
     /// <summary>A vehicle that was on a route and is no more was lost; a route short of trucks is timed.</summary>
     void WatchRoutes()
     {
@@ -96,7 +108,8 @@ public sealed class Logistics
                 continue;
             }
             if (!adjust || route.Design.Count > 0 || Note(route.Id).Paused) continue;
-            if (route.Status == RouteStatus.DestinationFull && route.Trucks > 1) _orders.SetRouteTrucks(route.Id, route.Trucks - 1);
+            // A truck with nothing to fetch, or nowhere to put it, is wanted elsewhere.
+            if (route.Status is RouteStatus.DestinationFull or RouteStatus.OriginEmpty && route.Trucks > 1) _orders.SetRouteTrucks(route.Id, route.Trucks - 1);
             else if (line.Entry.Stock[line.Good] > Rules.PileUp && route.Status != RouteStatus.DestinationFull && route.Trucks < Rules.MostTrucksPerRoute)
                 _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
             else if (route.Trucks < Rules.TrucksPerRoute && line.Entry.Stock[line.Good] > Rules.PileUp / 2) _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
@@ -108,7 +121,7 @@ public sealed class Logistics
     {
         foreach (var route in _view.OwnRoutes.ToList())
         {
-            if (!route.Auto || Own(route.From) is not { } site) continue;
+            if (!route.Auto || Note(route.Id).Paused || Own(route.From) is not { } site) continue;
             if (site.Stock[route.Good] >= Rules.RemotePileUp && route.Trucks < Rules.MostTrucksPerRoute && _view.SecondsSince(_state.RoutesAdjustedAt) == 0)
                 _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
         }
@@ -121,7 +134,7 @@ public sealed class Logistics
         // Nothing goes out while the headquarters is itself running short of it.
         foreach (var route in _view.OwnRoutes.ToList())
         {
-            if (route.From != hq.Id || Note(route.Id).Paused) continue;
+            if (route.Company > 0 || route.From != hq.Id || Note(route.Id).Paused) continue;
             int trucks = hq.Stock[route.Good] < Rules.DepotKeep ? 0 : 1;
             if (route.Trucks != trucks) _orders.SetRouteTrucks(route.Id, trucks);
         }
@@ -268,11 +281,13 @@ public sealed class Logistics
         foreach (var route in _view.OwnRoutes)
         {
             if (route.Company > 0 || Note(route.Id) is not { ShortSince: > 0 } note || _view.SecondsSince(note.ShortSince) < Rules.ShortSeconds) continue;
+            // More haulers don't help a route with nothing to load, or nowhere to put it.
+            if (route.Status is RouteStatus.OriginEmpty or RouteStatus.DestinationFull) continue;
             bool tanker = _view.Data.Goods[route.Good].Carrier != null;
             string unit = tanker ? "fuel_tanker" : "cargo_truck";
             int type = _view.Data.Unit(unit);
             if (_view.OwnBuildings.Any(b => b.Queue.Contains(type))) continue;
-            if (Have(type) >= Rules.MostTrucks) continue;
+            if (Have(type) >= (tanker ? Rules.MostTankers : Rules.MostTrucks)) continue;
             _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"the route for {Good(route.Good)} is short" });
             // One at a time: give it a while to get to work before asking again.
             note.ShortSince = _view.Tick;
@@ -293,5 +308,6 @@ public sealed class RouteNote
     public long ShortSince { get; set; }
     /// <summary>Held back while there is an enemy on its road, and how many trucks it had.</summary>
     public bool Paused { get; set; }
+    public long HeldAt { get; set; }
     public int Trucks { get; set; }
 }
