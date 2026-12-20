@@ -32,21 +32,25 @@ public sealed partial class BattleSim
         return a;
     }
 
+    const string OutOfNetworkError = "Out of network: they take no new orders";
+
     /// <summary>Sends units to a point in a loose rectangular formation.</summary>
     public string? MoveUnits(IReadOnlyList<int> unitIds, Vector2 target, int owner)
     {
         var units = new List<int>();
         float radius = 0;
         var center = Vector2.Zero;
+        bool deaf = false;
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
             if (i < 0 || State.Units[i].Owner != owner || Stats.Units[State.Units[i].Type].IsTruck) continue;
+            if (IsOutOfNetwork(State.Units[i])) { deaf = true; continue; }
             units.Add(i);
             radius = MathF.Max(radius, Stats.Units[State.Units[i].Type].Radius);
             center += State.Units[i].Pos;
         }
-        if (units.Count == 0) return "Trucks follow convoy routes and can't be ordered directly";
+        if (units.Count == 0) return deaf ? OutOfNetworkError : "Trucks follow convoy routes and can't be ordered directly";
         int goal = Map.Nearest(Map.CellAt(target), 12, Map.Passable);
         if (goal < 0) return "Units can't go there";
         if (goal != Map.CellAt(target)) target = Map.Center(goal);
@@ -98,6 +102,7 @@ public sealed partial class BattleSim
             int i = UnitIndex(id);
             if (i < 0 || State.Units[i].Owner != owner || Stats.Units[State.Units[i].Type].IsTruck) continue;
             ref var u = ref State.Units[i];
+            if (IsOutOfNetwork(u)) continue;
             u.Order = UnitOrder.None;
             u.OrderTarget = 0;
             u.Engaged = false;

@@ -40,6 +40,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < state.UnitCount; i++) _unitIndex[state.Units[i].Id] = i;
         InitMovement();
         RefreshNetworks();
+        BuildCoverage();
         _supply = state.Setup.StrategicSupply.Select(s => (
             state.Buildings.Find(b => b.EntryPoint == s.EntryPoint) ?? throw new InvalidDataException($"Strategic supply: unknown entry point '{s.EntryPoint}'"),
             data.Good(s.Good), s.PerMinute / 60 * TickSeconds)).ToArray();
@@ -120,6 +121,7 @@ public sealed partial class BattleSim
                 }
             }
         }
+        sim.RefreshSight();
         return sim;
     }
 
@@ -179,6 +181,7 @@ public sealed partial class BattleSim
             Ammo = Stats.Units[type].AmmoCapacity,
         };
         _unitIndex[State.Units[i].Id] = i;
+        State.Units[i].Linked = owner != Owners.Player || InCoverage(pos);
         return i;
     }
 

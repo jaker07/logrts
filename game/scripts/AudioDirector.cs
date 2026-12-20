@@ -160,14 +160,14 @@ public partial class AudioDirector : Node3D
             for (int i = 0; i < _sim.State.UnitCount; i++)
             {
                 ref var u = ref _sim.State.Units[i];
-                if (u.Mode is UnitMode.Moving or UnitMode.Road && emitters.Contains(_sim.Data.Units[u.Type].Id))
+                if (_sim.IsVisible(u) && u.Mode is UnitMode.Moving or UnitMode.Road && emitters.Contains(_sim.Data.Units[u.Type].Id))
                     found.Add((u.Id, UnitsView.Ground(_sim.Map, u.Pos)));
             }
         }
         else
         {
             foreach (var b in _sim.State.Buildings)
-                if (b.Status == BuildingStatus.Working && emitters.Contains(_sim.Def(b).Id))
+                if (_sim.IsVisible(b) && b.Status == BuildingStatus.Working && emitters.Contains(_sim.Def(b).Id))
                     found.Add((b.Id, UnitsView.Ground(_sim.Map, b.Center)));
         }
         float range = SoundBank.Defs[sound].Range;

@@ -233,7 +233,12 @@ public partial class Hud : CanvasLayer
         AddTool("Demolish", Tool.Demolish, "Or select a building and press Delete", () => _input.Tool == Tool.Demolish);
         var overlay = MakeButton("Supply view", () => _main.Overlay.Toggle(), "L. Depot ranges, convoy routes and shortages.", toggle: true);
         _toolButtons.Add((overlay, () => _main.Overlay.Visible));
-        column.AddChild(overlay);
+        var network = MakeButton("Network view", () => _main.Network.Toggle(), "N. Control network coverage.", toggle: true);
+        _toolButtons.Add((network, () => _main.Network.Pinned));
+        var views = new HBoxContainer();
+        column.AddChild(views);
+        views.AddChild(overlay);
+        views.AddChild(network);
     }
 
     string BuildTooltip(BuildingDef def)
@@ -367,6 +372,14 @@ public partial class Hud : CanvasLayer
         // Sound when it gets worse, not for what a loaded battle already had.
         if (_warned >= 0 && low > _warned) AudioDirector.Current?.Play("ui_alert");
         _warned = low;
+
+        int cut = 0;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (u.Owner == Owners.Player && _sim.IsOutOfNetwork(u)) cut++;
+        }
+        if (cut > 0) _fuelWarning.Text += (_fuelWarning.Text == "" ? "" : "\n") + $"Out of network: {cut} robot{(cut == 1 ? " takes" : "s take")} no orders";
     }
 
     /// <summary>The panel's rows are rebuilt only when what they show changes shape; numbers update in place.</summary>
@@ -398,6 +411,8 @@ public partial class Hud : CanvasLayer
     {
         var text = $"   health {units.Average(i => _sim.State.Units[i].Health) * 100:0}%";
         var armed = units.Where(i => _sim.UsesAmmo(_sim.State.Units[i])).ToList();
+        int cut = units.Count(i => _sim.IsOutOfNetwork(_sim.State.Units[i]));
+        if (cut > 0) text = $"   {cut} out of network" + text;
         return armed.Count == 0 ? text : text + $"   ammo {armed.Average(i => _sim.AmmoShare(_sim.State.Units[i])) * 100:0}%";
     }
 

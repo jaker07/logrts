@@ -98,7 +98,7 @@ public partial class UnitsView : Node3D
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
             ref var u = ref _sim.State.Units[i];
-            if (u.Mode == UnitMode.Docked) continue;
+            if (u.Mode == UnitMode.Docked || !_sim.IsVisible(u)) continue;
             var p = System.Numerics.Vector2.Lerp(u.PrevPos, u.Pos, blend);
             float turn = u.Heading - u.PrevHeading;
             if (turn > MathF.PI) turn -= MathF.Tau; else if (turn < -MathF.PI) turn += MathF.Tau;
@@ -118,12 +118,12 @@ public partial class UnitsView : Node3D
             if (u.Cargo > 0) _cargo.Add(basis, at + basis * type.CargoOffset, _goodColors[u.CargoGood]);
             if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
             var status = new Color(u.Health, _sim.BurnsFuel(u) ? _sim.FuelShare(u) : -1, _sim.UsesAmmo(u) ? _sim.AmmoShare(u) : -1,
-                (_sim.IsLowOnFuel(u) ? 1 : 0) + (_sim.IsLowOnAmmo(u) ? 2 : 0));
+                (_sim.IsLowOnFuel(u) ? 1 : 0) + (_sim.IsLowOnAmmo(u) ? 2 : 0) + (u.Owner == Owners.Player && _sim.IsOutOfNetwork(u) ? 4 : 0));
             _status.Add(Basis.Identity, at + Vector3.Up * (_sim.Data.Units[u.Type].Size[1] + 2.5f), status);
         }
         // Buildings only show a bar once they are damaged.
         foreach (var b in _sim.State.Buildings)
-            if (b.Health < 1)
+            if (b.Health < 1 && _sim.IsVisible(b))
                 _status.Add(Basis.Identity, Ground(map, b.Center) + Vector3.Up * (_sim.Def(b).Height + 3), new Color(b.Health, -1, -1, 0));
         foreach (var t in _types) foreach (var (_, lods) in t.Parts) foreach (var batch in lods) batch.End();
         _cargo.End();

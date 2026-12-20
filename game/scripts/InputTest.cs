@@ -211,7 +211,7 @@ public sealed class InputTest
         _main.Rig.LookAtPoint(new Vector2(them.X, them.Y));
         _main.Rig.Set(420, 0);
         await Snap("battle");
-        int foe = Enumerable.Range(0, Sim.State.UnitCount).FirstOrDefault(i => Sim.State.Units[i].Owner == Owners.Enemy, -1);
+        int foe = Enumerable.Range(0, Sim.State.UnitCount).FirstOrDefault(i => Sim.State.Units[i].Owner == Owners.Enemy && Sim.State.Units[i].Spotted, -1);
         if (foe >= 0 && _main.Input.Units.Count > 0)
         {
             await Press(Key.Space);
@@ -261,6 +261,47 @@ public sealed class InputTest
         _main.Rig.LookAtPoint(new Vector2((hq.Center.X + west.Center.X) / 2, hq.Center.Y));
         _main.Rig.Set(1300, 0);
         await Snap("supply");
+        await Press(Key.L);
+        await Network();
+    }
+
+    /// <summary>Coverage, hidden enemies, and a robot sent beyond the network.</summary>
+    async Task Network()
+    {
+        _main.StartSetup("operation");
+        _main.Paused = false; // the step above left the battle paused
+        await Frames(20);
+        var hq = Sim.Hubs[0];
+        int hidden = Enumerable.Range(0, Sim.State.UnitCount).Count(i => !Sim.IsVisible(Sim.State.Units[i]));
+        Check(hidden > 0 && Sim.State.Buildings.All(b => b.Owner == Owners.Player || !Sim.IsVisible(b)), $"the enemy starts out of sight ({hidden} units)");
+        await Press(Key.N);
+        await Frames(5);
+        Check(_main.Network.Visible && Sim.Coverage.Count == 2, $"N shows coverage from the headquarters and command post ({Sim.Coverage.Count})");
+        await Press(Key.N);
+
+        // Put a robot and a tank well outside coverage, and try to order them home.
+        // Away from the enemy as well, or it gets shot before it can be ordered.
+        var enemies = Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.State.Units[i].Owner == Owners.Enemy).Select(i => Sim.State.Units[i].Pos).ToList();
+        float edge = Sim.Map.WorldSize - 60;
+        var there = Enumerable.Range(0, 36).Select(k => hq.Center + new System.Numerics.Vector2(MathF.Cos(k * MathF.Tau / 36), MathF.Sin(k * MathF.Tau / 36)) * 640)
+            .Where(p => p.X > 60 && p.Y > 60 && p.X < edge && p.Y < edge)
+            .Select(p => Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(p), 30, Sim.Map.Passable)))
+            .MaxBy(p => enemies.Min(e => System.Numerics.Vector2.Distance(e, p)));
+        int robot = Sim.AddUnit(Sim.Data.Unit("armed_robot"), Owners.Player, there, 0);
+        int id = Sim.State.Units[robot].Id;
+        await Frames(40);
+        _main.Rig.LookAtPoint(new Vector2(there.X, there.Y));
+        _main.Rig.Set(300, 0);
+        await Frames(5);
+        await Click(OnScreen(there));
+        Check(_main.Input.Units.Contains(id), "the stranded robot can be selected");
+        Check(_main.Network.Visible, "selecting a robot shows coverage");
+        await Click(OnScreen(there + new System.Numerics.Vector2(40, 40)), MouseButton.Right);
+        Check(Sim.State.Units[Sim.UnitIndex(id)].Mode != UnitMode.Moving, "it takes no orders");
+        Check(_main.Hud.FuelWarning.Contains("Out of network"), $"and a warning says why ('{_main.Hud.FuelWarning}')");
+        _main.Rig.Set(1100, 0);
+        _main.Rig.LookAtPoint(new Vector2((hq.Center.X + there.X) / 2, (hq.Center.Y + there.Y) / 2));
+        await Snap("network");
     }
 
     int Units(UnitMode mode) => Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Mode == mode);

@@ -108,14 +108,14 @@ public partial class LogisticsOverlay : Node3D
         });
     }
 
-    static Vector3 Lifted(MapState map, Vec2 p)
+    public static Vector3 Lifted(MapState map, Vec2 p)
     {
         var at = UnitsView.Ground(map, p);
         at.Y = Mathf.Max(at.Y, MapState.WaterLevel) + 0.8f;
         return at;
     }
 
-    static ArrayMesh Ribbon(MapState map, IReadOnlyList<Vec2> points, float width)
+    public static ArrayMesh Ribbon(MapState map, IReadOnlyList<Vec2> points, float width)
     {
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);

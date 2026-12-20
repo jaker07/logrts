@@ -26,6 +26,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Delete | Demolish the selected building |
 | L | Supply view: depot ranges, convoy routes and shortages |
 | J | Jump to the latest attack alert |
+| N | Network view: control network coverage |
 | F5, F9, F3 | Save, load, performance display |
 | Esc | Cancel the current tool, or open the menu |
 

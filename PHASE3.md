@@ -1,6 +1,6 @@
 # Phase 3: sandbox slice
 
-Status: **Milestones 1 to 3 built**, waiting for playtesting. Milestones 4–6 are still the plan. The goal and the finish line come from
+Status: **Milestones 1 to 4 built**, waiting for playtesting. Milestones 5 and 6 are still the plan. The goal and the finish line come from
 [DESIGN.md](DESIGN.md), section 12: a buildup operation that is satisfying to play from start to finish.
 
 ## Where we start
@@ -101,6 +101,27 @@ turn to aim.
   react slower, aim worse, and take no new orders.
 
 **Done when:** pushing past coverage is a real risk, and bringing a command post removes it.
+
+**Built** with these figures (`units.json`, `buildings.json`, `rules.json`), all open to tuning:
+
+| | Sight | Weapon range | Network radius |
+|---|---|---|---|
+| Headquarters | 300 m | | 500 m |
+| Mobile command post | 150 m | none | 350 m |
+| Recon vehicle | 400 m | 180 m | |
+| Main battle tank | 190 m | 220 m | |
+| Armed robot (autonomous) | 170 m | 130 m | |
+| Cargo truck | 150 m | none | |
+| Forward depot | 250 m | | |
+
+- A tank sees less far than it shoots, so it needs a scout and coverage to use its full range.
+- A robot out of coverage does 60% damage, takes 1.5 s to open fire on a new target, and takes no
+  orders, including stop. It carries on with its last one.
+- Enemy units you lose sight of disappear. An attack on one turns into an attack-move to where it was.
+- Enemy buildings stay on the map once found. The enemy is always linked and knows where yours are.
+- The command post is built at the vehicle plant; the buildup operation starts with one.
+- The network view (N) also shows while a robot or command post is selected. Its links between
+  nodes don't animate yet.
 
 ### 5. Strike drones
 
