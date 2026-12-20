@@ -64,7 +64,7 @@ to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
 |---|---|
 | `dotnet run --project src/LogRts.SimTests` | Simulation tests |
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
-| `dotnet run --project src/LogRts.SimTests -c Release -- duel` | Whole battles between two computer opponents, with figures (`--seeds=1-8 --minutes=90 --a= --b= --openings= --log=FOLDER --check=3`) |
+| `dotnet run --project src/LogRts.SimTests -c Release -- duel` | Whole battles between two computer opponents, with figures (`--seeds=1-8 --minutes=90 --a= --b= --openings= --log=FOLDER --raids --check=4`) |
 | `.\run.ps1 --inputtest` | Plays through the controls with real input events |
 | `.\run.ps1 --inputtest --only=combat+companies` | Only those sections: controls, base, combat, operation, engineers, companies |
 | `.\run.ps1 --setup=stress_1000 --bench=30` | 1,000-unit benchmark with graphics |
