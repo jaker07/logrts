@@ -1,0 +1,769 @@
+# AI Opponent: Build Tasks
+
+The work list for [AI_OPPONENT.md](AI_OPPONENT.md). Each milestone uses one model, so the model only
+changes between milestones.
+
+| Milestone | Model | Tasks | What you have at the end |
+|---|---|---|---|
+| 1. Equal rules | Sonnet 5.5 | 7 | The enemy can build, haul and pay as the player does, on a fair map |
+| 2. Knowledge and command core | **Opus 5.5** | 5 | It has its own fog and memory, and a commander that decides what it needs |
+| 3. Working economy | Sonnet 5.5 | 7 | It builds a base, expands and recovers |
+| 4. Basic fighting | Sonnet 5.5 | 4 | It scouts, defends and raids: first playtest |
+| 5. Real attacks | **Opus 5.5** | 4 | It plans supplied assaults and withdraws when losing |
+| 6. Character and cleanup | Sonnet 5.5 | 6 | Difficulty, pacing and tuning; the old raids are gone |
+
+## Progress
+
+Tick a task when its tests pass and the user has seen the result.
+
+- [ ] 1.1 Full sides and payment
+- [ ] 1.2 Engineers and construction
+- [ ] 1.3 A road queue for each side
+- [ ] 1.4 Trucks, convoys and remote mines
+- [ ] 1.5 Fuel, ammunition and company lines
+- [ ] 1.6 Even maps
+- [ ] 1.7 The base-against-base battle
+- [ ] 2.1 Fog and memory for each side
+- [ ] 2.2 Network and targeting for each side
+- [ ] 2.3 Roads nobody has seen
+- [ ] 2.4 Commander skeleton
+- [ ] 2.5 Quartermaster
+- [ ] 3.1 Debug view
+- [ ] 3.2 Duel runner
+- [ ] 3.3 Map analysis
+- [ ] 3.4 Base planner
+- [ ] 3.5 Openings
+- [ ] 3.6 Roads and convoy routes
+- [ ] 3.7 Expansion, rebuilding and rescue
+- [ ] 4.1 Scouting
+- [ ] 4.2 Groups
+- [ ] 4.3 Base defense
+- [ ] 4.4 Raids
+- [ ] 5.1 Strategist
+- [ ] 5.2 Assault planner
+- [ ] 5.3 Staging and supply
+- [ ] 5.4 Withdrawal, follow-up and the danger map
+- [ ] 6.1 Feints
+- [ ] 6.2 Difficulty
+- [ ] 6.3 Pacing
+- [ ] 6.4 Battle timeline
+- [ ] 6.5 Tuning
+- [ ] 6.6 Removing the old raids
+
+## How to run a task
+
+Start a new session for each task and say: **"Do task 1.1 from AI_TASKS.md."** Do tasks in order unless
+a task's *Needs* line allows otherwise.
+
+## Rules for every task
+
+1. Read [CLAUDE.md](CLAUDE.md), the rules in [AI_OPPONENT.md](AI_OPPONENT.md) sections 2 and 4, the
+   sections the task names, and every file under *Files* before changing anything.
+2. Work on the milestone's branch: `ai-1-equal-rules`, `ai-2-command-core`, `ai-3-economy`,
+   `ai-4-fighting`, `ai-5-attacks`, `ai-6-character`. Ask before committing. Never merge to `main`.
+3. Do only this task. If something else looks wrong, say so in the report and leave it.
+4. Keep the code style around you: short comments that say why, one `BattleSim` partial file per
+   subject, order methods that return an error text or null.
+5. Changing what is saved means raising `SaveGame.CurrentVersion` by one.
+6. Tests named in a task are required, with those names. Follow `// Adding a test` in `Tests.cs`: the
+   smallest battle that shows the rule. Put AI tests in a new file, `src/LogRts.SimTests/AiTests.cs`, as
+   `public static partial class Tests` (make the existing class `partial` the first time).
+7. Never weaken, delete or skip an existing test to make it pass, unless the task says it is out of date.
+8. Numbers for the AI go in `game/data/ai.json`, once task 2.5 has made it.
+9. Before reporting: the whole headless suite passes and stays under 20 seconds. Run in-game sections
+   only where a task says so.
+10. Report in a few sentences: what changed, what to look at, what wasn't checked. Tick the task here.
+
+**Stop and ask the user when:**
+
+- an interface in AI_OPPONENT.md section 4.1 would have to change or go
+- the same test still fails after three different attempts
+- an existing test fails and the reason isn't plainly in your change
+- the code doesn't look as the task describes it
+- a rule in AI_OPPONENT.md section 2 gets in the way
+
+In milestones 1, 3, 4 and 6, suggest taking the first and last of these to Opus.
+
+---
+
+# Milestone 1: Equal rules (Sonnet 5.5)
+
+The simulation exempts the enemy from most rules by asking `Owners.Player`. After this milestone a side
+can be a **full side** that follows them all. Existing setups must play exactly as before.
+
+In this milestone, test a full enemy by setting `setup.EqualSides = true` and giving orders with
+`Owners.Enemy`. There is no AI yet.
+
+## 1.1 Full sides and payment
+
+**Needs:** nothing. **Files:** `BattleSetup.cs`, `BattleSim.cs`, `BattleSim.Costs.cs`.
+
+**Build:**
+1. Add `bool EqualSides` to `BattleSetup` (JSON `equalSides`, default false).
+2. Add `public bool FullSide(int owner) => owner == Owners.Player || State.Setup.EqualSides;` to
+   `BattleSim.cs`, with a comment pointing to AI_OPPONENT.md section 4.2.
+3. In `CheckPlacement` and `PlaceBuilding`, ask `FullSide(owner)` instead of `owner == Owners.Player`
+   where a building is paid for.
+4. Give `BuildingShortfall` and `MissingGoods` an owner parameter that defaults to the player.
+
+**Leave alone:** `TickRoads` (1.3), bridges (1.2), everything else that asks for the player.
+
+**Tests:**
+- `AFullEnemyPaysForItsBuildings`: equal sides, an enemy depot with 100 steel and 100 parts placed
+  through the setup. Placing a warehouse beside it takes 30 steel; with 10 steel it is refused and nothing
+  is taken; demolishing the unfinished site gives the 30 back.
+- `AnEnemyWithoutEqualSidesStillPaysNothing`: the same without the flag takes nothing.
+
+## 1.2 Engineers and construction
+
+**Needs:** 1.1. **Files:** `BattleSim.Engineers.cs`, `BattleSim.Economy.cs` (`TickConstruction`),
+`BattleSim.Bridges.cs` (`TickBridges`).
+
+**Build:**
+1. `Builders(int job)` becomes `Builders(int job, int owner)` and counts only that owner's engineers.
+   Callers: `TickConstruction` passes the building's owner, `InputTest.cs` the player. `TickRoads` and
+   `TickBridges` too.
+2. `SendFreeEngineer` takes an owner and picks only that side's engineers. It returns early only if an
+   engineer of that owner has the job.
+3. `TickEngineers` offers unfinished buildings of every full side to that side's engineers.
+4. Let a full side repair bridges in `AssignBuild`. In `TickBridges`, the side with more engineers at the
+   bridge pays (the player on a tie), and all of them count toward the speed.
+
+**Leave alone:** the road queue stays the player's until 1.3.
+
+**Tests:**
+- `AFreeEnemyEngineerBuildsItsOwnSite`: the site is finished by the enemy's engineer and the player's free
+  engineer, standing nearer, doesn't move.
+- `EachSidePaysForTheBridgeItRepairs`: an enemy engineer repairs a fallen bridge with steel from the
+  enemy's base, and the player's stock is unchanged.
+
+## 1.3 A road queue for each side
+
+**Needs:** 1.2. **Files:** `BattleState.cs`, `BattleSim.cs`, `BattleSim.Engineers.cs`, `SaveGame.cs`;
+callers in `TerrainView.cs`, `Hud.cs`, `PlayerInput.cs`, `Automation.cs`, `InputTest.cs`, `Tests.cs`.
+
+**Build:**
+1. Replace `RoadQueue`, `RoadProgress`, `RoadStalled` and `RoadOrder` in `BattleState` with a list of
+   `RoadWork { int Owner; List<int> Queue; float Progress; bool Stalled; int Order; }`, and add
+   `public RoadWork Roads(int owner)` to `BattleSim`, which makes one if it is missing.
+2. `BuildRoad`, `CancelRoads` and `AssignRoads` take an owner. `TickRoads` runs each side's queue with that
+   side's engineers and money.
+3. `CheckPlacement` and `IsRoadCorner` look only at the queue of the side that is building, so a refusal
+   never gives away the other side's plans.
+4. An engineer's road job means its own side's queue.
+5. A cell queued by both sides is laid once and skipped by the other.
+6. The views show only the player's queue.
+7. `State.RoadsBuilt` is never counted today, so the result always says no road was built. Count the cells
+   the player's side lays.
+
+**Tests:**
+- `EachSideLaysAndPaysForItsOwnRoads`: both sides queue a road; each base pays for its own, and canceling
+  one leaves the other.
+- `TheResultCountsTheRoadThePlayerBuilt`.
+- Existing road tests pass with only their calls changed.
+
+**In-game:** `.\run.ps1 --inputtest --only=base+engineers`.
+
+## 1.4 Trucks, convoys and remote mines
+
+**Needs:** 1.1. **Files:** `BattleSim.Convoys.cs`, `BattleSim.Remote.cs`, `BattleSim.Escort.cs`,
+`BattleSim.cs` (`New`), `Alerts.cs`.
+
+**Build:**
+1. `TickConvoys` drives the trucks of every full side.
+2. In `TickTruck`, `ToHub` looks for the nearest hub of the truck's own side.
+3. `TickRemoteRoutes` serves the remote sites of every full side.
+4. In `New`, a full side's starting cargo trucks begin docked at that side's headquarters, if it has one.
+5. Read `BattleSim.Escort.cs` through and replace anything that assumes the player. Most of it already
+   uses the route's owner.
+6. `Alerts` ignores `ConvoyShort` events of other owners.
+
+**Leave alone:** company lines (1.5).
+
+**Tests:**
+- `AFullEnemyHaulsBetweenItsHubs`: two enemy depots joined by a road, a route with two trucks; goods
+  arrive.
+- `AFullEnemyCollectsFromItsRemoteMine`.
+- Step 6 is in the view, so it has no headless test: check it by reading `Alerts.cs`, and say so in the report.
+
+## 1.5 Fuel, ammunition and company lines
+
+**Needs:** 1.4. **Files:** `BattleSim.Fuel.cs`, `BattleSim.Combat.cs` (`UsesAmmo` only),
+`BattleSim.Drones.cs` (`IsLowOnDrones`), `BattleSim.Tenders.cs`, `BattleSim.CompanyLines.cs`; callers in
+`RouteLines.cs`, `Hud.Companies.cs`, `Hud.Fight.cs`, `InputTest.cs`; `UnitsView.cs`.
+
+**Build:**
+1. `BurnsFuel`, `UsesAmmo`, `IsLowOnDrones`, `AmmoLevel`, `TickFuel` and `TickTenders` ask
+   `FullSide(u.Owner)`.
+2. `CompanyLine` and `CompanyCentre` take an owner that defaults to the player. Every call inside the
+   simulation passes the route's or unit's owner. `TickCompanyLines` goes through each full side.
+3. Company numbers belong to a side: company 1 of one side has nothing to do with company 1 of the other.
+   Check `CompanyNeeds`, `NearestShort` and `TickResupply` for that.
+4. `UnitsView` shows fuel and ammunition badges only on the player's vehicles.
+
+**Tests:**
+- `AFullEnemyRunsDryAndRefillsAtItsDepot`: fuel and ammunition both.
+- `BothSidesCanHaveACompanyOfTheSameNumber`: each gets its own line from its own base, and a tanker of one
+  never fills the other's tanks.
+- `ScriptedEnemiesStillNeedNoSupply`: without equal sides, an enemy tank drives 2 km and fires 30 shots and
+  still counts as full.
+
+**In-game:** `.\run.ps1 --inputtest --only=companies`.
+
+## 1.6 Even maps
+
+**Needs:** nothing. **Read:** AI_OPPONENT.md section 5. **Files:** `MapGenerator.cs`, `BattleSetup.cs`
+(`RegionSpec`, `DepositSpec`, `EntrySpec`), `MapState.cs` (`EntryPointState`), `SaveGame.cs`.
+
+**Build:**
+1. Add to `RegionSpec` a `Layout` of `"frontier"` (the default, today's maps) or `"even"`. Add `Owner` to
+   `EntrySpec` and `EntryPointState` (default 1). Add `Place` to `DepositSpec`: `"near"`, `"home"` or
+   `"middle"`, and `Owner`; only `even` reads them.
+2. For `even`:
+   - flatten the enemy's start as widely as the player's (18 cells)
+   - `near`: 8–13 cells from the owner's start
+   - `home`: 26–80 cells from it, and at least 15 cells nearer to it than to the other start
+   - `middle`: no more than 20 cells nearer to one start than to the other
+   - place them in turn, one side and then the other, keeping today's spacing from towns, entry points and
+     other deposits
+3. Keep roads off the enemy's headquarters site as off the player's. Lay the road start at
+   `(EnemyX, EnemyZ + 2)`, join it to the network, and join every entry point.
+4. `EnsureReachable` checks every deposit and entry point from both starts.
+5. **`frontier` maps must not change at all.** Don't draw any extra random number on that path. Before you
+   start, write down a hash of `Heights`, `RoadCells` and `DepositGood` for seeds 1 to 10; compare at the end.
+
+**Tests:**
+- `FrontierMapsAreUnchanged`: those ten hashes.
+- `EvenMapsAreFairOnManySeeds`: 40 seeds, varying hills, water and towns as `ManySeedsGivePlayableMaps`
+  does. Every `near` deposit within 128 m of its headquarters; for each matching pair of deposits and entry
+  points, driving distances (`FlowField.Meters`) within a third of each other. If some seeds can't meet it,
+  let the generator try up to five variations of the seed, always in the same order, and take the first that does.
+
+## 1.7 The base-against-base battle
+
+**Needs:** 1.1–1.6. **Read:** AI_OPPONENT.md section 5. **Files:** new `game/data/setups/base_vs_base.json`,
+`BattleSim.cs` (`New`, `RollSupply`), `BattleResult.cs`, `Hud.cs`, `Hud.Result.cs`, `README.md`.
+
+**Build:**
+1. With equal sides and an `even` map, `New` puts up the enemy's headquarters at `(EnemyX, EnemyZ)` with the
+   same starting goods. The player's stays first: views and tests use `Hubs[0]`.
+2. Entry points belong to the side the map says. `RollSupply` rolls once, and each side receives the same
+   lines at its own first or second entry point. Add an owner to `SupplySpec` only if it is needed.
+3. Forces without `At` start around their own headquarters, as close as the player's do.
+4. The setup: the operation's deposits arranged as in section 5; for each side 2 engineering vehicles, 1
+   command post, 1 fuel tanker, 1 supply truck, 8 cargo trucks, 4 main battle tanks, 2 recon vehicles and 4
+   armed robots; starting goods 450 steel, 220 parts, 250 fuel, 60 electronics, 120 ammunition; no raids.
+5. **Winning:** if the enemy had a headquarters at the start, the battle is won when it is gone, and other
+   buildings don't matter. Otherwise the outpost rule stays as it is.
+6. Menu item **Base against base**. The result title says which headquarters fell. No outpost counter.
+
+**Tests:**
+- `BothSidesStartEven`: equal goods, forces and supply rates; trucks docked at their own headquarters.
+- `DestroyingTheEnemyHeadquartersWins`: with another enemy building still standing.
+- `AnEvenBattleSavesAndLoads`: identical after 60 seconds.
+
+**In-game:** start it, look at both bases, send a screenshot. The enemy does nothing yet.
+
+---
+
+# Milestone 2: Knowledge and command core (Opus 5.5)
+
+**First:** review milestone 1 (`/code-review` on its branch), above all for places that still ask
+`Owners.Player` about a rule, and fix what you find.
+
+## 2.1 Fog and memory for each side
+
+**Needs:** 1.7. **Files:** `BattleSim.Fog.cs`, `BattleSim.Network.cs`, `BattleState.cs`, `SaveGame.cs`.
+
+**Build:**
+1. Put what a side knows in one saved class, `SideMemory { Owner, Explored, Ghosts, Memories, bridges as
+   last seen }`, in `BattleState`, with the unsaved in-sight map beside it in `BattleSim`.
+2. Keep every public member the views use (`CellInSight`, `CellExplored`, `InSight`, `State.Ghosts`,
+   `State.Memories`, `FogVersion`) meaning the player's, so that no view has to change here. Add versions
+   that take an owner.
+3. `LookAround`, `LookOut` and `Remember` work for a side. `_views` depends only on the place and the eyes,
+   so both sides share it; raise `MostViews` if needed.
+4. Work out the fog for every full side. Scripted enemies get none, as today.
+5. A player's building counts as `Seen` by a full enemy by the same rule as the reverse. Scripted enemies
+   keep the old one.
+6. `Ghost` and remembered buildings record the tick they were last seen.
+
+**Watch:** cost. Run `-- bench` before and after. If the average rises more than 0.5 ms, refresh the sides on
+different ticks.
+
+**Tests:**
+- `EachSideRemembersOnlyWhatItSaw`: an enemy scout passes a player's depot; only the enemy remembers it;
+  damaged out of sight, its memory doesn't change.
+- `FogOfWar...` tests pass unchanged.
+
+## 2.2 Network and targeting for each side
+
+**Needs:** 2.1. **Files:** `BattleSim.Network.cs`, `BattleSim.Combat.cs`, `BattleSim.Drones.cs`, `BattleSim.cs`
+(`AddUnit`).
+
+**Build:**
+1. Coverage for each full side; `Coverage` stays the player's. `InCoverage` takes an owner.
+2. `Linked` for units and drones, and the sharing in `Look`, follow the owner's coverage for full sides.
+   Scripted enemies stay linked.
+3. `Attack`, `FindTarget` and drone hunting: a full side can't target what it hasn't seen.
+
+**Tests:**
+- `AFullEnemysRobotsNeedTheNetwork`: out of coverage they take no orders and do less damage; an enemy
+  command post restores both.
+- `AFullEnemyCantTargetWhatItHasntSeen`: units, buildings and drones.
+
+## 2.3 Roads nobody has seen
+
+**Needs:** 2.1, 1.3. **Files:** `BattleSim.Fog.cs`, `BattleSim.cs` (`PlanRoad`), `TerrainView.cs`, `Minimap.cs`.
+
+Roads laid by the enemy show through the fog today, on the ground and on the minimap.
+
+**Build:**
+1. `SideMemory` keeps the roads a side knows: all that stood at the start, its own, and others once seen.
+   `KnownRoad(cell, owner)` reads it, and a version number tells the views to redraw.
+2. `TerrainView.RoadImage`, its grass and tree clearing, the hub rings and `Minimap` use only what the player
+   knows: known roads, own buildings, remembered buildings.
+3. `PlanRoad` takes an owner and plans with the roads that side knows. Two refusals for something unseen are
+   accepted (AI_OPPONENT.md, section 15).
+
+**Tests:** `EnemyRoadsStayHiddenUntilSeen`, also after loading.
+
+**In-game:** a screenshot of an enemy road before and after a scout passes. `--only=base+operation`.
+
+## 2.4 Commander skeleton
+
+**Needs:** 2.2. **Read:** AI_OPPONENT.md sections 2 and 4. **Files:** new `src/LogRts.Sim/Ai/`
+(`Commander.cs`, `CommanderState.cs`, `SideView.cs`, `Orders.cs`, `Operation.cs`, `OperationRunner.cs`),
+`BattleSetup.cs`, `BattleState.cs`, `BattleSim.cs`, `SaveGame.cs`, `base_vs_base.json`.
+
+**Build:**
+1. The interfaces in section 4.1, complete, with comments that say who uses them.
+2. `BattleSim` makes a `Commander` for every `CommanderState`, and `New` makes a state for every
+   `CommanderSpec`. They think at the point in `Tick` where raids are handled now.
+3. `Commander.Think` gives each part its turn, offset so that two parts or two commanders don't think on the
+   same tick.
+4. `SideView` is the only source of knowledge; enemy vehicles come out as `Contact`, never as `Unit`.
+5. `Orders` fills in the owner, keeps to two group orders in ten ticks (the rest wait their turn, and the
+   waiting ones are saved), and logs refusals, repeated ones once with a count.
+6. `OperationRunner` moves operations through their phases and hands each to a handler for its kind:
+   `interface IOperationHandler { OperationKind Kind { get; } void Tick(Operation op); }`. No handlers yet.
+7. Strength estimates from section 9 in `Strength.cs`, for own units and for contacts with their age.
+8. Nothing it does shows in the battle yet, apart from a log line at the start.
+
+**Tests:**
+- `OnlyTheViewAndOrdersTouchTheSimulation`: no file in `Ai/` except `SideView.cs`, `Orders.cs` and
+  `Commander.cs` contains `BattleSim` or `BattleState`.
+- `ACommanderSavesAndLoads`: two commanders, saved and loaded, continue identically for 60 seconds.
+- `ACommanderActsOnlyOnWhatItHasSeen`: two copies of a battle each get one extra player tank in a different
+  unseen corner, so ids stay equal. After 60 seconds both commanders' logs and orders are the same. **Keep
+  this test working through every later milestone**: lengthen or move it as the commander does more.
+
+## 2.5 Quartermaster
+
+**Needs:** 2.4. **Read:** AI_OPPONENT.md sections 6 and 7. **Files:** new `Ai/Quartermaster.cs`,
+`Ai/Income.cs`, `Ai/AiRules.cs`, `game/data/ai.json`, `Defs.cs` (`GameData.Load`), `Tests.cs` data loading.
+
+**Build:**
+1. `ai.json`, read by `GameData` as `AiRules` and checked like the other files: unknown ids, empty openings
+   and missing difficulty levels are errors. Begin with a short opening called `test`.
+2. `Want { Kind (Building, Unit, Route, Depot), Type, Count, Reason, Near? }` and the list in the state.
+3. `Income`: what each good gains and loses a minute, from working buildings, their recipes, power, supply
+   from home with trucks on it, and planned use. Derive it from the data, not from section 6's table.
+4. The steps in section 7, including the search down the chain, reserving, and power first.
+5. Where to build is asked of `IBuildSites { (int X, int Z)? Site(int type, Vector2? near); }`. Until 3.4, a
+   simple one takes the nearest legal cell to the headquarters.
+6. Write every choice and its reason to the log: "Steel mill: steel is 140 short and income is 12 a minute".
+
+**Tests** (prepared situations, no long battles):
+- `AMissingGoodAsksForWhatMakesIt`: wants a vehicle plant, no steel income, iron in reach: mine, then mill.
+- `TheChainSearchNeverLoops`: no iron deposit and no income: it ends, with a reason in the log.
+- `TheFirstWantReservesItsGoods`.
+- `PowerComesBeforeWhatNeedsIt`.
+- `TheTestOpeningGetsBuilt`: the `test` opening stands after six minutes on one map.
+
+**Leave for Sonnet, in comments where they belong:** what 3.4 to 3.7 should plug in, and what they mustn't
+change.
+
+---
+
+# Milestone 3: Working economy (Sonnet 5.5)
+
+If the quartermaster itself decides badly (asks for the wrong thing, loops, starves the first want), don't
+patch around it in the planner. Write down the situation and take it to Opus.
+
+## 3.1 Debug view
+
+**Needs:** 2.4. **Read:** UI_GUIDE.md sections 1–5. **Files:** new `game/scripts/CommanderView.cs`, `Main.cs`,
+`Hud.cs`, `README.md`.
+
+**Build:**
+1. **F4** switches it on and off. It isn't a player feature, so it needs no icon or button.
+2. A panel with the commander's difficulty, opening, stance, first eight wants with reasons, operations with
+   phase and reason, stock and income, rescues, and the last 15 log lines.
+3. On the map: its units and buildings even in the fog, contacts with their age, operation routes, staging
+   points and targets. Reuse `LogisticsOverlay.Ribbon` and `Ring`.
+4. With two commanders, F4 again goes to the second, and then off.
+5. With the view off it costs nothing.
+
+**Tests:** in-game, in the `controls` section: F4 shows it and names the stance. Send a screenshot.
+
+## 3.2 Duel runner
+
+**Needs:** 2.5. **Read:** AI_OPPONENT.md section 14. **Files:** new `src/LogRts.SimTests/Duel.cs`, `Program.cs`,
+`README.md`, `CLAUDE.md` (Testing).
+
+**Build:**
+1. `-- duel`, with `--seeds=1-8`, `--minutes=90`, `--a=normal`, `--b=normal`, `--openings=x,y`, `--log=FOLDER`.
+   Seeds run side by side.
+2. Both sides get a commander. Nobody is the player: make sure nothing needs one.
+3. A row for each seed and side: opening finished at, buildings, vehicles built and lost, trucks lost, first
+   raid, first assault, rescues, most repeated refusal, winner and time. Then averages, and real seconds used.
+4. `--log` writes each commander's log.
+5. `--check=3` to `--check=6` apply that milestone's limits from section 14, name each failure and return 1.
+
+**Tests:** none in the suite, beyond running it: `-- duel --seeds=1-2 --minutes=10`. Report how long it took.
+
+## 3.3 Map analysis
+
+**Needs:** 2.4. **Read:** AI_OPPONENT.md section 10. **Files:** new `Ai/MapAnalysis.cs`; `SideView.cs`.
+
+**Build:**
+1. At the start and after loading, not saved: approach routes, crossings, staging points and sites, from what
+   both sides know.
+2. Routes with `GridSearch` on movement cost. For the second and third, multiply the cost within 12 cells of
+   the earlier ones by 3, except within 30 cells of either headquarters. Drop one that is more than 1.8 times
+   as long as the first, or shares over 60% of its cells with another.
+3. A staging point: passable, off the road, room for 15 vehicles within 60 m, at about a third and two thirds
+   of each route; prefer trees between it and the enemy's headquarters.
+4. Under 100 ms on the PC. Show the routes in the debug view.
+
+**Tests:** `EveryEvenMapHasARouteAndStagingPoints` on 20 seeds: one to three routes, all drivable; each
+staging point reachable from both headquarters; at least 12 of the 20 have two routes or more. If that share
+isn't reached, report the number rather than loosening the rules.
+
+## 3.4 Base planner
+
+**Needs:** 2.5, 3.3. **Read:** AI_OPPONENT.md section 7, *Base planner*. **Files:** new `Ai/BasePlanner.cs`
+(an `IBuildSites`).
+
+**Build:**
+1. Candidates: legal cells (`SideView.CheckPlacement`) inside a base's radius; for mines, cells on the deposit;
+   for depots, cells near the wanted place.
+2. Score as in section 7 and take the best. Weights in `ai.json`.
+3. Keep one free cell round every building and the way from the headquarters' gate clear. Vehicles must be able
+   to leave: after choosing, check with the map that every plant and the gate still reach the road.
+4. Look at no more than 400 candidates for one request. If nothing fits, return none and log it; a warehouse
+   or depot elsewhere is the quartermaster's business.
+
+**Tests:**
+- `AMineIsPlacedWhereMostOfItIsOnTheDeposit`.
+- `ABaseLeavesRoomToDrive`: 15 buildings on five maps; each has a free cell all round, and a vehicle made at
+  each plant can reach the entry points.
+
+**In-game:** screenshot of a base it built after ten minutes.
+
+## 3.5 Openings
+
+**Needs:** 3.2, 3.4. **Read:** AI_OPPONENT.md sections 6 and 7. **Files:** `ai.json`.
+
+**Build:**
+1. Write `standard`, `fast_armor` and `expander` as section 7 describes. Add up the cost of each step against
+   the starting goods and the weakest supply from home (strength 0.7, no extras), and write the running total as
+   a comment in the report, not in the file.
+2. Vehicles belong in the openings too: trucks, a third engineer, the first tanks.
+3. Adjust the order until each is finished by minute 15 in at least 7 of 8 seeds with at most one rescue.
+
+**Leave alone:** costs, recipes and any code. If an opening can't work without changing those, report why.
+
+**Tests:** `EveryOpeningNamesRealThings` (ids, counts, and each plant has its inputs made or delivered before it
+is needed). Show the `duel` table for each opening.
+
+## 3.6 Roads and convoy routes
+
+**Needs:** 3.4. **Read:** AI_OPPONENT.md section 7, *Roads and convoys*. **Files:** new `Ai/Logistics.cs`,
+`Quartermaster.cs` (only where its comments allow).
+
+**Build:**
+1. Every depot and remote mine that has no road gets the cheapest one (`PlanRoad`), if the steel is there after
+   the reserve.
+2. One route for each good waiting at an entry point, to the nearest base that needs it, most needed first. Two
+   trucks each, more when goods pile up there, fewer when the destination is full.
+3. Depots are kept stocked from the headquarters: fuel and ammunition first.
+4. Ask the quartermaster for trucks or tankers when a route stands short for a minute.
+5. A route that lost a truck to an attack in the last ten minutes gets a design with one or two escorts.
+6. Roads that lead over a fallen bridge: send an engineer if there is steel, or plan another.
+
+**Tests:**
+- `ItFetchesWhatArrivesAtItsEntryPoints`.
+- `ARaidedRouteGetsEscorts`.
+- `ADepotItBuildsGetsARoadAndSupplies`.
+
+## 3.7 Expansion, rebuilding and rescue
+
+**Needs:** 3.6. **Read:** AI_OPPONENT.md section 7, the last three parts. **Files:** new `Ai/Expansion.cs`,
+`Ai/RescueRule.cs`; `Orders.cs` and `BattleSim.Costs.cs` for the one method that grants goods.
+
+**Build:**
+1. Expansion, rebuilding and rescue as written there, figures in `ai.json`.
+2. The rescue is `BattleSim.GrantRescue(owner, good, amount)`, called only through `Orders`. It refuses anything
+   over the limits itself, so a bug can't turn it into free goods.
+3. Log every rescue with what it was stuck on.
+
+**Tests:**
+- `AnEmptyDepositIsReplaced`.
+- `ALostBuildingIsRebuiltOnceTheEnemyHasGone`.
+- `RescuesAreLimitedAndLogged`: a base that can't recover gets exactly four, five minutes apart.
+
+**End of milestone:** `-- duel --check=3` passes. Then playtest: watch a battle with F4 on.
+
+---
+
+# Milestone 4: Basic fighting (Sonnet 5.5)
+
+## 4.1 Scouting
+
+**Needs:** 3.3. **Read:** AI_OPPONENT.md section 8. **Files:** new `Ai/Scouts.cs` (with the Scout handler),
+`SideView.cs` for the hint.
+
+**Build:**
+1. Two recon vehicles, replaced through the quartermaster when lost, on the rounds section 8 describes. Choose
+   the next place by how long ago it was last seen.
+2. A scout that meets armed enemies within their range plus 60 m turns back toward its nearest base, then picks
+   another place.
+3. Other parts can ask for a look: `Request(Vector2 at, string why)`.
+4. The hint, from a method of `SideView` that applies the waiting times itself.
+
+**Tests:**
+- `ScoutsFindTheEnemyBase`: within ten minutes on four of five maps, against an idle player.
+- `ScoutsTurnBackFromGuns`.
+- `AHintComesOnlyAfterALongBlindSpell`, and it is an area, not a building's position.
+
+## 4.2 Groups
+
+**Needs:** 3.7. **Read:** AI_OPPONENT.md section 9, *Groups*. **Files:** new `Ai/Forces.cs`.
+
+**Build:**
+1. Companies with the purposes and numbers in section 9 (planned sizes in `ai.json`). New vehicles go to the
+   group farthest below its plan, home guard first.
+2. Missing vehicles become wants, so that the plant builds what groups need.
+3. Give groups with a tanker or supply truck a convoy design on their company line.
+4. Merge what is left of a group under a third of its size into another.
+5. Waiting groups stand near the headquarters or a depot, off the roads, on the enemy's side.
+6. Robots go only to groups with a command post, or ones that stay in coverage.
+
+**Tests:**
+- `NewVehiclesFillTheHomeGuardFirst`.
+- `ABrokenGroupIsMerged`.
+- `GroupsWaitOffTheRoad`.
+
+## 4.3 Base defense
+
+**Needs:** 4.2. **Read:** AI_OPPONENT.md section 9. **Files:** new `Ai/DefendHandler.cs`.
+
+**Build:**
+1. Threats: armed contacts within 350 m of a base, mine or route, put together when within 150 m of each other.
+2. Answer with the nearest groups until they reach 1.3 times the threat, home guard first. Anything left over
+   goes on with what it was doing.
+3. If nothing is strong enough, gather at the headquarters and fight there rather than one by one.
+4. Trucks on a threatened route wait if the threat is on their road.
+5. Call it off when nothing has been seen there for 30 seconds. Don't chase beyond 400 m.
+
+**Tests:**
+- `TheHomeGuardMeetsARaid`.
+- `ASmallProbeDoesntPullTheWholeArmyHome`.
+- `AWeakDefenseGathersFirst`.
+
+## 4.4 Raids
+
+**Needs:** 4.1, 4.2. **Read:** AI_OPPONENT.md section 9, *Operations*. **Files:** new `Ai/RaidHandler.cs`,
+`Ai/Schedule.cs`.
+
+**Build:**
+1. Targets: player's trucks and roads where trucks have been seen, remote mines, depots. Score by value, guards
+   seen, distance and time since the last visit.
+2. The four phases, with the gather and withdraw rules of section 9. A raid on a road waits beside it, in trees
+   if there are any, for up to three minutes.
+3. Leave after the trucks are dead or a defense at least as strong arrives.
+4. Until the strategist exists, `Schedule` starts raids: earliest time and gap from section 12. Keep it small;
+   5.1 replaces it.
+
+**Tests:**
+- `ARaidHitsAConvoyRoadItHasSeen`.
+- `RaidersGatherBeforeTheyGo`.
+- `RaidersLeaveWhenAStrongerForceArrives`: at least half get home.
+
+**End of milestone:** `-- duel --check=4` passes. Then the **first real playtest**. Ask the user: did its raids
+feel deliberate, did it defend itself, what looked stupid? Write the answers at the end of this file.
+
+---
+
+# Milestone 5: Real attacks (Opus 5.5)
+
+**First:** review milestones 3 and 4 on their branches, read the playtest notes and the logs of eight duels, and
+fix what the assaults would stand on: stuck groups, starved wants, unsupplied companies.
+
+## 5.1 Strategist
+
+**Needs:** 4.4. **Read:** AI_OPPONENT.md section 11. **Files:** new `Ai/Strategist.cs`, `Schedule.cs` (goes),
+`Commander.cs`.
+
+**Build:**
+1. Stances, scoring, holding time and what each stance asks of the other parts, with figures in `ai.json`.
+2. It decides which operations start, within the limit on how many run at once.
+3. It remembers what each target held and how each assault ended, and asks for more next time.
+4. One log line for each change, with the numbers behind it.
+5. Leave comments where 6.1 (feints), 6.2 (difficulty) and 6.3 (pacing) plug in, and say what they mustn't change.
+
+**Tests:**
+- `AStrongThreatAtHomeTurnsItToDefense`.
+- `HeavyLossesMakeItRecover`.
+- `StancesDontFlicker`: no more than one change in 90 seconds in a 20-minute battle, apart from Defend.
+
+## 5.2 Assault planner
+
+**Needs:** 5.1. **Read:** AI_OPPONENT.md sections 9 to 11. **Files:** new `Ai/AssaultHandler.cs`, `Ai/Target.cs`.
+
+**Build:**
+1. Choose the target: worth, estimated defense, distance and how fresh the look is. Depots and mines on the way
+   first; the headquarters when the strength and ammunition for it are there.
+2. Choose the route: shortest, adjusted for danger and for what failed last time.
+3. Use as many groups as needed for 1.3 times the defense, moving together: the slower sets the pace at every
+   waypoint.
+4. At the target: defenders first, then buildings that shoot back or supply it, then the rest. Launchers send
+   salvos at seen groups from behind the line. The command post stays 150–250 m behind.
+5. Look again before the strike: if the defense is now over the limit, wait for more, pick something else or
+   call it off.
+
+**Tests:**
+- `GroupsStrikeTogether`: two groups from different places reach the target within 20 seconds of each other.
+- `AnAssaultIsCalledOffWhenTheDefenseHasGrown`.
+- `LaunchersStayBehindTheLine`.
+
+## 5.3 Staging and supply
+
+**Needs:** 5.2. **Read:** AI_OPPONENT.md section 6, *Attacking*, and section 9, *Supply check*. **Files:** new
+`Ai/Staging.cs`, `AssaultHandler.cs`, `Logistics.cs`.
+
+**Build:**
+1. The supply check, with what is missing passed to the quartermaster as wants.
+2. A forward depot on the way for distant targets: site from the map analysis, engineers with a guard, road and
+   routes, stocked before the group moves up.
+3. Estimate the ammunition the target needs (its health and the defenders') against what the group and its supply
+   trucks carry. Not enough means more trucks or a smaller target.
+4. During a long fight, whoever is low pulls back to the supply trucks and returns.
+
+**Tests:**
+- `NoAssaultLeavesWithoutSupply`.
+- `ADistantTargetGetsAForwardDepotFirst`.
+- `AnAssaultCanActuallyDestroyAHeadquarters`: a full main force against an undefended one wins without running
+  dry.
+
+## 5.4 Withdrawal, follow-up and the danger map
+
+**Needs:** 5.3. **Read:** AI_OPPONENT.md section 9. **Files:** new `Ai/DangerMap.cs`, `AssaultHandler.cs`,
+`RaidHandler.cs`, `Scouts.cs`.
+
+**Build:**
+1. Withdraw at the limits in section 9. Tanks that can still fire go last. Head for the nearest base with fuel
+   and ammunition, not always home.
+2. After a win, go on to the next target only if supply and strength still pass; otherwise hold, or go back.
+3. The danger map (saved, halving every five minutes), used by routes, raids, scouts and convoys' escorts.
+4. Never strand anyone: a group that can't get home on its fuel waits for its tanker.
+
+**Tests:**
+- `ALosingAssaultWithdrawsWithSomethingLeft`.
+- `ItAvoidsTheRoadWhereItWasAmbushed`.
+- `AWinIsFollowedUpOnlyWithSupplies`.
+
+**End of milestone:** `-- duel --check=5` passes, `-- bench` is no slower than before, and a playtest of a whole
+battle. Notes at the end of this file.
+
+---
+
+# Milestone 6: Character and cleanup (Sonnet 5.5)
+
+## 6.1 Feints
+
+**Needs:** 5.4. **Files:** new `Ai/FeintHandler.cs`, `Strategist.cs` (where its comments allow).
+
+**Build:** before some assaults (section 12), company 7 takes two to four fast vehicles down a different route, 60
+to 90 seconds ahead. It makes sure it is seen or shoots at something at the edge, stays 45 seconds, and goes home.
+It never counts toward the assault's strength and never delays it by more than 90 seconds.
+
+**Tests:** `AFeintGoesAnotherWayAndComesHome`; with only one route on the map there is none.
+
+## 6.2 Difficulty
+
+**Needs:** 5.4. **Read:** AI_OPPONENT.md section 12. **Files:** `ai.json`, `Commander.cs`, `Strength.cs`,
+`BattleSim.cs` (`New`), `Hud.cs`.
+
+**Build:**
+1. Every row of the table. Reaction delay: a new contact or lost building reaches the strategist and the
+   operations only after it. Units still shoot back at once.
+2. The error is drawn once for each group of enemies and kept for two minutes, so that it doesn't jitter.
+3. Hard's extra goods: starting goods and supply from home, in `New`.
+4. Menu: **Base against base** opens a choice of Easy, Normal and Hard, with one line on each. Hard says: "The
+   enemy starts with 25% more goods and gets 25% more from home."
+
+**Tests:** `OnlyHardGetsMoreGoods`; `ReactionsAreDelayedByTheLevel`.
+
+**In-game:** `--only=controls`, with a check that the choice starts a battle at that level.
+
+## 6.3 Pacing
+
+**Needs:** 6.2. **Read:** AI_OPPONENT.md section 11, *Pacing*. **Files:** `Strategist.cs` (where its comments
+allow), `ai.json`.
+
+**Build:** the gaps between assaults, the final push from minute 60, and no raid within 60 seconds of the player
+beating off an assault.
+
+**Tests:** `TheLastHalfHourIsDecisive`: from minute 60 the goal is the headquarters and the home guard is two
+vehicles.
+
+## 6.4 Battle timeline
+
+**Needs:** 5.4. **Read:** UI_GUIDE.md sections 7 to 9 and 12. **Files:** `BattleResult.cs`, `Hud.Result.cs`.
+
+**Build:**
+1. The result holds the enemy commander's main moves from its log: opening, first raid, each assault with target
+   and outcome, feints, big losses. At most 12, in plain words: "23:40 Attacked your north depot after a feint to
+   the south; withdrew with 5 of 12 vehicles".
+2. The result screen shows them under **What the enemy was doing**, in a list that scrolls.
+3. Rescues appear as a count, if there were any.
+
+**Tests:** `TheResultTellsWhatTheEnemyDid`. **In-game:** the result screen, with a screenshot at 1920×1080.
+
+## 6.5 Tuning
+
+**Needs:** 6.1–6.3. **Files:** `ai.json` only.
+
+**Build:** run `-- duel --seeds=1-16` at each level, read the logs of the worst battles, change one group of figures
+at a time, and keep a table of changes and results in the report. Stop when `--check=6` passes or after ten rounds.
+Bring problems that figures can't fix to the user.
+
+**Then** a playtest at each level. The user's impressions count for more than the table.
+
+## 6.6 Removing the old raids
+
+**Needs:** the user's word that the new opponent replaces them. **Files:** `BattleSim.Raids.cs` (goes),
+`operation.json` (goes), `BattleSetup.cs`, `BattleState.cs`, `BattleSim.cs`, `SaveGame.cs`, `Hud.cs`,
+`InputTest.cs`, `Tests.cs`, and the documents.
+
+**Build:**
+1. Move `RouteCells` out of `BattleSim.Raids.cs` first: views use it.
+2. Remove raids from the setup, the state, the units (`Unit.Raid`) and `Tick`, the operation setup, and its menu item.
+3. Keep `skirmish.json`, scripted enemies and the outpost rule: the skirmish and many tests use them.
+4. The in-game `operation` section plays `base_vs_base`. Its raid step places enemy vehicles beside a convoy
+   instead.
+5. Remove the tests of raids and the operation. Keep what else they covered: outposts on many maps and saving during
+   a fight.
+6. Update `README.md`, `PHASE3.md` (a note that raids and the operation were replaced), `DESIGN.md`, `CAMPAIGN.md`,
+   `AI_OPPONENT.md` (status and what was built differently) and `CLAUDE.md`.
+
+**Tests:** the whole suite, all in-game sections, and `-- duel --check=6`.
+
+---
+
+# Playtest notes
+
+Written down after milestones 3, 4, 5 and 6: date, map, level, length, what felt good, what looked stupid.

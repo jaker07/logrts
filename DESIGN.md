@@ -86,7 +86,6 @@ These apply from the first prototype, even though the campaign comes later:
 |---|---|---|
 | Terrain3D | MIT | Terrain editing and rendering |
 | godot-open-rts | MIT | Reference only: selection, commands, minimap patterns |
-| LimboAI | MIT | Behavior trees / state machines for raids and, later, the AI opponent |
 | GdUnit4 | MIT | Automated tests |
 
 ## 4. Game modes
@@ -95,7 +94,7 @@ These apply from the first prototype, even though the campaign comes later:
 2. **Campaign (the main mode, built later).** The turn-based strategic war with real-time operations; see [CAMPAIGN.md](CAMPAIGN.md).
 3. **Custom battle.** Any operation type played on its own from a chosen battle setup (region type, forces, supplies, tech level). Comes almost for free once the campaign's battle setup exists, and is the main way to test operation types.
 
-The campaign requires an enemy that can fight in battles. The first version is a commander AI with an abstracted economy; a full-economy AI is attempted later (see [CAMPAIGN.md](CAMPAIGN.md), section 11).
+The campaign requires an enemy that can fight in battles: an AI commander that builds a real base, pays real costs and knows only what its side has seen. It is designed in [AI_OPPONENT.md](AI_OPPONENT.md) and built first for an even battle, base against base.
 
 ## 5. Setting and factions
 
@@ -330,15 +329,16 @@ The Phase 3 build plan is in [PHASE3.md](PHASE3.md).
 | 1. Gray-box battle prototype | Camera, generated terrain from a seed, roads, building placement, economy simulation, in-base flow and convoys, pause and speed controls. Battle starts from a battle setup file and can be saved and loaded. | A 1,000-unit placeholder stress test runs smoothly on the target PC |
 | 2. Asset pipeline test | 3 vehicles, 2 buildings, ~20 sounds taken fully into the game | Go/no-go decision on AI art quality |
 | 3. Sandbox slice (buildup operation) | Full production chain (including strike drones), diesel generators burning fuel for base power, forward depots, ammo and fuel use, the control network, launched strike drones, raids and outposts, strategic supply at entry points, battle result written at the end | A satisfying sandbox session can be played start to finish |
+| 3b. AI opponent | An AI commander that builds a base, uses its resources, scouts, raids and attacks under the player's rules, in a base-against-base battle. Design: [AI_OPPONENT.md](AI_OPPONENT.md); tasks: [AI_TASKS.md](AI_TASKS.md) | A 60–90 minute battle against it is a good fight on Easy, Normal and Hard |
 | 4. Strategic layer prototype | 2D region map, turns, macro economy, tech tree skeleton, trade, auto-resolve, strategic AI. Mostly code and UI, so it can overlap phases 2–3. | A full campaign can be played with every battle auto-resolved, and headless simulations show a sensible economy |
-| 5. Campaign integration | Campaign ↔ battle loop, offensive and defense operations, commander battle AI, hybrid battle-map persistence, electronic warfare, the first energy tech (hybrid and electric variants, charging, tactical solar) | A short campaign can be played with real-time operations that affect the map |
+| 5. Campaign integration | Campaign ↔ battle loop, offensive and defense operations, the AI opponent adapted to them, hybrid battle-map persistence, electronic warfare, the first energy tech (hybrid and electric variants, charging, tactical solar) | A short campaign can be played with real-time operations that affect the map |
 | 6. Content and polish | Full rosters and tech trees for both playable factions (US-inspired and Chinese-inspired), fighters, ground-attack jets and air superiority, cyber operations, lasers, small modular reactors, amphibious, airborne, and raid operations, more terrain types, effects, audio, UI polish | A full campaign can be played as either nation and feels finished |
-| 7. Later | Full-economy battle AI, generated theaters, more factions, events | — |
+| 7. Later | Generated theaters, more factions, events | — |
 
 ## 13. Known risks
 
 1. **Scope.** The campaign layer roughly doubles the project. Mitigated by building in playable stages: sandbox, then campaign with auto-resolve, then the two joined. Each stage is a game in its own right.
-2. **Battle AI.** The campaign needs an enemy that can fight in battles. Mitigated by the commander AI with an abstracted economy and by asymmetric operation types.
+2. **Battle AI.** The campaign needs an enemy that can fight in battles. Mitigated by prepared build orders, a limited rescue when its economy stalls, AI-against-AI test battles ([AI_OPPONENT.md](AI_OPPONENT.md)), and asymmetric operation types.
 3. **Making the layers matter to each other.** Battles must feel meaningful without becoming chores. Mitigated by player-chosen operations, auto-resolve for routine fights, and strong, visible links (strategic supply, persistent infrastructure, battle results on the map).
 4. **Balance across two layers.** Mitigated by the shared data model and headless simulations of many turns and battles.
 5. **Generated battle maps** may look repetitive or produce bad layouts. Mitigated by tuning the generator early (Phase 1) and allowing hand-tuned templates for key regions.
