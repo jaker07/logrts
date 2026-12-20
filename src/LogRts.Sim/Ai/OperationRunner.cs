@@ -40,6 +40,8 @@ public sealed class OperationRunner
         // A handler may start another operation while it runs: that one gets its first turn next time.
         foreach (var op in _state.Operations.ToArray())
         {
+            // One that another part has ended meanwhile is only waiting to be cleared away.
+            if (op.Phase == OperationPhase.Done) continue;
             if (_handlers.Find(h => h.Kind == op.Kind) is { } handler) handler.Tick(op);
             else Advance(op, OperationPhase.Done, "nobody knows how to do that yet");
         }

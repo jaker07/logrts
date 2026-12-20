@@ -54,6 +54,9 @@ public sealed class MapState
     public float[] Heights { get; set; } = Array.Empty<float>();
     public List<NeutralStructure> Neutrals { get; set; } = new();
     public List<EntryPointState> EntryPoints { get; set; } = new();
+    /// <summary>Cells that a road built during the battle filled in or decked over. All were water or rock before.</summary>
+    public List<int> Reshaped { get; set; } = new();
+    bool _building;
     public int StartX { get; set; }
     public int StartZ { get; set; }
     public int EnemyX { get; set; }
@@ -160,6 +163,7 @@ public sealed class MapState
     {
         if (RoadCells[cell] == (byte)kind) return;
         RoadCells[cell] = (byte)kind;
+        _building = kind == RoadKind.Built;
         int x = cell % Size, z = cell / Size;
         if ((Ground)GroundCells[cell] == Ground.Water)
         {
@@ -228,6 +232,7 @@ public sealed class MapState
         int i = Index(x, z);
         if (Deck[i] != NoDeck) return;
         Deck[i] = StandingDeck;
+        if (_building) Reshaped.Add(i);
         DeckVersion++;
         RefreshCost(i);
     }
@@ -236,6 +241,7 @@ public sealed class MapState
     void Fill(int x, int z)
     {
         int w = Size + 1, i = Index(x, z);
+        if (_building) Reshaped.Add(i);
         GroundCells[i] = (byte)Ground.Dirt;
         for (int v = 0; v < 4; v++)
         {

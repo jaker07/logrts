@@ -247,6 +247,16 @@ public sealed class RoadWork
     public int Order { get; set; }
 }
 
+/// <summary>Goods a commander was given to get its economy going again. Kept here, beside the goods, so that the
+/// limits don't rest on the commander's own count.</summary>
+public sealed class RescueGrant
+{
+    public int Owner { get; set; }
+    public long Tick { get; set; }
+    public int Good { get; set; }
+    public float Amount { get; set; }
+}
+
 /// <summary>Everything that changes during a battle. Saving a battle is saving this.</summary>
 public sealed class BattleState
 {
@@ -270,6 +280,7 @@ public sealed class BattleState
     public List<Raid> Raids { get; set; } = new();
     /// <summary>What each AI commander remembers. Only the commander itself reads or changes it.</summary>
     public List<CommanderState> Commanders { get; set; } = new();
+    public List<RescueGrant> Rescued { get; set; } = new();
     /// <summary>Strike drones in the air.</summary>
     public List<Drone> Drones { get; set; } = new();
 

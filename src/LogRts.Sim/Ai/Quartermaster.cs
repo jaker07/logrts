@@ -53,6 +53,27 @@ public sealed class Quartermaster
         _log.Write($"{Name(want)}: {want.Reason}", want.Near);
     }
 
+    /// <summary>
+    /// Wants whatever it takes to get more of a good that is made: another maker, or if those there are stand idle for
+    /// want of something, a maker of that. At most so many makers, and so many mines of a kind that aren't running out.
+    /// Nothing that waits to be rebuilt: that is put back where it stood, once it is safe.
+    /// </summary>
+    public void AskForMore(int good, int most, int mines, IReadOnlySet<int> awaited)
+    {
+        if (Income == null) return;
+        var makers = _view.OwnBuildings.Where(b => _view.Stats.Buildings[b.Type].Outputs[good] > 0).ToList();
+        if (makers.Count >= most && makers.All(b => b.Complete && Income.Work(b).Short < 0)) return;
+        var plan = new List<(int Building, string Reason)>();
+        FindMaker(good, $"short of {Good(good)}", plan, new List<int>());
+        foreach (var (type, reason) in plan)
+        {
+            if (awaited.Contains(type)) return;
+            bool digs = _view.Stats.Buildings[type].Recipe?.Deposit != null;
+            if (digs && _view.OwnBuildings.Count(b => b.Type == type && _view.DepositShare(b) >= _view.Rules.Expansion.EmptyShare) >= mines) return;
+            Ask(new Want { Kind = WantKind.Building, Type = type, Count = Have(type) + 1, Reason = reason });
+        }
+    }
+
     /// <summary>What a base has of a good beyond the reserve and what the first want is saving up there.</summary>
     public float Spare(Building hub, int good)
     {

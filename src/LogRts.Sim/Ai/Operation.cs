@@ -25,4 +25,14 @@ public sealed class Operation
     public int NextWaypoint { get; set; }
     public float StrengthAtStart { get; set; }
     public string Why { get; set; } = "";
+    /// <summary>For a scout, the vehicle.</summary>
+    public int Unit { get; set; }
+    /// <summary>For a raid, the vehicles that go.</summary>
+    public List<int> Units { get; set; } = new();
+    /// <summary>For a defense, the groups called to it.</summary>
+    public List<int> Companies { get; set; } = new();
+    /// <summary>When what it is about was last seen, and how strong the enemy there is taken to be.</summary>
+    public long SeenAt { get; set; }
+    public float Enemy { get; set; }
+    public long OrderedAt { get; set; }
 }

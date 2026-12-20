@@ -18,6 +18,16 @@ public sealed partial class BattleSim
     /// <summary>Where a type stands when a company halts: lower is farther forward.</summary>
     (int Support, float Armor) Rank(int type) => (IsSupport(type) ? 1 : 0, -Data.Units[type].Armor);
 
+    /// <summary>
+    /// The ways to where vehicles are headed aren't saved, and are found a few a tick. After loading they are all
+    /// found at once: a company whose members' distances aren't known yet would march differently.
+    /// </summary>
+    internal void FindWaysAgain()
+    {
+        for (int i = 0; i < State.UnitCount; i++)
+            if (State.Units[i].Mode == UnitMode.Moving) Fields.Get(Map, State.Units[i].GoalCell, force: true);
+    }
+
     /// <summary>Works out how far each marching vehicle still has to go, and so who is waiting for whom.</summary>
     void UpdateMarches()
     {

@@ -25,6 +25,7 @@ public partial class Main : Node3D
     public LogisticsOverlay Overlay { get; private set; } = null!;
     public NetworkOverlay Network { get; private set; } = null!;
     public RouteLines Lines { get; private set; } = null!;
+    public CommanderView CommanderView { get; private set; } = null!;
     Automation? _automation;
     double _accumulator;
     bool _resultShown;
@@ -131,6 +132,8 @@ public partial class Main : Node3D
         _battle.AddChild(Network);
         _fog = new FogView(sim);
         _battle.AddChild(_fog);
+        CommanderView = new CommanderView(sim);
+        _battle.AddChild(CommanderView);
         Rig.Camera.MakeCurrent();
         if (_stress != null) Hud.ShowPerformance = true;
     }
@@ -164,6 +167,7 @@ public partial class Main : Node3D
             case Key.Bracketleft: Speed = Speeds.LastOrDefault(s => s < Speed, Speeds[0]); break;
             case Key.Bracketright: Speed = Speeds.FirstOrDefault(s => s > Speed, Speeds[^1]); break;
             case Key.F3: Hud.ShowPerformance = !Hud.ShowPerformance; break;
+            case Key.F4: if (!CommanderView.Toggle()) Hud.Message("This battle has no computer opponent to look into"); break;
             case Key.F5: Save(); break;
             case Key.F9: Load(); break;
             case Key.L: Overlay.Toggle(); break;

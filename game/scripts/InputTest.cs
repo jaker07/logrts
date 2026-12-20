@@ -152,6 +152,37 @@ public sealed class InputTest
         await Press(Key.Bracketleft);
 
         await ModesAndMinimap();
+        await OpponentView();
+    }
+
+    /// <summary>F4, the look into the opponent's commander. Takes a battle that has one.</summary>
+    async Task OpponentView()
+    {
+        await Start("base_vs_base");
+        await Press(Key.F4);
+        Check(_main.CommanderView.Text.Contains("stance Open"), "F4 shows the opponent's commander and names its stance");
+        if (Looking)
+        {
+            // Ten minutes on, run straight through: by then it has a base and convoys to look at.
+            for (int tick = 0; tick < 6000; tick++) Sim.Tick();
+            var hq = Sim.State.Buildings.First(b => b.Owner == Owners.Enemy && Sim.Def(b).Id == "headquarters");
+            _main.Rig.LookAtPoint(new Vector2(hq.Center.X, hq.Center.Y));
+            _main.Rig.Set(520, 0);
+            await Frames(90);
+            await Snap("opponent_view");
+            await Press(Key.F4);
+            // Eyes of the player's own over the base, for a picture of it without the markers.
+            Sim.NoDeaths = true;
+            int recon = Sim.Data.Unit("recon_vehicle");
+            foreach (var offset in new[] { new System.Numerics.Vector2(-90, -90), new(90, -90), new(-90, 90), new(90, 90), new(0, 0) })
+                Sim.AddUnit(recon, Owners.Player, Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(hq.Center + offset), 20, Sim.Map.Passable)), 0);
+            for (int tick = 0; tick < 20; tick++) Sim.Tick();
+            await Frames(90);
+            await Snap("opponent_base");
+            await Press(Key.F4);
+        }
+        await Press(Key.F4);
+        Check(_main.CommanderView.Text == "", "and F4 again puts it away");
     }
 
     /// <summary>The bar's two modes, how they follow what is selected, and the minimap. The army is still selected.</summary>

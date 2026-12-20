@@ -51,10 +51,15 @@ public sealed class Orders
     public string? AddConvoy(int route) => Try("add a convoy", _sim.AddConvoy(route, Owner));
     public void RemoveConvoy(int route) => _sim.RemoveConvoy(route, Owner);
 
+    // ---- The rescue (RescueRule) ----
+
+    public string? Rescue(int good, float amount) => Try("rescue", _sim.GrantRescue(Owner, good, amount));
+
     // ---- Groups (Scouts and the operation handlers) ----
 
     public string? FormCompany(int number, IReadOnlyList<int> units) =>
         Try($"form company {number}", _sim.FormCompany(number, units, Owner) ? null : "None of them can join");
+    public string? JoinCompany(int unit, int number) => Try($"join group {number}", _sim.JoinCompany(unit, number, Owner));
     public void Disband(int number) => _sim.Disband(number, Owner);
     public void LeaveCompany(int unit) => _sim.RemoveFromCompany(unit, Owner);
 

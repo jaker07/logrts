@@ -265,8 +265,15 @@ and supply trucks come from the same list, so they compete fairly with tanks.
 one route for each good an entry point offers, one good at a time, most needed first. Add escorts to
 routes that have been raided.
 
-**Expansion.** When the opening is done, or a deposit is under 20%, take the best next site: the good it
-needs most, near home, and not near known enemies.
+**Expansion.** When the opening is done, take the best next site: the good it needs most, near home, and
+not near known enemies. A mine or well with less than 60% of its ground left to dig is replaced while its
+good is under 150 in store: one that covers four cells digs at three quarters, then half, so waiting for
+20% would wait for an empty one.
+
+**Goods that are made.** Below 300 fuel or 100 ammunition in store, it wants whatever brings more: another
+refinery (up to three) or munitions factory (one), or, if the ones it has stand idle for want of
+something, what makes that, down to the mine or well (at most three working ones of a kind). A building
+waiting to be rebuilt is left to the rebuilding rule.
 
 **Rebuilding.** A destroyed building that was part of the opening becomes a want again after 60 seconds,
 and only if no enemy is near its site.
@@ -297,11 +304,13 @@ It uses companies, with their formations and automatic supply lines:
 | Company | Purpose | Made of |
 |---|---|---|
 | 1 | Home guard | 3–4 tanks and robots; never leaves the base area |
-| 2, 3 | Raiders | 2 recon vehicles, 2–3 robots or tanks |
+| 2, 3 | Raiders | 4 recon vehicles, a tank, a fuel tanker and a supply truck |
 | 4, 5, 6 | Main force | Tanks and robots, 1 scout, a command post, tankers and supply trucks |
 | 7 | Feint | Borrowed from the others when needed |
 
-New vehicles join the group farthest below its planned size, home guard first.
+New vehicles join the group farthest below its planned size: the home guard first, then the raiders,
+then the main force. A group's tanker and supply truck are asked for once it has three fighting vehicles,
+and they run its supply line, so that a raid can go far.
 
 ### Strength
 
@@ -319,6 +328,7 @@ Each one moves through gather, approach, strike, and withdraw or done. Rules for
 - **Gather first.** Nobody leaves the staging point until 80% of the group is within 120 m of it, or 90
   seconds have passed with at least 60% there.
 - **Approach** by one of the map's two or three routes (section 10), by attack-move from point to point.
+  Raiders go their own quiet way instead: see below.
 - **Never in dribs and drabs.** Stragglers wait at the staging point for the next operation.
 - **Withdraw** below the strength limit, when under 25% ammunition with no supply truck, or when the goal
   is gone. Move, don't attack-move, to the nearest base.
@@ -330,6 +340,18 @@ Each one moves through gather, approach, strike, and withdraw or done. Rules for
 | **Defend** | Enemies near a base, mine or route | At once, with the nearest groups that are strong enough together |
 | **Assault** | A depot first, the headquarters when strong enough | Stance is Assault and the supply check passes |
 | **Feint** | Be seen somewhere else | One assault in three, 60–90 seconds before it |
+
+### Raids
+
+- **Targets**, by worth: trucks seen on a road in the last minutes (100), a depot (90), a remote mine (80),
+  and, as a guess, a point every 100 m along the enemy's supply road from its entry points to its
+  headquarters (80). Minus 0.02 for each meter away, and 0.25 for each meter closer than 400 m to the
+  enemy headquarters, whose guard is always near.
+- **Range.** Only the vehicles with the fuel to get there go, 1.4 times the straight distance. A group
+  without its tanker and supply truck on its supply line must have the fuel to come back as well.
+- **The quiet way.** It gathers at its own waiting place and goes round the enemy headquarters, its depots
+  and the guns seen lately, keeping 350 m clear where it can.
+- At an empty road it attacks trucks that come within 250 m. One that finds no trucks forgets that place.
 
 ### Supply check for an assault
 
