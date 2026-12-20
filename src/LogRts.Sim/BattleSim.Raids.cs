@@ -11,6 +11,8 @@ public sealed class Raid
     public int TargetBuilding { get; set; }
     /// <summary>Ticks spent with nothing to shoot at.</summary>
     public int Quiet { get; set; }
+    /// <summary>Set for an assault on the headquarters.</summary>
+    public bool Assault { get; set; }
 }
 
 // Raids come in from the map edge on the setup's schedule and go for the player's depots and convoy roads.
@@ -65,7 +67,7 @@ public sealed partial class BattleSim
     void SpawnRaid(RaidSpec spec)
     {
         if (Raiders() >= State.Setup.MaxRaiders || RaidEntry() is not { } entry) return;
-        var raid = new Raid { Id = State.NextId++ };
+        var raid = new Raid { Id = State.NextId++, Assault = spec.Target == "headquarters" };
         var spots = SpawnSpots(entry, 0, 11).GetEnumerator();
         var ids = new List<int>();
         foreach (var f in spec.Units)
@@ -87,6 +89,12 @@ public sealed partial class BattleSim
         var roads = State.Routes.Select(RouteCells).OfType<int[]>().ToList();
         raid.Quiet = 0;
         raid.TargetBuilding = 0;
+        if (raid.Assault && _hubs.Find(h => h.Owner == Owners.Player && Def(h).Id == "headquarters") is { } home)
+        {
+            raid.TargetBuilding = home.Id;
+            raid.Target = home.Center;
+            return;
+        }
         int choices = depots.Count + roads.Count;
         if (choices > 0)
         {

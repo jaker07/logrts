@@ -123,12 +123,18 @@ public sealed partial class BattleSim
             }
         }
         sim.RefreshSight();
+        state.Outposts = sim.OutpostsLeft;
+        state.FirstBuiltId = state.NextId;
+        state.UnitsLost = new int[data.Units.Count];
+        state.EnemyUnitsLost = new int[data.Units.Count];
         return sim;
     }
 
     public void Tick()
     {
         Events.Clear();
+        // A finished battle stands still.
+        if (State.Outcome != BattleOutcome.None) return;
         TickSupply();
         TickConstruction();
         TickRoads();
@@ -138,6 +144,7 @@ public sealed partial class BattleSim
         TickMovement();
         TickFuel();
         TickCombat();
+        CheckOutcome();
         State.Tick++;
     }
 

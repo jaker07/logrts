@@ -1,0 +1,98 @@
+using System.Text.Json;
+
+namespace LogRts.Sim;
+
+public enum BattleOutcome { None, Victory, Defeat, Withdrawn }
+
+/// <summary>What a battle leaves behind (CAMPAIGN.md section 9). The campaign will apply it; for now it is written to a file.</summary>
+public sealed class BattleResult
+{
+    public string Setup { get; set; } = "";
+    public string Operation { get; set; } = "";
+    public string Outcome { get; set; } = "";
+    /// <summary>"held" or "lost": the player's hold on the region.</summary>
+    public string RegionControl { get; set; } = "";
+    public int Seconds { get; set; }
+    public int EnemyOutposts { get; set; }
+    public int EnemyOutpostsDestroyed { get; set; }
+    public List<SurvivorResult> Survivors { get; set; } = new();
+    public Dictionary<string, int> UnitsLost { get; set; } = new();
+    public Dictionary<string, int> EnemyUnitsDestroyed { get; set; } = new();
+    /// <summary>Goods in the player's buildings and trucks.</summary>
+    public Dictionary<string, int> LeftoverGoods { get; set; } = new();
+    /// <summary>Put up during this battle and still standing: they are there the next time.</summary>
+    public List<BuiltResult> BuildingsBuilt { get; set; } = new();
+    public Dictionary<string, int> BuildingsLost { get; set; } = new();
+    public int RoadCellsBuilt { get; set; }
+
+    static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    public string ToJson() => JsonSerializer.Serialize(this, Options);
+}
+
+public sealed class SurvivorResult
+{
+    public string Unit { get; set; } = "";
+    /// <summary>Share of full health; below 1 costs goods to repair.</summary>
+    public float Health { get; set; }
+}
+
+public sealed class BuiltResult
+{
+    public string Type { get; set; } = "";
+    public int X { get; set; }
+    public int Z { get; set; }
+}
+
+public sealed partial class BattleSim
+{
+    /// <summary>Enemy buildings still standing; clearing them all wins.</summary>
+    public int OutpostsLeft => State.Buildings.Count(b => b.Owner == Owners.Enemy);
+
+    /// <summary>Stops the battle from the menu.</summary>
+    public void Withdraw()
+    {
+        if (State.Outcome == BattleOutcome.None) State.Outcome = BattleOutcome.Withdrawn;
+    }
+
+    void CheckOutcome()
+    {
+        if (!_hubs.Any(h => h.Owner == Owners.Player && Def(h).Id == "headquarters")) State.Outcome = BattleOutcome.Defeat;
+        else if (State.Outposts > 0 && OutpostsLeft == 0) State.Outcome = BattleOutcome.Victory;
+    }
+
+    public BattleResult Result()
+    {
+        var result = new BattleResult
+        {
+            Setup = State.Setup.Id, Operation = State.Setup.Operation, Outcome = State.Outcome.ToString().ToLowerInvariant(),
+            RegionControl = State.Outcome == BattleOutcome.Defeat ? "lost" : "held",
+            Seconds = (int)(State.Tick * TickSeconds),
+            EnemyOutposts = State.Outposts, EnemyOutpostsDestroyed = State.Outposts - OutpostsLeft,
+            RoadCellsBuilt = State.RoadsBuilt,
+        };
+        var goods = new float[Data.Goods.Count];
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Owner != Owners.Player) continue;
+            result.Survivors.Add(new SurvivorResult { Unit = Data.Units[u.Type].Id, Health = MathF.Round(u.Health, 2) });
+            if (u.Cargo > 0) goods[u.CargoGood] += u.Cargo;
+        }
+        foreach (var b in State.Buildings.Where(b => b.Owner == Owners.Player))
+        {
+            if (b.Stock != null)
+                for (int g = 0; g < goods.Length; g++) goods[g] += b.Stock[g];
+            if (b.Id >= State.FirstBuiltId && b.Complete) result.BuildingsBuilt.Add(new BuiltResult { Type = Data.Buildings[b.Type].Id, X = b.X, Z = b.Z });
+        }
+        for (int g = 0; g < goods.Length; g++)
+            if (goods[g] >= 1) result.LeftoverGoods[Data.Goods[g].Id] = (int)goods[g];
+        for (int t = 0; t < Data.Units.Count; t++)
+        {
+            if (State.UnitsLost[t] > 0) result.UnitsLost[Data.Units[t].Id] = State.UnitsLost[t];
+            if (State.EnemyUnitsLost[t] > 0) result.EnemyUnitsDestroyed[Data.Units[t].Id] = State.EnemyUnitsLost[t];
+        }
+        foreach (var group in State.BuildingsLost.GroupBy(t => t)) result.BuildingsLost[Data.Buildings[group.Key].Id] = group.Count();
+        return result;
+    }
+}

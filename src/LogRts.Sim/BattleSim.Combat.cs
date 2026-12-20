@@ -231,6 +231,7 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             if (u.Health > 0) continue;
+            (u.Owner == Owners.Player ? State.UnitsLost : State.EnemyUnitsLost)[u.Type]++;
             Events.Add(new BattleEvent(BattleEventKind.UnitDestroyed, u.Type, u.Owner, u.Pos, Heading: u.Heading));
             _unitIndex.Remove(u.Id);
             int last = --State.UnitCount;
@@ -242,6 +243,7 @@ public sealed partial class BattleSim
         {
             var b = State.Buildings[k];
             if (b.Health > 0) continue;
+            if (b.Owner == Owners.Player) State.BuildingsLost.Add(b.Type);
             Events.Add(new BattleEvent(BattleEventKind.BuildingDestroyed, b.Type, b.Owner, b.Center));
             RemoveBuilding(b);
         }

@@ -1,5 +1,5 @@
 [
-  { "id": "headquarters", "name": "Headquarters", "size": [4, 4], "height": 12, "color": "#B5AEA2", "buildable": false, "buildSeconds": 120, "health": 2000, "sight": 300, "network": 500,
+  { "id": "headquarters", "name": "Headquarters", "size": [4, 4], "height": 12, "color": "#B5AEA2", "buildable": false, "buildSeconds": 120, "health": 6000, "sight": 300, "network": 500,
     "hub": { "radius": 128, "storagePerGood": 600, "throughput": 40 }, "power": { "source": "built_in", "output": 8 }, "produces": ["cargo_truck"] },
   { "id": "entry_point", "name": "Entry point", "size": [3, 3], "height": 5, "color": "#9A968C", "buildable": false, "buildSeconds": 1, "health": 0,
     "hub": { "radius": 0, "storagePerGood": 400, "throughput": 40 } },

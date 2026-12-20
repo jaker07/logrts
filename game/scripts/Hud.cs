@@ -24,7 +24,7 @@ public partial class Hud : CanvasLayer
     PanelContainer _selectionPanel = null!, _menu = null!;
     public PopupMenu GoodMenu { get; private set; } = null!;
     Action<int>? _onGood;
-    Control _overlay = null!;
+    Control _overlay = null!, _root = null!;
     Action? _updateSelection;
     string _selectionKey = "";
     int _alerted;
@@ -110,6 +110,7 @@ public partial class Hud : CanvasLayer
     {
         var root = new Control { Theme = MakeTheme(), MouseFilter = Control.MouseFilterEnum.Ignore };
         AddChild(root);
+        _root = root;
         root.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
 
         _overlay = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -280,6 +281,7 @@ public partial class Hud : CanvasLayer
         Item("Buildup operation (outposts and raids)", () => _main.StartSetup("operation"));
         Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
+        Item("End battle and see the result", () => _sim.Withdraw());
         Item("Quit", () => GetTree().Quit());
     }
 
@@ -325,7 +327,7 @@ public partial class Hud : CanvasLayer
         _power.Text = $"Power {hub.PowerDemand:0}/{hub.PowerSupply:0}";
         _power.Modulate = hub.PowerDemand > hub.PowerSupply + 0.01f ? Warn : Colors.White;
         int seconds = (int)(_sim.State.Tick * BattleSim.TickSeconds);
-        _clock.Text = $"{seconds / 60:00}:{seconds % 60:00}";
+        _clock.Text = $"{seconds / 60:00}:{seconds % 60:00}" + (_sim.State.Outposts > 0 ? $"   Outposts {_sim.OutpostsLeft}" : "");
         _pause.SetPressedNoSignal(_main.Paused);
         foreach (var (b, speed) in _speedButtons) b.SetPressedNoSignal(!_main.Paused && _main.Speed == speed);
         foreach (var (b, active) in _toolButtons) b.SetPressedNoSignal(active());
