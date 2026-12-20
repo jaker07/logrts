@@ -28,6 +28,8 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | J | Jump to the latest attack alert |
 | N | Network view: control network coverage |
 | G | Drone strike with the selected launch vehicles |
+| Ctrl+1 to Ctrl+0 | Make the selection a company |
+| 1 to 0, or click its card | Select a company; the card's corner button opens its details |
 | Right-click a site or planned road | With engineering vehicles selected: work on it |
 | F5, F9, F3 | Save, load, performance display |
 | Esc | Cancel the current tool, or open the menu |
@@ -53,6 +55,7 @@ to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
 | `dotnet run --project src/LogRts.SimTests` | Simulation tests |
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
 | `.\run.ps1 --inputtest` | Plays through the controls with real input events |
+| `.\run.ps1 --inputtest --only=combat+companies` | Only those sections: controls, base, combat, operation, engineers, companies |
 | `.\run.ps1 --setup=stress_1000 --bench=30` | 1,000-unit benchmark with graphics |
 | `.\run.ps1 --showroom` | Art and sound review: gray boxes beside generated models, and a sound board |
 

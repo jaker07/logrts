@@ -1,29 +1,27 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
 using LogRts.Sim;
 using LogRts.SimTests;
 
-// Minimal test runner: no packages to download. Runs every public method of Tests.
-//   dotnet run --project src/LogRts.SimTests            all tests
-//   dotnet run --project src/LogRts.SimTests -- bench   headless 1,000-unit benchmark
-//   dotnet run --project src/LogRts.SimTests -- <text>  tests whose name contains the text
+// Minimal test runner: no packages to download. Runs the public methods of Tests, side by side.
+//   dotnet run --project src/LogRts.SimTests               all tests
+//   dotnet run --project src/LogRts.SimTests -- bench      headless 1,000-unit benchmark
+//   dotnet run --project src/LogRts.SimTests -- <text>...  tests whose name contains any of the texts
 if (args.Contains("bench")) { Bench.Run(); return 0; }
 
-int failed = 0;
-foreach (var test in typeof(Tests).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly))
+var tests = typeof(Tests).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+    .Where(t => args.Length == 0 || args.Any(a => t.Name.Contains(a, StringComparison.OrdinalIgnoreCase))).ToList();
+if (tests.Count == 0) { Console.WriteLine("No test has a name like that."); return 1; }
+
+// Each test builds its own battle, so they can run at once. Only failures are printed.
+var failures = new ConcurrentQueue<string>();
+var total = Stopwatch.StartNew();
+Parallel.ForEach(Partitioner.Create(tests, loadBalance: true), test =>
 {
-    if (args.Length > 0 && !test.Name.Contains(args[0], StringComparison.OrdinalIgnoreCase)) continue;
-    var clock = Stopwatch.StartNew();
-    try
-    {
-        test.Invoke(null, null);
-        Console.WriteLine($"ok    {test.Name} ({clock.ElapsedMilliseconds} ms)");
-    }
-    catch (TargetInvocationException e)
-    {
-        failed++;
-        Console.WriteLine($"FAIL  {test.Name}: {e.InnerException!.Message}\n{e.InnerException.StackTrace}");
-    }
-}
-Console.WriteLine(failed == 0 ? "All tests passed." : $"{failed} test(s) failed.");
-return failed == 0 ? 0 : 1;
+    try { test.Invoke(null, null); }
+    catch (TargetInvocationException e) { failures.Enqueue($"FAIL  {test.Name}: {e.InnerException!.Message}\n{e.InnerException.StackTrace}"); }
+});
+foreach (var f in failures) Console.WriteLine(f);
+Console.WriteLine($"{tests.Count - failures.Count} of {tests.Count} tests passed in {total.Elapsed.TotalSeconds:0.0} s.");
+return failures.IsEmpty ? 0 : 1;

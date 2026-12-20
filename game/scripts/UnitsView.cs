@@ -106,13 +106,6 @@ public partial class UnitsView : Node3D
         return toward.LengthSquared() < 0.01f ? center : center + toward.Normalized() * radius;
     }
 
-    /// <summary>0 fine, 1 low, 2 empty. A launch vehicle's drones count as its ammunition.</summary>
-    float AmmoLevel(in Unit u)
-    {
-        if (_sim.IsLauncher(u)) return u.Owner != Owners.Player ? 0 : u.Drones < 1 ? 2 : _sim.IsLowOnDrones(u) ? 1 : 0;
-        return !_sim.UsesAmmo(u) ? 0 : !_sim.CanFire(u) ? 2 : _sim.IsLowOnAmmo(u) ? 1 : 0;
-    }
-
     public static Vector3 Ground(MapState map, System.Numerics.Vector2 p) => new(p.X, map.HeightAt(p), p.Y);
 
     public System.Numerics.Vector2 DrawnPosition(int index, float blend) =>
@@ -149,9 +142,9 @@ public partial class UnitsView : Node3D
             if (u.Cargo > 0) _cargo.Add(basis, at + basis * type.CargoOffset, _goodColors[u.CargoGood]);
             if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
             float top = _sim.Data.Units[u.Type].Size[1] + 2.5f;
-            float fuel = _sim.IsOutOfFuel(u) ? 2 : _sim.IsLowOnFuel(u) ? 1 : 0;
+            float fuel = _sim.FuelLevel(u);
             bool cut = u.Owner == Owners.Player && _sim.IsOutOfNetwork(u);
-            float ammo = AmmoLevel(u);
+            float ammo = _sim.AmmoLevel(u);
             bool hurt = JustHurt(u.Id, u.Health, now);
             if (u.Health < KeptBelow)
                 _status.Add(Basis.Identity, UnderSide(at, camera, _sim.Stats.Units[u.Type].Radius), new Color(u.Health, 0, 0, 2));

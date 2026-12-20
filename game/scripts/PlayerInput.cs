@@ -95,8 +95,33 @@ public partial class PlayerInput : Node3D
         else if (e is InputEventKey { Pressed: true, Echo: false } key) HandleKey(key);
     }
 
+    /// <summary>Selects a company's vehicles; nothing happens if the number is unused.</summary>
+    public void SelectCompany(int number)
+    {
+        var members = _sim.CompanyMembers(number, Owners.Player);
+        if (members.Count == 0) return;
+        SetTool(Tool.None);
+        Select(0);
+        Units.UnionWith(members);
+        Sound("select_unit");
+    }
+
     void HandleKey(InputEventKey key)
     {
+        // The company panel takes the battlefield's keys while it is open.
+        if (_main.Hud.OpenCompany != 0)
+        {
+            if (key.Keycode == Key.Escape) _main.Hud.CloseCompany();
+            return;
+        }
+        if (key.Keycode is >= Key.Key0 and <= Key.Key9)
+        {
+            // 1 to 9, then 0 for the tenth.
+            int number = key.Keycode == Key.Key0 ? 10 : (int)(key.Keycode - Key.Key0);
+            if (!key.CtrlPressed) SelectCompany(number);
+            else if (_sim.FormCompany(number, Units.ToList(), Owners.Player)) Sound("ui_confirm");
+            return;
+        }
         switch (key.Keycode)
         {
             case Key.Escape:
@@ -222,9 +247,9 @@ public partial class PlayerInput : Node3D
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
             ref var u = ref _sim.State.Units[i];
-            if (!_sim.Stats.Units[u.Type].IsTruck && PickPoint(u) is { } p && box.HasPoint(p)) (_sim.IsEngineer(u) ? (ICollection<int>)engineers : Units).Add(u.Id);
+            if (!_sim.Stats.Units[u.Type].IsTruck && PickPoint(u) is { } p && box.HasPoint(p)) (_sim.IsEngineer(u) || _sim.IsTender(u.Type) ? (ICollection<int>)engineers : Units).Add(u.Id);
         }
-        // Dragging over the army leaves engineers at their work; a box with only engineers in it takes them.
+        // Dragging over the army leaves engineers and tenders at their work; a box with only those in it takes them.
         if (Units.Count == 0) Units.UnionWith(engineers);
         if (Units.Count > 0) Sound("select_unit");
     }

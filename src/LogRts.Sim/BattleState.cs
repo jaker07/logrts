@@ -49,6 +49,24 @@ public struct Unit
     /// <summary>The raid an enemy unit belongs to, or 0.</summary>
     public int Raid;
 
+    /// <summary>The company (1..10) the player has put this vehicle in, or 0.</summary>
+    public int Company;
+    /// <summary>The top speed while moving with its company, or 0 for its own.</summary>
+    public float Pace;
+
+    // Company marches: the order shared by those moving together (0 for none), how far forward of the middle of the
+    // formation this one's place is, the distance left, and the way to face on arrival.
+    public int March;
+    public float Depth, ToGo, Face;
+    public bool Arrayed;
+
+    // Fuel tankers and supply trucks: what they carry, and the trip back to a base to refill.
+    public float Store;
+    public bool Resupplying, Serving;
+    public Vector2 Home;
+    /// <summary>Being topped up by a tender: 1 fuel, 2 ammunition.</summary>
+    public byte Filling;
+
     // Sight and network, refreshed twice a second
     /// <summary>Inside its own side's network coverage.</summary>
     public bool Linked;

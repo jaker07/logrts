@@ -144,6 +144,7 @@ public sealed partial class BattleSim
         TickRaids();
         TickMovement();
         TickFuel();
+        TickTenders();
         TickCombat();
         CheckOutcome();
         State.Tick++;
@@ -191,6 +192,7 @@ public sealed partial class BattleSim
         };
         _unitIndex[State.Units[i].Id] = i;
         State.Units[i].Drones = Stats.Units[type].DroneCapacity;
+        State.Units[i].Store = Data.Units[type].Tender?.Capacity ?? 0;
         State.Units[i].Linked = owner != Owners.Player || InCoverage(pos);
         return i;
     }

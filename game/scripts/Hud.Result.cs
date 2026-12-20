@@ -15,6 +15,7 @@ public partial class Hud
     public void ShowResult(BattleResult result, string file)
     {
         _menu.Visible = false;
+        CloseCompany();
         _result?.QueueFree();
         _result = new PanelContainer();
         Pin(_result, _root, 0.5f, 0.5f, 0);

@@ -21,7 +21,7 @@
   "amb_factory": { "loop": true, "volume": -8, "range": 400, "emitters": ["steel_mill", "machine_shop", "vehicle_plant", "munitions_factory"] },
   "amb_generator": { "loop": true, "volume": -10, "range": 350, "emitters": ["diesel_generator"] },
   "engine_tank": { "loop": true, "volume": -8, "range": 420, "emitters": ["main_battle_tank"] },
-  "engine_truck": { "loop": true, "volume": -10, "range": 380, "emitters": ["cargo_truck", "drone_launcher", "mobile_command_post", "engineering_vehicle"] },
+  "engine_truck": { "loop": true, "volume": -10, "range": 380, "emitters": ["cargo_truck", "drone_launcher", "mobile_command_post", "engineering_vehicle", "fuel_tanker", "supply_truck"] },
   "engine_recon": { "loop": true, "volume": -10, "range": 380, "emitters": ["recon_vehicle"] },
   "engine_robot": { "loop": true, "volume": -14, "range": 260, "emitters": ["armed_robot"] }
 }

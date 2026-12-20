@@ -74,6 +74,19 @@ public sealed class FlowField
     }
 
     public bool Reaches(int cell) => Next[cell] >= 0;
+
+    /// <summary>The length of the way from a cell to the goal, in meters.</summary>
+    public float Meters(MapState map, int cell)
+    {
+        float length = 0;
+        for (int steps = 0; cell != Goal && Next[cell] >= 0 && steps < Next.Length; steps++)
+        {
+            int next = Next[cell];
+            length += next % map.Size != cell % map.Size && next / map.Size != cell / map.Size ? 1.414f : 1;
+            cell = next;
+        }
+        return length * MapState.CellSize;
+    }
 }
 
 /// <summary>Keeps recently used flow fields and limits how many are built per tick.</summary>

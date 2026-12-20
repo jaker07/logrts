@@ -157,6 +157,27 @@ public static class Models
                     .Box(0, 2.7f, l * 0.1f, 0.5f, 0.5f, l * 0.55f, Palette.Hazard)
                     .Box(0, 1.9f, -l * 0.14f, 0.3f, 0.9f, 0.3f, Palette.Trim);
                 break;
+            case "fuel_tanker":
+                for (int i = 0; i < 3; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
+                b.Box(0, 0.7f, 0, w * 0.85f, 0.7f, l, Palette.Trim)
+                    .Box(0, 1.4f, -l * 0.36f, w * 0.85f, 1.5f, l * 0.24f, Palette.Paint)
+                    // A long rounded tank, stepped to suggest the curve.
+                    .Box(0, 1.4f, l * 0.15f, w * 0.95f, 1.1f, l * 0.66f, Palette.Paint)
+                    .Box(0, 2.5f, l * 0.15f, w * 0.7f, 0.7f, l * 0.62f, Palette.Paint)
+                    .Box(0, 1.9f, l * 0.15f, w * 0.98f, 0.25f, l * 0.1f, Palette.Hazard);
+                break;
+            case "supply_truck":
+                for (int i = 0; i < 3; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
+                b.Box(0, 0.7f, 0, w * 0.9f, 0.8f, l, Palette.Paint)
+                    .Box(0, 1.5f, -l * 0.36f, w * 0.85f, 1.4f, l * 0.24f, Palette.Paint);
+                // Stacked crates on an open bed.
+                for (int row = 0; row < 3; row++)
+                    for (int col = -1; col <= 1; col += 2)
+                        b.Box(col * w * 0.22f, 1.5f, l * (-0.04f + 0.19f * row), w * 0.36f, row == 1 ? 1.5f : 1.0f, l * 0.15f, Palette.Trim)
+                            .Box(col * w * 0.22f, row == 1 ? 3.0f : 2.5f, l * (-0.04f + 0.19f * row), w * 0.36f, 0.12f, l * 0.04f, Palette.Hazard);
+                break;
             case "mobile_command_post":
                 for (int i = 0; i < 4; i++)
                     b.Box(-w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);

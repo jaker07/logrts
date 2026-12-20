@@ -62,7 +62,7 @@ public sealed partial class BattleSim
             if (Vector2.DistanceSquared(u.Pos, u.StrikeAt) > rack.Range * rack.Range) { Chase(ref u, u.StrikeAt); continue; }
             u.Mode = UnitMode.Idle;
             if (u.Cooldown > 0 || State.Drones.Count >= Data.Rules.MaxDrones) continue;
-            u.Cooldown = rack.LaunchSeconds;
+            u.Cooldown = 60 / rack.FireRate;
             u.Drones = MathF.Max(0, u.Drones - 1);
             u.Salvo--;
             Launch(u.Type, u.Owner, u.Pos, u.StrikeAt);
@@ -114,7 +114,7 @@ public sealed partial class BattleSim
         {
             d.Pos = aim;
             Events.Add(new BattleEvent(BattleEventKind.DroneStrike, d.Launcher, d.Owner, aim));
-            Damage(d.Target, d.Linked ? rack.Damage : rack.Damage * Data.Rules.Network.UncoveredAccuracy);
+            Damage(d.Target, d.Linked ? rack.Damage : rack.Damage * Data.Rules.Network.UncoveredAccuracy, rack.Piercing);
             return false;
         }
         if (distance > 0.01f) d.Pos += to / distance * MathF.Min(step, distance);
@@ -135,7 +135,8 @@ public sealed partial class BattleSim
                     if (o.Owner == d.Owner || o.Health <= 0 || Vector2.DistanceSquared(o.Pos, d.Area) > rack.Leash * rack.Leash) continue;
                     float dist = Vector2.DistanceSquared(o.Pos, d.Pos);
                     if (dist >= bestD || (dist > rack.Sight * rack.Sight && !(d.Linked && o.Shared))) continue;
-                    if (Doomed(o.Id, o.Health * Stats.Units[o.Type].MaxHealth, rack.Damage)) continue;
+                    // Enough already on the way, counting what its armor will stop?
+                    if (Doomed(o.Id, o.Health * Stats.Units[o.Type].MaxHealth, rack.Damage * ArmorFactor(Stats.Units[o.Type].Armor, rack.Piercing))) continue;
                     best = o.Id;
                     bestD = dist;
                 }

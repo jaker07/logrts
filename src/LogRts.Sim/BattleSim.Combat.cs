@@ -41,6 +41,7 @@ public sealed partial class BattleSim
             return "That can't be attacked";
         if (owner == Owners.Player && (t >= 0 ? !IsVisible(State.Units[t]) : !IsVisible(building!))) return "Nothing of yours can see that";
         bool any = false, deaf = false;
+        float pace = Pace(unitIds.Select(UnitIndex).Where(i => i >= 0 && State.Units[i].Owner == owner && CanFire(State.Units[i])));
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
@@ -50,6 +51,9 @@ public sealed partial class BattleSim
             if (!CanFire(u)) continue;
             u.Order = UnitOrder.Attack;
             u.OrderTarget = targetId;
+            u.Pace = pace;
+            u.March = 0;
+            u.Arrayed = false;
             u.Target = 0;
             u.Engaged = false;
             u.Mode = UnitMode.Idle;
@@ -177,7 +181,7 @@ public sealed partial class BattleSim
             u.Cooldown = s.Cooldown;
             if (UsesAmmo(u)) u.Ammo = MathF.Max(0, u.Ammo - s.AmmoPerShot);
             Events.Add(new BattleEvent(BattleEventKind.Shot, u.Type, u.Owner, u.Pos, aim));
-            Damage(u.Target, cutOff ? s.Damage * network.UncoveredAccuracy : s.Damage);
+            Damage(u.Target, cutOff ? s.Damage * network.UncoveredAccuracy : s.Damage, s.Piercing);
         }
         TickDrones();
         RemoveDestroyed();
@@ -202,13 +206,20 @@ public sealed partial class BattleSim
         u.Stuck = 0;
     }
 
-    void Damage(int targetId, float damage)
+    /// <summary>The share of a hit that gets through armor: half at the rules' halving value beyond the piercing.</summary>
+    public float ArmorFactor(float armor, float piercing)
+    {
+        float half = Data.Rules.Combat.ArmorHalving;
+        return half / (half + MathF.Max(0, armor - piercing));
+    }
+
+    void Damage(int targetId, float damage, float piercing)
     {
         float floor = NoDeaths ? 0.05f : float.MinValue;
         if (UnitIndex(targetId) is >= 0 and var i)
         {
             ref var o = ref State.Units[i];
-            o.Health = MathF.Max(floor, o.Health - damage / Stats.Units[o.Type].MaxHealth);
+            o.Health = MathF.Max(floor, o.Health - damage * ArmorFactor(Stats.Units[o.Type].Armor, piercing) / Stats.Units[o.Type].MaxHealth);
             // Only the player's losses are news.
             if (o.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.UnitHit, o.Type, o.Owner, o.Pos));
         }

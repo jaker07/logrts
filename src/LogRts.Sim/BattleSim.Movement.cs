@@ -57,23 +57,49 @@ public sealed partial class BattleSim
         if (goal < 0) return "Units can't go there";
         if (goal != Map.CellAt(target)) target = Map.Center(goal);
 
-        center /= units.Count;
-        var forward = target - center;
-        forward = forward.LengthSquared() < 1 ? new Vector2(0, -1) : Vector2.Normalize(forward);
+        // A tender off to refill carries on when its company is ordered about; ordered on its own, it obeys.
+        if (units.Any(i => !State.Units[i].Resupplying)) units.RemoveAll(i => State.Units[i].Resupplying);
+        center = units.Aggregate(Vector2.Zero, (sum, i) => sum + State.Units[i].Pos) / units.Count;
+        // A company faces the way it will arrive, which round water or a town isn't the way it sets off.
+        var forward = target - (Pace(units) > 0 && units.Count > 1 ? ApproachFrom(center, goal) : center);
+        March(units, target, forward.LengthSquared() < 1 ? new Vector2(0, -1) : Vector2.Normalize(forward));
+        return null;
+    }
+
+    /// <summary>
+    /// Sends vehicles to places around a point, in rows facing a direction. A company goes together and halts in
+    /// ranks: heaviest armor in front, support vehicles behind.
+    /// </summary>
+    void March(List<int> units, Vector2 target, Vector2 forward)
+    {
+        int goal = Map.Nearest(Map.CellAt(target), 12, Map.Passable);
+        if (goal < 0) return;
+        if (goal != Map.CellAt(target)) target = Map.Center(goal);
+        float radius = units.Max(i => Stats.Units[State.Units[i].Type].Radius);
+        float pace = Pace(units);
+        bool together = pace > 0 && units.Count > 1;
+        int march = together ? State.NextId++ : 0;
         var right = RightOf(forward);
         float spacing = radius * 2 + 2.5f;
         int columns = (int)MathF.Ceiling(MathF.Sqrt(units.Count * 1.5f));
-        int rows = (units.Count + columns - 1) / columns;
 
-        // Front row first. Positions on blocked ground are skipped and made up for in extra rows behind.
-        units.Sort((a, b) => Vector2.Dot(State.Units[b].Pos, forward).CompareTo(Vector2.Dot(State.Units[a].Pos, forward)));
+        // Front row first: by rank in a company, then whoever is already farthest forward.
+        (int, float) RankOf(int i) => together ? Rank(State.Units[i].Type) : default;
+        units = units.OrderBy(RankOf).ThenByDescending(i => Vector2.Dot(State.Units[i].Pos, forward)).ToList();
+        // Each rank starts a row of its own.
+        int rows = units.GroupBy(RankOf).Sum(g => (g.Count() + columns - 1) / columns);
+
+        // Positions on blocked ground are skipped and made up for in extra rows behind.
         int next = 0;
         for (int row = 0; row < rows * 4 && next < units.Count; row++)
         {
+            var rank = RankOf(units[next]);
             var slots = new List<Vector2>();
-            for (int c = 0; c < columns && next + slots.Count < units.Count; c++)
+            for (int c = 0; c < columns && next + slots.Count < units.Count && RankOf(units[next + slots.Count]).Equals(rank); c++)
             {
-                var p = target + forward * ((rows - 1) * 0.5f - row) * spacing + right * (c - (columns - 1) * 0.5f) * spacing;
+                int inRank = 0;
+                while (inRank < columns && next + inRank < units.Count && RankOf(units[next + inRank]).Equals(rank)) inRank++;
+                var p = target + forward * ((rows - 1) * 0.5f - row) * spacing + right * (c - (inRank - 1) * 0.5f) * spacing;
                 if (Map.PassableAt(p) && Map.LineClear(target, p)) slots.Add(p);
             }
             var inRow = units.GetRange(next, slots.Count);
@@ -82,7 +108,6 @@ public sealed partial class BattleSim
             next += slots.Count;
         }
         for (; next < units.Count; next++) Order(units[next], target);
-        return null;
 
         void Order(int i, Vector2 slot)
         {
@@ -92,8 +117,14 @@ public sealed partial class BattleSim
             u.OrderTarget = 0;
             u.Engaged = false;
             u.Salvo = 0;
+            u.Resupplying = false;
             LeaveJob(ref u);
             u.Slot = slot;
+            u.Pace = pace;
+            u.March = march;
+            u.Depth = Vector2.Dot(slot - target, forward);
+            u.Arrayed = together;
+            u.Face = HeadingOf(forward);
             u.GoalCell = goal;
             u.Stuck = 0;
         }
@@ -101,12 +132,19 @@ public sealed partial class BattleSim
 
     public void StopUnits(IReadOnlyList<int> unitIds, int owner)
     {
+        var halted = new List<int>();
+        bool onlyTenders = unitIds.All(id => UnitIndex(id) is not (>= 0 and var i) || IsTender(State.Units[i].Type));
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
             if (i < 0 || State.Units[i].Owner != owner || Stats.Units[State.Units[i].Type].IsTruck) continue;
             ref var u = ref State.Units[i];
             if (IsOutOfNetwork(u)) continue;
+            if (u.Resupplying && !onlyTenders) continue;
+            halted.Add(i);
+            u.Resupplying = false;
+            u.March = 0;
+            u.Arrayed = false;
             u.Order = UnitOrder.None;
             u.OrderTarget = 0;
             u.Engaged = false;
@@ -114,6 +152,8 @@ public sealed partial class BattleSim
             LeaveJob(ref u);
             if (u.Mode == UnitMode.Moving) u.Mode = UnitMode.Idle;
         }
+        // A company doesn't just stop where it is: it draws up.
+        if (halted.Count > 1 && Pace(halted) > 0) FormUp(halted);
     }
 
     void BuildHash()
@@ -135,6 +175,7 @@ public sealed partial class BattleSim
     {
         Fields.BeginTick();
         BuildHash();
+        UpdateMarches();
         int n = State.UnitCount;
         for (int i = 0; i < n; i++)
         {
@@ -256,11 +297,17 @@ public sealed partial class BattleSim
             var wanted = dir + steer;
             if (wanted.LengthSquared() > 0.01f) dir = Vector2.Normalize(wanted);
             int cell = Map.CellAt(u.Pos);
-            float speed = s.Speed * SpeedFactor(u) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
+            float speed = MarchSpeed(u, s.Speed) * SpeedFactor(u) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
             float toSlot = Vector2.Distance(u.Pos, u.Slot);
             speed = MathF.Min(speed, 1 + toSlot * 0.8f);
             Advance(ref u, s, dir, speed);
             _wanted[index] = speed;
+        }
+        else if (u.Arrayed && u.Mode == UnitMode.Idle && u.Speed <= 0 && !u.Engaged && u.OrderTarget == 0)
+        {
+            // Drawn up: turn to face the way the company was heading.
+            float turn = WrapAngle(u.Face - u.Heading), max = s.TurnRate * TickSeconds;
+            u.Heading = WrapAngle(u.Heading + Math.Clamp(turn, -max, max));
         }
         else if (u.Speed > 0)
         {

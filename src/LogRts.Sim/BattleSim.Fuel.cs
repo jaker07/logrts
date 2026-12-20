@@ -16,6 +16,16 @@ public sealed partial class BattleSim
 
     public bool IsLowOnFuel(in Unit u) => FuelShare(u) < Data.Rules.Fuel.LowShare;
 
+    /// <summary>For warnings: 0 is fine, 1 low, 2 empty.</summary>
+    public int FuelLevel(in Unit u) => IsOutOfFuel(u) ? 2 : IsLowOnFuel(u) ? 1 : 0;
+
+    /// <summary>The same for ammunition; a launch vehicle's ammunition is the drones on its rack.</summary>
+    public int AmmoLevel(in Unit u)
+    {
+        if (IsLauncher(u)) return u.Owner != Owners.Player ? 0 : u.Drones < 1 ? 2 : IsLowOnDrones(u) ? 1 : 0;
+        return !UsesAmmo(u) ? 0 : !CanFire(u) ? 2 : IsLowOnAmmo(u) ? 1 : 0;
+    }
+
     public bool IsOutOfFuel(in Unit u) => BurnsFuel(u) && u.Fuel <= 0;
 
     /// <summary>True where the vehicle can take on fuel right now: inside a hub that has some.</summary>

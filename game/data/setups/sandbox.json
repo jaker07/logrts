@@ -12,6 +12,9 @@
   },
   "forces": [
     { "owner": 1, "unit": "engineering_vehicle", "count": 2 },
+    { "owner": 1, "unit": "mobile_command_post", "count": 1 },
+    { "owner": 1, "unit": "fuel_tanker", "count": 2 },
+    { "owner": 1, "unit": "supply_truck", "count": 2 },
     { "owner": 1, "unit": "cargo_truck", "count": 8 },
     { "owner": 1, "unit": "main_battle_tank", "count": 6 },
     { "owner": 1, "unit": "recon_vehicle", "count": 4 },

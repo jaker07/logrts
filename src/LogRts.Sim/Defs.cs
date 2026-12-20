@@ -80,7 +80,10 @@ public sealed class WeaponDef
     public float Range { get; set; }
     public float Damage { get; set; }
     /// <summary>Seconds between shots.</summary>
-    public float Cooldown { get; set; } = 1;
+    /// <summary>Rounds per minute.</summary>
+    public float FireRate { get; set; } = 60;
+    /// <summary>Points of the target's armor this weapon ignores.</summary>
+    public float Piercing { get; set; }
     public float AmmoPerShot { get; set; } = 1;
     public float AmmoCapacity { get; set; }
     public string Sound { get; set; } = "";
@@ -92,7 +95,9 @@ public sealed class DroneRackDef
     public int Capacity { get; set; } = 12;
     /// <summary>Drones sent by one order.</summary>
     public int Salvo { get; set; } = 4;
-    public float LaunchSeconds { get; set; } = 0.5f;
+    /// <summary>Drones launched per minute while a salvo goes.</summary>
+    public float FireRate { get; set; } = 120;
+    public float Piercing { get; set; }
     public float LoadPerSecond { get; set; } = 1;
     /// <summary>How far from the launcher an area can be.</summary>
     public float Range { get; set; } = 500;
@@ -105,8 +110,22 @@ public sealed class DroneRackDef
     public float Endurance { get; set; } = 45;
 }
 
+/// <summary>What a tanker or supply truck carries for others.</summary>
+public sealed class TenderDef
+{
+    public string Good { get; set; } = "fuel";
+    public float Capacity { get; set; } = 100;
+    public float Range { get; set; } = 45;
+    /// <summary>Given to each vehicle in reach, and taken on at a base.</summary>
+    public float PerSecond { get; set; } = 3;
+    public float LoadPerSecond { get; set; } = 10;
+}
+
 public sealed class UnitDef
 {
+    public TenderDef? Tender { get; set; }
+    /// <summary>Cuts the damage taken, and decides who stands in front when a company halts.</summary>
+    public float Armor { get; set; }
     /// <summary>Set for a drone launch vehicle.</summary>
     public DroneRackDef? Drones { get; set; }
     public string Id { get; set; } = "";
@@ -144,6 +163,12 @@ public sealed class TechDef
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public List<ModifierDef> Modifiers { get; set; } = new();
+}
+
+public sealed class CombatRules
+{
+    /// <summary>The armor, beyond what a weapon pierces, that halves its damage.</summary>
+    public float ArmorHalving { get; set; } = 10;
 }
 
 public sealed class ConstructionRules
@@ -188,6 +213,7 @@ public sealed class NetworkRules
 public sealed class RulesDef
 {
     public NetworkRules Network { get; set; } = new();
+    public CombatRules Combat { get; set; } = new();
     public ConstructionRules Construction { get; set; } = new();
     /// <summary>Most strike drones in the air at once.</summary>
     public int MaxDrones { get; set; } = 300;
@@ -301,6 +327,7 @@ public sealed class ResolvedStats
         public bool IsTruck, Autonomous;
         public float Sight, Network, DroneCapacity;
         public float MaxHealth, Range, Damage, Cooldown, AmmoPerShot, AmmoCapacity; // Range is zero for unarmed units
+        public float Armor, Piercing; // Cooldown is seconds between shots, from the weapon's rate of fire
     }
 
     public struct BuildingStats
@@ -353,7 +380,9 @@ public sealed class ResolvedStats
                 MaxHealth = Apply("unit", d.Id, "health", d.Health),
                 Range = d.Weapon == null ? 0 : Apply("unit", d.Id, "range", d.Weapon.Range),
                 Damage = Apply("unit", d.Id, "damage", d.Weapon?.Damage ?? 0),
-                Cooldown = Apply("unit", d.Id, "cooldown", d.Weapon?.Cooldown ?? 1),
+                Cooldown = 60 / Apply("unit", d.Id, "fireRate", d.Weapon?.FireRate ?? 60),
+                Armor = Apply("unit", d.Id, "armor", d.Armor),
+                Piercing = Apply("unit", d.Id, "piercing", d.Weapon?.Piercing ?? 0),
                 AmmoPerShot = d.Weapon?.AmmoPerShot ?? 0,
                 AmmoCapacity = Apply("unit", d.Id, "ammoCapacity", d.Weapon?.AmmoCapacity ?? 0),
             };
