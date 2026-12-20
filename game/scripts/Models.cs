@@ -135,6 +135,17 @@ public static class Models
                     .Box(0, 2.3f, -l * 0.30f, 0.25f, 0.25f, 2.4f, Palette.Trim)
                     .Box(w * 0.3f, 2.0f, l * 0.42f, 0.2f, 2.0f, 0.2f, Palette.Trim);
                 break;
+            case "drone_launcher":
+                for (int i = 0; i < 4; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
+                b.Box(0, 0.7f, 0, w * 0.9f, 0.9f, l, Palette.Paint)
+                    .Box(0, 1.6f, -l * 0.36f, w * 0.85f, 1.4f, l * 0.24f, Palette.Paint);
+                // Rows of launch cells on the bed.
+                for (int row = 0; row < 3; row++)
+                    for (int col = -1; col <= 1; col++)
+                        b.Box(col * w * 0.29f, 1.6f, l * (-0.02f + 0.19f * row), w * 0.25f, 1.5f, l * 0.16f, Palette.Paint)
+                            .Box(col * w * 0.29f, 3.1f, l * (-0.02f + 0.19f * row), w * 0.19f, 0.12f, l * 0.11f, Palette.Trim);
+                break;
             case "mobile_command_post":
                 for (int i = 0; i < 4; i++)
                     b.Box(-w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);

@@ -35,6 +35,7 @@ public sealed partial class BattleSim
         _roadCost = data.Amounts(data.Rules.Road.Cost);
         _fuel = data.Good("fuel");
         _ammo = data.Good("ammunition");
+        _strikeDrones = data.Good("strike_drones");
         Map.RebuildCosts();
         foreach (var b in state.Buildings) _buildingById[b.Id] = b;
         for (int i = 0; i < state.UnitCount; i++) _unitIndex[state.Units[i].Id] = i;
@@ -181,6 +182,7 @@ public sealed partial class BattleSim
             Ammo = Stats.Units[type].AmmoCapacity,
         };
         _unitIndex[State.Units[i].Id] = i;
+        State.Units[i].Drones = Stats.Units[type].DroneCapacity;
         State.Units[i].Linked = owner != Owners.Player || InCoverage(pos);
         return i;
     }

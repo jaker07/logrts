@@ -117,8 +117,8 @@ public partial class UnitsView : Node3D
                 lods[Math.Min(detail, lods.Length - 1)].Add(basis * place.Basis, at + basis * place.Origin, u.Owner == Owners.Enemy ? _enemy : _player);
             if (u.Cargo > 0) _cargo.Add(basis, at + basis * type.CargoOffset, _goodColors[u.CargoGood]);
             if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
-            var status = new Color(u.Health, _sim.BurnsFuel(u) ? _sim.FuelShare(u) : -1, _sim.UsesAmmo(u) ? _sim.AmmoShare(u) : -1,
-                (_sim.IsLowOnFuel(u) ? 1 : 0) + (_sim.IsLowOnAmmo(u) ? 2 : 0) + (u.Owner == Owners.Player && _sim.IsOutOfNetwork(u) ? 4 : 0));
+            var status = new Color(u.Health, _sim.BurnsFuel(u) ? _sim.FuelShare(u) : -1, _sim.IsLauncher(u) && u.Owner == Owners.Player ? _sim.DroneShare(u) : _sim.UsesAmmo(u) ? _sim.AmmoShare(u) : -1,
+                (_sim.IsLowOnFuel(u) ? 1 : 0) + (_sim.IsLowOnAmmo(u) || (_sim.IsLauncher(u) && _sim.IsLowOnDrones(u)) ? 2 : 0) + (u.Owner == Owners.Player && _sim.IsOutOfNetwork(u) ? 4 : 0));
             _status.Add(Basis.Identity, at + Vector3.Up * (_sim.Data.Units[u.Type].Size[1] + 2.5f), status);
         }
         // Buildings only show a bar once they are damaged.

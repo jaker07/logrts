@@ -756,6 +756,63 @@ public static class Tests
         Check(sim.IsVisible(outpost), "forgotten");
     }
 
+    // ---- Strike drones ----
+
+    public static void ASalvoHuntsTheAreaItWasSentTo()
+    {
+        var sim = Sandbox();
+        int launcher = Add(sim, "drone_launcher", Owners.Player, FromHq(sim, 100, 0));
+        int near = Add(sim, "cargo_truck", Owners.Enemy, FromHq(sim, 430, 0));
+        int outside = Add(sim, "cargo_truck", Owners.Enemy, FromHq(sim, 430, 260));
+        Check(sim.LaunchStrike(new[] { launcher }, FromHq(sim, 420, 0), Owners.Player) == null, "refused");
+        Run(sim, 60);
+        Check(sim.UnitIndex(near) < 0, "the target in the area survived");
+        Check(sim.UnitIndex(outside) >= 0 && Get(sim, outside).Health == 1, "hunted beyond its leash");
+        Check(Get(sim, launcher).Drones == 8, $"{Get(sim, launcher).Drones} left of 12");
+        Check(sim.State.Drones.Count == 0, "drones still flying after their battery ran out");
+    }
+
+    public static void ALauncherDrivesIntoRangeFirst()
+    {
+        var sim = Sandbox();
+        var start = FromHq(sim, 60, 0);
+        int launcher = Add(sim, "drone_launcher", Owners.Player, start);
+        sim.LaunchStrike(new[] { launcher }, FromHq(sim, 760, 0), Owners.Player);
+        Run(sim, 1);
+        Check(sim.State.Drones.Count == 0, "launched from too far");
+        Run(sim, 60);
+        Check(Get(sim, launcher).Drones == 8, "never launched");
+        Check(Vector2.Distance(Get(sim, launcher).Pos, start) > 100, "did not move up");
+    }
+
+    public static void EmptyRacksRefillFromADepotStock()
+    {
+        var sim = Sandbox();
+        var hq = Hq(sim);
+        int drones = Data.Good("strike_drones");
+        int launcher = Add(sim, "drone_launcher", Owners.Player, hq.Center + new Vector2(60, 0));
+        sim.State.Units[sim.UnitIndex(launcher)].Drones = 0;
+        Run(sim, 2);
+        Check(sim.LaunchStrike(new[] { launcher }, hq.Center, Owners.Player) != null, "launched nothing");
+        hq.Stock[drones] = 5;
+        Run(sim, 10);
+        Check(MathF.Abs(Get(sim, launcher).Drones - 5) < 0.01f && hq.Stock[drones] < 0.01f, $"rack {Get(sim, launcher).Drones}, stock {hq.Stock[drones]}");
+    }
+
+    public static void SaveAndLoadWithDronesInTheAir()
+    {
+        var sim = Sandbox();
+        int launcher = Add(sim, "drone_launcher", Owners.Player, FromHq(sim, 100, 0));
+        Add(sim, "main_battle_tank", Owners.Enemy, FromHq(sim, 500, 0));
+        sim.LaunchStrike(new[] { launcher }, FromHq(sim, 500, 0), Owners.Player);
+        Run(sim, 4);
+        Check(sim.State.Drones.Count > 0, "nothing in the air");
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        Run(sim, 30);
+        Run(loaded, 30);
+        Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
+    }
+
     // ---- Save and load ----
 
     public static void SaveAndLoadContinueIdentically()

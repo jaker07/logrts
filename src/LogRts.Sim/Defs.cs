@@ -87,8 +87,28 @@ public sealed class WeaponDef
     public float SoundPitch { get; set; } = 1;
 }
 
+public sealed class DroneRackDef
+{
+    public int Capacity { get; set; } = 12;
+    /// <summary>Drones sent by one order.</summary>
+    public int Salvo { get; set; } = 4;
+    public float LaunchSeconds { get; set; } = 0.5f;
+    public float LoadPerSecond { get; set; } = 1;
+    /// <summary>How far from the launcher an area can be.</summary>
+    public float Range { get; set; } = 500;
+    /// <summary>How far from that area a drone will hunt.</summary>
+    public float Leash { get; set; } = 150;
+    public float Sight { get; set; } = 100;
+    public float Speed { get; set; } = 40;
+    public float Damage { get; set; } = 100;
+    /// <summary>Seconds in the air before the battery is flat.</summary>
+    public float Endurance { get; set; } = 45;
+}
+
 public sealed class UnitDef
 {
+    /// <summary>Set for a drone launch vehicle.</summary>
+    public DroneRackDef? Drones { get; set; }
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Role { get; set; } = "combat";
@@ -159,6 +179,8 @@ public sealed class NetworkRules
 public sealed class RulesDef
 {
     public NetworkRules Network { get; set; } = new();
+    /// <summary>Most strike drones in the air at once.</summary>
+    public int MaxDrones { get; set; } = 300;
     public AmmoRules Ammo { get; set; } = new();
     public RoadRules Road { get; set; } = new();
     public FuelRules Fuel { get; set; } = new();
@@ -267,7 +289,7 @@ public sealed class ResolvedStats
         /// <summary>Zero for vehicles that don't burn fuel.</summary>
         public float FuelCapacity, FuelPerKm, FuelIdle; // FuelIdle is per second
         public bool IsTruck, Autonomous;
-        public float Sight, Network;
+        public float Sight, Network, DroneCapacity;
         public float MaxHealth, Range, Damage, Cooldown, AmmoPerShot, AmmoCapacity; // Range is zero for unarmed units
     }
 
@@ -317,6 +339,7 @@ public sealed class ResolvedStats
                 Autonomous = d.Autonomous,
                 Sight = Apply("unit", d.Id, "sight", d.Sight),
                 Network = Apply("unit", d.Id, "network", d.Network),
+                DroneCapacity = Apply("unit", d.Id, "droneCapacity", d.Drones?.Capacity ?? 0),
                 MaxHealth = Apply("unit", d.Id, "health", d.Health),
                 Range = d.Weapon == null ? 0 : Apply("unit", d.Id, "range", d.Weapon.Range),
                 Damage = Apply("unit", d.Id, "damage", d.Weapon?.Damage ?? 0),

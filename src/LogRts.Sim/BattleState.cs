@@ -55,6 +55,11 @@ public struct Unit
     /// <summary>Seen by the other side at all, and by the other side's network.</summary>
     public bool Spotted, Shared;
 
+    // Drone launch vehicles: drones on the rack, how many of an order are still to go, and where.
+    public float Drones;
+    public int Salvo;
+    public Vector2 StrikeAt;
+
     // Trucks
     public TruckJob Job;
     public int Route, Dock, CargoGood;
@@ -140,6 +145,8 @@ public sealed class BattleState
     public float RoadProgress { get; set; }
     public bool RoadStalled { get; set; }
     public List<Raid> Raids { get; set; } = new();
+    /// <summary>Strike drones in the air.</summary>
+    public List<Drone> Drones { get; set; } = new();
     /// <summary>The tick each of the setup's raids next arrives.</summary>
     public List<long> RaidDue { get; set; } = new();
 }
