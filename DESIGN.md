@@ -8,7 +8,8 @@ classic RTS games, and the focus on both layers is a deep supply, production, an
 system. The look is a clean, modernized take on early-2000s 3D RTS games: readable
 silhouettes, stylized PBR materials, strong effects, and no hyper-realism.
 
-Status: Phase 1 (gray-box battle prototype) is built; see section 12. This document records the decisions made so far. Anything marked
+Status: Phase 1 (gray-box battle prototype) is built, and Phase 2 (asset pipeline test) is nearly done; see
+section 12. This document records the decisions made so far. Anything marked
 **Draft** is a starting point for discussion, not a commitment.
 
 ---
@@ -296,8 +297,9 @@ The scripts for steps 1–3, 5 and 6 are in [tools/assets](tools/assets/README.m
 
 ## 12. Development phases
 
-Phase 1 is built and its stress test passes (section 9). In Phase 2, the five test models are in the
-game; the sounds are not yet.
+Phase 1 is built and its stress test passes (section 9). In Phase 2, the five test models and a first set
+of sounds are in the game. The sounds are synthesized in code: the interface ones are meant to stay, and
+the rest are placeholders for recorded ones. The go/no-go on AI art quality is not recorded yet.
 
 **Model generation is deferred** until more of the gameplay is built, because units and buildings may
 still be added or removed. The five test models stay in use. Everything else, including anything added
