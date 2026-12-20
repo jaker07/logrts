@@ -70,7 +70,7 @@ These apply from the first prototype, even though the campaign comes later:
    modifiers, so tech upgrades never require duplicate unit definitions.
 4. **Battle maps are generated.** Battle maps are produced by a seeded generator from region
    data (terrain type, urbanization, deposits, infrastructure), not built by hand (see
-   section 8).
+   section 9).
 5. **Everything serializes.** Battle state and campaign state can be saved and loaded from
    the start; save/load is not a late feature.
 6. **Simulations run headless.** Both simulations can run without graphics, so balance can
