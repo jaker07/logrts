@@ -2,10 +2,13 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://donswqxo0mqpa"
+uid="uid://cjwhbut81tjy5"
 path="res://.godot/imported/veh_command_post_lod0_ORM_ae010d63-0f11-421a-bd74-bdb7970918d0.png-8e648da13d082ae726372061f4bffaec.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "dc41ac23c9e2151540f0b3d3a481f9b1"
 }
 
 [deps]
@@ -24,7 +27,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
