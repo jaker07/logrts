@@ -1,0 +1,87 @@
+using System.Numerics;
+
+namespace LogRts.Sim;
+
+// What things cost and where the goods come from. An order takes its goods there and then; calling it off before
+// the thing is finished puts them back. Goods waiting at an entry point pay for nothing until trucked to a base.
+public sealed partial class BattleSim
+{
+    /// <summary>A headquarters or depot of the owner's: somewhere goods can be spent from.</summary>
+    bool IsBase(Building hub, int owner) => hub.Owner == owner && hub.Complete && Stats.Buildings[hub.Type].HubRadius > 0;
+
+    public bool IsExtractor(int buildingType) => Stats.Buildings[buildingType].Recipe?.Deposit != null;
+
+    /// <summary>A mine or well beyond every base: it works on its own, and trucks have to collect what it makes.</summary>
+    public bool IsRemote(Building b) => b.Hub == null && IsExtractor(b.Type);
+
+    Building? NearestBase(Vector2 pos, int owner, Func<Building, bool>? test = null) =>
+        _hubs.Where(h => IsBase(h, owner) && (test == null || test(h))).MinBy(h => Vector2.DistanceSquared(h.Center, pos));
+
+    /// <summary>What a base lacks of a cost, in words, or null if it can pay.</summary>
+    string? Shortfall(Building? hub, float[] cost)
+    {
+        var short_ = cost.Select((need, g) => (need, g)).Where(x => x.need > 0 && (hub == null || hub.Stock[x.g] < x.need))
+            .Select(x => $"{Data.Goods[x.g].Name.ToLowerInvariant()} (need {x.need:0.#}, have {(hub == null ? 0 : MathF.Floor(hub.Stock[x.g])):0})").ToList();
+        return short_.Count == 0 ? null : "Not enough " + string.Join(", ", short_);
+    }
+
+    /// <summary>What no base can pay for, described for the one that comes closest; null if one can pay.</summary>
+    string? ShortEverywhere(float[] cost, int owner)
+    {
+        float Missing(Building h) => cost.Select((need, g) => MathF.Max(0, need - h.Stock[g])).Sum();
+        var closest = _hubs.Where(h => IsBase(h, owner)).MinBy(Missing);
+        return Shortfall(closest, cost);
+    }
+
+    /// <summary>The goods a building can't be paid for with anywhere just now, by name; empty if one base can pay.</summary>
+    public List<string> MissingGoods(int buildingType)
+    {
+        var cost = Stats.Buildings[buildingType].Cost;
+        var bases = _hubs.Where(h => IsBase(h, Owners.Player)).ToList();
+        if (bases.Any(h => CanPay(h, cost, 1))) return new();
+        var closest = bases.MinBy(h => cost.Select((need, g) => MathF.Max(0, need - h.Stock[g])).Sum());
+        return cost.Select((need, g) => (need, g)).Where(x => x.need > 0 && (closest == null || closest.Stock[x.g] < x.need))
+            .Select(x => Data.Goods[x.g].Name.ToLowerInvariant()).ToList();
+    }
+
+    /// <summary>Why the player can't afford a building anywhere just now, or null.</summary>
+    public string? BuildingShortfall(int type) => ShortEverywhere(Stats.Buildings[type].Cost, Owners.Player);
+
+    /// <summary>Why a vehicle can't be ordered here just now for want of goods, or null.</summary>
+    public string? UnitShortfall(Building at, int unitType) =>
+        at.Hub == null ? "Not connected to a base" : Shortfall(at.Hub, Stats.UnitCosts[unitType]);
+
+    /// <summary>The base that pays for a building at a spot. A base of its own, or a remote site, takes the goods
+    /// from the nearest base that has them; anything else from the base it will belong to.</summary>
+    Building? Payer(int type, Vector2 center, int owner, out string? error)
+    {
+        var cost = Stats.Buildings[type].Cost;
+        var covering = Data.Buildings[type].Hub != null ? null : HubCovering(center, owner);
+        if (covering != null)
+        {
+            error = Shortfall(covering, cost) is { } lack ? $"{lack} at this base" : null;
+            return error == null ? covering : null;
+        }
+        var payer = NearestBase(center, owner, h => CanPay(h, cost, 1));
+        error = payer == null ? ShortEverywhere(cost, owner) ?? "No base to pay for it" : null;
+        return payer;
+    }
+
+    /// <summary>Puts goods back in a base: where they came from if it still stands. Nothing is lost to a full store.</summary>
+    void Refund(Building? to, Vector2 pos, int owner, float[] cost)
+    {
+        if (to == null || !_buildingById.ContainsKey(to.Id) || !IsBase(to, owner)) to = NearestBase(pos, owner);
+        if (to == null) return;
+        for (int g = 0; g < cost.Length; g++) to.Stock[g] += cost[g];
+    }
+
+    /// <summary>Takes a vehicle off a building's queue and gets its goods back, even if it was half built.</summary>
+    public string? CancelQueued(int buildingId, int index, int owner)
+    {
+        if (FindBuilding(buildingId) is not { } b || b.Owner != owner || index < 0 || index >= b.Queue.Count) return "Nothing there to cancel";
+        Refund(b.Hub, b.Center, owner, Stats.UnitCosts[b.Queue[index]]);
+        b.Queue.RemoveAt(index);
+        if (index == 0) b.QueueProgress = 0;
+        return null;
+    }
+}

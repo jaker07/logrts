@@ -99,7 +99,7 @@ public partial class CameraRig : Node3D
     {
         Vector3 from = Camera.ProjectRayOrigin(screen), dir = Camera.ProjectRayNormal(screen);
         if (dir.Y >= -0.01f) return null;
-        float Above(float t) { var p = from + dir * t; return p.Y - _map.HeightAt(new System.Numerics.Vector2(p.X, p.Z)); }
+        float Above(float t) { var p = from + dir * t; return p.Y - _map.SurfaceAt(new System.Numerics.Vector2(p.X, p.Z)); }
         // Step down from above the highest hills, then narrow in on the crossing.
         float lo = Mathf.Max(0, (from.Y - 80) / -dir.Y), hi = lo, end = (from.Y + 10) / -dir.Y;
         while (hi < end && Above(hi) > 0) { lo = hi; hi += 4; }

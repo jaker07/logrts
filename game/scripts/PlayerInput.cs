@@ -76,10 +76,30 @@ public partial class PlayerInput : Node3D
         _roadPreview.Mesh = null;
         Hint = "";
         _main.Terrain.ShowGrid = tool is Tool.Build or Tool.Road;
+        if (tool is Tool.AttackMove or Tool.Strike) _main.Hud.Mode = HudMode.Fight;
+        else if (tool != Tool.None) _main.Hud.Mode = HudMode.Build;
+    }
+
+    /// <summary>Turns the bar to where the selection is handled. With nothing selected it stays as it is.</summary>
+    void FollowSelection()
+    {
+        if (Units.Count > 0 || SelectedBuilding is { Owner: not Owners.Player }) _main.Hud.Mode = HudMode.Fight;
+        else if (BuildingId != 0 || RouteId != 0) _main.Hud.Mode = HudMode.Build;
+    }
+
+    /// <summary>The supply line selected, or 0.</summary>
+    public int RouteId { get; private set; }
+
+    public void SelectRoute(int id)
+    {
+        Select(0);
+        RouteId = id;
+        FollowSelection();
     }
 
     public void Select(int building)
     {
+        RouteId = 0;
         Units.Clear();
         BuildingId = building;
     }
@@ -103,11 +123,40 @@ public partial class PlayerInput : Node3D
         SetTool(Tool.None);
         Select(0);
         Units.UnionWith(members);
+        FollowSelection();
         Sound("select_unit");
+    }
+
+    public void FormCompany(int number)
+    {
+        if (_sim.FormCompany(number, Units.ToList(), Owners.Player)) Sound("ui_confirm");
+    }
+
+    public void StopSelected()
+    {
+        _sim.StopUnits(Units.ToList(), Owners.Player);
+        ReportCutOff();
+    }
+
+    /// <summary>Asks before demolishing, or says why it can't be done.</summary>
+    public void AskDemolish(int building)
+    {
+        if (Report(_sim.CheckDemolish(building, Owners.Player))) _main.Hud.AskDemolish(building);
+    }
+
+    public void Demolish(int building)
+    {
+        if (Report(_sim.Demolish(building, Owners.Player)) && BuildingId == building) Select(0);
     }
 
     void HandleKey(InputEventKey key)
     {
+        if (_main.Hud.DemolishAsked != 0)
+        {
+            if (key.Keycode == Key.Escape) _main.Hud.CloseDemolish();
+            else if (key.Keycode is Key.Enter or Key.KpEnter) _main.Hud.ConfirmDemolish();
+            return;
+        }
         // The company panel takes the battlefield's keys while it is open.
         if (_main.Hud.OpenCompany != 0)
         {
@@ -119,26 +168,25 @@ public partial class PlayerInput : Node3D
             // 1 to 9, then 0 for the tenth.
             int number = key.Keycode == Key.Key0 ? 10 : (int)(key.Keycode - Key.Key0);
             if (!key.CtrlPressed) SelectCompany(number);
-            else if (_sim.FormCompany(number, Units.ToList(), Owners.Player)) Sound("ui_confirm");
+            else FormCompany(number);
             return;
         }
         switch (key.Keycode)
         {
             case Key.Escape:
-                if (Tool != Tool.None) SetTool(Tool.None);
-                else if (Units.Count > 0 || BuildingId != 0) Select(0);
+                if (_main.Hud.OpenGood >= 0) _main.Hud.CloseStores();
+                else if (Tool != Tool.None) SetTool(Tool.None);
+                else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0) Select(0);
                 else _main.Hud.ToggleMenu();
                 break;
             case Key.R: SetTool(Tool.Road); break;
             case Key.C: SetTool(Tool.RouteFrom); break;
-            case Key.X:
-                _sim.StopUnits(Units.ToList(), Owners.Player);
-                ReportCutOff();
-                break;
+            case Key.X: StopSelected(); break;
+            case Key.Tab: _main.Hud.SwitchMode(); break;
             case Key.F when Units.Count > 0: SetTool(Tool.AttackMove); break;
             case Key.G when Launchers().Count > 0: SetTool(Tool.Strike); break;
             case Key.Delete:
-                if (SelectedBuilding != null && Report(_sim.Demolish(BuildingId, Owners.Player))) Select(0);
+                if (SelectedBuilding != null) AskDemolish(BuildingId);
                 break;
         }
     }
@@ -169,7 +217,7 @@ public partial class PlayerInput : Node3D
         switch (Tool)
         {
             case Tool.None:
-                SelectAt(at, cell, shift);
+                SelectAt(at, cell, p, shift);
                 break;
             case Tool.Build:
                 var (x, z) = Footprint(p);
@@ -189,6 +237,7 @@ public partial class PlayerInput : Node3D
                 break;
             case Tool.AttackMove:
                 if (AttackAt(at, cell)) { }
+                else if (_sim.BridgeAt(cell) is { Health: > 0 } span) Attack(span.Id, _sim.BridgeCenter(span));
                 else if (Report(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Ordered();
                 if (!shift) SetTool(Tool.None);
                 break;
@@ -197,7 +246,7 @@ public partial class PlayerInput : Node3D
                 if (!shift) SetTool(Tool.None);
                 break;
             case Tool.Demolish:
-                if (_sim.Map.Occupant[cell] != 0) Report(_sim.Demolish(_sim.Map.Occupant[cell], Owners.Player));
+                if (_sim.Map.Occupant[cell] != 0) AskDemolish(_sim.Map.Occupant[cell]);
                 break;
         }
     }
@@ -223,19 +272,33 @@ public partial class PlayerInput : Node3D
     Vector2? PickPoint(in Unit u)
     {
         if (u.Mode == UnitMode.Docked || u.Owner != Owners.Player) return null;
-        var world = UnitsView.Ground(_sim.Map, u.Pos) + Vector3.Up;
+        var world = UnitsView.Ground(_sim.Map, u.Pos) + Vector3.Up * 2;
         return _rig.Camera.IsPositionBehind(world) ? null : _rig.Camera.UnprojectPosition(world);
     }
 
-    void SelectAt(Vector2 screen, int cell, bool add)
+    void SelectAt(Vector2 screen, int cell, Vec2 ground, bool add)
     {
+        int line = RouteId;
+        RouteId = 0;
         int best = -1;
         float bestD = 26;
         for (int i = 0; i < _sim.State.UnitCount; i++)
             if (PickPoint(_sim.State.Units[i]) is { } p && p.DistanceTo(screen) < bestD) { best = _sim.State.Units[i].Id; bestD = p.DistanceTo(screen); }
         if (!add) Units.Clear();
-        BuildingId = best < 0 && _sim.FindBuilding(_sim.Map.Occupant[cell]) is { } at && _sim.IsVisible(at) ? at.Id : 0;
+        BuildingId = best < 0 && _sim.FindBuilding(_sim.Map.Occupant[cell]) is { } at && _sim.InSight(at) ? at.Id : 0;
         if (best >= 0 && !Units.Add(best)) Units.Remove(best);
+        // Nothing else there: perhaps a supply line.
+        if (best < 0 && BuildingId == 0 && Units.Count == 0 && (RouteId = _main.Lines.Pick(ground, line)) != 0)
+        {
+            FollowSelection();
+            Sound("ui_click");
+            return;
+        }
+        FollowSelection();
+        if (best < 0 && BuildingId == 0 && _sim.BridgeAt(cell) is { } bridge)
+            _main.Hud.Message(bridge.SeenHealth >= 1 ? "Steel bridge. Attack-move (F) onto it to destroy it"
+                : bridge.SeenDown ? $"Bridge down: {_sim.RepairCost(bridge):0} steel for engineers to repair it (right-click it with one)"
+                : $"Bridge at {bridge.SeenHealth:P0}: {_sim.RepairCost(bridge):0} steel to repair");
         if (best >= 0) Sound("select_unit");
     }
 
@@ -243,14 +306,16 @@ public partial class PlayerInput : Node3D
     {
         if (!add) Units.Clear();
         BuildingId = 0;
+        RouteId = 0;
         var engineers = new List<int>();
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
             ref var u = ref _sim.State.Units[i];
-            if (!_sim.Stats.Units[u.Type].IsTruck && PickPoint(u) is { } p && box.HasPoint(p)) (_sim.IsEngineer(u) || _sim.IsTender(u.Type) ? (ICollection<int>)engineers : Units).Add(u.Id);
+            if (!_sim.OnHaul(u) && PickPoint(u) is { } p && box.HasPoint(p)) (_sim.IsEngineer(u) || _sim.IsTender(u.Type) ? (ICollection<int>)engineers : Units).Add(u.Id);
         }
         // Dragging over the army leaves engineers and tenders at their work; a box with only those in it takes them.
         if (Units.Count == 0) Units.UnionWith(engineers);
+        FollowSelection();
         if (Units.Count > 0) Sound("select_unit");
     }
 
@@ -262,21 +327,40 @@ public partial class PlayerInput : Node3D
         if (AttackAt(at, _sim.Map.CellAt(p))) return;
         var movers = Units.ToList();
         var engineers = movers.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsEngineer(_sim.State.Units[i])).ToList();
-        // Engineers sent onto a construction site or a planned road work on it; anyone else just drives there.
+        // Engineers sent onto a construction site, a damaged bridge or a planned road work on it; anyone else just drives there.
         int cell = _sim.Map.CellAt(p);
         if (engineers.Count > 0)
         {
-            string? assigned = _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: Owners.Player, Complete: false } site
+            var damaged = _sim.BridgeAt(cell) is { Health: < 1 } broken ? broken : null;
+            string? assigned = damaged != null ? _sim.AssignBuild(engineers, damaged.Id, Owners.Player)
+                : _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: Owners.Player, Complete: false } site
                 ? _sim.AssignBuild(engineers, site.Id, Owners.Player)
                 : _sim.State.RoadQueue.Contains(cell) ? _sim.AssignRoads(engineers, Owners.Player) : "";
             if (assigned == null)
             {
                 Sound("move_order");
+                if (damaged != null && !damaged.Funded) _main.Hud.Message($"Repairing the bridge will take {_sim.RepairCost(damaged):0} steel");
                 movers = movers.Except(engineers).ToList();
                 if (movers.Count == 0) return;
             }
         }
         if (Report(_sim.MoveUnits(movers, p, Owners.Player))) Ordered();
+    }
+
+    /// <summary>A click on the minimap, if it is an order: a right click to move, or the place for an order being aimed.</summary>
+    public bool MapOrder(Vec2 p, bool right)
+    {
+        if (right && Tool != Tool.None) { SetTool(Tool.None); return true; }
+        if (Units.Count == 0 || !right && Tool is not (Tool.AttackMove or Tool.Strike)) return false;
+        string? error = Tool switch
+        {
+            Tool.AttackMove => _sim.AttackMove(Units.ToList(), p, Owners.Player),
+            Tool.Strike => _sim.LaunchStrike(Units.ToList(), p, Owners.Player),
+            _ => _sim.MoveUnits(Units.ToList(), p, Owners.Player),
+        };
+        if (Report(error)) Ordered();
+        SetTool(Tool.None);
+        return true;
     }
 
     List<int> Launchers() => Units.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i])).ToList();
@@ -298,16 +382,20 @@ public partial class PlayerInput : Node3D
     bool AttackAt(Vector2 screen, int cell)
     {
         if (EnemyAt(screen, cell) is not (var id and > 0)) return false;
+        Attack(id, _sim.UnitIndex(id) is >= 0 and var i ? _sim.State.Units[i].Pos : _sim.FindBuilding(id)!.Center);
+        return true;
+    }
+
+    void Attack(int id, Vec2 spot)
+    {
         // Launch vehicles answer an attack order with a salvo at the spot; the rest go after the target.
         var launchers = Launchers();
         if (launchers.Count > 0)
         {
-            var spot = _sim.UnitIndex(id) is >= 0 and var i ? _sim.State.Units[i].Pos : _sim.FindBuilding(id)!.Center;
             if (Report(_sim.LaunchStrike(launchers, spot, Owners.Player))) Sound("move_order");
-            if (launchers.Count == Units.Count) return true;
+            if (launchers.Count == Units.Count) return;
         }
         if (Report(_sim.Attack(Units.Except(launchers).ToList(), id, Owners.Player))) Ordered();
-        return true;
     }
 
     int EnemyAt(Vector2 screen, int cell)
@@ -337,6 +425,7 @@ public partial class PlayerInput : Node3D
     public override void _Process(double delta)
     {
         Units.RemoveWhere(id => _sim.UnitIndex(id) < 0); // destroyed
+        if (SelectedBuilding is { } chosen && !_sim.InSight(chosen)) BuildingId = 0; // slipped out of sight
         if (Tool is Tool.AttackMove or Tool.Strike && Units.Count == 0) SetTool(Tool.None);
         var mouse = GetViewport().GetMousePosition();
         UpdateStrikeRings(mouse);
@@ -361,7 +450,7 @@ public partial class PlayerInput : Node3D
             case Tool.Strike:
                 Hint = "Drone strike: click the area to hunt (hold Shift for more salvos)";
                 break;
-            case Tool.AttackMove: Hint = "Attack-move: click where to fight toward"; break;
+            case Tool.AttackMove: Hint = "Attack-move: click where to fight toward, or a bridge to destroy it"; break;
         }
     }
 

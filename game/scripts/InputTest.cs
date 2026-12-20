@@ -33,6 +33,9 @@ public sealed class InputTest
 
     public InputTest(Main main, string shots, string only) { _main = main; _shots = shots; _only = only; }
 
+    /// <summary>Marks the events the test makes, so that they can be told from the real mouse and keyboard.</summary>
+    public const int Device = 99;
+
     BattleSim Sim => _main.Sim;
     bool Looking => _shots != "";
 
@@ -45,6 +48,8 @@ public sealed class InputTest
         var wanted = _only.Split(new[] { '+', ',' }, StringSplitOptions.RemoveEmptyEntries);
         foreach (string name in wanted)
             Check(sections.Any(s => s.Name == name), $"'{name}' is a section ({string.Join(", ", sections.Select(s => s.Name))})");
+        // Whoever is at the PC may move the mouse meanwhile; a stray movement between a press and its release loses the click.
+        _main.GetTree().Root.CallDeferred(Node.MethodName.AddChild, new OwnInputOnly());
         await Frames(30);
         foreach (var (name, play) in sections)
         {
@@ -146,6 +151,86 @@ public sealed class InputTest
         Check(_main.Speed == 2, "] speeds up");
         await Press(Key.Bracketleft);
 
+        await ModesAndMinimap();
+    }
+
+    /// <summary>The bar's two modes, how they follow what is selected, and the minimap. The army is still selected.</summary>
+    async Task ModesAndMinimap()
+    {
+        var hud = _main.Hud;
+        Check(hud.Mode == HudMode.Fight && Named("AttackMove") != null && Named("ToolRoad") == null, "selecting the army puts the bar in fight mode");
+        await Snap("fight_mixed");
+        await Press(Key.Tab);
+        Check(hud.Mode == HudMode.Build && Named("ToolRoad") != null && Named("AttackMove") == null, "Tab switches to build mode");
+        Check(_main.Input.Units.Count > 0, "and keeps the selection");
+        await ClickNamed("Category_arms");
+        await Frames(15);
+        Check(Named("Build_vehicle_plant") != null && Named("Build_depot") == null, "a build group shows its own buildings only");
+        await Snap("build_arms");
+        await ClickNamed("Category_arms");
+        await Frames(15);
+        Check(Named("Build_vehicle_plant") != null, "pressing the open group again leaves it open");
+        foreach (string group in new[] { "materials", "extraction", "base" })
+        {
+            await ClickNamed("Category_" + group);
+            await Frames(15);
+            BarFits(group);
+            await Snap("build_" + group);
+        }
+        await ClickNamed("ModeFight");
+        Check(hud.Mode == HudMode.Fight, "clicking the switch goes back to fight mode");
+        await ClickNamed("Group_main_battle_tank");
+        Check(_main.Input.Units.Count > 0 && _main.Input.Units.All(id => Sim.Data.Units[Sim.State.Units[Sim.UnitIndex(id)].Type].Id == "main_battle_tank"), "clicking a kind of vehicle narrows the selection to it");
+        await Snap("fight_tanks");
+
+        var map = hud.Minimap.GetGlobalRect();
+        float world = Sim.Map.WorldSize;
+        var focus = _main.Rig.Focus;
+        Vector2 OnMap(Vector2 p) => map.Position + p / world * map.Size;
+        await Press(Key.X);
+        await Click(OnMap(new Vector2(focus.X + 120, focus.Z)), MouseButton.Right);
+        Check(Units(UnitMode.Moving) > 0 && _main.Rig.Focus.IsEqualApprox(focus), "right-clicking the minimap sends the selection there");
+        await Click(OnMap(new Vector2(world * 0.5f, world * 0.5f)));
+        Check(new Vector2(_main.Rig.Focus.X, _main.Rig.Focus.Z).DistanceTo(Vector2.One * world / 2) < world / 100, "clicking the minimap moves the camera there");
+        await ClickNamed("LayerSupply");
+        await ClickNamed("LayerNetwork");
+        await ClickNamed("LayerDeposits");
+        Check(_main.Overlay.Visible && _main.Network.Pinned && !hud.Minimap.Deposits, "the buttons beside it switch the overlays");
+        await ClickNamed("LayerDeposits");
+        await Snap("overlays");
+    }
+
+    void BarFits(string showing)
+    {
+        var bar = ((Control)_main.Hud.FindChild("Bar", true, false)).GetGlobalRect();
+        Check(bar.Size.X <= Hud.BarWidth + 1 && bar.Size.Y <= Hud.BarHeight + 1, $"the bar keeps its size with {showing} in it ({bar.Size})");
+    }
+
+    /// <summary>Where a good is stored, and the question before a demolition. The site is gone afterwards.</summary>
+    async Task StoresAndDemolition(Building hq, Building site)
+    {
+        await ClickNamed("Good_steel");
+        await Frames(15);
+        Check(_main.Hud.OpenGood == Sim.Data.Good("steel") && Named($"Store{hq.Id}") != null, "clicking a material lists the buildings that hold it");
+        await Snap("stores");
+        _main.Rig.LookAtPoint(new Vector2(300, 300));
+        await ClickNamed($"Store{hq.Id}");
+        Check(new Vector2(_main.Rig.Focus.X, _main.Rig.Focus.Z).DistanceTo(new Vector2(hq.Center.X, hq.Center.Y)) < 5 && _main.Hud.OpenGood < 0, "choosing one goes there and closes the list");
+        await ClickNamed("Good_fuel");
+        Check(_main.Hud.OpenGood >= 0, "another material opens its own list");
+        await Press(Key.Escape);
+        Check(_main.Hud.OpenGood < 0, "Esc closes the list");
+
+        _main.Input.Select(site.Id);
+        await Press(Key.Delete);
+        await Frames(15);
+        Check(_main.Hud.DemolishAsked == site.Id && Sim.FindBuilding(site.Id) != null, "Delete asks before demolishing");
+        await Snap("demolish_site");
+        await ClickNamed("DemolishCancel");
+        Check(_main.Hud.DemolishAsked == 0 && Sim.FindBuilding(site.Id) != null, "Cancel keeps the building");
+        await ClickNamed("Demolish");
+        await ClickNamed("DemolishConfirm");
+        Check(Sim.FindBuilding(site.Id) == null && _main.Input.BuildingId == 0, "confirming demolishes it");
     }
 
     /// <summary>Building, roads and convoy routes by mouse, then saving, loading and the menu.</summary>
@@ -159,13 +244,15 @@ public sealed class InputTest
         int shop = Sim.Data.Building("machine_shop");
         int spot = map.Nearest(map.Index(map.StartX - 6, map.StartZ - 4), 14, i => Sim.CheckPlacement(shop, i % map.Size, i / map.Size, Owners.Player) == null);
         int before = Sim.State.Buildings.Count;
-        await ClickButton("Machine shop");
+        await ClickNamed("Category_materials");
+        await ClickNamed("Build_machine_shop");
         Check(_main.Input.Tool == Tool.Build, "the build button starts placement");
         await Click(OnScreen(hq.Center));
         Check(Sim.State.Buildings.Count == before && _main.Input.Tool == Tool.Build, "placing on top of the headquarters is refused");
         await Click(OnScreen(new System.Numerics.Vector2(spot % map.Size + 1.5f, spot / map.Size + 1.5f) * MapState.CellSize));
         Check(Sim.State.Buildings.Count == before + 1, "clicking a free spot places the building");
         Check(_main.Input.Tool == Tool.None, "placement ends after one building");
+        await StoresAndDemolition(hq, Sim.State.Buildings[^1]);
 
         // A depot, a road to it, and a convoy route, all by mouse
         int depotType = Sim.Data.Building("depot");
@@ -173,10 +260,11 @@ public sealed class InputTest
         _main.Rig.LookAtPoint(new Vector2((map.StartX + depotSpot % map.Size) / 2f, (map.StartZ + depotSpot / map.Size) / 2f) * MapState.CellSize);
         _main.Rig.Set(700, 0);
         await Frames(5);
-        await ClickButton("Forward depot");
+        await ClickNamed("Category_base");
+        await ClickNamed("Build_depot");
         await Click(OnScreen(new System.Numerics.Vector2(depotSpot % map.Size + 1.5f, depotSpot / map.Size + 1.5f) * MapState.CellSize));
         var depot = Sim.State.Buildings[^1];
-        await ClickButton("Warehouse");
+        await ClickNamed("Build_warehouse");
         await Move(OnScreen(hq.Center + new System.Numerics.Vector2(70, 50)));
         await Snap("placement");
         await Press(Key.Escape);
@@ -189,6 +277,29 @@ public sealed class InputTest
         await Click(OnScreen(hq.Center));
         Check(_main.Input.BuildingId == hq.Id, "clicking the headquarters selects it");
         await Snap("range");
+
+        // Ordering a vehicle and taking it back off the queue, then running out of steel.
+        await Press(Key.Space);
+        int steel = Sim.Data.Good("steel");
+        float held = hq.Stock[steel];
+        await ClickNamed("Order_engineering_vehicle");
+        await Frames(15);
+        Check(hq.Queue.Count == 1 && hq.Stock[steel] < held, "ordering a vehicle queues it and takes its steel");
+        await Snap("queue");
+        await ClickNamed("Queued0");
+        await Frames(15);
+        Check(hq.Queue.Count == 0 && Mathf.IsEqualApprox(hq.Stock[steel], held), "clicking it in the queue takes it off and gives the steel back");
+        hq.Stock[steel] = 0;
+        await Frames(15);
+        Check(Named("Order_engineering_vehicle")?.Disabled == true, "without steel no vehicle can be ordered");
+        await ClickNamed("Category_materials");
+        await Frames(15);
+        Check(_main.Input.BuildingId == 0 && Named("Build_machine_shop") is { Disabled: true } greyed && greyed.TooltipText.Contains("steel"), "nor a building placed, and its tooltip says why");
+        await Snap("no_steel");
+        _main.Input.Select(hq.Id);
+        hq.Stock[steel] = held;
+        await Press(Key.Space);
+        await Frames(15);
         await Press(Key.C);
         Check(_main.Input.Tool == Tool.RouteTo, "C starts a route from the selected base");
         await Click(OnScreen(depot.Center));
@@ -227,6 +338,131 @@ public sealed class InputTest
         await Frames(5);
         await ClickButton("Resume");
 
+        await ConvoyDesign();
+        if (!Looking) return;
+        await VehiclePlant();
+        await RemoteMine();
+    }
+
+    /// <summary>Clicking a supply line on the ground, then designing its convoy and putting one on it.</summary>
+    async Task ConvoyDesign()
+    {
+        var line = Sim.State.Routes[0];
+        var middle = _main.Lines.Middle(line.Id) ?? default;
+        _main.Rig.LookAtPoint(new Vector2(middle.X, middle.Y));
+        _main.Rig.Set(420, 0);
+        // Off with the trucks, so that nothing but the line is under the mouse.
+        Sim.SetRouteTrucks(line.Id, 0, Owners.Player);
+        _main.Input.Select(0);
+        await Until(() => Sim.CountTrucks(Owners.Player, u => u.Route == line.Id) == 0);
+        await Frames(40);
+        await Click(OnScreen(_main.Lines.Middle(line.Id) ?? default));
+        await Frames(15);
+        Check(_main.Input.RouteId == line.Id, "clicking a supply line selects it");
+        await ClickNamed("Morecargo_truck");
+        await ClickNamed("Moremain_battle_tank");
+        await ClickNamed("MoreConvoys");
+        Check(line.Design.Count == 2 && line.Convoys.Count == 1 && Sim.ConvoyMembers(line, line.Convoys[0]).Count == 2,
+            $"the panel designs a convoy and puts it on the line ({line.Design.Count} vehicles, {line.Convoys.Count} convoys)");
+        BarFits("a convoy");
+        await Snap("convoy_panel");
+        if (!Looking) return;
+        // With every other tank spoken for, losing the escort leaves the line short.
+        var tank = Sim.Data.Unit("main_battle_tank");
+        for (int i = 0; i < Sim.State.UnitCount; i++)
+            if (Sim.State.Units[i].Type == tank && Sim.State.Units[i].Route == 0) Sim.State.Units[i].Company = 1;
+        foreach (int id in Sim.ConvoyMembers(line, line.Convoys[0]))
+            if (Sim.UnitIndex(id) is >= 0 and var i && Sim.State.Units[i].Type == tank) Sim.State.Units[i].Health = 0;
+        await Frames(90);
+        await Snap("convoy_short");
+    }
+
+    Button? Named(string name) => _main.Hud.FindChildren(name, "Button", true, false).OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree());
+
+    async Task ClickNamed(string name)
+    {
+        await Frames(15);
+        if (Named(name) is not { } button) { Check(false, $"there is a visible button {name}"); return; }
+        await Click(button.GetGlobalRect().GetCenter());
+    }
+
+    /// <summary>The company out in the field with its convoy on the way to it, to be photographed.</summary>
+    async Task CompanyRun(ConvoyRoute line)
+    {
+        var home = Sim.FindBuilding(line.From)!.Center;
+        var members = Sim.CompanyMembers(line.Company, Owners.Player).Select(Sim.UnitIndex).Where(i => Sim.State.Units[i].Route == 0).ToList();
+        for (int k = 0; k < members.Count; k++)
+        {
+            ref var u = ref Sim.State.Units[members[k]];
+            var at = Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(home + new System.Numerics.Vector2(250 + k % 4 * 20, 110 + k / 4 * 20)), 20, Sim.Map.Passable));
+            u.Pos = u.PrevPos = at;
+            u.Mode = UnitMode.Idle;
+            u.Fuel *= 0.3f;
+        }
+        _main.Paused = false;
+        await Until(() => line.Convoys[0].Phase == ConvoyPhase.Out);
+        await Frames(240);
+        _main.Rig.LookAtPoint(new Vector2(home.X + 140, home.Y + 60));
+        _main.Rig.Set(560, 0);
+        await Frames(10);
+        await Snap("company_line");
+        _main.Paused = true;
+    }
+
+    /// <summary>The fullest panel: a vehicle plant with things in its queue, and a tooltip.</summary>
+    async Task VehiclePlant()
+    {
+        var map = Sim.Map;
+        int plant = Sim.Data.Building("vehicle_plant");
+        var hq = Sim.Hubs[0];
+        foreach (string good in new[] { "steel", "parts", "electronics" }) hq.Stock[Sim.Data.Good(good)] = 400;
+        int spot = map.Nearest(map.Index(map.StartX, map.StartZ), 20, i => Sim.CheckPlacement(plant, i % map.Size, i / map.Size, Owners.Player) == null);
+        Sim.PlaceBuilding(plant, spot % map.Size, spot / map.Size, Owners.Player);
+        var site = Sim.State.Buildings[^1];
+        site.Complete = true;
+        await Frames(30);
+        foreach (string id in new[] { "main_battle_tank", "main_battle_tank", "recon_vehicle", "mobile_command_post" }) Sim.QueueUnit(site.Id, Sim.Data.Unit(id), Owners.Player);
+        _main.Input.Select(site.Id);
+        _main.Hud.Mode = HudMode.Build;
+        await Frames(20);
+        if (Named("Order_main_battle_tank") is { } order) await Move(order.GetGlobalRect().GetCenter());
+        await Frames(60);
+        BarFits("a full vehicle plant");
+        await Snap("plant");
+        _main.Input.AskDemolish(site.Id);
+        await Frames(15);
+        await Snap("demolish_plant");
+        site.Queue.Clear();
+        await Frames(15);
+        await Snap("demolish_finished");
+        _main.Hud.CloseDemolish();
+    }
+
+    /// <summary>A mine far from the base with a road to it, to be photographed with its truck on the way.</summary>
+    async Task RemoteMine()
+    {
+        var map = Sim.Map;
+        var hq = Sim.Hubs[0];
+        int mine = Sim.Data.Building("iron_mine");
+        hq.Stock[Sim.Data.Good("steel")] = 400;
+        hq.Stock[Sim.Data.Good("parts")] = 200;
+        int spot = map.Nearest(map.Index(map.StartX, map.StartZ), map.Size, i => Sim.CheckPlacement(mine, i % map.Size, i / map.Size, Owners.Player) == null
+            && map.DepositGood[i + 1 + map.Size] != 0 && System.Numerics.Vector2.Distance(map.Center(i), hq.Center) > 200);
+        if (spot < 0 || Sim.PlaceBuilding(mine, spot % map.Size, spot / map.Size, Owners.Player) != null) return;
+        var site = Sim.State.Buildings[^1];
+        site.Complete = true;
+        var road = Sim.PlanRoad(map.Index(map.StartX, map.StartZ + 2), map.Nearest(map.Index(site.X - 1, site.Z + 1), 4, c => map.Occupant[c] == 0 && map.Passable(c)));
+        foreach (int c in road ?? Array.Empty<int>()) map.SetRoad(c, RoadKind.Built);
+        _main.Terrain.Refresh();
+        await Until(() => Enumerable.Range(0, Sim.State.UnitCount).Any(i => Sim.State.Units[i].Route != 0 && Sim.State.Units[i].Cargo > 0));
+        await Frames(40);
+        await Click(OnScreen(hq.Center + new System.Numerics.Vector2(-90, -60)));
+        _main.Rig.LookAtPoint(new Vector2(site.Center.X, site.Center.Y));
+        _main.Rig.Set(260, 0);
+        await Frames(5);
+        await Click(OnScreen(site.Center));
+        await Frames(30);
+        await Snap("remote");
     }
 
     /// <summary>Attack-move and attack orders, in the skirmish.</summary>
@@ -272,6 +508,9 @@ public sealed class InputTest
             _main.Rig.LookAtPoint(new Vector2(them.X, them.Y));
             _main.Rig.Set(420, 0);
             await Snap("battle");
+            // From high up: in sight, seen before and never seen.
+            _main.Rig.Set(1000, 0);
+            await Snap("fog");
         }
     }
 
@@ -413,10 +652,13 @@ public sealed class InputTest
     async Task Engineers()
     {
         await Start("sandbox");
+        await Bridge();
         var hq = Sim.Hubs[0];
         var map = Sim.Map;
         int size = map.Size;
-        var engineers = Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.IsEngineer(Sim.State.Units[i])).Select(i => Sim.State.Units[i].Id).ToList();
+        // The two the sandbox starts with: the bridge's one has a job of its own.
+        var engineers = Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.IsEngineer(Sim.State.Units[i]) && Sim.State.Units[i].BuildJob == 0)
+            .Select(i => Sim.State.Units[i].Id).Take(2).ToList();
 
         int shop = Sim.Data.Building("machine_shop");
         int spot = map.Nearest(map.Index(map.StartX - 8, map.StartZ - 5), 14, i => Sim.CheckPlacement(shop, i % size, i / size, Owners.Player) == null);
@@ -472,6 +714,52 @@ public sealed class InputTest
         await Snap("badges");
     }
 
+    /// <summary>Attack-move onto the bridge near the base, bring it down, and send an engineer to put it back.</summary>
+    async Task Bridge()
+    {
+        var map = Sim.Map;
+        var bridge = Sim.State.Bridges.MinBy(b => System.Numerics.Vector2.Distance(Sim.BridgeCenter(b), Sim.Hubs[0].Center));
+        var middle = Sim.BridgeCenter(bridge);
+        // Dry land near a point, for putting vehicles on.
+        System.Numerics.Vector2 Bank(System.Numerics.Vector2 near) => map.Center(map.Nearest(map.CellAt(near), 30, c => map.Passable(c) && map.Deck[c] == 0));
+        var toHq = System.Numerics.Vector2.Normalize(Sim.Hubs[0].Center - middle);
+        var guns = Enumerable.Range(0, 3).Select(k => Sim.State.Units[Sim.AddUnit(Sim.Data.Unit("main_battle_tank"), Owners.Player,
+            Bank(middle + toHq * 90 + new System.Numerics.Vector2(-toHq.Y, toHq.X) * (k - 1) * 20), 0)].Id).ToList();
+        _main.Rig.LookAtPoint(new Vector2(middle.X, middle.Y));
+        _main.Rig.Set(260, 0);
+        await Frames(10);
+        await Snap("bridge");
+
+        _main.Input.Select(0);
+        _main.Input.Units.UnionWith(guns);
+        await Press(Key.F);
+        await Click(OnScreen(middle));
+        Check(guns.All(id => Sim.State.Units[Sim.UnitIndex(id)].OrderTarget == bridge.Id), "F and a click on a bridge attacks it");
+        await Until(() => bridge.Down);
+        if (Looking)
+        {
+            long fell = Sim.State.Tick; // let the smoke clear
+            await Until(() => Sim.State.Tick >= fell + 80);
+            await Frames(30);
+        }
+        await Frames(30); // the panels only update a few times a second
+        await Snap("bridge_down");
+        Check(_main.Hud.AlertText.Contains("Bridge"), $"a fallen bridge raises an alert ('{_main.Hud.AlertText}')");
+
+        int engineer = Sim.State.Units[Sim.AddUnit(Sim.Data.Unit("engineering_vehicle"), Owners.Player, Bank(middle + toHq * 60), 0)].Id;
+        _main.Input.Select(0);
+        _main.Input.Units.Add(engineer);
+        await Frames(5);
+        await Click(OnScreen(middle), MouseButton.Right);
+        Check(Sim.State.Units[Sim.UnitIndex(engineer)].BuildJob == bridge.Id, "right-clicking a fallen bridge sends an engineer to repair it");
+        if (Looking)
+        {
+            await Until(() => !bridge.Down);
+            await Snap("bridge_repaired");
+        }
+        _main.Input.Select(0);
+    }
+
     async Task Companies()
     {
         await Start("sandbox");
@@ -491,14 +779,16 @@ public sealed class InputTest
         Check(Members(1).Count == 5, "Ctrl+1 makes the selection a company");
         _main.Input.Select(0);
         _main.Input.Units.UnionWith(Of("armed_robot").Take(3));
-        await Press(Key.Key2, ctrl: true);
+        _main.Hud.Mode = HudMode.Fight;
+        await ClickNamed("NewCompany");
+        Check(Members(2).Count == 3, "the open place beside the companies makes the selection the next one");
         await Press(Key.Escape);
         await Press(Key.Key1);
         Check(_main.Input.Units.SetEquals(first), "pressing 1 selects company 1 again");
         await Frames(20);
-        Button Card(int n) => (Button)_main.Hud.FindChild($"Company{n}", true, false);
+        Button? Card(int n) => Named($"Company{n}");
         Check(Card(1) != null && Card(2) != null, "each company has a card");
-        await Click(Card(2).GetGlobalRect().Position + new Vector2(20, 55));
+        await ClickNamed("Company2");
         Check(_main.Input.Units.SetEquals(Members(2)), "clicking a card selects its company");
         _main.Paused = true; // or the headquarters fills them up again
         Sim.State.Units[Sim.UnitIndex(tanks[0])].Fuel *= 0.2f;
@@ -506,38 +796,49 @@ public sealed class InputTest
         await Frames(30);
         await Snap("cards");
 
-        async Task ClickNamed(Node under, string name)
-        {
-            if (under.FindChild(name, true, false) is not Button b) { Check(false, $"there is a '{name}' button"); return; }
-            await Click(b.GetGlobalRect().GetCenter());
-            await Frames(20);
-        }
-        await ClickNamed(Card(1), "Open");
-        Check(_main.Hud.OpenCompany == 1, "the card's corner opens the company panel");
+        await ClickNamed("Company1");
+        await ClickNamed("Open");
+        await Frames(20);
+        Check(_main.Hud.OpenCompany == 1, "a selected company's details can be opened");
         await Snap("company");
         string add = $"Add{Sim.Data.Unit("main_battle_tank")}";
-        await ClickNamed(_main.Hud, add);
+        await ClickNamed(add);
         Check(Members(1).Count == 6, "+ adds a tank to the company");
-        await ClickNamed(_main.Hud, add);
-        await ClickNamed(_main.Hud, add);
-        await ClickNamed(_main.Hud, add);
-        await ClickNamed(_main.Hud, add);
-        Check(((Button)_main.Hud.FindChild(add, true, false)).Disabled, "+ is disabled once no tank is left");
+        await Frames(20);
+        await ClickNamed(add);
+        await ClickNamed(add);
+        await ClickNamed(add);
+        await ClickNamed(add);
+        await Frames(20);
+        Check(Named(add)?.Disabled == true, "+ is disabled once no tank is left");
         // Support vehicles go in through their cards at the top of the panel.
         int post = Sim.Data.Unit("mobile_command_post"), tanker = Sim.Data.Unit("fuel_tanker"), supply = Sim.Data.Unit("supply_truck");
-        await ClickNamed(_main.Hud, $"Slot{post}_0");
-        await ClickNamed(_main.Hud, $"Slot{tanker}_0");
-        await ClickNamed(_main.Hud, $"Slot{supply}_0");
-        await ClickNamed(_main.Hud, $"Slot{supply}_1");
+        await ClickNamed($"Slot{post}_0");
+        await ClickNamed($"Slot{tanker}_0");
+        await ClickNamed($"Slot{supply}_0");
+        await ClickNamed($"Slot{supply}_1");
         Check(Members(1).Count(id => Sim.State.Units[Sim.UnitIndex(id)].Type == supply) == 2 && Members(1).Any(id => Sim.State.Units[Sim.UnitIndex(id)].Type == post)
             && Members(1).Any(id => Sim.State.Units[Sim.UnitIndex(id)].Type == tanker), "the support cards add a command post, a tanker and supply trucks");
         await Snap("support");
-        int before = Members(1).Count;
-        await ClickNamed(_main.Hud, $"Remove{scouts[0]}");
-        Check(Members(1).Count == before - 1 && !Members(1).Contains(scouts[0]), "Remove takes one vehicle out");
-        await ClickButton("Disband company");
+
+        // The company's own supply line, opened from its panel.
+        await ClickNamed("CompanyLine");
         await Frames(20);
-        Check(Members(1).Count == 0 && _main.Hud.OpenCompany == 0 && Card(1) == null, "Disband removes the company and its card");
+        var line = Sim.CompanyLine(1)!;
+        Check(line != null && _main.Input.RouteId == line.Id && _main.Hud.OpenCompany == 0, "the panel's button opens the company's supply line");
+        await ClickNamed("Morefuel_tanker");
+        await ClickNamed("Moresupply_truck");
+        await ClickNamed("MoreConvoys");
+        Check(line!.Convoys.Count == 1 && Sim.ConvoyMembers(line, line.Convoys[0]).Count == 2, $"a convoy is made of the company's tanker and supply truck (design {line.Design.Count}, convoys {line.Convoys.Count}, {Sim.ConvoyShortfall(line)})");
+        if (Looking) await CompanyRun(line);
+        await Press(Key.Key1); // back to fight mode, with the company selected
+        await ClickNamed("Open");
+        int before = Members(1).Count;
+        await ClickNamed($"Remove{scouts[0]}");
+        Check(Members(1).Count == before - 1 && !Members(1).Contains(scouts[0]), "its cross takes one vehicle out");
+        await ClickNamed("Disband");
+        await Frames(20);
+        Check(Members(1).Count == 0 && _main.Hud.OpenCompany == 0, "Disband removes the company");
 
         if (!Looking) return;
 
@@ -592,13 +893,13 @@ public sealed class InputTest
 
     async Task Move(Vector2 to, MouseButtonMask held = 0)
     {
-        Godot.Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to, ButtonMask = held });
+        Godot.Input.ParseInputEvent(new InputEventMouseMotion { Device = Device, Position = to, GlobalPosition = to, ButtonMask = held });
         await Frames(2);
     }
 
     async Task Button(Vector2 at, MouseButton button, bool pressed)
     {
-        Godot.Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = button, Pressed = pressed });
+        Godot.Input.ParseInputEvent(new InputEventMouseButton { Device = Device, Position = at, GlobalPosition = at, ButtonIndex = button, Pressed = pressed });
         await Frames(2);
     }
 
@@ -622,7 +923,7 @@ public sealed class InputTest
     {
         await Button(from, MouseButton.Middle, true);
         Godot.Input.ParseInputEvent(new InputEventMouseMotion
-        {
+        { Device = Device,
             Position = to, GlobalPosition = to, Relative = to - from, ButtonMask = MouseButtonMask.Middle, ShiftPressed = shift,
         });
         await Frames(2);
@@ -633,15 +934,28 @@ public sealed class InputTest
     {
         foreach (bool pressed in new[] { true, false })
         {
-            Godot.Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed, CtrlPressed = ctrl });
+            Godot.Input.ParseInputEvent(new InputEventKey { Device = Device, Keycode = key, PhysicalKeycode = key, Pressed = pressed, CtrlPressed = ctrl });
             await Frames(2);
         }
     }
 
+    /// <summary>The visible button whose first line is the text.</summary>
+    Button? HudButton(string text) =>
+        _main.Hud.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(b => b.Text.Split('\n')[0] == text && b.IsVisibleInTree());
+
     async Task ClickButton(string text)
     {
-        var button = _main.Hud.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(b => b.Text == text && b.IsVisibleInTree());
+        var button = HudButton(text);
         if (button == null) { Check(false, $"there is a visible '{text}' button"); return; }
         await Click(button.GetGlobalRect().GetCenter());
+    }
+}
+
+/// <summary>Swallows input the test didn't make, before the interface or the game sees it.</summary>
+public partial class OwnInputOnly : Node
+{
+    public override void _Input(InputEvent e)
+    {
+        if (e is InputEventMouse or InputEventKey && e.Device != InputTest.Device) GetViewport().SetInputAsHandled();
     }
 }

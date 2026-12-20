@@ -58,12 +58,13 @@ public partial class LogisticsOverlay : Node3D
             AddLabel(hub.Center, stock, color, _sim.Def(hub).Height + 8, 62);
         }
 
-        var routes = _sim.State.Routes.Where(r => r.Owner == Owners.Player).ToList();
+        // Company lines are drawn by the lines themselves.
+        var routes = _sim.State.Routes.Where(r => r.Owner == Owners.Player && r.Company == 0).ToList();
         for (int i = 0; i < routes.Count; i++)
         {
             var r = routes[i];
             var good = _sim.Data.Goods[r.Good];
-            bool stuck = r.Status is RouteStatus.NoRoad or RouteStatus.NoTrucks or RouteStatus.OriginEmpty;
+            bool stuck = r.Short || r.Status is RouteStatus.NoRoad or RouteStatus.NoTrucks or RouteStatus.OriginEmpty;
             var color = stuck ? Problem : Color.FromHtml(good.Color).Lightened(0.2f);
             var cells = _sim.RouteCells(r);
             // Routes sharing a road are drawn side by side.
@@ -84,7 +85,8 @@ public partial class LogisticsOverlay : Node3D
                 RouteStatus.DestinationFull => ", destination full",
                 _ => "",
             };
-            AddLabel(points[points.Count * (i % 2 + 1) / 3], $"{good.Name}: {working}/{r.Trucks} trucks{state}", color, 4, -40);
+            string count = r.Design.Count == 0 ? $"{working}/{r.Trucks} trucks" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count} convoys";
+            AddLabel(points[points.Count * (i % 2 + 1) / 3], $"{good.Name}: {count}{state}", color, 4, -40);
         }
     }
 

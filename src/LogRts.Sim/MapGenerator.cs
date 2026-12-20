@@ -43,7 +43,10 @@ public static class MapGenerator
             BuildTownsAndIndustry();
             _m.RebuildCosts();
             ConnectRoads();
+            PlantTrees();
             EnsureReachable();
+            // Again now that every road has been graded.
+            for (int i = 0; i < _n * _n; i++) _m.BuildAbutment(i);
             _m.RebuildCosts();
             return _m;
         }
@@ -56,6 +59,11 @@ public static class MapGenerator
                 for (int x = 0; x < _w; x++)
                 {
                     float plain = 3 + Noise.Fbm(x / 40f, z / 40f, _r.Seed, 4) * 7;
+                    // Ridges and hollows across the open country: gentle enough to drive and mostly to build on.
+                    float swell = 14 + 24 * _r.Hilliness;
+                    plain += 5 + (Noise.Fbm(x / 34f, z / 34f, _r.Seed + 1700, 3) - 0.5f) * swell
+                        + (Noise.Fbm(x / 13f, z / 13f, _r.Seed + 1900, 2) - 0.5f) * swell * 0.16f;
+                    plain = MathF.Max(plain, 2.2f);
                     float hillMask = Noise.Fbm(x / 70f, z / 70f, _r.Seed + 500, 3);
                     float hill = Smooth(0.62f - 0.12f * _r.Hilliness, 0.80f, hillMask) * (18 + 30 * _r.Hilliness)
                         * (0.6f + 0.8f * Noise.Fbm(x / 14f, z / 14f, _r.Seed + 900, 3));
@@ -73,7 +81,8 @@ public static class MapGenerator
             for (int t = 0; t < _w; t++)
             {
                 float c = middle + (Noise.Fbm(t / 45f, phase, _r.Seed + 77, 3) - 0.5f) * _n * 0.4f;
-                for (int s = Math.Max(0, (int)c - 18); s <= Math.Min(_n, (int)c + 18); s++)
+                // Far enough out that the valley sides reach the surrounding country without a cliff.
+                for (int s = Math.Max(0, (int)c - 40); s <= Math.Min(_n, (int)c + 40); s++)
                 {
                     float d = MathF.Abs(s - c);
                     int v = vertical ? t * _w + s : s * _w + t;
@@ -130,7 +139,7 @@ public static class MapGenerator
             for (int z = Math.Max(0, cz - radius); z <= Math.Min(_n, cz + radius); z++)
                 for (int x = Math.Max(0, cx - radius); x <= Math.Min(_n, cx + radius); x++) { sum += _m.Heights[z * _w + x]; count++; }
             float level = MathF.Max(sum / count, 3);
-            int outer = radius + 8;
+            int outer = radius + 12;
             for (int z = Math.Max(0, cz - outer); z <= Math.Min(_n, cz + outer); z++)
                 for (int x = Math.Max(0, cx - outer); x <= Math.Min(_n, cx + outer); x++)
                 {
@@ -233,12 +242,12 @@ public static class MapGenerator
                     int i = _m.Index(x, z);
                     float h = _m.HeightAt(_m.Center(i));
                     float dry = Noise.Fbm(x / 22f, z / 22f, _r.Seed + 2100, 3);
-                    float wood = Noise.Fbm(x / 16f, z / 16f, _r.Seed + 2500, 3);
+                    
                     Ground g;
                     if (h < MapState.WaterLevel - 0.2f) g = Ground.Water;
                     else if (_m.Steepness(x, z) > 5.5f) g = Ground.Rock;
                     else if (_m.DepositGood[i] != 0) g = Ground.Dirt;
-                    else if (wood > 0.63f && !_reserved[i] && h > 1.5f) g = Ground.Forest;
+                    
                     else if (h < 1.2f) g = Ground.Dirt;
                     else g = dry > 0.52f ? Ground.DryGrass : Ground.Grass;
                     _m.GroundCells[i] = (byte)g;
@@ -299,6 +308,59 @@ public static class MapGenerator
             }
         }
 
+        // ---- Trees ----
+
+        /// <summary>
+        /// Ragged woods, small groves, and lines of trees along field edges and river banks. Planted after the roads,
+        /// with its own random numbers, so that it moves nothing else on the map.
+        /// </summary>
+        void PlantTrees()
+        {
+            var rng = new Rng((ulong)_r.Seed * 31 + 7);
+            bool Open(int x, int z)
+            {
+                if (!_m.InBounds(x, z)) return false;
+                int i = _m.Index(x, z);
+                return _m.GroundAt(i) is Ground.Grass or Ground.DryGrass && !_reserved[i] && _m.RoadCells[i] == 0 && _m.Blocked[i] == 0
+                    && _m.HeightAt(_m.Center(i)) > 0.4f;
+            }
+            void Plant(int x, int z) { if (Open(x, z)) _m.GroundCells[_m.Index(x, z)] = (byte)Ground.Forest; }
+            bool Beside(int x, int z, Func<int, bool> test)
+            {
+                for (int dz = -2; dz <= 2; dz++)
+                    for (int dx = -2; dx <= 2; dx++)
+                        if (_m.InBounds(x + dx, z + dz) && test(_m.Index(x + dx, z + dz))) return true;
+                return false;
+            }
+
+            for (int z = 0; z < _n; z++)
+                for (int x = 0; x < _n; x++)
+                {
+                    // Woods: broad patches, thinned so that there are clearings and stragglers.
+                    float wood = Noise.Fbm(x / 18f, z / 18f, _r.Seed + 2500, 3) + (Noise.Fbm(x / 4f, z / 4f, _r.Seed + 2600, 2) - 0.5f) * 0.3f;
+                    if (wood > 0.69f && rng.Chance(0.75f)) Plant(x, z);
+                    // River banks, in stretches.
+                    else if (Noise.Fbm(x / 9f, z / 9f, _r.Seed + 2700, 2) > 0.52f && Beside(x, z, i => _m.GroundAt(i) == Ground.Water) && rng.Chance(0.4f)) Plant(x, z);
+                }
+
+            // Tree lines: the country is laid out in fields, so they run one of two ways, at right angles.
+            float lie = rng.Range(0, MathF.PI / 2);
+            for (int line = _n * _n / 1100; line > 0; line--)
+            {
+                float angle = lie + (rng.Chance(0.5f) ? MathF.PI / 2 : 0) + rng.Range(-0.08f, 0.08f);
+                float x = rng.Range(0, _n), z = rng.Range(0, _n), dx = MathF.Cos(angle), dz = MathF.Sin(angle);
+                for (int step = rng.Int(12, 40); step > 0; step--, x += dx, z += dz)
+                    if (rng.Chance(0.88f)) Plant((int)x, (int)z);
+            }
+
+            // Groves of a few trees, and some that stand alone.
+            for (int grove = _n * _n / 900; grove > 0; grove--)
+            {
+                int x = rng.Int(0, _n), z = rng.Int(0, _n);
+                for (int k = rng.Int(1, 7); k > 0; k--) Plant(x + rng.Int(-2, 3), z + rng.Int(-2, 3));
+            }
+        }
+
         // ---- Roads ----
 
         float RoadCost(int i)
@@ -337,13 +399,14 @@ public static class MapGenerator
                 foreach (int c in path)
                 {
                     int x = c % _n, z = c / _n;
-                    if (x < 1 || z < 1 || x >= _n - 1 || z >= _n - 1) continue;
+                    // Water stays as deep as it was: the bridge carries the road over it.
+                    if (x < 1 || z < 1 || x >= _n - 1 || z >= _n - 1 || _m.GroundAt(c) == Ground.Water) continue;
                     for (int v = 0; v < 4; v++)
                     {
                         int i = (z + v / 2) * _w + x + v % 2;
                         float avg = (_m.Heights[i - 1] + _m.Heights[i + 1] + _m.Heights[i - _w] + _m.Heights[i + _w]) * 0.25f;
                         float h = _m.Heights[i] * 0.5f + avg * 0.5f;
-                        _m.Heights[i] = _m.GroundAt(c) == Ground.Water ? MathF.Max(h, MapState.WaterLevel + 1.2f) : h;
+                        _m.Heights[i] = h;
                     }
                 }
         }

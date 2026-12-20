@@ -20,7 +20,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Owner != Owners.Player || u.Health <= 0 || Data.Units[u.Type].Tender is not { } t) continue;
+            if (u.Owner != Owners.Player || u.Health <= 0 || u.Route != 0 || Data.Units[u.Type].Tender is not { } t) continue;
             int good = TenderGood(t);
 
             if (SupplySource(u, good) is { } source)
@@ -35,7 +35,7 @@ public sealed partial class BattleSim
         }
     }
 
-    void Serve(ref Unit tender, TenderDef t, bool fuel)
+    void Serve(ref Unit tender, TenderDef t, bool fuel, bool topUp = false)
     {
         byte bit = fuel ? FillingFuel : FillingAmmo;
         for (int j = 0; j < State.UnitCount && tender.Store > 0; j++)
@@ -44,7 +44,7 @@ public sealed partial class BattleSim
             if (u.Owner != tender.Owner || u.Mode == UnitMode.Docked || Vector2.DistanceSquared(u.Pos, tender.Pos) > t.Range * t.Range) continue;
             if (fuel ? !BurnsFuel(u) : !UsesAmmo(u)) continue;
             // Starts when it runs low, and then carries on until full.
-            if (fuel ? IsLowOnFuel(u) : IsLowOnAmmo(u)) u.Filling |= bit;
+            if (topUp || (fuel ? IsLowOnFuel(u) : IsLowOnAmmo(u))) u.Filling |= bit;
             if ((u.Filling & bit) == 0) continue;
             float capacity = fuel ? Stats.Units[u.Type].FuelCapacity : Stats.Units[u.Type].AmmoCapacity;
             float take = MathF.Min(MathF.Min(t.PerSecond * TickSeconds, capacity - (fuel ? u.Fuel : u.Ammo)), tender.Store);

@@ -40,6 +40,7 @@ public partial class DronesView : Node3D
         _marks.Begin();
         foreach (var d in _sim.State.Drones)
         {
+            if (d.Owner != Owners.Player && !_sim.InSight(d.Pos)) continue;
             var p = System.Numerics.Vector2.Lerp(d.PrevPos, d.Pos, blend);
             var at = UnitsView.Ground(_sim.Map, p) + Vector3.Up * Height;
             var along = d.Pos - d.PrevPos;

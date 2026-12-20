@@ -106,10 +106,13 @@ public partial class UnitsView : Node3D
         return toward.LengthSquared() < 0.01f ? center : center + toward.Normalized() * radius;
     }
 
-    public static Vector3 Ground(MapState map, System.Numerics.Vector2 p) => new(p.X, map.HeightAt(p), p.Y);
+    public static Vector3 Ground(MapState map, System.Numerics.Vector2 p) => new(p.X, map.SurfaceAt(p), p.Y);
 
     public System.Numerics.Vector2 DrawnPosition(int index, float blend) =>
         System.Numerics.Vector2.Lerp(_sim.State.Units[index].PrevPos, _sim.State.Units[index].Pos, blend);
+
+    /// <summary>Vehicles are drawn larger than life, so that they can be told apart from the usual height.</summary>
+    float Scale => _sim.Data.Rules.VehicleScale;
 
     public void Draw(float blend, HashSet<int> selected, Vector3 camera)
     {
@@ -130,18 +133,20 @@ public partial class UnitsView : Node3D
             var at = Ground(map, p);
             // Tilt with the ground.
             float hx = map.HeightAt(p + new System.Numerics.Vector2(3, 0)), hz = map.HeightAt(p + new System.Numerics.Vector2(0, 3));
-            var up = new Vector3(at.Y - hx, 3, at.Y - hz).Normalized();
+            // A bridge's deck is level, whatever the river bed does under it.
+            var up = map.Deck[map.CellAt(p)] != MapState.NoDeck ? Vector3.Up : new Vector3(at.Y - hx, 3, at.Y - hz).Normalized();
             var forward = new Vector3(-Mathf.Sin(heading), 0, -Mathf.Cos(heading));
             var right = forward.Cross(up).Normalized();
             var basis = new Basis(right, up, right.Cross(up));
             var type = _types[u.Type];
             float away = camera.DistanceSquaredTo(at);
             int detail = away < NearDetail * NearDetail ? 0 : away < FarDetail * FarDetail ? 1 : 2;
+            var big = basis.Scaled(Vector3.One * Scale);
             foreach (var (place, lods) in type.Parts)
-                lods[Math.Min(detail, lods.Length - 1)].Add(basis * place.Basis, at + basis * place.Origin, u.Owner == Owners.Enemy ? _enemy : _player);
-            if (u.Cargo > 0) _cargo.Add(basis, at + basis * type.CargoOffset, _goodColors[u.CargoGood]);
+                lods[Math.Min(detail, lods.Length - 1)].Add(big * place.Basis, at + big * place.Origin, u.Owner == Owners.Enemy ? _enemy : _player);
+            if (u.Cargo > 0) _cargo.Add(big, at + big * type.CargoOffset, _goodColors[u.CargoGood]);
             if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
-            float top = _sim.Data.Units[u.Type].Size[1] + 2.5f;
+            float top = _sim.Data.Units[u.Type].Size[1] * Scale + 2.5f;
             float fuel = _sim.FuelLevel(u);
             bool cut = u.Owner == Owners.Player && _sim.IsOutOfNetwork(u);
             float ammo = _sim.AmmoLevel(u);
@@ -151,13 +156,33 @@ public partial class UnitsView : Node3D
             if (fuel > 0 || ammo > 0 || cut || (hurt && u.Health >= KeptBelow))
                 _status.Add(Basis.Identity, at + Vector3.Up * top, new Color(hurt && u.Health >= KeptBelow ? u.Health : -1, fuel, ammo, cut ? 1 : 0));
         }
+        // Enemy vehicles out of sight stand where they were last seen.
+        foreach (var ghost in _sim.State.Ghosts)
+        {
+            if (_sim.UnitIndex(ghost.Id) is >= 0 and var i && _sim.State.Units[i].Spotted) continue;
+            var at = Ground(map, ghost.Pos);
+            var basis = new Basis(Vector3.Up, ghost.Heading).Scaled(Vector3.One * Scale);
+            var type = _types[ghost.Type];
+            int detail = camera.DistanceSquaredTo(at) < NearDetail * NearDetail ? 0 : camera.DistanceSquaredTo(at) < FarDetail * FarDetail ? 1 : 2;
+            foreach (var (place, lods) in type.Parts)
+                lods[Math.Min(detail, lods.Length - 1)].Add(basis * place.Basis, at + basis * place.Origin, _enemy);
+        }
         foreach (var b in _sim.State.Buildings)
         {
-            if (b.Health >= 1 || !_sim.IsVisible(b)) continue;
+            if (b.Health >= 1 || !_sim.InSight(b)) continue;
             bool hurt = JustHurt(b.Id, b.Health, now);
             var at = Ground(map, b.Center);
             if (b.Health < KeptBelow) _status.Add(Basis.Identity, UnderSide(at, camera, b.W * MapState.CellSize * 0.5f), new Color(b.Health, 0, 0, 2));
             else if (hurt) _status.Add(Basis.Identity, at + Vector3.Up * (_sim.Def(b).Height + 3), new Color(b.Health, 0, 0, 0));
+        }
+        foreach (var bridge in _sim.State.Bridges)
+        {
+            if (bridge.Health >= 1 || bridge.Health <= 0 || !bridge.Cells.Exists(_sim.CellInSight)) continue;
+            bool hurt = JustHurt(bridge.Id, bridge.Health, now);
+            var at = Ground(map, _sim.BridgeCenter(bridge));
+            // Standing: as for buildings. Going back up: always shown, so the repair's progress can be followed.
+            if (bridge.Health < KeptBelow || bridge.Down) _status.Add(Basis.Identity, UnderSide(at, camera, 8), new Color(bridge.Health, 0, 0, 2));
+            else if (hurt) _status.Add(Basis.Identity, at + Vector3.Up * 8, new Color(bridge.Health, 0, 0, 0));
         }
         foreach (var t in _types) foreach (var (_, lods) in t.Parts) foreach (var batch in lods) batch.End();
         _cargo.End();

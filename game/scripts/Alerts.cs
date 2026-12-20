@@ -26,6 +26,24 @@ public sealed class Alerts
     {
         foreach (var e in events)
         {
+            if (e.Kind == BattleEventKind.ConvoyShort)
+            {
+                Last = e.Pos;
+                string whose = e.Type < 0 ? $"Company {-e.Type % 10}'s" : $"The {_sim.Data.Goods[e.Type].Name.ToLowerInvariant()}";
+                Text = $"{whose} supply line is short of vehicles: not all its convoys are operating";
+                Tick = _sim.State.Tick;
+                Count++;
+                continue;
+            }
+            if (e.Kind == BattleEventKind.BridgeDestroyed)
+            {
+                if (!_sim.InSight(e.Pos)) continue;
+                Last = e.Pos;
+                Text = "Bridge destroyed";
+                Tick = _sim.State.Tick;
+                Count++;
+                continue;
+            }
             if (e.Kind is not (BattleEventKind.UnitHit or BattleEventKind.BuildingHit)) continue;
             long now = _sim.State.Tick;
             _fights.RemoveAll(f => now - f.Tick > QuietTicks);
@@ -39,7 +57,7 @@ public sealed class Alerts
             }
             _fights.Add((e.Pos, now));
             string what = e.Kind == BattleEventKind.BuildingHit ? _sim.Data.Buildings[e.Type].Name
-                : _sim.Stats.Units[e.Type].IsTruck ? "Convoy" : _sim.Data.Units[e.Type].Name;
+                : _sim.Stats.Units[e.Type].IsTruck || e.Kind == BattleEventKind.UnitHit && _sim.InConvoyAt(e.Pos) ? "Convoy" : _sim.Data.Units[e.Type].Name;
             Last = e.Pos;
             Text = $"{what} under attack";
             Tick = now;

@@ -175,14 +175,27 @@ The campaign requires an enemy that can fight in battles. The first version is a
 - Hubs can't overlap, so two bases never merge; goods only move between them by convoy, over connected roads.
 - A hub has a storage limit per good, raised by warehouses. Hubs and buildings each have a throughput limit.
 - A convoy route carries one good from one hub to another. Its trucks load, leave, and travel together.
+- A route may be given a **convoy design** of up to 7 vehicles: at least one that carries the good, the rest armed escorts. The player then puts whole convoys of that design on the route. See PHASE3.md, "Convoys and escorts".
 - If one product of a recipe has no storage left, the building keeps running and the excess is lost, so a full chemicals store can't stop fuel production.
 
 Open questions: storage limits per building; how much of the chain the player micromanages versus automates.
+
+**Paying for things.** Placing a building or ordering a vehicle takes its goods from a base at once, and
+it can't be done without them. Demolishing an unfinished building or taking a vehicle off a queue
+gives them back, and a finished building returns half its cost (`rules.json`, `demolishReturn`). Goods
+stored in a demolished building, and what the enemy destroys, are lost.
+
+**Remote extraction.** Mines and oil wells may be built away from every base. They run on their own
+power, store their output on site, and a convoy route to the nearest base sets itself up: a fuel
+tanker carries crude oil, cargo trucks carry everything solid. A road is needed. Once a base covers
+the site, its goods move as for any building.
 
 ### 8.4 Strategic supply in battles
 
 - Goods from the national economy arrive during a battle at **entry points**: rail heads, ports, airfields, map-edge roads, and drop zones, depending on the region and operation type.
 - The arrival rate is set by the campaign's logistics throughput into the region. Holding, expanding, or losing entry points changes it during the battle.
+- Until the campaign exists, the battle rolls it: a home economy strength (0.7 to 1.3) scales every rate. Steel, fuel, and parts always come; electronics, ammunition, copper, chemicals, and explosives only sometimes (`rules.json`, `supply`). The campaign will replace the roll through the battle setup's `economy` or `strategicSupply`.
+- Goods wait at their entry point until convoys bring them in; nothing there can be spent.
 - In-battle production supplements strategic supply. In a buildup operation it can be most of the supply; in an airborne insertion it starts at zero.
 
 ### 8.5 Energy: from diesel to electric
@@ -273,15 +286,15 @@ and solar the smallest. This ties the energy transition into the near-future det
 3. Automated Blender cleanup script: reduce polygons, generate lower-detail versions, fix scale, orientation and pivots, export glTF.
 4. Manual step (player, ~10–15 min): separate turrets and barrels on vehicles.
 5. Import into Godot through a **shared unit shader** (unified palette, team color, edge wear, damage) to keep every asset consistent.
-6. Build icons rendered automatically from the in-game models with fixed lighting.
+6. An interface icon drawn as SVG, by the rules in [UI_GUIDE.md](UI_GUIDE.md), section 6.
 
-The scripts for steps 1–3, 5 and 6 are in [tools/assets](tools/assets/README.md).
+The scripts for steps 1–3 and 5 are in [tools/assets](tools/assets/README.md).
 
 ### 11.2 Free / CC0 sources
 
 - **Textures, skies, props:** Poly Haven, ambientCG (CC0).
-- **UI and placeholders:** Kenney, Quaternius, KayKit (CC0).
-- **Fonts:** Google Fonts (OFL).
+- **Placeholders:** Kenney, Quaternius, KayKit (CC0).
+- **Font:** Bahnschrift, which comes with Windows.
 
 ### 11.3 Audio
 
@@ -295,7 +308,7 @@ The scripts for steps 1–3, 5 and 6 are in [tools/assets](tools/assets/README.m
 
 - **Needs:** the strategic map, nation flags and insignia, tech icons, region and resource icons, leader portraits (if used), and event illustrations.
 - 2D images are where AI generation is strongest today, so this layer is lower-risk for art than the 3D battles.
-- Visual rules are in [STYLE_GUIDE.md](STYLE_GUIDE.md), section 16.
+- Visual rules are in [STYLE_GUIDE.md](STYLE_GUIDE.md), section 16, and interface rules for both layers in [UI_GUIDE.md](UI_GUIDE.md).
 
 ## 12. Development phases
 
@@ -303,9 +316,10 @@ Phase 1 is built and its stress test passes (section 9). In Phase 2, the five te
 of sounds are in the game. The sounds are synthesized in code: the interface ones are meant to stay, and
 the rest are placeholders for recorded ones. The go/no-go on AI art quality is not recorded yet.
 
-**Model generation is deferred** until more of the gameplay is built, because units and buildings may
-still be added or removed. The five test models stay in use. Everything else, including anything added
-in later phases, is drawn with gray-box models. When generation resumes, start from the notes in
+**Models:** the headquarters, refinery, forward depot and every vehicle in the game have generated
+models (the seven added after Phase 3 were generated with the same pipeline). Further generation is
+deferred until the user asks, because units and buildings may still be added or removed; other
+buildings, and anything new, are drawn with gray-box models. Start from the notes in
 [STYLE_GUIDE.md](STYLE_GUIDE.md), section 13.5.
 
 The Phase 3 build plan is in [PHASE3.md](PHASE3.md).

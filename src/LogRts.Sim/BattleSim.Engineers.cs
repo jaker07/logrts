@@ -27,6 +27,8 @@ public sealed partial class BattleSim
     /// <summary>Sends engineers to work on a construction site.</summary>
     public string? AssignBuild(IReadOnlyList<int> unitIds, int buildingId, int owner)
     {
+        if (FindBridge(buildingId) is { } bridge)
+            return owner == Owners.Player && bridge.Health < 1 ? Assign(unitIds, bridge.Id, owner) : "That bridge isn't damaged";
         if (FindBuilding(buildingId) is not { } b || b.Owner != owner || b.Complete) return "That isn't a construction site of yours";
         return Assign(unitIds, buildingId, owner);
     }
@@ -73,7 +75,16 @@ public sealed partial class BattleSim
             range = rules.RoadRange;
             return true;
         }
-        if (u.BuildJob == 0 || FindBuilding(u.BuildJob) is not { Complete: false } b) return false;
+        if (u.BuildJob == 0) return false;
+        if (FindBridge(u.BuildJob) is { Health: < 1 } bridge)
+        {
+            // Work from whichever end is nearer.
+            var from = u.Pos;
+            at = Map.Center(bridge.Cells.MinBy(c => Vector2.DistanceSquared(Map.Center(c), from)));
+            range = rules.RoadRange;
+            return true;
+        }
+        if (FindBuilding(u.BuildJob) is not { Complete: false } b) return false;
         // The nearest point of the footprint.
         var low = new Vector2(b.X, b.Z) * MapState.CellSize;
         at = Vector2.Clamp(u.Pos, low, low + new Vector2(b.W, b.H) * MapState.CellSize);

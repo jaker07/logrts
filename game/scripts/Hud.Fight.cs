@@ -1,0 +1,266 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using LogRts.Sim;
+
+namespace LogRts.Game;
+
+// Fight mode: the selected vehicles by type, the orders they can be given, and the companies.
+public partial class Hud
+{
+    static readonly Color FuelColor = Color.FromHtml("#F2A93B"), AmmoColor = Color.FromHtml("#B9B45A"), DroneColor = Color.FromHtml("#9DB4C4"), LoadColor = Color.FromHtml("#7FC6DE");
+    static readonly Vector2 CardSize = new(76, 76);
+
+    /// <summary>The selection by type, as indices; with nothing selected, all the player's vehicles that could be.</summary>
+    readonly SortedDictionary<int, List<int>> _groups = new();
+    /// <summary>Whether anything is selected, so that the groups are the selection.</summary>
+    bool _chosen;
+
+    GridContainer _cards = null!;
+    readonly List<Action> _cardUpdates = new();
+    string _cardKey = "";
+
+    void GroupUnits()
+    {
+        _groups.Clear();
+        _chosen = _input.Units.Count > 0;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (_chosen ? !_input.Units.Contains(u.Id) : u.Owner != Owners.Player || _sim.OnHaul(u) || u.Mode == UnitMode.Docked) continue;
+            if (!_groups.TryGetValue(u.Type, out var list)) _groups[u.Type] = list = new();
+            list.Add(i);
+        }
+    }
+
+    List<int> Group(int type) => _groups.TryGetValue(type, out var units) ? units : new();
+
+    /// <summary>The company that is selected, whole and alone, or 0.</summary>
+    int SelectedCompany()
+    {
+        if (_input.Units.Count == 0 || _sim.UnitIndex(_input.Units.First()) is not (>= 0 and var i)) return 0;
+        int number = _sim.State.Units[i].Company;
+        return number > 0 && _input.Units.SetEquals(_sim.CompanyMembers(number, Owners.Player)) ? number : 0;
+    }
+
+    // ---- The selection ----
+
+    /// <summary>The bars for one type of vehicle: health, fuel, and what it carries to shoot or to hand out.</summary>
+    (string Icon, Color Color, Func<(float Share, string Text, int Level)?> Read)[] Bars(int type)
+    {
+        (float, string, int)? Percent(Func<Unit, bool> applies, Func<Unit, float> share, Func<Unit, int> level)
+        {
+            var units = Group(type).Select(i => _sim.State.Units[i]).Where(applies).ToList();
+            if (units.Count == 0) return null;
+            float average = units.Average(share);
+            return (average, $"{average * 100:0}%", units.Max(level));
+        }
+        (float, string, int)? Drones()
+        {
+            var units = Group(type);
+            if (units.Count == 0) return null;
+            int have = units.Sum(i => (int)_sim.State.Units[i].Drones), room = units.Count * (int)_sim.Stats.Units[type].DroneCapacity;
+            return (have / Mathf.Max(1f, room), $"{have}/{room}", units.Max(i => _sim.AmmoLevel(_sim.State.Units[i])));
+        }
+        return new (string, Color, Func<(float, string, int)?>)[]
+        {
+            ("health", Ui.Health, () => Percent(u => true, u => u.Health, u => u.Health < 0.5f ? 1 : 0)),
+            ("good_fuel", FuelColor, () => Percent(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u), u => _sim.FuelLevel(u))),
+            _sim.Data.Units[type].Drones != null ? ("good_strike_drones", DroneColor, Drones)
+                : _sim.IsTender(type) ? ("overlay_supply", LoadColor, () => Percent(u => true, u => _sim.LoadShare(u), u => u.Store < 1 ? 2 : 0))
+                : ("good_ammunition", AmmoColor, () => Percent(u => _sim.UsesAmmo(u), u => _sim.AmmoShare(u), u => _sim.AmmoLevel(u))),
+        };
+    }
+
+    /// <summary>What else needs saying about some units, as icons with a count.</summary>
+    Action Notes(Container into, int type)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 10);
+        into.AddChild(row);
+        var updates = new List<Action>();
+        void Note(string icon, Color color, string meaning, Func<Unit, bool> applies)
+        {
+            var cell = Ui.Spaced(new HBoxContainer(), 4);
+            cell.MouseFilter = Control.MouseFilterEnum.Stop;
+            cell.AddChild(Ui.Picture(icon, 16, color));
+            var n = Ui.Text("", 14, color);
+            cell.AddChild(n);
+            row.AddChild(cell);
+            updates.Add(() =>
+            {
+                int count = Group(type).Count(i => applies(_sim.State.Units[i]));
+                cell.Visible = count > 0;
+                n.Text = $"{count} {meaning}";
+            });
+        }
+        Note("overlay_network", Ui.Alarm, "out of network", u => _sim.IsOutOfNetwork(u));
+        Note("wrench", Ui.Accent, "on a job", u => u.BuildJob != 0);
+        Note("good_fuel", Ui.Alarm, "empty", u => _sim.IsOutOfFuel(u));
+        Note("good_fuel", Ui.Health, "refueling", u => _sim.BurnsFuel(u) && _sim.FuelShare(u) < 0.98f && _sim.CanRefuel(u));
+        return () => { foreach (var u in updates) u(); };
+    }
+
+    Action ShowUnits(Container into)
+    {
+        var updates = new List<Action>();
+        Action all = () => { foreach (var u in updates) u(); };
+        if (_chosen && _groups.Count == 1)
+        {
+            // One kind of vehicle: large, with its figures.
+            int type = _groups.Keys.First();
+            var def = _sim.Data.Units[type];
+            var left = Ui.Spaced(new VBoxContainer(), 8);
+            left.Alignment = BoxContainer.AlignmentMode.Center;
+            left.CustomMinimumSize = new Vector2(160, 0);
+            left.TooltipText = UnitStatsText(type);
+            left.MouseFilter = Control.MouseFilterEnum.Stop;
+            into.AddChild(left);
+            var portrait = Ui.Picture(Ui.UnitIcon(def), 70);
+            portrait.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+            left.AddChild(portrait);
+            var right = Ui.Spaced(new VBoxContainer(), 7);
+            right.Alignment = BoxContainer.AlignmentMode.Center;
+            into.AddChild(right);
+            var name = Ui.Text("", 21);
+            right.AddChild(name);
+            updates.Add(() => name.Text = (Group(type).Count > 1 ? $"{Group(type).Count} × " : "") + def.Name);
+            foreach (var (icon, color, read) in Bars(type)) updates.Add(StatRow(right, icon, color, read));
+            updates.Add(Notes(right, type));
+            return all;
+        }
+
+        // Several kinds: a place for each. Pressing one narrows the selection to it.
+        var grid = Ui.Spaced(new GridContainer { Columns = 5 }, 6);
+        grid.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        into.AddChild(grid);
+        foreach (int t in _groups.Keys)
+        {
+            int type = t;
+            var (b, column) = Ui.Slot($"Group_{_sim.Data.Units[type].Id}", new Vector2(86, 76), () =>
+            {
+                var ids = Group(type).Select(i => _sim.State.Units[i].Id).ToList();
+                _input.Select(0);
+                _input.Units.UnionWith(ids);
+                _nextUpdate = 0;
+            }, (_chosen ? "Keep only these: " : "Select all: ") + _sim.Data.Units[type].Name.ToLowerInvariant() + "\n" + UnitStatsText(type));
+            grid.AddChild(b);
+            column.Alignment = BoxContainer.AlignmentMode.End;
+            column.AddThemeConstantOverride("separation", 3);
+            column.AddChild(Ui.Picture(Ui.UnitIcon(_sim.Data.Units[type]), 28, _chosen ? Colors.White : Ui.Dim));
+            var count = Corner(b, "");
+            updates.Add(() => count.Text = $"{Group(type).Count}");
+            foreach (var (_, color, read) in Bars(type))
+            {
+                var meter = new Meter(color, 0, 4);
+                column.AddChild(meter);
+                updates.Add(() =>
+                {
+                    var now = read();
+                    meter.Visible = now != null;
+                    if (now is { } value) meter.Set(value.Share, value.Level == 2 ? Ui.Alarm : color);
+                });
+            }
+        }
+        return all;
+    }
+
+    // ---- Orders ----
+
+    /// <summary>Only what the selection can do is offered.</summary>
+    Action ShowCommands(Container into)
+    {
+        if (!_chosen) return () => { };
+        into.AddChild(Ui.Rule());
+        var grid = Ui.Spaced(new GridContainer { Columns = 2 }, 6);
+        grid.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        into.AddChild(grid);
+        var aims = new List<(Button Button, Tool Tool)>();
+        void Aim(string name, string icon, Tool tool, string tip, string key)
+        {
+            var b = Ui.Glyph(name, icon, 42, () => _input.SetTool(_input.Tool == tool ? Tool.None : tool), tip, toggle: true, key);
+            aims.Add((b, tool));
+            grid.AddChild(b);
+        }
+        Aim("AttackMove", "attack_move", Tool.AttackMove, "Attack-move (F): drive there, fighting whatever is in the way", "F");
+        grid.AddChild(Ui.Glyph("Stop", "stop", 42, _input.StopSelected, "Stop (X)", key: "X"));
+        if (_groups.Keys.Any(t => _sim.Data.Units[t].Drones != null)) Aim("Strike", "strike", Tool.Strike, "Drone strike (G): send a salvo to hunt an area", "G");
+        if (SelectedCompany() is > 0 and var number)
+            grid.AddChild(Ui.Glyph("Open", "roster", 42, () => ShowCompany(number), "Company details: add and remove vehicles, design its convoys"));
+        return () => { foreach (var (b, tool) in aims) b.SetPressedNoSignal(_input.Tool == tool); };
+    }
+
+    // ---- Companies ----
+
+    void UpdateCards()
+    {
+        var numbers = new SortedSet<int>();
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+            if (_sim.State.Units[i] is { Owner: Owners.Player, Company: > 0 and var n }) numbers.Add(n);
+        int free = Enumerable.Range(1, BattleSim.MaxCompanies).FirstOrDefault(n => !numbers.Contains(n));
+        // A place for a new company, once there is something to put in it.
+        bool room = free > 0 && (numbers.Count == 0 || _chosen && SelectedCompany() == 0);
+        string key = $"{string.Join(" ", numbers)} + {(room ? free : 0)}";
+        if (key != _cardKey)
+        {
+            _cardKey = key;
+            Ui.Clear(_cards);
+            _cardUpdates.Clear();
+            foreach (int number in numbers) _cardUpdates.Add(CompanyCard(number));
+            if (room) _cardUpdates.Add(NewCompanyCard(free));
+        }
+        foreach (var update in _cardUpdates) update();
+    }
+
+    Action NewCompanyCard(int number)
+    {
+        var (card, column) = Ui.Slot("NewCompany", CardSize, () => { _input.FormCompany(number); _nextUpdate = 0; });
+        _cards.AddChild(card);
+        var plus = Ui.Picture("plus", 26);
+        column.AddChild(plus);
+        Corner(card, KeyName(number), 17, left: true).Modulate = Ui.Dim;
+        return () =>
+        {
+            card.Disabled = !_chosen;
+            plus.Modulate = card.Disabled ? Ui.Faint : Colors.White;
+            card.TooltipText = (card.Disabled ? "Select vehicles to make them a company" : "Make the selected vehicles a company") + $" (Ctrl+{KeyName(number)})";
+        };
+    }
+
+    Action CompanyCard(int number)
+    {
+        var (card, column) = Ui.Slot($"Company{number}", CardSize, () => _input.SelectCompany(number), toggle: true);
+        _cards.AddChild(card);
+        column.Alignment = BoxContainer.AlignmentMode.End;
+        column.AddThemeConstantOverride("separation", 3);
+        Corner(card, KeyName(number), 17, left: true);
+        var size = Corner(card, "", 13);
+        var picture = Ui.Picture("unit_main_battle_tank", 22);
+        column.AddChild(picture);
+        Meter health = new(Ui.Health, 0, 3), fuel = new(FuelColor, 0, 3), ammo = new(AmmoColor, 0, 3);
+        foreach (var m in new[] { health, fuel, ammo }) column.AddChild(m);
+
+        return () =>
+        {
+            var units = _sim.CompanyMembers(number, Owners.Player).Select(id => _sim.State.Units[_sim.UnitIndex(id)]).ToList();
+            if (units.Count == 0) return;
+            float Share(Func<Unit, bool> applies, Func<Unit, float> share) => units.Where(applies).Select(share).DefaultIfEmpty(1).Average();
+            float healthy = units.Average(u => u.Health), fueled = Share(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u)), armed = Share(u => _sim.UsesAmmo(u), u => _sim.AmmoShare(u));
+            int lowFuel = units.Max(u => _sim.FuelLevel(u)), lowAmmo = units.Max(u => _sim.AmmoLevel(u)), low = Mathf.Max(lowFuel, lowAmmo);
+            picture.Texture = Ui.Icon(Ui.UnitIcon(_sim.Data.Units[units.GroupBy(u => u.Type).MaxBy(g => g.Count())!.Key]), 22);
+            size.Text = $"{units.Count}";
+            size.Modulate = low > 0 ? LevelColor(low) : Ui.Dim;
+            health.Set(healthy);
+            // A bar turns red as soon as one vehicle has run out.
+            fuel.Set(fueled, lowFuel == 2 ? Ui.Alarm : FuelColor);
+            ammo.Set(armed, lowAmmo == 2 ? Ui.Alarm : AmmoColor);
+            // Red while its supply line is missing vehicles.
+            bool shortLine = _sim.CompanyLine(number) is { Short: true };
+            picture.Modulate = shortLine ? Ui.Alarm : Colors.White;
+            static string Level(int level) => level == 2 ? " (some out)" : level == 1 ? " (some low)" : "";
+            card.TooltipText = $"Company {KeyName(number)}: {units.Count} vehicle{(units.Count == 1 ? "" : "s")}\nHealth {healthy * 100:0}%\nFuel {fueled * 100:0}%{Level(lowFuel)}\nAmmunition {armed * 100:0}%{Level(lowAmmo)}"
+                + (shortLine ? "\nIts supply line is short of vehicles" : "") + $"\nPress {KeyName(number)} to select it";
+            card.SetPressedNoSignal(_input.Units.SetEquals(units.Select(u => u.Id)));
+        };
+    }
+}

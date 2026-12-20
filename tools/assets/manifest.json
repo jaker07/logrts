@@ -23,6 +23,34 @@
     {
       "id": "bld_depot", "kind": "building", "def": "depot", "triangles": 15000, "texture": 2048, "yaw": 0,
       "description": "forward supply depot with a low open-fronted storage shed, a row of large cargo containers, a few big stacked crates, an open loading yard and a short solid radio mast"
+    },
+    {
+      "id": "veh_engineer", "kind": "unit", "def": "engineering_vehicle", "triangles": 7000, "texture": 1024, "yaw": 90,
+      "description": "heavy wheeled military engineering vehicle with an armored cab, a wide straight bulldozer blade at the front, one thick folded excavator arm on the rear deck, six large tires and boxy tool lockers"
+    },
+    {
+      "id": "veh_fuel_tanker", "kind": "unit", "def": "fuel_tanker", "triangles": 7000, "texture": 1024, "yaw": 90,
+      "description": "heavy eight-wheeled military fuel tanker with an angular flat-fronted armored cab, one large horizontal cylindrical fuel tank on the back, a pump cabinet at the rear and large tires"
+    },
+    {
+      "id": "veh_supply_truck", "kind": "unit", "def": "supply_truck", "triangles": 7000, "texture": 1024, "yaw": 90,
+      "description": "six-wheeled military ammunition supply truck with an angular armored cab, a flat bed stacked with large closed ammunition containers and one short folded loading crane behind the cab, large tires"
+    },
+    {
+      "id": "veh_command_post", "kind": "unit", "def": "mobile_command_post", "triangles": 7000, "texture": 1024, "yaw": 90,
+      "description": "eight-wheeled armored mobile command vehicle with a tall boxy rear shelter, a thick raised sensor mast, one satellite dish on the roof, a few antennas and large tires"
+    },
+    {
+      "id": "veh_drone_launcher", "kind": "unit", "def": "drone_launcher", "triangles": 7000, "texture": 1024, "yaw": 90,
+      "description": "eight-wheeled military drone launch truck with an angular armored cab and a large tilted rectangular launcher box holding rows of square launch tubes on the rear bed, large tires"
+    },
+    {
+      "id": "veh_robot_armed", "kind": "unit", "def": "armed_robot", "triangles": 4000, "texture": 1024, "yaw": 90,
+      "description": "small unmanned tracked ground combat robot with a low angular hull, wide rubber tracks, a compact remote weapon turret with a short machine gun and a camera sensor head, no crew hatches"
+    },
+    {
+      "id": "bld_headquarters", "kind": "building", "def": "headquarters", "triangles": 22000, "texture": 2048, "yaw": 0,
+      "description": "military headquarters command center with one broad two-storey main block, a low side wing, a large satellite dish and two big antenna housings on the flat roof, a short solid radio mast and a few large rooftop units"
     }
   ]
 }

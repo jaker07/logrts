@@ -1,0 +1,238 @@
+# Interface Guide
+
+Status: **In force for the battle layer; binding for the strategic layer when it is built.** This is
+the rulebook for everything drawn on the screen over the world or the campaign map. Read it before
+adding or changing any interface, in either mode. Art rules (goods colors, map look, audio) are in
+[STYLE_GUIDE.md](STYLE_GUIDE.md). Section 11 says what the strategic layer takes over as it is, and
+what is still a draft.
+
+The numbers here are the ones in the code. Colors, icons and controls live in `game/scripts/Ui.cs`:
+change them there and here together, never in one panel only.
+
+---
+
+## 1. Principles
+
+1. **Pictures before words.** An icon, a bar or a number wherever one will do. Words are for names,
+   for questions, and for what a picture can't say.
+2. **Show what can be done now.** Offer only the actions that the mode and the selection allow.
+   Everything else is one click away, not on screen.
+3. **The world is the main thing.** Panels are small, translucent and at the edges. No frames, title
+   bars, gradients, shadows or rounded boxes.
+4. **Everything has a fixed place.** A control never moves because something else was selected. A
+   panel that changes its content keeps its size.
+5. **Never color alone.** Each color comes with an icon, a bar length, a number or a tooltip.
+6. **Say why not.** Anything unavailable gives its reason.
+
+## 2. Screen layout
+
+| Place | What goes there | Battle |
+|---|---|---|
+| Top center | Stocks and time, always visible | Base name, goods, power, clock, outposts left, speed, menu |
+| Below it | Warnings and alerts, only while they hold | Fuel, ammunition, network, bridges; "Convoy under attack" |
+| Top right | What arrives from elsewhere | Supplies from home by entry point |
+| Bottom center | **The bar:** modes, the selection, and its actions | Build mode and fight mode |
+| Bottom right | Minimap with the overlay switches on its left | Supply, network, deposits |
+| Above the bar | Hints for the tool in hand, and short messages | "Click a building to demolish it" |
+| Center | Windows and questions, over a dimmed world | Company details, demolition, menu, result |
+| Left side | Kept free for the world | |
+
+- Everything has to fit **1920×1080** without overlap, and stay readable at 2560×1440. Sizes are in
+  pixels and don't scale.
+- 12 px between a panel and the edge of the screen. The top bar touches the edge.
+- The bar is **1180 × 176** (`Hud.BarWidth`, `Hud.BarHeight`) whatever it shows. The in-game test
+  measures it (`BarFits`); add a check there for any new content.
+
+## 3. The bar
+
+From left to right, separated by thin upright rules:
+
+1. **Mode switch.** Large buttons with icon and name, always in the same place. Tab switches too.
+2. **Groups** of the mode (in build mode: base, extraction, materials, arms), as a column of icons.
+3. **Main area:** either things to choose from, or the selection with its figures and actions.
+4. **Right end:** in build mode, the tools that need no selection (road, route, demolish) in a row
+   along the bottom, and above them what goes with the main area: a queue, a recipe, a count. In fight
+   mode, the orders and then the company cards.
+
+Rules for modes:
+
+- A mode is a kind of work, not a kind of object. Add a mode only if the player would stay in it.
+- Selecting something switches to the mode that handles it. Clearing the selection doesn't switch.
+- Picking a tool switches to its mode. Switching mode keeps the selection.
+- New content goes into an existing part. If it doesn't fit, it needs a group, a tooltip or a window,
+  not a larger bar.
+
+## 4. Color
+
+| Name | Value | Use |
+|---|---|---|
+| `Ui.Back` | `#0D0E0B`, 68% opaque | Every panel. 86–94% for windows, dropdowns and tooltips |
+| White | `#FFFFFF` | Icons, names and figures that matter |
+| `Ui.Dim` | White at 60% | Secondary text, key hints, brackets at rest |
+| `Ui.Faint` | White at 30% | Unavailable |
+| `Ui.Accent` | Amber `#FF9A1F` | Switched on, selected, in progress. Nothing else |
+| `Ui.Warn` | Yellow `#FFD466` | Low, full, waiting: will need attention |
+| `Ui.Alarm` | Red `#FF6B59` | Empty, broken, under attack, can't pay, destructive button |
+| `Ui.Health` | Green `#86D65B` | Health, and "this is being taken care of" |
+| Goods | `Ui.GoodColor` | A good's icon and bars. Section 4.3 of the style guide, lightened for dark panels |
+
+- **Team blue and red belong to the map.** They mark who owns something in the world, on the minimap
+  and on the campaign map. They are never used for buttons, selection or panels.
+- Warning levels are 0 (white), 1 (yellow), 2 (red) everywhere: `LevelColor`.
+
+## 5. Type
+
+- One font: **Bahnschrift**, slightly condensed (stretch 87). It comes with Windows. It is set in the
+  theme (`Ui.MakeTheme`), so new panels must sit under a control that has that theme.
+- Sizes: 24 window title, 19–21 name of the selection, 18 main figures, 14–16 text, 13 cost and
+  status, 11 key hints.
+- Sentence case, no capitals for emphasis, no bold. Names without an article ("Vehicle plant").
+- Figures are whole numbers unless the fraction matters. "Used/available" for pairs (3/8), `+17` for a
+  rate, `2 × Main battle tank` for a count. Percent for shares.
+
+## 6. Icons
+
+- Solid white silhouettes, drawn for this game as SVG in `game/assets/ui`. Tinted in code, never
+  in the file. They must read at 20 px: few, large shapes and gaps of 4 units or more.
+- Sheet 64 × 64. Vehicles 96 × 48, seen from the side and facing left.
+- Names: `good_<id>`, `unit_<id>`, `bld_<id>`, `cat_<group>`, `mode_<mode>`, `overlay_<name>`, and the
+  plain name of an action or thing (`road`, `stop`, `clock`).
+- **Each needs an `.import` file** beside it with `importer="keep"`; copy one from another icon. They are drawn at
+  run time at exactly the size asked for (`Ui.Icon(id, height)`), which keeps them sharp.
+- **New good, vehicle or group: draw its icon with it.** A simulation test fails without one. A
+  building without an icon of its own uses the mine or factory icon with its product in the corner.
+- One icon, one meaning: the bulldozer demolishes buildings; the rubble icon disbands or removes
+  something that isn't a building. Reuse an icon only for the same idea.
+- No emoji, icon fonts, photographs, rendered models or icons taken from other games.
+
+## 7. Components
+
+Build from these. Don't style a `Button` or `Panel` by hand when one of them fits.
+
+| Component | Use it for | Rules |
+|---|---|---|
+| `Ui.Glyph` | An action, tool or switch | Bare icon, no box until hovered. Name, icon, size, tooltip, key. 42 px orders, 24–30 tools, 14–18 small steps |
+| `Ui.Slot` | One thing to choose: a building, vehicle, company | Four corner brackets around icon, then bars or cost. Brackets and fill turn amber when chosen |
+| `Ui.Button` | An action that needs a word | In windows and questions only |
+| `Meter` | A share from 0 to 1 | 2–7 px high, in the color of what it measures, over the same color at 25% |
+| `StatRow` | Icon, bar and figure in a row | The figures of a selection |
+| `CostRow` | A price | Goods icons with amounts; what can't be paid is red |
+| `RecipeRow` | What something makes | Inputs, arrow, outputs, clock, power |
+| `Corner` | A number on a slot | Count at the top right, number key at the top left |
+| `Ui.Rule` | Between parts of a panel | Thin upright line, white at 22%. Not between items of a kind |
+| `Ui.Picture`, `Ui.Text` | Icons and text that aren't pressed | |
+| `Pin` | Placing a panel | Anchored to an edge or the center, growing inward |
+| `Pane` | Content that follows the selection | Rebuilt only when its key changes; figures update in place |
+
+- **Panels** are a plain translucent rectangle. A white line along the left edge marks the bar, windows
+  and questions; a colored line along the bottom marks an alert.
+- **Order within a slot:** icon, name if it isn't obvious, then bars or cost. Bars always go health,
+  fuel, ammunition (or load, or drones).
+- **An empty place** that can be filled is a slot with a plus, dim icon of what belongs there.
+- **Lists of places** (where a good is stored) open as a dropdown under what was clicked: icon, name,
+  bar, amount, largest first, rows keeping their places while open. Choosing a row goes there and
+  closes the list.
+- **Corner mark:** an object's product or role as a small icon at its top right.
+
+## 8. States and feedback
+
+- **Available, hovered, on, unavailable:** plain; white at 14–16% behind; amber at 28% behind, with a
+  line under it (slots: amber brackets); icon at 30%.
+- **Unavailable** controls stay visible if the player could make them available, and say why at the top
+  of the tooltip. Those that make no sense for the selection are left out.
+- **Nothing there** (a good with no stock) is dimmed, not hidden, so that places don't move.
+- **Warnings** are an icon and a count under the top bar, shown only while they hold. Pressing one
+  selects the units concerned or goes to the place. **Alerts** are events in a few words for 10 s.
+- **Refused orders** give their reason above the bar for 4 s, with the error sound.
+- **Sounds:** `ui_click` on every press (built in), `ui_confirm` when an order is accepted, `ui_error`
+  when refused, `ui_alert` when a warning gets worse. Don't add others for single buttons.
+- Nothing blinks, bounces or slides; panels appear and go at once. The one exception is the ring that
+  pulses on the minimap where an attack was reported.
+
+## 9. Tooltips, questions and windows
+
+- **Every control has a tooltip:** what it does, with its key in brackets: "Build a road (R)". Then the
+  figures that aren't on screen, one per line. An icon or figure that isn't obvious has one too.
+- **Questions** come before anything that destroys what the player built. They name the thing with
+  its icon, show in goods icons what comes back and what is lost, and mention side effects ("Its
+  supply line is removed too"). The figures come from the simulation, not from the interface.
+- Buttons are Cancel, then the action by its name ("Demolish", not "Yes") in red with its icon. Enter
+  accepts, Esc cancels. Anything that can be undone for free is not asked about.
+- **Windows** are for details that need more room than the bar, one at a time, over a dimmed world.
+  The battle goes on behind them, so what they show stays current.
+
+## 10. Input
+
+- **Mouse and keys both.** Frequent actions have a key, shown small at the icon's top right and in the
+  tooltip. Keys are listed in [README.md](README.md); keep that list complete.
+- **Esc** undoes one step: question or window, dropdown, tool, selection, then the menu.
+- Controls never take keyboard focus (`FocusMode.None`): the keys belong to the camera and orders.
+- Left click selects or presses, right click orders or cancels. The same holds on the minimap.
+- A drag that began on the ground stays a drag on the ground, even over a panel. A panel only answers
+  presses that began on it.
+- Panels stop the mouse; the space around them lets it through (`MouseFilter`).
+
+## 11. The strategic layer
+
+The campaign must feel like the same command post, seen from farther back. It uses the same theme,
+colors, font, icons, components, sounds, tooltips, questions and keys, from the same `Ui.cs`.
+**Sections 1 and 4 to 10 apply unchanged.** The map itself follows section 16 of the style guide.
+
+What carries over directly:
+
+- A good, power, vehicle or building has **the same icon and color** in both layers.
+- **Pausing and speed** give way to the turn: date or turn number, and "End turn", in the same place.
+- **Team colors** stay on the map: regions, borders and forces. The selected region is outlined in
+  white, not amber or blue; amber stays in the panels.
+- A **minimap** isn't needed if the whole theater fits the screen. The overlay switches stay at the
+  bottom right either way.
+
+Where things go (**Draft**, to settle when Phase 4 starts; the places in section 2 stay):
+
+| Place | Strategic layer |
+|---|---|
+| Top center | National stockpiles, money and energy; turn; End turn; menu |
+| Below it | Warnings: shortages, idle research, unsupplied forces, offers about to lapse |
+| Top right | Deliveries and trade agreements due this turn |
+| Bottom center | The bar, with its modes: **Economy** (production, trade, theater industry), **Research**, **Military** (forces, operations) |
+| Bottom right | Map overlays: supply throughput, resources, industry, front lines, intelligence |
+| Center | Turn reports, tech tree, the operation window before a battle, its result after |
+
+- **Selecting a region** switches the bar to the mode last used for regions and shows that region only:
+  terrain and level icons, deposits, industry as slots, forces as slots.
+- **Industry, forces and technologies** are slots, like buildings and vehicles in a battle: bracketed
+  icon, bars, price in goods icons. A company card and a force card look alike.
+- **Clicking a stockpile** in the top bar lists the regions that hold the good, and choosing one goes
+  there, as it does with buildings in a battle.
+- **Reports** are rows with icon, place and result that lead to the place when pressed, not paragraphs.
+  Show what needs a decision first.
+- **The tech tree** is the one full-screen view: slots joined by thin lines, with its own illustrations
+  (style guide section 16) inside the slots, on the same dark backing.
+- **End turn** asks first only if something would be lost by it, and names it.
+- **Going into and out of a battle** keeps the top bar in place, so that the goods sent along are seen
+  in the same spot on both sides.
+
+`Hud` is written for battles. When the strategic interface starts, move what both need (`Pane`, `Pin`,
+`CostRow`, `StatRow`, `Corner`, the question dialog and the dropdown) into shared code rather than
+copying it.
+
+## 12. Adding something: checklist
+
+1. Which mode and which part of the screen does it belong to? Does it need a place at all, or only a
+   tooltip or a selection?
+2. Is it made of the components in section 7, in the colors of section 4?
+3. Does every new thing have an icon, with its `.import` file?
+4. Do all controls have tooltips, with key and reason when unavailable?
+5. Does it fit at 1920×1080 with the longest names and the most entries?
+6. Does it stay in place while its figures change, and stay correct while the battle goes on?
+7. Is there an in-game test that presses it (controls have names for that), and a screenshot looked at?
+8. Are `README.md` (keys) and this guide up to date?
+
+## 13. Known gaps
+
+Parts that don't follow this guide yet. Fix them when working nearby; don't copy them.
+
+- Names over buildings and supply lines in the world (`Label3D`) use the engine's font, not Bahnschrift.
+- The battle result lists units and goods in words; they should be icons with counts.
+- The list of goods for a new convoy route is a plain popup menu, not a dropdown as in section 7.
+- Tooltips in the bar can cover the slots beside the one pointed at.

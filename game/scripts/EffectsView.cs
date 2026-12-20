@@ -44,6 +44,9 @@ public partial class EffectsView : Node3D
     {
         foreach (var e in events)
         {
+            // What happens out of sight isn't drawn; gunfire can still be heard.
+            bool seen = _sim.InSight(e.Pos) || (e.Kind == BattleEventKind.Shot && _sim.InSight(e.To));
+            if (!seen && e.Kind != BattleEventKind.Shot) continue;
             var at = UnitsView.Ground(_sim.Map, e.Pos);
             switch (e.Kind)
             {
@@ -51,16 +54,16 @@ public partial class EffectsView : Node3D
                 {
                     var def = _sim.Data.Units[e.Type];
                     var weapon = def.Weapon!;
-                    var muzzle = at + Vector3.Up * def.Size[1] * 0.8f;
+                    var muzzle = at + Vector3.Up * def.Size[1] * 0.8f * _sim.Data.Rules.VehicleScale;
                     var hit = UnitsView.Ground(_sim.Map, e.To) + Vector3.Up * 2;
                     float heavy = weapon.Damage >= 40 ? 1 : 0.45f, length = muzzle.DistanceTo(hit);
-                    if (length > 0.5f)
+                    if (seen && length > 0.5f)
                     {
                         var along = Basis.LookingAt((hit - muzzle) / length, Vector3.Up);
                         Add(Look.Tracer, (muzzle + hit) / 2, along.ScaledLocal(new Vector3(0.7f * heavy, 0.7f * heavy, length)), 1, 0.14f);
                     }
-                    Add(Look.Flash, muzzle, Basis.Identity, 3 * heavy, 0.14f);
-                    Add(Look.Flash, hit, Basis.Identity, 2.5f * heavy, 0.22f);
+                    if (_sim.InSight(e.Pos)) Add(Look.Flash, muzzle, Basis.Identity, 3 * heavy, 0.14f);
+                    if (_sim.InSight(e.To)) Add(Look.Flash, hit, Basis.Identity, 2.5f * heavy, 0.22f);
                     if (weapon.Sound != "") AudioDirector.Current?.PlayAt(weapon.Sound, muzzle, weapon.SoundPitch);
                     break;
                 }
@@ -76,9 +79,12 @@ public partial class EffectsView : Node3D
                 {
                     var size = _sim.Data.Units[e.Type].Size;
                     Explode(at, size[2]);
-                    Add(Look.Wreck, at, new Basis(Vector3.Up, e.Heading).ScaledLocal(new Vector3(size[0], size[1], size[2] * 0.8f)), 1, 40);
+                    Add(Look.Wreck, at, new Basis(Vector3.Up, e.Heading).ScaledLocal(new Vector3(size[0], size[1], size[2] * 0.8f) * _sim.Data.Rules.VehicleScale), 1, 40);
                     break;
                 }
+                case BattleEventKind.BridgeDestroyed:
+                    Explode(at, 26);
+                    break;
                 case BattleEventKind.BuildingDestroyed:
                 {
                     var def = _sim.Data.Buildings[e.Type];

@@ -30,10 +30,17 @@ public sealed class MapState
 {
     public const float CellSize = 8f;
     public const float WaterLevel = 0f;
+    /// <summary>How high a bridge's deck stands.</summary>
+    public const float DeckHeight = 1.6f;
+    public const byte NoDeck = 0, StandingDeck = 1, FallenDeck = 2;
 
     public int Size { get; set; }
     public byte[] GroundCells { get; set; } = Array.Empty<byte>();
     public byte[] RoadCells { get; set; } = Array.Empty<byte>();
+    /// <summary>Water cells spanned by a bridge: <see cref="StandingDeck"/> or <see cref="FallenDeck"/>.</summary>
+    public byte[] Deck { get; set; } = Array.Empty<byte>();
+    /// <summary>Bumped when decking is laid, falls or goes back up.</summary>
+    [JsonIgnore] public int DeckVersion;
     /// <summary>1 where a neutral structure blocks the cell.</summary>
     public byte[] Blocked { get; set; } = Array.Empty<byte>();
     /// <summary>Good index + 1, or 0 for none.</summary>
@@ -62,7 +69,7 @@ public sealed class MapState
     {
         Size = size;
         int n = size * size;
-        GroundCells = new byte[n]; RoadCells = new byte[n]; Blocked = new byte[n];
+        GroundCells = new byte[n]; RoadCells = new byte[n]; Blocked = new byte[n]; Deck = new byte[n];
         DepositGood = new byte[n]; DepositAmount = new float[n]; Occupant = new int[n];
         Heights = new float[(size + 1) * (size + 1)];
         Cost = new byte[n];
@@ -89,6 +96,14 @@ public sealed class MapState
         return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
     }
 
+    /// <summary>What a vehicle stands on: the ground, or a bridge's deck above it.</summary>
+    public float SurfaceAt(Vector2 p) => Deck[CellAt(p)] switch
+    {
+        StandingDeck => MathF.Max(HeightAt(p), DeckHeight),
+        FallenDeck => MathF.Max(HeightAt(p), WaterLevel),
+        _ => HeightAt(p),
+    };
+
     /// <summary>Largest height difference across a cell, in meters.</summary>
     public float Steepness(int x, int z)
     {
@@ -99,8 +114,9 @@ public sealed class MapState
 
     byte ComputeCost(int i)
     {
-        if (Occupant[i] != 0 || Blocked[i] != 0) return 0;
+        if (Occupant[i] != 0 || Blocked[i] != 0 || Deck[i] == FallenDeck) return 0;
         if (RoadCells[i] != 0) return 7;
+        if (Deck[i] == StandingDeck) return 10;
         return (Ground)GroundCells[i] switch
         {
             Ground.Water or Ground.Rock => 0,
@@ -145,23 +161,76 @@ public sealed class MapState
         int x = cell % Size, z = cell / Size;
         if ((Ground)GroundCells[cell] == Ground.Water)
         {
-            // Causeway: fill the water around the road too, so opposing traffic has room to pass.
+            // A bridge, with decking either side of the road so opposing traffic has room to pass.
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
-                    if (InBounds(x + dx, z + dz) && (Ground)GroundCells[Index(x + dx, z + dz)] == Ground.Water) Fill(x + dx, z + dz);
+                    if (InBounds(x + dx, z + dz) && (Ground)GroundCells[Index(x + dx, z + dz)] == Ground.Water) Span(x + dx, z + dz);
         }
         // Units don't cut between blocked corners, so a road going corner to corner opens both of them.
         for (int dz = -1; dz <= 1; dz += 2)
             for (int dx = -1; dx <= 1; dx += 2)
             {
                 if (!InBounds(x + dx, z + dz) || RoadCells[Index(x + dx, z + dz)] == 0) continue;
-                if ((Ground)GroundCells[Index(x + dx, z)] is Ground.Water or Ground.Rock) Fill(x + dx, z);
-                if ((Ground)GroundCells[Index(x, z + dz)] is Ground.Water or Ground.Rock) Fill(x, z + dz);
+                // Over water the corners are decked too; on land, water beside the road is filled in.
+                bool bridging = (Ground)GroundCells[cell] == Ground.Water || (Ground)GroundCells[Index(x + dx, z + dz)] == Ground.Water;
+                Open(x + dx, z, bridging);
+                Open(x, z + dz, bridging);
             }
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (InBounds(x + dx, z + dz)) BuildAbutment(Index(x + dx, z + dz));
         RefreshCost(cell);
         RoadVersion++;
     }
 
+    void Open(int x, int z, bool bridging)
+    {
+        var ground = (Ground)GroundCells[Index(x, z)];
+        if (ground == Ground.Water && bridging) Span(x, z);
+        else if (ground is Ground.Water or Ground.Rock) Fill(x, z);
+    }
+
+    /// <summary>How high a road on land stands above the water, at least.</summary>
+    const float DryRoad = WaterLevel + 1;
+    /// <summary>How far round a bridge's end the bank is built up: a little wider than the deck.</summary>
+    const float AbutmentReach = 14;
+
+    /// <summary>
+    /// Keeps a road on land out of the water, and builds up the bank wherever one meets a bridge, so that both ends of
+    /// every bridge stand on dry ground.
+    /// </summary>
+    public void BuildAbutment(int cell)
+    {
+        if (RoadCells[cell] == 0 || (Ground)GroundCells[cell] == Ground.Water) return;
+        int x = cell % Size, z = cell / Size;
+        bool end = false;
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (InBounds(x + dx, z + dz) && Index(x + dx, z + dz) is var n && RoadCells[n] != 0 && (Ground)GroundCells[n] == Ground.Water) end = true;
+        var center = Center(cell);
+        float reach = end ? AbutmentReach : CellSize * 0.75f; // a road away from a bridge only needs its own corners
+        for (int vz = Math.Max(0, z - 2); vz <= Math.Min(Size, z + 3); vz++)
+            for (int vx = Math.Max(0, x - 2); vx <= Math.Min(Size, x + 3); vx++)
+            {
+                ref float h = ref Heights[vz * (Size + 1) + vx];
+                // At a bridge the bank is graded level, clear of the underside of the deck; elsewhere it is only ever raised.
+                float level = end ? DeckHeight - 0.8f : DryRoad;
+                if ((end ? h == level : h >= level) || Vector2.Distance(new Vector2(vx, vz) * CellSize, center) > reach) continue;
+                h = level;
+                MarkDirty(Math.Min(vx, Size - 1), Math.Min(vz, Size - 1));
+            }
+    }
+
+    void Span(int x, int z)
+    {
+        int i = Index(x, z);
+        if (Deck[i] != NoDeck) return;
+        Deck[i] = StandingDeck;
+        DeckVersion++;
+        RefreshCost(i);
+    }
+
+    /// <summary>Cuts a way through rock.</summary>
     void Fill(int x, int z)
     {
         int w = Size + 1, i = Index(x, z);

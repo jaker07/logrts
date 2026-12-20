@@ -8,6 +8,8 @@ public sealed class GoodDef
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Color { get; set; } = "#FFFFFF";
+    /// <summary>The unit role that collects it from a remote site, if not an ordinary cargo truck.</summary>
+    public string? Carrier { get; set; }
 }
 
 public sealed class RecipeDef
@@ -42,6 +44,8 @@ public sealed class BuildingDef
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+    /// <summary>The group of the build menu it is in. Anything buildable needs one.</summary>
+    public string Category { get; set; } = "";
     /// <summary>Footprint in map cells (width along X, depth along Z).</summary>
     public int[] Size { get; set; } = { 2, 2 };
     public float Height { get; set; } = 6;
@@ -124,6 +128,9 @@ public sealed class TenderDef
 public sealed class UnitDef
 {
     public TenderDef? Tender { get; set; }
+    /// <summary>What it can haul from a remote site, for a vehicle that isn't a cargo truck.</summary>
+    public float Haul { get; set; }
+    public List<string> Hauls { get; set; } = new();
     /// <summary>Cuts the damage taken, and decides who stands in front when a company halts.</summary>
     public float Armor { get; set; }
     /// <summary>Set for a drone launch vehicle.</summary>
@@ -163,6 +170,40 @@ public sealed class TechDef
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public List<ModifierDef> Modifiers { get; set; } = new();
+}
+
+public sealed class CoverRules
+{
+    /// <summary>Share of the usual sighting distance at which a vehicle among trees is noticed.</summary>
+    public float InTrees { get; set; } = 0.45f;
+    /// <summary>The same for one in the open with trees between it and the lookout.</summary>
+    public float BehindTrees { get; set; } = 0.65f;
+}
+
+public sealed class SupplyLine
+{
+    public string Good { get; set; } = "";
+    public float PerMinute { get; set; }
+    /// <summary>How likely home is to be sending it at all.</summary>
+    public float Chance { get; set; } = 1;
+    /// <summary>Which entry point it arrives at; -1 for any.</summary>
+    public int Entry { get; set; } = -1;
+}
+
+public sealed class SupplyRules
+{
+    public float MinStrength { get; set; } = 0.7f;
+    public float MaxStrength { get; set; } = 1.3f;
+    public List<SupplyLine> Lines { get; set; } = new();
+}
+
+public sealed class BridgeRules
+{
+    public float Health { get; set; } = 900;
+    public float Armor { get; set; } = 6;
+    public float RepairSteelPerCell { get; set; } = 12;
+    /// <summary>One engineer's time to put back a fallen bridge, per cell of road on it.</summary>
+    public float RepairSecondsPerCell { get; set; } = 4;
 }
 
 public sealed class CombatRules
@@ -214,6 +255,15 @@ public sealed class RulesDef
 {
     public NetworkRules Network { get; set; } = new();
     public CombatRules Combat { get; set; } = new();
+    public CoverRules Cover { get; set; } = new();
+    public SupplyRules Supply { get; set; } = new();
+    /// <summary>The share of a finished building's cost that demolishing it gives back, in whole units.</summary>
+    public float DemolishReturn { get; set; } = 0.5f;
+    /// <summary>What a remote mine or well holds while it waits to be collected.</summary>
+    public float RemoteStorage { get; set; } = 80;
+    /// <summary>Vehicles are drawn, and take up room, at this multiple of their true size, so they can be told apart.</summary>
+    public float VehicleScale { get; set; } = 1.5f;
+    public BridgeRules Bridge { get; set; } = new();
     public ConstructionRules Construction { get; set; } = new();
     /// <summary>Most strike drones in the air at once.</summary>
     public int MaxDrones { get; set; } = 300;
@@ -328,6 +378,8 @@ public sealed class ResolvedStats
         public float Sight, Network, DroneCapacity;
         public float MaxHealth, Range, Damage, Cooldown, AmmoPerShot, AmmoCapacity; // Range is zero for unarmed units
         public float Armor, Piercing; // Cooldown is seconds between shots, from the weapon's rate of fire
+        /// <summary>Both 1 to start; tech raises them. Concealment makes trees hide the unit better, scouting lets it see through them better.</summary>
+        public float Concealment, Scouting;
     }
 
     public struct BuildingStats
@@ -371,7 +423,7 @@ public sealed class ResolvedStats
                 FuelCapacity = d.Drive.Supply == "fuel" ? Apply("unit", d.Id, "fuelCapacity", d.Drive.Capacity) : 0,
                 FuelPerKm = Apply("unit", d.Id, "fuelPerKm", d.Drive.PerKm),
                 FuelIdle = Apply("unit", d.Id, "fuelIdle", d.Drive.IdlePerMinute / 60),
-                Radius = (d.Size[0] + d.Size[2]) * 0.25f,
+                Radius = (d.Size[0] + d.Size[2]) * 0.25f * data.Rules.VehicleScale,
                 IsTruck = d.Cargo > 0,
                 Autonomous = d.Autonomous,
                 Sight = Apply("unit", d.Id, "sight", d.Sight),
@@ -382,6 +434,8 @@ public sealed class ResolvedStats
                 Damage = Apply("unit", d.Id, "damage", d.Weapon?.Damage ?? 0),
                 Cooldown = 60 / Apply("unit", d.Id, "fireRate", d.Weapon?.FireRate ?? 60),
                 Armor = Apply("unit", d.Id, "armor", d.Armor),
+                Concealment = Apply("unit", d.Id, "concealment", 1),
+                Scouting = Apply("unit", d.Id, "scouting", 1),
                 Piercing = Apply("unit", d.Id, "piercing", d.Weapon?.Piercing ?? 0),
                 AmmoPerShot = d.Weapon?.AmmoPerShot ?? 0,
                 AmmoCapacity = Apply("unit", d.Id, "ammoCapacity", d.Weapon?.AmmoCapacity ?? 0),

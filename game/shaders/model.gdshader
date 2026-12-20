@@ -19,6 +19,8 @@ uniform float tint = 0.6;
 uniform float value_target = 0.15;
 /** Average linear brightness of the texture, measured by the cleanup script. */
 uniform float mean_luminance = 0.2;
+/** How strongly a vehicle's side shows on the parts painted for it. Buildings show it in full. */
+uniform float team_strength = 0.55;
 /** Height of this part above the ground, for the dust near the bottom. */
 uniform float part_height = 0.0;
 
@@ -31,6 +33,7 @@ void vertex() {
 }
 
 void fragment() {
+	float strength = instanced ? team_strength : 1.0;
 	if (textured) {
 		vec3 source = texture(albedo_texture, UV).rgb;
 		const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
@@ -40,14 +43,14 @@ void fragment() {
 		// Normalize brightness across assets, then pull the hue toward the shared palette.
 		vec3 normalized = source * mix(1.0, gain, 0.85);
 		vec3 base = mix(normalized, paint_color.rgb / paint_luminance * value_target * value, tint);
-		float mask = has_mask ? COLOR.a : 0.0;
+		float mask = (has_mask ? COLOR.a : 0.0) * strength;
 		base = mix(base, team.rgb * clamp(value, 0.6, 1.3), mask);
 		float dust = smoothstep(1.4, 0.0, height) * 0.35;
 		ALBEDO = mix(base, vec3(0.19, 0.16, 0.11), dust);
 		ROUGHNESS = clamp(dot(texture(roughness_texture, UV), roughness_channel), 0.6, 0.85);
 		NORMAL_MAP = texture(normal_texture, UV).rgb;
 	} else {
-		ALBEDO = mix(COLOR.rgb, team.rgb, COLOR.a);
+		ALBEDO = mix(COLOR.rgb, team.rgb, COLOR.a * strength);
 		ROUGHNESS = 0.8;
 	}
 }

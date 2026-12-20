@@ -7,7 +7,7 @@ public sealed partial class BattleSim
 {
     public const int MaxCompanies = 10;
 
-    bool CanJoinCompany(in Unit u, int owner) => u.Owner == owner && !Stats.Units[u.Type].IsTruck;
+    bool CanJoinCompany(in Unit u, int owner) => u.Owner == owner && !OnHaul(u);
 
     /// <summary>How many of a type one company may have.</summary>
     public int CompanyLimit(int type) => Data.Units[type].Role switch { "command" => 1, "tanker" or "ammo" => 3, _ => int.MaxValue };
@@ -50,6 +50,8 @@ public sealed partial class BattleSim
     Vector2 CompanyPoint(List<int> members)
     {
         var units = members.Select(id => State.Units[UnitIndex(id)]).ToList();
+        // Those away on the supply line don't say where the company is.
+        if (units.Any(u => u.Route == 0)) units.RemoveAll(u => u.Route != 0);
         var moving = units.Where(u => u.Mode == UnitMode.Moving).ToList();
         var points = moving.Count > 0 ? moving.Select(u => u.Slot).ToList() : units.Select(u => u.Pos).ToList();
         return points.Aggregate(Vector2.Zero, (a, b) => a + b) / points.Count;

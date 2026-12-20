@@ -2,7 +2,7 @@
 
 A single-player, modern-military strategy game for Windows: real-time battles inside a turn-based strategic campaign, focused on supply, production, and logistics. Built with Godot 4.8 (C#).
 
-Status: Phase 3, building the sandbox slice (see [PHASE3.md](PHASE3.md)): vehicles now burn fuel and refuel near the headquarters and depots. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, and [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction.
+Status: Phase 3, building the sandbox slice (see [PHASE3.md](PHASE3.md)): vehicles now burn fuel and refuel near the headquarters and depots. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
 
 ## Running it
 
@@ -22,15 +22,20 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Left click or drag, right click, X | Select; move, or attack an enemy; stop |
 | F, then left click | Attack-move: stop to fight whatever comes into range |
 | Space, `[` and `]` | Pause (orders still work), slower and faster |
+| Tab, or click Build or Fight | Switch the bar between build mode and fight mode; selecting something switches it too |
+| Click or drag on the minimap | Move the camera; right-click there to send the selected units |
 | R, C | Build a road, create a convoy route |
-| Delete | Demolish the selected building |
+| Delete | Demolish the selected building, after a question that shows what you get back |
+| Click a material in the top bar | List the buildings that hold it; click one to go there |
 | L | Supply view: depot ranges, convoy routes and shortages |
 | J | Jump to the latest attack alert |
 | N | Network view: control network coverage |
 | G | Drone strike with the selected launch vehicles |
 | Ctrl+1 to Ctrl+0 | Make the selection a company |
-| 1 to 0, or click its card | Select a company; the card's corner button opens its details |
+| 1 to 0, or click its card | Select a company; the list button beside the cards opens its details |
 | Right-click a site or planned road | With engineering vehicles selected: work on it |
+| F, then click a bridge | Shoot the bridge down |
+| Right-click a damaged bridge | With engineering vehicles selected: repair it (costs steel) |
 | F5, F9, F3 | Save, load, performance display |
 | Esc | Cancel the current tool, or open the menu |
 
