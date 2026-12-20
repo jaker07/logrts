@@ -1,0 +1,354 @@
+using System.Numerics;
+using LogRts.Sim;
+
+namespace LogRts.SimTests;
+
+public static class Tests
+{
+    static readonly string DataDir = FindDataDir();
+    internal static readonly GameData Data = GameData.LoadFrom(DataDir);
+
+    static string FindDataDir()
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+            if (Directory.Exists(Path.Combine(d.FullName, "game", "data"))) return Path.Combine(d.FullName, "game", "data");
+        throw new DirectoryNotFoundException("game/data");
+    }
+
+    internal static BattleSetup Setup(string id) => BattleSetup.Parse(File.ReadAllText(Path.Combine(DataDir, "setups", id + ".json")));
+    static BattleSim Sandbox() => BattleSim.New(Data, Setup("sandbox"));
+
+    static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
+    static void Near(float actual, float expected, float tolerance, string what) =>
+        Check(MathF.Abs(actual - expected) <= tolerance, $"{what}: expected {expected}, got {actual}");
+    static void Run(BattleSim sim, float seconds) { for (int i = 0; i < seconds / BattleSim.TickSeconds; i++) sim.Tick(); }
+    static Building Hq(BattleSim sim) => sim.Hubs.First(h => sim.Def(h).Id == "headquarters");
+    static void Fill(BattleSim sim, float amount = 600) => Array.Fill(Hq(sim).Stock, amount);
+
+    /// <summary>Places a building at the legal spot closest to a cell.</summary>
+    static Building Place(BattleSim sim, string type, int nearCell, int reach = 40)
+    {
+        int t = Data.Building(type);
+        int spot = sim.Map.Nearest(nearCell, reach, i => sim.CheckPlacement(t, i % sim.Map.Size, i / sim.Map.Size, Owners.Player) == null);
+        Check(spot >= 0, $"no legal spot for {type}");
+        Check(sim.PlaceBuilding(t, spot % sim.Map.Size, spot / sim.Map.Size, Owners.Player) == null, $"placing {type} failed");
+        return sim.State.Buildings[^1];
+    }
+
+    static int HqCell(BattleSim sim) => sim.Map.Index(sim.Map.StartX, sim.Map.StartZ);
+
+    // ---- Map generation ----
+
+    public static void SameSeedGivesSameMap()
+    {
+        var a = MapGenerator.Generate(Setup("sandbox").Region, Data);
+        var b = MapGenerator.Generate(Setup("sandbox").Region, Data);
+        Check(a.Heights.SequenceEqual(b.Heights) && a.GroundCells.SequenceEqual(b.GroundCells) && a.RoadCells.SequenceEqual(b.RoadCells), "maps differ");
+        var region = Setup("sandbox").Region;
+        region.Seed++;
+        Check(!a.Heights.SequenceEqual(MapGenerator.Generate(region, Data).Heights), "different seeds gave the same map");
+    }
+
+    /// <summary>The generator has to hold up over many seeds, not just the ones in the setup files.</summary>
+    public static void ManySeedsGivePlayableMaps()
+    {
+        var bad = new List<string>();
+        for (int seed = 1; seed <= 60; seed++)
+        {
+            var setup = Setup("sandbox");
+            setup.Region.Seed = seed;
+            setup.Region.Urbanization = seed % 5 / 4f;
+            setup.Region.Hilliness = seed % 3 / 2f;
+            setup.Region.Water = seed % 4 / 3f;
+            BattleSim sim;
+            try { sim = BattleSim.New(Data, setup); }
+            catch (Exception e) { bad.Add($"{seed}: {e.Message}"); continue; }
+            var map = sim.Map;
+            var field = new FlowField();
+            field.Build(map, map.Index(map.StartX, map.StartZ + 2));
+            if (!field.Reaches(map.Nearest(map.Index(map.EnemyX, map.EnemyZ), 3, map.Passable))) bad.Add($"{seed}: enemy start unreachable");
+            foreach (var hub in sim.Hubs)
+                if (!sim.RoadConnected(hub, Hq(sim))) bad.Add($"{seed}: {hub.EntryPoint ?? "hq"} has no road to the base");
+            for (int g = 0; g < Data.Goods.Count; g++)
+                if (setup.Region.Deposits.Any(d => Data.Good(d.Good) == g) && !Enumerable.Range(0, map.DepositGood.Length).Any(i => map.DepositGood[i] == g + 1 && field.Reaches(i)))
+                    bad.Add($"{seed}: {Data.Goods[g].Id} unreachable");
+            foreach (string mine in new[] { "oil_well", "iron_mine" })
+                if (map.Nearest(HqCell(sim), 16, i => sim.CheckPlacement(Data.Building(mine), i % map.Size, i / map.Size, Owners.Player) == null) < 0) bad.Add($"{seed}: no {mine} site near the base");
+            float open = map.Cost.Count(c => c != 0) / (float)map.Cost.Length;
+            if (open < 0.6f) bad.Add($"{seed}: only {open:P0} drivable");
+        }
+        Check(bad.Count == 0, $"{bad.Count} problems: " + string.Join("; ", bad.Take(12)));
+    }
+
+    // ---- Construction and economy ----
+
+    public static void PlacementRules()
+    {
+        var sim = Sandbox();
+        int shop = Data.Building("machine_shop"), n = sim.Map.Size;
+        Check(sim.CheckPlacement(shop, sim.Map.StartX, sim.Map.StartZ, Owners.Player) != null, "allowed on top of the headquarters");
+        Check(sim.CheckPlacement(shop, sim.Map.EnemyX, sim.Map.EnemyZ, Owners.Player) != null, "allowed far from any base");
+        Check(sim.CheckPlacement(shop, n - 1, 5, Owners.Player) != null, "allowed over the map edge");
+        Check(sim.CheckPlacement(Data.Building("iron_mine"), sim.Map.StartX + 4, sim.Map.StartZ - 4, Owners.Player) != null, "mine allowed without a deposit");
+        Check(sim.CheckPlacement(Data.Building("depot"), sim.Map.StartX + 6, sim.Map.StartZ, Owners.Player) != null, "depot allowed inside the base");
+    }
+
+    public static void ConstructionCostsGoodsAndTakesTime()
+    {
+        var sim = Sandbox();
+        float steel = Hq(sim).Stock[Data.Good("steel")];
+        var shop = Place(sim, "machine_shop", HqCell(sim));
+        Run(sim, 1);
+        Near(Hq(sim).Stock[Data.Good("steel")], steel - 40, 0.01f, "steel after paying");
+        Check(!shop.Complete, "finished instantly");
+        Run(sim, 31);
+        Check(shop.Complete, "not finished on time");
+    }
+
+    public static void ConstructionWaitsForMaterials()
+    {
+        var sim = Sandbox();
+        Array.Clear(Hq(sim).Stock);
+        var shop = Place(sim, "machine_shop", HqCell(sim));
+        Run(sim, 60);
+        Check(!shop.Paid && shop.Status == BuildingStatus.WaitingForMaterials, "didn't wait");
+        Fill(sim);
+        Run(sim, 32);
+        Check(shop.Complete, "didn't resume");
+    }
+
+    /// <summary>Iron ore in, parts out, with every step fed by the one before it.</summary>
+    public static void ProductionChainRuns()
+    {
+        var sim = Sandbox();
+        Fill(sim, 400);
+        foreach (string b in new[] { "iron_mine", "steel_mill", "machine_shop", "diesel_generator" }) Place(sim, b, HqCell(sim));
+        Run(sim, 60);
+        var hq = Hq(sim);
+        Array.Clear(hq.Stock);
+        hq.Stock[Data.Good("fuel")] = 100;
+        foreach (var b in sim.State.Buildings.Where(b => b.EntryPoint == null)) if (b != hq) Array.Clear(b.Stock);
+        Run(sim, 300);
+        Check(hq.Stock[Data.Good("parts")] > 5, $"made {hq.Stock[Data.Good("parts")]} parts");
+        Check(hq.Stock[Data.Good("fuel")] < 100, "generator burned no fuel");
+    }
+
+    public static void GoodsAreConserved()
+    {
+        var sim = Sandbox();
+        Fill(sim, 100);
+        var mill = Place(sim, "steel_mill", HqCell(sim));
+        Run(sim, 45);
+        int ore = Data.Good("iron_ore"), steel = Data.Good("steel");
+        var hq = Hq(sim);
+        Run(sim, 200);
+        float oreUsed = 100 - hq.Stock[ore] - mill.Stock[ore];
+        float steelMade = hq.Stock[steel] + mill.Stock[steel] - (100 - 50);
+        // One batch may be in progress: its ore is gone but its steel isn't made yet.
+        float pending = mill.Working ? 10 : 0;
+        Near(steelMade, (oreUsed - pending) * 0.6f, 0.05f, "steel made from the ore used");
+    }
+
+    public static void PowerShortageSlowsProduction()
+    {
+        float Made(int generators)
+        {
+            var sim = Sandbox();
+            Fill(sim, 500);
+            for (int i = 0; i < 3; i++) Place(sim, "steel_mill", HqCell(sim));
+            for (int i = 0; i < generators; i++) Place(sim, "diesel_generator", HqCell(sim));
+            Run(sim, 120); // built, and input buffers filled
+            float before = Hq(sim).Stock[Data.Good("iron_ore")];
+            Run(sim, 200);
+            return before - Hq(sim).Stock[Data.Good("iron_ore")];
+        }
+        float low = Made(0), full = Made(1);
+        Check(low < full * 0.75f, $"ore used: {low} without enough power, {full} with");
+    }
+
+    public static void FullByproductDoesNotStopFuel()
+    {
+        var sim = Sandbox();
+        Place(sim, "refinery", HqCell(sim));
+        var hq = Hq(sim);
+        hq.Stock[Data.Good("steel")] = 200;
+        Run(sim, 45);
+        hq.Stock[Data.Good("crude_oil")] = 500;
+        hq.Stock[Data.Good("chemicals")] = hq.Capacity;
+        hq.Stock[Data.Good("fuel")] = 0;
+        Run(sim, 200);
+        Check(hq.Stock[Data.Good("fuel")] > 30, $"only {hq.Stock[Data.Good("fuel")]} fuel");
+    }
+
+    public static void MinesRunOut()
+    {
+        var sim = Sandbox();
+        Fill(sim, 200);
+        var mine = Place(sim, "iron_mine", HqCell(sim));
+        for (int i = 0; i < sim.Map.DepositAmount.Length; i++) sim.Map.DepositAmount[i] = MathF.Min(sim.Map.DepositAmount[i], 1);
+        Run(sim, 300);
+        Check(mine.Status == BuildingStatus.DepositEmpty, $"status is {mine.Status}");
+    }
+
+    public static void TechModifiersApply()
+    {
+        var setup = Setup("sandbox");
+        setup.Tech.Add("improved_trucks");
+        var sim = BattleSim.New(Data, setup);
+        Near(sim.Stats.Units[Data.Unit("cargo_truck")].Cargo, 25, 0.001f, "truck cargo");
+    }
+
+    public static void VehiclePlantBuildsUnits()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var plant = Place(sim, "vehicle_plant", HqCell(sim));
+        Run(sim, 51);
+        int before = sim.State.UnitCount;
+        Check(sim.QueueUnit(plant.Id, Data.Unit("main_battle_tank"), Owners.Player) == null, "couldn't queue");
+        Check(sim.QueueUnit(plant.Id, Data.Unit("cargo_truck"), Owners.Player) == null, "couldn't queue");
+        Run(sim, 60);
+        Check(sim.State.UnitCount == before + 2, "units not built");
+        Check(sim.State.Units[before].Mode == UnitMode.Idle && sim.Map.PassableAt(sim.State.Units[before].Pos), "tank isn't on open ground");
+    }
+
+    // ---- Roads and convoys ----
+
+    public static void RoadsCostSteelAndOpenTheWay()
+    {
+        var sim = Sandbox();
+        Fill(sim, 400);
+        int from = HqCell(sim) + 2 * sim.Map.Size, to = sim.Map.Nearest(from + 20, 10, i => sim.Map.GroundAt(i) == Ground.Grass && sim.Map.RoadCells[i] == 0);
+        Check(sim.BuildRoad(from, to) == null, "couldn't plan");
+        int cells = sim.State.RoadQueue.Count;
+        Run(sim, cells / 3f + 2);
+        Check(sim.Map.RoadCells[to] != 0 && sim.State.RoadQueue.Count == 0, "road not finished");
+        Near(400 - Hq(sim).Stock[Data.Good("steel")], cells * 0.5f, 0.01f, "steel spent");
+    }
+
+    public static void ConvoysDeliverFromEntryPoints()
+    {
+        var sim = Sandbox();
+        int steel = Data.Good("steel");
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        entry.Stock[steel] = 200;
+        float before = Hq(sim).Stock[steel];
+        Check(sim.CreateRoute(entry.Id, Hq(sim).Id, steel, 4, Owners.Player) == null, "no route");
+        Run(sim, 400);
+        var route = sim.State.Routes[0];
+        Check(route.Delivered >= 80, $"delivered {route.Delivered}, status {route.Status}");
+        Near(Hq(sim).Stock[steel] - before, route.Delivered, 0.1f, "steel arriving at the base");
+    }
+
+    public static void ConvoyTrucksTravelTogether()
+    {
+        var sim = Sandbox();
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        entry.Stock[Data.Good("steel")] = 400;
+        sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 4, Owners.Player);
+        for (int t = 0; t < 6000; t++)
+        {
+            sim.Tick();
+            int loaded = sim.CountTrucks(Owners.Player, u => u.Job == TruckJob.ToDestination);
+            if (loaded > 0) { Check(loaded == 4, $"left with {loaded} trucks"); return; }
+        }
+        Check(false, "never left");
+    }
+
+    public static void ForwardDepotIsSuppliedByConvoy()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var depot = Place(sim, "depot", HqCell(sim) + 30, 60);
+        sim.CreateRoute(Hq(sim).Id, depot.Id, Data.Good("ammunition"), 3, Owners.Player);
+        Run(sim, 30);
+        if (!sim.RoadConnected(Hq(sim), depot))
+        {
+            Check(sim.State.Routes[0].Status == RouteStatus.NoRoad, $"status is {sim.State.Routes[0].Status}, expected NoRoad");
+            int access = sim.Map.Index(depot.X + 1, depot.Z + depot.H);
+            Check(sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, access) == null, "can't reach the depot by road");
+        }
+        Run(sim, 300);
+        Check(depot.Stock[Data.Good("ammunition")] >= 60, $"depot has {depot.Stock[Data.Good("ammunition")]} ammunition, route is {sim.State.Routes[0].Status}");
+    }
+
+    public static void DeletingRoutesAndDepotsFreesTrucks()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var depot = Place(sim, "depot", HqCell(sim) + 30, 60);
+        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(depot.X + 1, depot.Z + depot.H));
+        sim.CreateRoute(Hq(sim).Id, depot.Id, Data.Good("steel"), 4, Owners.Player);
+        Run(sim, 75);
+        Check(sim.Demolish(depot.Id, Owners.Player) == null, "couldn't demolish");
+        Check(sim.State.Routes.Count == 0, "route still exists");
+        Run(sim, 200);
+        Check(sim.CountTrucks(Owners.Player, u => u.Job == TruckJob.None && u.Mode == UnitMode.Docked) == 8, "trucks didn't all return to a base");
+    }
+
+    // ---- Movement ----
+
+    public static void GroupsReachDistantTargets()
+    {
+        var sim = Sandbox();
+        var ids = Enumerable.Range(0, sim.State.UnitCount).Where(i => !sim.Stats.Units[sim.State.Units[i].Type].IsTruck).Select(i => sim.State.Units[i].Id).ToList();
+        var target = sim.Map.Center(sim.Map.Nearest(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ), 5, sim.Map.Passable));
+        Check(sim.MoveUnits(ids, target, Owners.Player) == null, "order refused");
+        for (int t = 0; t < 4000; t++)
+        {
+            sim.Tick();
+            foreach (int id in ids) Check(sim.Map.PassableAt(sim.State.Units[sim.UnitIndex(id)].Pos), $"unit inside an obstacle at tick {t}");
+        }
+        int arrived = ids.Count(id => Vector2.Distance(sim.State.Units[sim.UnitIndex(id)].Pos, target) < 60);
+        Check(arrived == ids.Count, $"{arrived} of {ids.Count} arrived");
+    }
+
+    public static void IdleUnitsSpreadOut()
+    {
+        var sim = Sandbox();
+        int type = Data.Unit("main_battle_tank"), first = sim.State.UnitCount;
+        var p = sim.Map.Center(sim.Map.Nearest(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ), 5, sim.Map.Passable));
+        for (int i = 0; i < 12; i++) sim.AddUnit(type, Owners.Player, p, 0);
+        Run(sim, 20);
+        for (int i = first; i < first + 12; i++)
+            for (int j = i + 1; j < first + 12; j++)
+                Check(Vector2.Distance(sim.State.Units[i].Pos, sim.State.Units[j].Pos) > 5, "tanks still overlap");
+    }
+
+    public static void BuildingOnUnitsPushesThemOut()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var shop = Place(sim, "machine_shop", HqCell(sim));
+        int i = sim.AddUnit(Data.Unit("main_battle_tank"), Owners.Player, shop.Center, 0);
+        int moving = sim.AddUnit(Data.Unit("main_battle_tank"), Owners.Player, shop.Center, 0);
+        sim.MoveUnits(new[] { sim.State.Units[moving].Id }, shop.Center + new Vector2(60, 0), Owners.Player);
+        Run(sim, 30);
+        Check(sim.Map.PassableAt(sim.State.Units[i].Pos), "the idle tank is stuck in the building");
+        Check(sim.Map.PassableAt(sim.State.Units[moving].Pos), "the moving tank is stuck in the building");
+    }
+
+    // ---- Save and load ----
+
+    public static void SaveAndLoadContinueIdentically()
+    {
+        var sim = Sandbox();
+        Fill(sim, 400);
+        Place(sim, "iron_mine", HqCell(sim));
+        Place(sim, "steel_mill", HqCell(sim));
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 5, Owners.Player);
+        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, HqCell(sim) + 14);
+        Run(sim, 90);
+        var ids = Enumerable.Range(0, sim.State.UnitCount).Select(i => sim.State.Units[i].Id).ToList();
+        sim.MoveUnits(ids, sim.Map.Center(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ)), Owners.Player);
+        Run(sim, 5);
+
+        var saved = SaveGame.Write(sim);
+        var loaded = SaveGame.Read(saved, Data);
+        Check(SaveGame.Write(loaded).SequenceEqual(saved), "saving a loaded game gives a different file");
+        Run(sim, 60);
+        Run(loaded, 60);
+        Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded game diverged from the original");
+    }
+}

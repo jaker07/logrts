@@ -8,7 +8,7 @@ classic RTS games, and the focus on both layers is a deep supply, production, an
 system. The look is a clean, modernized take on early-2000s 3D RTS games: readable
 silhouettes, stylized PBR materials, strong effects, and no hyper-realism.
 
-Status: pre-production. This document records the decisions made so far. Anything marked
+Status: Phase 1 (gray-box battle prototype) is built; see section 12. This document records the decisions made so far. Anything marked
 **Draft** is a starting point for discussion, not a commitment.
 
 ---
@@ -40,7 +40,7 @@ operation type played on its own.
 |---|---|
 | Players | Single player only. No multiplayer, no networking, no lockstep determinism required. |
 | Platform | Windows only, tuned for one machine. No Mac or Linux builds. |
-| Target hardware | Upper-mid NVIDIA GPU (~12 GB VRAM). CPU, RAM, and monitor details to be recorded once development starts on the target PC. |
+| Target hardware | NVIDIA GeForce RTX 4070, Intel Core i5-8600K (6 cores), 40 GB RAM, 2560×1440 monitor at 60 Hz. |
 | Development setup | Claude Code running on the target Windows PC, so builds can be launched, screenshotted, and profiled directly. |
 | Art and audio | AI-generated or royalty-free/CC0 only. No hand-made art. |
 | Asset budget | Up to ~$30/month for hosted generation tools during asset-heavy phases; $0 otherwise. |
@@ -166,6 +166,14 @@ The campaign requires an enemy that can fight in battles. The first version is a
 - **Shared with the campaign:** The same goods and recipes run the home and theater economies on the strategic layer, abstracted to per-turn throughput.
 - **Manpower** is a strategic resource representing crews. Crewed vehicles and aircraft cost manpower; drones and robots cost almost none but need a lot of electronics. In battles, crews arrive with committed forces and reinforcements rather than being produced from a goods chain.
 
+**Base networks as built in Phase 1:**
+
+- Each headquarters or depot is the hub of one base network, with one shared stock. Buildings inside its radius join it automatically.
+- Hubs can't overlap, so two bases never merge; goods only move between them by convoy, over connected roads.
+- A hub has a storage limit per good, raised by warehouses. Hubs and buildings each have a throughput limit.
+- A convoy route carries one good from one hub to another. Its trucks load, leave, and travel together.
+- If one product of a recipe has no storage left, the building keeps running and the excess is lost, so a full chemicals store can't stop fuel production.
+
 Open questions: storage limits per building; how much of the chain the player micromanages versus automates.
 
 ### 8.4 Strategic supply in battles
@@ -242,8 +250,8 @@ and solar the smallest. This ties the energy transition into the near-future det
 
 - **Unit count:** 500–1,000 units on the map in a large late-game situation, counting both sides and logistics vehicles.
 - **Small drones:** simulated as lightweight objects with a separate budget (draft: up to ~300 at once) on top of the unit count.
-- **Frame rate:** Smooth on the target PC at the monitor's native resolution (exact target to be set once hardware is recorded).
-- A placeholder-unit stress test is part of Phase 1, before any final art exists.
+- **Frame rate:** A steady 60 fps (16.7 ms per frame) on the target PC at 2560×1440, the monitor's refresh rate.
+- **Phase 1 stress test:** 1,000 placeholder units, all on the move, in a maximized window (2560×1369) with vsync off: about 450 fps on average, worst frame 9.9 ms, and 2.0 ms per simulation tick on average (worst 7.6 ms, ten ticks per second at normal speed). Final art, combat, and effects still have to fit in what is left. Rerun it with `.\run.ps1 --setup=stress_1000 --bench=30`.
 
 ## 10. Battle maps
 
@@ -285,6 +293,8 @@ and solar the smallest. This ties the energy transition into the near-future det
 - Visual rules are in [STYLE_GUIDE.md](STYLE_GUIDE.md), section 16.
 
 ## 12. Development phases
+
+Phase 1 is built and its stress test passes (section 9). Phase 2 is next.
 
 | Phase | Goal | Done when |
 |---|---|---|

@@ -1,0 +1,13 @@
+[
+  { "id": "extract_oil",         "seconds": 10, "deposit": "crude_oil",   "outputs": { "crude_oil": 5 } },
+  { "id": "extract_iron",        "seconds": 10, "deposit": "iron_ore",    "outputs": { "iron_ore": 5 } },
+  { "id": "extract_copper",      "seconds": 10, "deposit": "copper",      "outputs": { "copper": 4 } },
+  { "id": "extract_rare_earths", "seconds": 15, "deposit": "rare_earths", "outputs": { "rare_earths": 2 } },
+  { "id": "refine_oil",          "seconds": 20, "inputs": { "crude_oil": 10 }, "outputs": { "fuel": 6, "chemicals": 2 } },
+  { "id": "make_steel",          "seconds": 20, "inputs": { "iron_ore": 10 }, "outputs": { "steel": 6 } },
+  { "id": "make_parts",          "seconds": 15, "inputs": { "steel": 4 }, "outputs": { "parts": 3 } },
+  { "id": "make_electronics",    "seconds": 15, "inputs": { "copper": 3, "rare_earths": 1 }, "outputs": { "electronics": 2 } },
+  { "id": "make_explosives",     "seconds": 20, "inputs": { "chemicals": 4 }, "outputs": { "explosives": 3 } },
+  { "id": "make_ammunition",     "seconds": 12, "inputs": { "steel": 2, "explosives": 1 }, "outputs": { "ammunition": 4 } },
+  { "id": "make_strike_drones",  "seconds": 30, "inputs": { "electronics": 2, "parts": 1, "explosives": 1 }, "outputs": { "strike_drones": 2 } }
+]

@@ -1,0 +1,6 @@
+* text=auto
+*.cs text
+*.json text
+*.tscn text eol=lf
+*.gdshader text eol=lf
+project.godot text eol=lf

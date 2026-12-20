@@ -1,0 +1,293 @@
+using System.Numerics;
+
+namespace LogRts.Sim;
+
+// Unit movement: flow fields for groups, steering around neighbors, and lane-keeping for trucks on roads.
+public sealed partial class BattleSim
+{
+    const float HashCell = 16, LaneOffset = 1.9f, ArriveDistance = 1.5f, DirectRange = 150;
+
+    public readonly FlowFieldCache Fields = new();
+
+    // Spatial hash: linked lists of unit indices per 16 m cell, rebuilt every tick.
+    int _hashSize;
+    int[] _hashHead = Array.Empty<int>(), _hashNext = Array.Empty<int>();
+    Vector2[] _push = Array.Empty<Vector2>();
+
+    void InitMovement()
+    {
+        _hashSize = (int)(Map.WorldSize / HashCell) + 1;
+        _hashHead = new int[_hashSize * _hashSize];
+    }
+
+    /// <summary>Heading 0 faces -Z (Godot's forward); positive turns left, matching rotation about +Y.</summary>
+    static Vector2 Direction(float heading) => new(-MathF.Sin(heading), -MathF.Cos(heading));
+    static float HeadingOf(Vector2 d) => MathF.Atan2(-d.X, -d.Y);
+    static Vector2 RightOf(Vector2 d) => new(-d.Y, d.X);
+
+    static float WrapAngle(float a)
+    {
+        while (a > MathF.PI) a -= MathF.Tau;
+        while (a < -MathF.PI) a += MathF.Tau;
+        return a;
+    }
+
+    /// <summary>Sends units to a point in a loose rectangular formation.</summary>
+    public string? MoveUnits(IReadOnlyList<int> unitIds, Vector2 target, int owner)
+    {
+        var units = new List<int>();
+        float radius = 0;
+        var center = Vector2.Zero;
+        foreach (int id in unitIds)
+        {
+            int i = UnitIndex(id);
+            if (i < 0 || State.Units[i].Owner != owner || Stats.Units[State.Units[i].Type].IsTruck) continue;
+            units.Add(i);
+            radius = MathF.Max(radius, Stats.Units[State.Units[i].Type].Radius);
+            center += State.Units[i].Pos;
+        }
+        if (units.Count == 0) return "Trucks follow convoy routes and can't be ordered directly";
+        int goal = Map.Nearest(Map.CellAt(target), 12, Map.Passable);
+        if (goal < 0) return "Units can't go there";
+        if (goal != Map.CellAt(target)) target = Map.Center(goal);
+
+        center /= units.Count;
+        var forward = target - center;
+        forward = forward.LengthSquared() < 1 ? new Vector2(0, -1) : Vector2.Normalize(forward);
+        var right = RightOf(forward);
+        float spacing = radius * 2 + 2.5f;
+        int columns = (int)MathF.Ceiling(MathF.Sqrt(units.Count * 1.5f));
+        int rows = (units.Count + columns - 1) / columns;
+
+        // Front row first. Positions on blocked ground are skipped and made up for in extra rows behind.
+        units.Sort((a, b) => Vector2.Dot(State.Units[b].Pos, forward).CompareTo(Vector2.Dot(State.Units[a].Pos, forward)));
+        int next = 0;
+        for (int row = 0; row < rows * 4 && next < units.Count; row++)
+        {
+            var slots = new List<Vector2>();
+            for (int c = 0; c < columns && next + slots.Count < units.Count; c++)
+            {
+                var p = target + forward * ((rows - 1) * 0.5f - row) * spacing + right * (c - (columns - 1) * 0.5f) * spacing;
+                if (Map.PassableAt(p) && Map.LineClear(target, p)) slots.Add(p);
+            }
+            var inRow = units.GetRange(next, slots.Count);
+            inRow.Sort((a, b) => Vector2.Dot(State.Units[a].Pos, right).CompareTo(Vector2.Dot(State.Units[b].Pos, right)));
+            for (int k = 0; k < slots.Count; k++) Order(inRow[k], slots[k]);
+            next += slots.Count;
+        }
+        for (; next < units.Count; next++) Order(units[next], target);
+        return null;
+
+        void Order(int i, Vector2 slot)
+        {
+            ref var u = ref State.Units[i];
+            u.Mode = UnitMode.Moving;
+            u.Slot = slot;
+            u.GoalCell = goal;
+            u.Stuck = 0;
+        }
+    }
+
+    public void StopUnits(IReadOnlyList<int> unitIds, int owner)
+    {
+        foreach (int id in unitIds)
+        {
+            int i = UnitIndex(id);
+            if (i >= 0 && State.Units[i].Owner == owner && State.Units[i].Mode == UnitMode.Moving) State.Units[i].Mode = UnitMode.Idle;
+        }
+    }
+
+    void BuildHash()
+    {
+        var units = State.Units;
+        int n = State.UnitCount;
+        if (_hashNext.Length < n) { _hashNext = new int[units.Length]; _push = new Vector2[units.Length]; }
+        Array.Fill(_hashHead, -1);
+        for (int i = 0; i < n; i++)
+        {
+            if (units[i].Mode == UnitMode.Docked) continue;
+            int h = (int)(units[i].Pos.Y / HashCell) * _hashSize + (int)(units[i].Pos.X / HashCell);
+            _hashNext[i] = _hashHead[h];
+            _hashHead[h] = i;
+        }
+    }
+
+    void TickMovement()
+    {
+        Fields.BeginTick();
+        BuildHash();
+        int n = State.UnitCount;
+        for (int i = 0; i < n; i++)
+        {
+            ref var u = ref State.Units[i];
+            _push[i] = Vector2.Zero;
+            u.PrevPos = u.Pos;
+            u.PrevHeading = u.Heading;
+            if (u.Mode == UnitMode.Docked) continue;
+            if (u.Mode == UnitMode.Road) StepRoad(ref u, i);
+            else StepOpen(ref u, i);
+        }
+        for (int i = 0; i < n; i++)
+            if (_push[i] != Vector2.Zero) TryMove(ref State.Units[i], _push[i]);
+    }
+
+    /// <summary>Moves a unit, sliding along blocked cells instead of entering them.</summary>
+    void TryMove(ref Unit u, Vector2 delta)
+    {
+        var p = u.Pos + delta;
+        // A unit already inside a blocked cell (a building was placed on it) may always move, so it can get out.
+        if (Map.PassableAt(p) || !Map.PassableAt(u.Pos)) { }
+        else if (Map.PassableAt(new Vector2(p.X, u.Pos.Y))) p.Y = u.Pos.Y;
+        else if (Map.PassableAt(new Vector2(u.Pos.X, p.Y))) p.X = u.Pos.X;
+        else return;
+        float max = Map.WorldSize - 1;
+        u.Pos = new Vector2(Math.Clamp(p.X, 1, max), Math.Clamp(p.Y, 1, max));
+    }
+
+    /// <summary>Where a moving unit should head right now; false when it has no way to go this tick.</summary>
+    bool FindHeading(ref Unit u, out Vector2 dir)
+    {
+        dir = default;
+        var toSlot = u.Slot - u.Pos;
+        float dist = toSlot.Length();
+        if (dist < ArriveDistance) { u.Mode = UnitMode.Idle; return false; }
+        int cell = Map.CellAt(u.Pos);
+        if (!Map.Passable(cell))
+        {
+            int exit = Map.Nearest(cell, 20, Map.Passable);
+            if (exit < 0) return false;
+            dir = Vector2.Normalize(Map.Center(exit) - u.Pos);
+            return true;
+        }
+        if (dist < DirectRange && Map.LineClear(u.Pos, u.Slot)) { dir = toSlot / dist; return true; }
+
+        if (Fields.Get(Map, u.GoalCell) is not { } field) return false; // waiting for the field to be built
+        if (!field.Reaches(cell)) { u.Mode = UnitMode.Idle; return false; }
+        if (cell == u.GoalCell) { dir = toSlot / dist; return true; }
+        // Aim for the farthest visible cell along the field, which rounds off the grid's zigzags.
+        int c1 = field.Next[cell], c2 = field.Next[c1], c4 = field.Next[field.Next[c2]], c8 = c4;
+        for (int k = 0; k < 4; k++) c8 = field.Next[c8];
+        int aim = Map.LineClear(u.Pos, Map.Center(c8)) ? c8 : Map.LineClear(u.Pos, Map.Center(c4)) ? c4 : Map.LineClear(u.Pos, Map.Center(c2)) ? c2 : c1;
+        var d = Map.Center(aim) - u.Pos;
+        dir = d.LengthSquared() < 0.01f ? toSlot / dist : Vector2.Normalize(d);
+        return true;
+    }
+
+    void StepOpen(ref Unit u, int index)
+    {
+        ref readonly var s = ref Stats.Units[u.Type];
+        if (u.Mode == UnitMode.Idle && !Map.PassableAt(u.Pos) && Map.Nearest(Map.CellAt(u.Pos), 20, Map.Passable) is >= 0 and var exit)
+        {
+            // Something was built on top of it: step aside.
+            u.Mode = UnitMode.Moving;
+            u.GoalCell = exit;
+            u.Slot = Map.Center(exit);
+            u.Stuck = 0;
+        }
+        var dir = Vector2.Zero;
+        bool moving = u.Mode == UnitMode.Moving && FindHeading(ref u, out dir);
+        var steer = Vector2.Zero;
+        var push = Vector2.Zero;
+        var right = RightOf(dir);
+
+        int hx = (int)(u.Pos.X / HashCell), hz = (int)(u.Pos.Y / HashCell);
+        for (int z = Math.Max(0, hz - 1); z <= Math.Min(_hashSize - 1, hz + 1); z++)
+            for (int x = Math.Max(0, hx - 1); x <= Math.Min(_hashSize - 1, hx + 1); x++)
+                for (int j = _hashHead[z * _hashSize + x]; j >= 0; j = _hashNext[j])
+                {
+                    if (j == index) continue;
+                    ref var o = ref State.Units[j];
+                    var d = o.Pos - u.Pos;
+                    float reach = s.Radius + Stats.Units[o.Type].Radius, look = reach + 8, dd = d.LengthSquared();
+                    if (dd > look * look) continue;
+                    float dist = MathF.Sqrt(dd);
+                    if (dist < reach)
+                    {
+                        // Exactly overlapping units still need a direction to part in.
+                        var away = dist > 0.01f ? -d / dist : Direction(index * 2.4f);
+                        // Trucks keep to their lane, so the other vehicle does all the yielding.
+                        push += away * (reach - dist) * (o.Mode == UnitMode.Road ? 0.9f : 0.45f);
+                    }
+                    if (!moving || Vector2.Dot(dir, d) <= 0) continue;
+                    float side = Vector2.Dot(right, d);
+                    if (MathF.Abs(side) > reach + 1) continue;
+                    bool sameWay = o.Speed > u.Speed * 0.7f && Vector2.Dot(Direction(o.Heading), dir) > 0.7f;
+                    float sign = MathF.Abs(side) < 0.1f ? 1 : MathF.Sign(side);
+                    steer -= right * sign * (1 - dist / look) * (sameWay ? 0.3f : 1.1f);
+                }
+
+        if (moving)
+        {
+            var wanted = dir + steer;
+            if (wanted.LengthSquared() > 0.01f) dir = Vector2.Normalize(wanted);
+            int cell = Map.CellAt(u.Pos);
+            float speed = s.Speed * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
+            float toSlot = Vector2.Distance(u.Pos, u.Slot);
+            speed = MathF.Min(speed, 1 + toSlot * 0.8f);
+            var before = u.Pos;
+            Advance(ref u, s, dir, speed);
+            // Give up when wedged: quickly if already near the destination, slowly otherwise.
+            if (Vector2.Distance(before, u.Pos) < 0.15f * speed * TickSeconds || (toSlot < 25 && Vector2.Distance(u.Pos, u.Slot) >= toSlot - 0.02f)) u.Stuck += TickSeconds;
+            else u.Stuck = MathF.Max(0, u.Stuck - TickSeconds * 0.5f);
+            if (u.Stuck > (toSlot < 25 ? 2f : 20f)) u.Mode = UnitMode.Idle;
+        }
+        else if (u.Speed > 0)
+        {
+            u.Speed = MathF.Max(0, u.Speed - s.Accel * 2 * TickSeconds);
+            TryMove(ref u, Direction(u.Heading) * u.Speed * TickSeconds);
+        }
+
+        float length = push.Length();
+        if (length > 1.2f) push *= 1.2f / length;
+        _push[index] = push;
+    }
+
+    /// <summary>Turns toward a direction and drives forward, slowing down for sharp turns.</summary>
+    void Advance(ref Unit u, in ResolvedStats.UnitStats s, Vector2 dir, float speed)
+    {
+        float turn = WrapAngle(HeadingOf(dir) - u.Heading), maxTurn = s.TurnRate * TickSeconds;
+        u.Heading = WrapAngle(u.Heading + Math.Clamp(turn, -maxTurn, maxTurn));
+        float target = speed * MathF.Max(0, MathF.Cos(turn));
+        float change = s.Accel * TickSeconds;
+        u.Speed += Math.Clamp(target - u.Speed, -change * 2.5f, change);
+        TryMove(ref u, Direction(u.Heading) * u.Speed * TickSeconds);
+    }
+
+    /// <summary>Center of the right-hand lane at a point of a road path.</summary>
+    Vector2 LanePoint(int[] path, int k)
+    {
+        var a = Map.Center(path[Math.Max(0, k - 1)]);
+        var b = Map.Center(path[Math.Min(path.Length - 1, k + 1)]);
+        var along = b - a;
+        return Map.Center(path[k]) + (along.LengthSquared() < 0.01f ? Vector2.Zero : RightOf(Vector2.Normalize(along)) * LaneOffset);
+    }
+
+    void StepRoad(ref Unit u, int index)
+    {
+        ref readonly var s = ref Stats.Units[u.Type];
+        if (u.Path == null || u.PathPos >= u.Path.Length) { u.Speed = 0; return; }
+        var target = LanePoint(u.Path, u.PathPos);
+        while (Vector2.DistanceSquared(u.Pos, target) < 5 * 5)
+        {
+            if (++u.PathPos >= u.Path.Length) return; // arrived; the convoy logic takes over
+            target = LanePoint(u.Path, u.PathPos);
+        }
+
+        var forward = Direction(u.Heading);
+        float speed = s.Speed;
+        int hx = (int)(u.Pos.X / HashCell), hz = (int)(u.Pos.Y / HashCell);
+        for (int z = Math.Max(0, hz - 1); z <= Math.Min(_hashSize - 1, hz + 1); z++)
+            for (int x = Math.Max(0, hx - 1); x <= Math.Min(_hashSize - 1, hx + 1); x++)
+                for (int j = _hashHead[z * _hashSize + x]; j >= 0; j = _hashNext[j])
+                {
+                    ref var o = ref State.Units[j];
+                    if (j == index || o.Mode != UnitMode.Road) continue;
+                    var d = o.Pos - u.Pos;
+                    float ahead = Vector2.Dot(d, forward);
+                    if (ahead <= 0.5f || ahead > 26 || MathF.Abs(Vector2.Dot(d, RightOf(forward))) > 2.4f || Vector2.Dot(Direction(o.Heading), forward) < 0.5f) continue;
+                    // Keep a truck length plus a gap behind the one in front.
+                    speed = MathF.Min(speed, MathF.Max(0, o.Speed + (ahead - 15) * 0.7f));
+                }
+        Advance(ref u, s, Vector2.Normalize(target - u.Pos), speed);
+    }
+}

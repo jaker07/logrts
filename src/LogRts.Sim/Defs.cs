@@ -1,0 +1,285 @@
+using System.Text.Json;
+
+namespace LogRts.Sim;
+
+/// <summary>Definitions loaded from game/data/*.json. Shared by the battle and (later) strategic layers.</summary>
+public sealed class GoodDef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Color { get; set; } = "#FFFFFF";
+}
+
+public sealed class RecipeDef
+{
+    public string Id { get; set; } = "";
+    public float Seconds { get; set; } = 10;
+    public string? Deposit { get; set; }
+    public Dictionary<string, float> Inputs { get; set; } = new();
+    public Dictionary<string, float> Outputs { get; set; } = new();
+}
+
+public sealed class HubDef
+{
+    /// <summary>Buildings within this distance (meters) join the hub's base network.</summary>
+    public float Radius { get; set; }
+    public float StoragePerGood { get; set; }
+    /// <summary>Goods per second the whole base network can move.</summary>
+    public float Throughput { get; set; } = 20;
+}
+
+public sealed class PowerDef
+{
+    /// <summary>"none", "built_in" or "diesel" today; solar and reactors are further values, not new code paths.</summary>
+    public string Source { get; set; } = "none";
+    public float Output { get; set; }
+    public float Use { get; set; }
+    public string? Fuel { get; set; }
+    public float FuelPerSecond { get; set; }
+}
+
+public sealed class BuildingDef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Footprint in map cells (width along X, depth along Z).</summary>
+    public int[] Size { get; set; } = { 2, 2 };
+    public float Height { get; set; } = 6;
+    public string Color { get; set; } = "#B5AEA2";
+    public bool Buildable { get; set; } = true;
+    public float BuildSeconds { get; set; } = 20;
+    public Dictionary<string, float> Cost { get; set; } = new();
+    public string? Recipe { get; set; }
+    /// <summary>Goods per second this building can exchange with its base network.</summary>
+    public float Throughput { get; set; } = 2;
+    public float ExtraStoragePerGood { get; set; }
+    public HubDef? Hub { get; set; }
+    public PowerDef Power { get; set; } = new();
+    public List<string> Produces { get; set; } = new();
+}
+
+public sealed class DriveDef
+{
+    /// <summary>"diesel", "hybrid" or "electric". Consumption starts in Phase 3; the data is declared now.</summary>
+    public string Type { get; set; } = "diesel";
+    public string Supply { get; set; } = "fuel";
+    public float Capacity { get; set; }
+    public float PerKm { get; set; }
+}
+
+public sealed class UnitDef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Role { get; set; } = "combat";
+    /// <summary>Width, height, length in meters.</summary>
+    public float[] Size { get; set; } = { 3, 3, 8 };
+    public float Speed { get; set; } = 10;
+    public float OffRoadFactor { get; set; } = 0.8f;
+    public float Accel { get; set; } = 4;
+    public float TurnRate { get; set; } = 2;
+    public float Cargo { get; set; }
+    public DriveDef Drive { get; set; } = new();
+    public float BuildSeconds { get; set; } = 15;
+    public Dictionary<string, float> Cost { get; set; } = new();
+}
+
+public sealed class ModifierDef
+{
+    /// <summary>"unit:&lt;id&gt;" or "building:&lt;id&gt;"; "*" as the id matches all.</summary>
+    public string Target { get; set; } = "";
+    public string Stat { get; set; } = "";
+    public float Multiply { get; set; } = 1;
+    public float Add { get; set; }
+}
+
+public sealed class TechDef
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public List<ModifierDef> Modifiers { get; set; } = new();
+}
+
+public sealed class RoadRules
+{
+    public Dictionary<string, float> Cost { get; set; } = new();
+    public float BridgeCostMultiplier { get; set; } = 4;
+    public float CellsPerSecond { get; set; } = 3;
+}
+
+public sealed class RulesDef
+{
+    public RoadRules Road { get; set; } = new();
+    public float BufferCycles { get; set; } = 3;
+    public float TruckLoadPerSecond { get; set; } = 5;
+    public float ConvoyMaxWaitSeconds { get; set; } = 45;
+}
+
+/// <summary>All definitions, validated, with string ids resolved to indices for use in the simulation.</summary>
+public sealed class GameData
+{
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow,
+    };
+
+    public List<GoodDef> Goods { get; }
+    public List<RecipeDef> Recipes { get; }
+    public List<BuildingDef> Buildings { get; }
+    public List<UnitDef> Units { get; }
+    public List<TechDef> Techs { get; }
+    public RulesDef Rules { get; }
+
+    readonly Dictionary<string, int> _good = new(), _building = new(), _unit = new();
+
+    GameData(List<GoodDef> goods, List<RecipeDef> recipes, List<BuildingDef> buildings, List<UnitDef> units,
+        List<TechDef> techs, RulesDef rules)
+    {
+        Goods = goods; Recipes = recipes; Buildings = buildings; Units = units; Techs = techs; Rules = rules;
+        for (int i = 0; i < goods.Count; i++) AddUnique(_good, goods[i].Id, i, "good");
+        for (int i = 0; i < buildings.Count; i++) AddUnique(_building, buildings[i].Id, i, "building");
+        for (int i = 0; i < units.Count; i++) AddUnique(_unit, units[i].Id, i, "unit");
+        Validate();
+    }
+
+    /// <param name="read">Returns the text of a data file by name, e.g. "goods.json".</param>
+    public static GameData Load(Func<string, string> read)
+    {
+        T Get<T>(string file)
+        {
+            try { return JsonSerializer.Deserialize<T>(read(file), Json) ?? throw new InvalidDataException("file is empty"); }
+            catch (JsonException e) { throw new InvalidDataException($"{file}: {e.Message}", e); }
+        }
+        return new GameData(Get<List<GoodDef>>("goods.json"), Get<List<RecipeDef>>("recipes.json"),
+            Get<List<BuildingDef>>("buildings.json"), Get<List<UnitDef>>("units.json"),
+            Get<List<TechDef>>("tech.json"), Get<RulesDef>("rules.json"));
+    }
+
+    public static GameData LoadFrom(string directory) => Load(f => File.ReadAllText(Path.Combine(directory, f)));
+
+    public int Good(string id) => Find(_good, id, "good");
+    public int Building(string id) => Find(_building, id, "building");
+    public int Unit(string id) => Find(_unit, id, "unit");
+    public RecipeDef Recipe(string id) => Recipes.Find(r => r.Id == id) ?? throw new InvalidDataException($"Unknown recipe '{id}'");
+
+    /// <summary>Turns {"steel": 5} into a dense per-good array.</summary>
+    public float[] Amounts(Dictionary<string, float> byId)
+    {
+        var a = new float[Goods.Count];
+        foreach (var (id, v) in byId) a[Good(id)] = v;
+        return a;
+    }
+
+    static void AddUnique(Dictionary<string, int> map, string id, int i, string kind)
+    {
+        if (string.IsNullOrEmpty(id) || !map.TryAdd(id, i)) throw new InvalidDataException($"Missing or duplicate {kind} id '{id}'");
+    }
+
+    static int Find(Dictionary<string, int> map, string id, string kind) =>
+        map.TryGetValue(id, out int i) ? i : throw new InvalidDataException($"Unknown {kind} '{id}'");
+
+    void Validate()
+    {
+        foreach (var r in Recipes)
+        {
+            Amounts(r.Inputs); Amounts(r.Outputs);
+            if (r.Deposit != null) Good(r.Deposit);
+            if (r.Seconds <= 0) throw new InvalidDataException($"Recipe '{r.Id}' needs seconds > 0");
+        }
+        foreach (var b in Buildings)
+        {
+            Amounts(b.Cost);
+            if (b.Size.Length != 2 || b.Size[0] < 1 || b.Size[1] < 1) throw new InvalidDataException($"Building '{b.Id}' needs size [w, h]");
+            if (b.Recipe != null) Recipe(b.Recipe);
+            if (b.Power.Fuel != null) Good(b.Power.Fuel);
+            foreach (var u in b.Produces) Unit(u);
+        }
+        foreach (var u in Units)
+        {
+            Amounts(u.Cost);
+            if (u.Size.Length != 3 || u.Speed <= 0) throw new InvalidDataException($"Unit '{u.Id}' needs size [w, h, l] and speed > 0");
+        }
+        Amounts(Rules.Road.Cost);
+    }
+}
+
+/// <summary>Base stats with tech modifiers applied. The simulation reads these, never the raw definitions.</summary>
+public sealed class ResolvedStats
+{
+    public struct UnitStats
+    {
+        public float Speed, OffRoadFactor, Accel, TurnRate, Radius, Cargo;
+        public bool IsTruck;
+    }
+
+    public struct BuildingStats
+    {
+        public float ProductionSpeed, Throughput, PowerOutput, PowerUse, FuelPerSecond, Storage, HubRadius, HubThroughput;
+        public int PowerFuel; // good index or -1
+        public RecipeDef? Recipe;
+        public float[] Inputs, Outputs, Cost;
+    }
+
+    public readonly UnitStats[] Units;
+    public readonly BuildingStats[] Buildings;
+    public readonly float[][] UnitCosts;
+
+    public ResolvedStats(GameData data, IEnumerable<string> techIds)
+    {
+        var mods = new List<ModifierDef>();
+        foreach (var id in techIds)
+            mods.AddRange((data.Techs.Find(t => t.Id == id) ?? throw new InvalidDataException($"Unknown tech '{id}'")).Modifiers);
+
+        float Apply(string kind, string id, string stat, float value)
+        {
+            float add = 0, mul = 1;
+            foreach (var m in mods)
+                if (m.Stat == stat && (m.Target == $"{kind}:{id}" || m.Target == $"{kind}:*")) { add += m.Add; mul *= m.Multiply; }
+            return (value + add) * mul;
+        }
+
+        Units = new UnitStats[data.Units.Count];
+        UnitCosts = new float[data.Units.Count][];
+        for (int i = 0; i < Units.Length; i++)
+        {
+            var d = data.Units[i];
+            Units[i] = new UnitStats
+            {
+                Speed = Apply("unit", d.Id, "speed", d.Speed),
+                OffRoadFactor = Apply("unit", d.Id, "offRoadFactor", d.OffRoadFactor),
+                Accel = Apply("unit", d.Id, "accel", d.Accel),
+                TurnRate = Apply("unit", d.Id, "turnRate", d.TurnRate),
+                Cargo = Apply("unit", d.Id, "cargo", d.Cargo),
+                Radius = (d.Size[0] + d.Size[2]) * 0.25f,
+                IsTruck = d.Cargo > 0,
+            };
+            UnitCosts[i] = data.Amounts(d.Cost);
+        }
+
+        Buildings = new BuildingStats[data.Buildings.Count];
+        for (int i = 0; i < Buildings.Length; i++)
+        {
+            var d = data.Buildings[i];
+            var recipe = d.Recipe == null ? null : data.Recipe(d.Recipe);
+            Buildings[i] = new BuildingStats
+            {
+                ProductionSpeed = Apply("building", d.Id, "productionSpeed", 1),
+                Throughput = Apply("building", d.Id, "throughput", d.Throughput),
+                PowerOutput = Apply("building", d.Id, "powerOutput", d.Power.Output),
+                PowerUse = Apply("building", d.Id, "powerUse", d.Power.Use),
+                FuelPerSecond = Apply("building", d.Id, "fuelPerSecond", d.Power.FuelPerSecond),
+                PowerFuel = d.Power.Fuel == null ? -1 : data.Good(d.Power.Fuel),
+                Storage = Apply("building", d.Id, "storage", d.Hub?.StoragePerGood ?? d.ExtraStoragePerGood),
+                HubRadius = d.Hub?.Radius ?? 0,
+                HubThroughput = d.Hub?.Throughput ?? 0,
+                Recipe = recipe,
+                Inputs = data.Amounts(recipe?.Inputs ?? new()),
+                Outputs = data.Amounts(recipe?.Outputs ?? new()),
+                Cost = data.Amounts(d.Cost),
+            };
+        }
+    }
+}

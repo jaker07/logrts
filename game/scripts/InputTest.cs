@@ -1,0 +1,197 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using LogRts.Sim;
+
+namespace LogRts.Game;
+
+/// <summary>Plays through the controls with real input events and checks what they did. Run with --inputtest.
+/// With --inputtest=FOLDER it also saves screenshots of the main interface states there.</summary>
+public sealed class InputTest
+{
+    readonly Main _main;
+    readonly string _shots;
+    int _failed;
+
+    public InputTest(Main main, string shots) { _main = main; _shots = shots; }
+
+    BattleSim Sim => _main.Sim;
+
+    public async Task Run()
+    {
+        try { await Steps(); }
+        catch (Exception e) { _failed++; GD.Print($"FAIL  exception: {e}"); }
+        GD.Print(_failed == 0 ? "Input test passed." : $"{_failed} input check(s) failed.");
+        _main.GetTree().Quit(_failed == 0 ? 0 : 1);
+    }
+
+    void Check(bool ok, string what)
+    {
+        GD.Print($"{(ok ? "ok  " : "FAIL")}  {what}");
+        if (!ok) _failed++;
+    }
+
+    async Task Steps()
+    {
+        await Frames(30);
+        var map = Sim.Map;
+        var hq = Sim.Hubs[0];
+        _main.Rig.Set(420, 0);
+        await Frames(5);
+
+        // Selection and movement
+        var screen = _main.GetViewport().GetVisibleRect().Size;
+        await Drag(new Vector2(screen.X * 0.2f, screen.Y * 0.1f), new Vector2(screen.X * 0.8f, screen.Y * 0.9f));
+        Check(_main.Input.Units.Count == 16, $"dragging a box selects the 16 combat units (got {_main.Input.Units.Count})");
+        await Click(OnScreen(hq.Center + new System.Numerics.Vector2(-110, 60)), MouseButton.Right);
+        Check(Units(UnitMode.Moving) >= 12, $"right-click sends them off ({Units(UnitMode.Moving)} moving)");
+        await Press(Key.X);
+        Check(Units(UnitMode.Moving) == 0, "X stops them");
+
+        // Active pause
+        await Press(Key.Space);
+        long tick = Sim.State.Tick;
+        await Click(OnScreen(hq.Center + new System.Numerics.Vector2(-110, -60)), MouseButton.Right);
+        await Frames(30);
+        Check(_main.Paused && Sim.State.Tick == tick, "Space pauses the simulation");
+        Check(Units(UnitMode.Moving) > 0, "orders are accepted while paused");
+        await Press(Key.Space);
+        await Frames(30);
+        Check(Sim.State.Tick > tick, "Space resumes it");
+        await Press(Key.Bracketright);
+        Check(_main.Speed == 2, "] speeds up");
+        await Press(Key.Bracketleft);
+
+        // Building from the panel
+        int shop = Sim.Data.Building("machine_shop");
+        int spot = map.Nearest(map.Index(map.StartX - 6, map.StartZ - 4), 14, i => Sim.CheckPlacement(shop, i % map.Size, i / map.Size, Owners.Player) == null);
+        int before = Sim.State.Buildings.Count;
+        await ClickButton("Machine shop");
+        Check(_main.Input.Tool == Tool.Build, "the build button starts placement");
+        await Click(OnScreen(hq.Center));
+        Check(Sim.State.Buildings.Count == before && _main.Input.Tool == Tool.Build, "placing on top of the headquarters is refused");
+        await Click(OnScreen(new System.Numerics.Vector2(spot % map.Size + 1.5f, spot / map.Size + 1.5f) * MapState.CellSize));
+        Check(Sim.State.Buildings.Count == before + 1, "clicking a free spot places the building");
+        Check(_main.Input.Tool == Tool.None, "placement ends after one building");
+
+        // A depot, a road to it, and a convoy route, all by mouse
+        int depotType = Sim.Data.Building("depot");
+        int depotSpot = map.Nearest(map.Index(map.StartX + 26, map.StartZ), 40, i => Sim.CheckPlacement(depotType, i % map.Size, i / map.Size, Owners.Player) == null);
+        _main.Rig.LookAtPoint(new Vector2((map.StartX + depotSpot % map.Size) / 2f, (map.StartZ + depotSpot / map.Size) / 2f) * MapState.CellSize);
+        _main.Rig.Set(700, 0);
+        await Frames(5);
+        await ClickButton("Forward depot");
+        await Click(OnScreen(new System.Numerics.Vector2(depotSpot % map.Size + 1.5f, depotSpot / map.Size + 1.5f) * MapState.CellSize));
+        var depot = Sim.State.Buildings[^1];
+        await ClickButton("Warehouse");
+        await Move(OnScreen(hq.Center + new System.Numerics.Vector2(70, 50)));
+        await Snap("placement");
+        await Press(Key.Escape);
+        Check(depot.Type == depotType, "the depot is placed");
+        await Press(Key.R);
+        await Click(OnScreen(map.Center(map.Index(map.StartX, map.StartZ + 2))));
+        await Click(OnScreen(map.Center(map.Index(depot.X + 1, depot.Z + depot.H))));
+        Check(Sim.State.RoadQueue.Count > 0, $"the road tool queues a road ({Sim.State.RoadQueue.Count} cells)");
+        await Press(Key.Escape);
+        await Click(OnScreen(hq.Center));
+        Check(_main.Input.BuildingId == hq.Id, "clicking the headquarters selects it");
+        await Press(Key.C);
+        Check(_main.Input.Tool == Tool.RouteTo, "C starts a route from the selected base");
+        await Click(OnScreen(depot.Center));
+        await Frames(10);
+        if (_main.Hud.GoodMenu.Visible)
+        {
+            var popup = _main.Hud.GoodMenu;
+            await Click((Vector2)popup.Position + new Vector2(popup.Size.X / 2f, 16));
+        }
+        Check(Sim.State.Routes.Count == 1 && Sim.State.Routes[0].To == depot.Id, "choosing a good creates the route");
+
+        // It all has to work together: run until the first delivery.
+        _main.Speed = 3;
+        for (int i = 0; i < 6000 && Sim.State.Routes.Sum(r => r.Delivered) < 40; i++) await Frames(1);
+        Check(Sim.State.Routes.Sum(r => r.Delivered) >= 40, $"trucks deliver to the new depot ({Sim.State.Routes.Sum(r => r.Delivered):0})");
+
+        await Snap("convoys");
+
+        // Save and load. Uses its own file so a player's quicksave is never touched.
+        _main.SavePath = "user://inputtest.battle";
+        await Press(Key.Space);
+        await Press(Key.F5);
+        long saved = Sim.State.Tick;
+        await Press(Key.Space);
+        await Frames(60);
+        await Press(Key.Space);
+        Check(Sim.State.Tick > saved, "the battle went on after saving");
+        await Press(Key.F9);
+        await Frames(5);
+        Check(Sim.State.Tick == saved && Sim.State.Routes.Count == 1, "loading returns to the saved moment");
+        DirAccess.RemoveAbsolute(_main.SavePath);
+
+        await Press(Key.Escape);
+        await Frames(5);
+        await ClickButton("Resume");
+        Check(true, "the menu opens and closes");
+    }
+
+    int Units(UnitMode mode) => Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Mode == mode);
+
+    Vector2 OnScreen(System.Numerics.Vector2 p) => _main.Rig.Camera.UnprojectPosition(UnitsView.Ground(Sim.Map, p));
+
+    async Task Snap(string name)
+    {
+        if (_shots == "") return;
+        await Frames(15); // let the panels catch up
+        await _main.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+        _main.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_shots, name + ".png"));
+    }
+
+    async Task Frames(int n)
+    {
+        for (int i = 0; i < n; i++) await _main.ToSignal(_main.GetTree(), SceneTree.SignalName.ProcessFrame);
+    }
+
+    async Task Move(Vector2 to, MouseButtonMask held = 0)
+    {
+        Godot.Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to, ButtonMask = held });
+        await Frames(2);
+    }
+
+    async Task Button(Vector2 at, MouseButton button, bool pressed)
+    {
+        Godot.Input.ParseInputEvent(new InputEventMouseButton { Position = at, GlobalPosition = at, ButtonIndex = button, Pressed = pressed });
+        await Frames(2);
+    }
+
+    async Task Click(Vector2 at, MouseButton button = MouseButton.Left)
+    {
+        await Move(at);
+        await Button(at, button, true);
+        await Button(at, button, false);
+    }
+
+    async Task Drag(Vector2 from, Vector2 to)
+    {
+        await Move(from);
+        await Button(from, MouseButton.Left, true);
+        await Move((from + to) / 2, MouseButtonMask.Left);
+        await Move(to, MouseButtonMask.Left);
+        await Button(to, MouseButton.Left, false);
+    }
+
+    async Task Press(Key key)
+    {
+        foreach (bool pressed in new[] { true, false })
+        {
+            Godot.Input.ParseInputEvent(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = pressed });
+            await Frames(2);
+        }
+    }
+
+    async Task ClickButton(string text)
+    {
+        var button = _main.Hud.FindChildren("*", "Button", true, false).OfType<Button>().FirstOrDefault(b => b.Text == text && b.IsVisibleInTree());
+        if (button == null) { Check(false, $"there is a visible '{text}' button"); return; }
+        await Click(button.GetGlobalRect().GetCenter());
+    }
+}

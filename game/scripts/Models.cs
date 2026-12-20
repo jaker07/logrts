@@ -1,0 +1,193 @@
+using System.Collections.Generic;
+using Godot;
+using LogRts.Sim;
+
+namespace LogRts.Game;
+
+/// <summary>Builds the gray-box placeholder meshes out of boxes and cylinders. Replaced by real models in Phase 2.</summary>
+public sealed class MeshBuilder
+{
+    readonly List<Vector3> _vertices = new(), _normals = new();
+    readonly List<Color> _colors = new();
+    readonly List<int> _indices = new();
+
+    /// <param name="y">Height of the box's underside.</param>
+    /// <param name="team">How much of the team color shows, 0..1.</param>
+    public MeshBuilder Box(float x, float y, float z, float w, float h, float d, string color, float team = 0)
+    {
+        var c = Palette.Linear(color, team);
+        var min = new Vector3(x - w / 2, y, z - d / 2);
+        var size = new Vector3(w, h, d);
+        foreach (var n in new[] { Vector3.Right, Vector3.Left, Vector3.Up, Vector3.Forward, Vector3.Back })
+        {
+            var u = n.Y != 0 ? Vector3.Right : Vector3.Up;
+            var v = n.Cross(u);
+            var center = min + size / 2 + n * size / 2;
+            Quad(center, u * size / 2, v * size / 2, n, c);
+        }
+        return this;
+    }
+
+    void Quad(Vector3 center, Vector3 u, Vector3 v, Vector3 n, Color c)
+    {
+        int i = _vertices.Count;
+        _vertices.AddRange(new[] { center - u - v, center + u - v, center + u + v, center - u + v });
+        for (int k = 0; k < 4; k++) { _normals.Add(n); _colors.Add(c); }
+        _indices.AddRange(new[] { i, i + 2, i + 1, i, i + 3, i + 2 }); // Godot front faces wind clockwise
+    }
+
+    /// <summary>Upright cylinder or cone (top radius 0).</summary>
+    public MeshBuilder Cylinder(float x, float y, float z, float bottom, float top, float h, string color, int sides = 10, float team = 0)
+    {
+        var c = Palette.Linear(color, team);
+        for (int k = 0; k < sides; k++)
+        {
+            float a0 = Mathf.Tau * k / sides, a1 = Mathf.Tau * (k + 1) / sides;
+            Vector3 d0 = new(Mathf.Cos(a0), 0, Mathf.Sin(a0)), d1 = new(Mathf.Cos(a1), 0, Mathf.Sin(a1));
+            Vector3 o = new(x, y, z), up = Vector3.Up * h;
+            int i = _vertices.Count;
+            _vertices.AddRange(new[] { o + d0 * bottom, o + d1 * bottom, o + up + d1 * top, o + up + d0 * top, o + up, o + up + d0 * top, o + up + d1 * top });
+            float slope = (bottom - top) / h;
+            Vector3 n0 = (d0 + Vector3.Up * slope).Normalized(), n1 = (d1 + Vector3.Up * slope).Normalized();
+            _normals.AddRange(new[] { n0, n1, n1, n0, Vector3.Up, Vector3.Up, Vector3.Up });
+            for (int j = 0; j < 7; j++) _colors.Add(c);
+            _indices.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3, i + 4, i + 5, i + 6 });
+        }
+        return this;
+    }
+
+    public ArrayMesh Build(Material material)
+    {
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = _vertices.ToArray();
+        arrays[(int)Mesh.ArrayType.Normal] = _normals.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = _colors.ToArray();
+        arrays[(int)Mesh.ArrayType.Index] = _indices.ToArray();
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.SurfaceSetMaterial(0, material);
+        return mesh;
+    }
+}
+
+public static class Palette
+{
+    // Style guide section 4
+    public const string Paint = "#6B6E5A", Trim = "#2E3033", Concrete = "#B5AEA2", Roof = "#7C7F82", Hazard = "#C9A43A", Metal = "#8A8D91";
+    public static readonly Color Player = Color.FromHtml("#2F80ED"), Enemy = Color.FromHtml("#E5484D");
+
+    public static Color Team(int owner) => owner == Owners.Enemy ? Enemy : Player;
+
+    public static Color Linear(string html, float alpha = 1)
+    {
+        var c = Color.FromHtml(html).SrgbToLinear();
+        c.A = alpha;
+        return c;
+    }
+}
+
+public static class Models
+{
+    static readonly Shader Shader = GD.Load<Shader>("res://shaders/model.gdshader");
+
+    /// <summary>For MultiMeshes: the team color comes from each instance's custom data.</summary>
+    public static readonly ShaderMaterial Instanced = new() { Shader = Shader };
+
+    static readonly Dictionary<int, ShaderMaterial> Owned = new();
+    static readonly Dictionary<(string, int), ArrayMesh> Buildings = new();
+
+    static ShaderMaterial OwnedMaterial(int owner)
+    {
+        if (Owned.TryGetValue(owner, out var m)) return m;
+        m = new ShaderMaterial { Shader = Shader };
+        m.SetShaderParameter("instanced", false);
+        m.SetShaderParameter("team_color", Palette.Team(owner));
+        return Owned[owner] = m;
+    }
+
+    public static ArrayMesh Unit(UnitDef def)
+    {
+        float w = def.Size[0], h = def.Size[1], l = def.Size[2];
+        var b = new MeshBuilder();
+        switch (def.Id)
+        {
+            case "cargo_truck":
+                b.Box(0, 0.3f, 0, w * 0.85f, 1.0f, l, Palette.Trim)
+                    .Box(0, 1.1f, -l * 0.36f, w, h - 1.1f, l * 0.26f, Palette.Paint)
+                    .Box(0, h, -l * 0.36f, w * 0.8f, 0.15f, l * 0.2f, Palette.Paint, 1)
+                    .Box(0, 1.3f, l * 0.14f, w, 0.35f, l * 0.70f, Palette.Paint);
+                break;
+            case "main_battle_tank":
+                b.Box(-w * 0.38f, 0.1f, 0, w * 0.24f, 1.3f, l * 0.82f, Palette.Trim)
+                    .Box(w * 0.38f, 0.1f, 0, w * 0.24f, 1.3f, l * 0.82f, Palette.Trim)
+                    .Box(0, 0.6f, 0, w * 0.96f, 1.2f, l * 0.78f, Palette.Paint)
+                    .Box(0, 1.8f, l * 0.05f, w * 0.66f, 1.1f, l * 0.42f, Palette.Paint)
+                    .Box(0, 2.9f, l * 0.10f, w * 0.5f, 0.12f, l * 0.22f, Palette.Paint, 1)
+                    .Box(0, 2.2f, -l * 0.36f, 0.42f, 0.42f, l * 0.46f, Palette.Trim);
+                break;
+            case "recon_vehicle":
+                for (int i = 0; i < 3; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.32f - 0.32f * i), w * 0.18f, 1.3f, 1.5f, Palette.Trim).Box(w * 0.42f, 0, l * (0.32f - 0.32f * i), w * 0.18f, 1.3f, 1.5f, Palette.Trim);
+                b.Box(0, 0.7f, 0, w * 0.9f, 1.3f, l, Palette.Paint)
+                    .Box(0, 2.0f, l * 0.22f, w * 0.75f, 0.14f, l * 0.38f, Palette.Paint, 1)
+                    .Box(0, 2.0f, -l * 0.08f, w * 0.45f, 0.8f, 1.8f, Palette.Paint)
+                    .Box(0, 2.3f, -l * 0.30f, 0.25f, 0.25f, 2.4f, Palette.Trim)
+                    .Box(w * 0.3f, 2.0f, l * 0.42f, 0.2f, 2.0f, 0.2f, Palette.Trim);
+                break;
+            default:
+                b.Box(-w * 0.4f, 0, 0, w * 0.22f, 0.8f, l, Palette.Trim).Box(w * 0.4f, 0, 0, w * 0.22f, 0.8f, l, Palette.Trim)
+                    .Box(0, 0.35f, 0, w * 0.7f, 0.7f, l * 0.9f, Palette.Paint)
+                    .Box(0, 1.05f, l * 0.15f, w * 0.7f, 0.12f, l * 0.5f, Palette.Paint, 1)
+                    .Box(0, 1.05f, -l * 0.18f, 0.7f, h - 1.05f, 0.9f, Palette.Trim);
+                break;
+        }
+        return b.Build(Instanced);
+    }
+
+    public static ArrayMesh Building(BuildingDef def, GameData data, int owner)
+    {
+        if (Buildings.TryGetValue((def.Id, owner), out var cached)) return cached;
+        const float cell = MapState.CellSize;
+        float w = def.Size[0] * cell, d = def.Size[1] * cell, h = def.Height;
+        // The pad reaches below ground so it never floats on a slope.
+        var b = new MeshBuilder().Box(0, -2, 0, w - 0.6f, 2.35f, d - 0.6f, "#8E8A80");
+        switch (def.Id)
+        {
+            case "oil_well":
+                b.Box(0, 0.3f, 0, 5, 1.5f, 5, Palette.Trim).Cylinder(0, 1.8f, 0, 2.2f, 0.4f, h, def.Color, 4)
+                    .Box(0, h + 1.5f, 0, 1.6f, 0.8f, 1.6f, Palette.Hazard).Box(w * 0.28f, 0.3f, w * 0.28f, 4, 2.5f, 4, def.Color).Box(w * 0.28f, 2.8f, w * 0.28f, 3, 0.2f, 3, def.Color, 1);
+                break;
+            case "refinery":
+                b.Box(-w * 0.22f, 0.3f, 0, w * 0.42f, h * 0.45f, d * 0.7f, def.Color).Box(-w * 0.22f, h * 0.45f + 0.3f, 0, w * 0.3f, 0.3f, d * 0.4f, def.Color, 1)
+                    .Cylinder(w * 0.18f, 0.3f, -d * 0.2f, 3.8f, 3.8f, h * 0.5f, Palette.Metal, 14).Cylinder(w * 0.18f, 0.3f, d * 0.22f, 3.8f, 3.8f, h * 0.5f, Palette.Metal, 14)
+                    .Cylinder(w * 0.38f, 0.3f, 0, 0.9f, 0.7f, h + 3, Palette.Trim, 8);
+                break;
+            case "depot" or "entry_point":
+                b.Box(0, 0.3f, -d * 0.28f, w * 0.8f, h, d * 0.3f, def.Color).Box(0, h + 0.3f, -d * 0.28f, w * 0.7f, 0.25f, d * 0.2f, def.Color, 1);
+                for (int i = 0; i < 4; i++) b.Box(w * (-0.3f + 0.2f * i), 0.3f, d * 0.2f, 3, 2.4f, 6, i % 2 == 0 ? Palette.Roof : Palette.Hazard);
+                break;
+            case "headquarters":
+                b.Box(0, 0.3f, 0, w * 0.75f, h * 0.55f, d * 0.75f, def.Color).Box(0, h * 0.55f, 0, w * 0.5f, h * 0.45f, d * 0.5f, def.Color)
+                    .Box(0, h, 0, w * 0.4f, 0.3f, d * 0.4f, def.Color, 1).Box(w * 0.18f, h, d * 0.18f, 0.5f, 9, 0.5f, Palette.Trim).Box(-w * 0.3f, h * 0.55f + 0.3f, d * 0.3f, 3, 1.5f, 3, Palette.Roof);
+                break;
+            default:
+                b.Box(0, 0.3f, 0, w * 0.82f, h * 0.72f, d * 0.78f, def.Color).Box(0, h * 0.72f + 0.3f, 0, w * 0.78f, 0.35f, d * 0.74f, Palette.Roof)
+                    .Box(-w * 0.2f, h * 0.72f + 0.6f, 0, w * 0.24f, 0.3f, d * 0.5f, def.Color, 1)
+                    .Box(w * 0.18f, h * 0.72f + 0.6f, -d * 0.15f, 3.5f, h * 0.2f, 3.5f, Palette.Metal);
+                if (def.Id is "steel_mill" or "chemical_plant" or "diesel_generator")
+                    b.Cylinder(w * 0.28f, 0.3f, d * 0.22f, 1.1f, 0.8f, h + 4, Palette.Trim, 8);
+                break;
+        }
+        // Loading bays in the colors of what goes in (front left) and comes out (front right).
+        if (def.Recipe != null)
+        {
+            var recipe = data.Recipe(def.Recipe);
+            float x = -w * 0.36f;
+            foreach (string id in recipe.Inputs.Keys) { b.Box(x, 0.36f, d * 0.44f, 2.4f, 0.12f, 2.2f, data.Goods[data.Good(id)].Color); x += 2.8f; }
+            x = w * 0.36f;
+            foreach (string id in recipe.Outputs.Keys) { b.Box(x, 0.36f, d * 0.44f, 2.4f, 0.12f, 2.2f, data.Goods[data.Good(id)].Color); x -= 2.8f; }
+        }
+        return Buildings[(def.Id, owner)] = b.Build(OwnedMaterial(owner));
+    }
+}

@@ -2,4 +2,45 @@
 
 A single-player, modern-military strategy game for Windows: real-time battles inside a turn-based strategic campaign, focused on supply, production, and logistics. Built with Godot 4.8 (C#).
 
-Status: pre-production. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, and [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction.
+Status: Phase 1, a gray-box battle prototype with placeholder graphics. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, and [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction.
+
+## Running it
+
+Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-4.8\` next to this folder (`nuget.config` and `run.ps1` point there).
+
+```powershell
+.\run.ps1
+```
+
+## Controls
+
+| Input | Action |
+|---|---|
+| WASD or arrows, middle mouse drag | Move the camera |
+| Q / E, mouse wheel | Rotate, zoom |
+| Left click or drag, right click, X | Select, move, stop |
+| Space, `[` and `]` | Pause (orders still work), slower and faster |
+| R, C | Build a road, create a convoy route |
+| Delete | Demolish the selected building |
+| F5, F9, F3 | Save, load, performance display |
+| Esc | Cancel the current tool, or open the menu |
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/LogRts.Sim` | The battle simulation: plain C#, no Godot, runs headless |
+| `src/LogRts.SimTests` | Simulation tests and the headless benchmark |
+| `game` | The Godot project: views, input, and interface |
+| `game/data` | Goods, recipes, buildings, units, tech, rules, and battle setups |
+
+## Testing
+
+| Command | What it does |
+|---|---|
+| `dotnet run --project src/LogRts.SimTests` | Simulation tests |
+| `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
+| `.\run.ps1 --inputtest` | Plays through the controls with real input events |
+| `.\run.ps1 --setup=stress_1000 --bench=30` | 1,000-unit benchmark with graphics |
+
+More launch options are listed in `game/scripts/Automation.cs`.

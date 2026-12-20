@@ -1,0 +1,26 @@
+{
+  "id": "sandbox",
+  "name": "Buildup sandbox",
+  "operation": "buildup",
+  "region": {
+    "seed": 4207, "size": 256, "terrain": "industrial_mixed", "urbanization": 0.5, "hilliness": 0.5, "water": 0.5,
+    "deposits": [
+      { "good": "crude_oil", "amount": 12000 }, { "good": "iron_ore", "amount": 12000 }, { "good": "copper", "amount": 9000 },
+      { "good": "rare_earths", "amount": 5000 }, { "good": "crude_oil", "amount": 8000 }, { "good": "iron_ore", "amount": 9000 }
+    ],
+    "entryPoints": [ { "id": "west_road", "kind": "road", "edge": "west" }, { "id": "south_rail", "kind": "rail", "edge": "south" } ]
+  },
+  "forces": [
+    { "owner": 1, "unit": "cargo_truck", "count": 8 },
+    { "owner": 1, "unit": "main_battle_tank", "count": 6 },
+    { "owner": 1, "unit": "recon_vehicle", "count": 4 },
+    { "owner": 1, "unit": "armed_robot", "count": 6 }
+  ],
+  "startingGoods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 60 },
+  "strategicSupply": [
+    { "entryPoint": "west_road", "good": "steel", "perMinute": 20 },
+    { "entryPoint": "west_road", "good": "fuel", "perMinute": 20 },
+    { "entryPoint": "south_rail", "good": "parts", "perMinute": 15 }
+  ],
+  "tech": []
+}

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(SimTfm)' != ''">$(SimTfm)</TargetFramework>
+    <TargetFramework Condition="'$(SimTfm)' == ''">net10.0</TargetFramework>
+    <RootNamespace>LogRts.Sim</RootNamespace>
+    <!-- Optimized even in Debug: the stress test has to be meaningful when run from the editor. -->
+    <Optimize>true</Optimize>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
