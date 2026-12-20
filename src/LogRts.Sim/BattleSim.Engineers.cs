@@ -3,7 +3,7 @@ using System.Numerics;
 namespace LogRts.Sim;
 
 // Nothing gets built without an engineering vehicle beside it. A free one takes the oldest site nobody is working
-// on; the player can send more to the same site, which goes up faster for each.
+// on (one in a company stays with it until told otherwise); the player can send more to the same site, which goes up faster for each.
 public sealed partial class BattleSim
 {
     /// <summary>The build job of an engineer working on the road queue.</summary>
@@ -92,6 +92,9 @@ public sealed partial class BattleSim
             var away = u.Pos - at;
             at += (away.LengthSquared() < 1 ? new Vector2(0, 1) : Vector2.Normalize(away)) * 6;
         }
+        u.Pace = 0;
+        u.March = 0;
+        u.Arrayed = false;
         Chase(ref u, at);
     }
 
@@ -122,7 +125,7 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             if (u.BuildJob == job) return;
-            if (u.Owner != Owners.Player || u.BuildJob != 0 || u.Mode != UnitMode.Idle || orderedAs < u.HeldBefore || !IsEngineer(u)) continue;
+            if (u.Owner != Owners.Player || u.BuildJob != 0 || u.Company != 0 || u.Mode != UnitMode.Idle || orderedAs < u.HeldBefore || !IsEngineer(u)) continue;
             float d = Vector2.DistanceSquared(u.Pos, at);
             if (d < bestD) { best = i; bestD = d; }
         }

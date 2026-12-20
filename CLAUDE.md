@@ -30,3 +30,24 @@ If code and docs disagree, raise it with the user; update the docs when a design
   models; every other unit and building, including new ones, uses a gray-box model.
 - Unit and faction designs are original. Never name real vehicles in generation prompts, and
   never copy content (names, units, art, maps) from existing games.
+
+## Testing
+
+Run what the change can break, not everything every time.
+
+- While working: `dotnet run --project src/LogRts.SimTests -- <name> <name>` (tests whose names
+  contain any of those). Before reporting: the whole set, which runs in parallel.
+- In-game test: `.\run.ps1 --inputtest --only=<section>+<section>` for the parts of the interface
+  that changed (controls, base, combat, operation, engineers, companies). Run all sections before
+  a commit or when input handling, `Main` or the HUD's shared parts changed.
+- Screenshots (`--inputtest=<folder>`) only when there is something new to look at; with them the
+  test also plays slow steps that exist just to be photographed.
+- `-- bench` only after changes to movement, combat, convoys or anything done every tick.
+- New in-game checks are for input and interface; game rules go in the headless tests. Prefer
+  adding to a section's existing battle over starting another, and remove checks that another
+  test already covers.
+- Every new feature comes with its tests written this way; the steps are at the top of
+  `src/LogRts.SimTests/Tests.cs` (`// Adding a test`) and of `game/scripts/InputTest.cs`.
+- If the whole run gets noticeably slower (sim tests over 20 s, in-game over 1 minute without
+  screenshots), find out why before adding more.
+

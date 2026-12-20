@@ -1,0 +1,104 @@
+using System.Numerics;
+
+namespace LogRts.Sim;
+
+// A company is just the units that carry its number: it exists as long as one of them does.
+public sealed partial class BattleSim
+{
+    public const int MaxCompanies = 10;
+
+    bool CanJoinCompany(in Unit u, int owner) => u.Owner == owner && !Stats.Units[u.Type].IsTruck;
+
+    /// <summary>How many of a type one company may have.</summary>
+    public int CompanyLimit(int type) => Data.Units[type].Role switch { "command" => 1, "tanker" or "ammo" => 3, _ => int.MaxValue };
+
+    bool HasRoom(int number, int type, int owner) =>
+        CompanyMembers(number, owner).Count(id => State.Units[UnitIndex(id)].Type == type) < CompanyLimit(type);
+
+    public List<int> CompanyMembers(int number, int owner)
+    {
+        var ids = new List<int>();
+        for (int i = 0; i < State.UnitCount; i++)
+            if (State.Units[i].Company == number && State.Units[i].Owner == owner) ids.Add(State.Units[i].Id);
+        return ids;
+    }
+
+    /// <summary>Makes the given units a company, replacing whoever had the number. False if none of them can be in one.</summary>
+    public bool FormCompany(int number, IReadOnlyList<int> unitIds, int owner)
+    {
+        if (number < 1 || number > MaxCompanies) return false;
+        var joining = unitIds.Select(UnitIndex).Where(i => i >= 0 && CanJoinCompany(State.Units[i], owner)).ToList();
+        if (joining.Count == 0) return false;
+        Disband(number, owner);
+        // Vehicles over a type's limit are left out.
+        foreach (int i in joining)
+            if (HasRoom(number, State.Units[i].Type, owner)) State.Units[i].Company = number;
+        return true;
+    }
+
+    public void Disband(int number, int owner)
+    {
+        foreach (int id in CompanyMembers(number, owner)) RemoveFromCompany(id, owner);
+    }
+
+    public void RemoveFromCompany(int unitId, int owner)
+    {
+        if (UnitIndex(unitId) is >= 0 and var i && State.Units[i].Owner == owner) State.Units[i].Company = 0;
+    }
+
+    /// <summary>Where a company is headed if it is on the move, and otherwise where it is.</summary>
+    Vector2 CompanyPoint(List<int> members)
+    {
+        var units = members.Select(id => State.Units[UnitIndex(id)]).ToList();
+        var moving = units.Where(u => u.Mode == UnitMode.Moving).ToList();
+        var points = moving.Count > 0 ? moving.Select(u => u.Slot).ToList() : units.Select(u => u.Pos).ToList();
+        return points.Aggregate(Vector2.Zero, (a, b) => a + b) / points.Count;
+    }
+
+    /// <summary>The closest vehicle of a type that is in no company and can take orders, or 0 if there is none.</summary>
+    public int NearestUnassigned(int number, int type, int owner)
+    {
+        var members = CompanyMembers(number, owner);
+        if (members.Count == 0 || !HasRoom(number, type, owner)) return 0;
+        var at = CompanyPoint(members);
+        int best = 0;
+        float bestD = float.MaxValue;
+        bool bestBusy = true;
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Type != type || u.Company != 0 || !CanJoinCompany(u, owner) || IsOutOfNetwork(u)) continue;
+            // An engineer in the middle of a job is only taken when no other will do.
+            bool busy = u.BuildJob != 0;
+            float d = Vector2.DistanceSquared(u.Pos, at);
+            if (busy && !bestBusy || busy == bestBusy && d >= bestD) continue;
+            (best, bestD, bestBusy) = (u.Id, d, busy);
+        }
+        return best;
+    }
+
+    /// <summary>Adds the nearest unassigned vehicle of a type to a company and sends it over.</summary>
+    public string? Reinforce(int number, int type, int owner)
+    {
+        int id = NearestUnassigned(number, type, owner);
+        if (id == 0) return "No unassigned vehicle of that type is available";
+        var at = CompanyPoint(CompanyMembers(number, owner));
+        State.Units[UnitIndex(id)].Company = number;
+        // It drives over at its own speed: the others don't stop to wait for it.
+        return MoveUnits(new[] { id }, at, owner);
+    }
+
+    /// <summary>The speed units ordered together keep: that of the slowest if they are one company, else 0 for no limit.</summary>
+    float Pace(IEnumerable<int> indices)
+    {
+        int company = -1;
+        float pace = float.MaxValue;
+        foreach (int i in indices)
+        {
+            if (company >= 0 && State.Units[i].Company != company) return 0;
+            company = State.Units[i].Company;
+            pace = MathF.Min(pace, Stats.Units[State.Units[i].Type].Speed);
+        }
+        return company > 0 ? pace : 0;
+    }
+}

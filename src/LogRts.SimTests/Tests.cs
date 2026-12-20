@@ -18,6 +18,14 @@ public static class Tests
     internal static BattleSetup Setup(string id) => BattleSetup.Parse(File.ReadAllText(Path.Combine(DataDir, "setups", id + ".json")));
     static BattleSim Sandbox() => BattleSim.New(Data, Setup("sandbox"));
 
+    // Adding a test (see Testing in CLAUDE.md):
+    // - Any public static method here is a test. They run at the same time, so share nothing that changes.
+    // - Rules are tested here, not in the in-game test. Build the smallest battle that shows the rule (Bare()
+    //   for an empty map), and put several related checks in it rather than building it again.
+    // - Name it as a sentence about the rule, with the feature's word in it, so it can be picked by name.
+    // - Simulate only as long as the rule needs; anything over a second of real time needs a reason.
+    // - When a new test covers an old one, delete the old one.
+
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
     static void Near(float actual, float expected, float tolerance, string what) =>
         Check(MathF.Abs(actual - expected) <= tolerance, $"{what}: expected {expected}, got {actual}");
@@ -477,7 +485,11 @@ public static class Tests
 
     static Vector2 Open(BattleSim sim, Vector2 near) => sim.Map.Center(sim.Map.Nearest(sim.Map.CellAt(near), 20, sim.Map.Passable));
     static Vector2 FarSpot(BattleSim sim) => Open(sim, sim.Map.Center(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ)));
-    static int Add(BattleSim sim, string type, int owner, Vector2 at) => sim.State.Units[sim.AddUnit(Data.Unit(type), owner, at, 0)].Id;
+    static int Add(BattleSim sim, string type, int owner, Vector2 at)
+    {
+        int i = sim.AddUnit(Data.Unit(type), owner, at, 0); // may grow the array, so index it afterwards
+        return sim.State.Units[i].Id;
+    }
     static Unit Get(BattleSim sim, int id) => sim.State.Units[sim.UnitIndex(id)];
 
     public static void TanksFightAndTheLoserIsRemoved()
@@ -840,6 +852,221 @@ public static class Tests
         }
         int stuck = driven.Count(d => d.Value < 50);
         Check(driven.Count > 20 && stuck == 0, $"{stuck} of {driven.Count} trucks barely moved in a minute");
+    }
+
+    // ---- Companies ----
+
+    static List<int> OfType(BattleSim sim, string type) =>
+        Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.State.Units[i].Owner == Owners.Player && sim.State.Units[i].Type == Data.Unit(type))
+            .Select(i => sim.State.Units[i].Id).ToList();
+
+    public static void CompaniesAreFormedReplacedAndDisbanded()
+    {
+        var sim = Sandbox();
+        var tanks = OfType(sim, "main_battle_tank");
+        Check(sim.FormCompany(1, tanks.Take(3).ToList(), Owners.Player), "not formed");
+        Check(sim.CompanyMembers(1, Owners.Player).SequenceEqual(tanks.Take(3)), "wrong members");
+        sim.FormCompany(2, new[] { tanks[0] }, Owners.Player);
+        Check(sim.CompanyMembers(1, Owners.Player).Count == 2, "a vehicle is in two companies");
+        sim.FormCompany(1, new[] { tanks[3] }, Owners.Player);
+        Check(sim.CompanyMembers(1, Owners.Player).SequenceEqual(new[] { tanks[3] }), "the old company kept its number");
+        Check(!sim.FormCompany(1, new List<int>(), Owners.Player) && sim.CompanyMembers(1, Owners.Player).Count == 1, "an empty selection cleared it");
+        sim.Disband(1, Owners.Player);
+        Check(sim.CompanyMembers(1, Owners.Player).Count == 0, "not disbanded");
+    }
+
+    public static void ACompanyMovesAtTheSlowestPace()
+    {
+        var sim = Sandbox();
+        int tank = OfType(sim, "main_battle_tank")[0], scout = OfType(sim, "recon_vehicle")[0];
+        var both = new List<int> { tank, scout };
+        float Driven(int id)
+        {
+            var from = Get(sim, id).Pos;
+            sim.MoveUnits(both, FromHq(sim, 500, 0), Owners.Player);
+            Run(sim, 15);
+            return Vector2.Distance(from, Get(sim, id).Pos);
+        }
+        sim.FullCoverage = true;
+        sim.FormCompany(1, both, Owners.Player);
+        Driven(scout);
+        Check(Get(sim, scout).Pace == Data.Units[Data.Unit("main_battle_tank")].Speed && Get(sim, scout).Speed <= Get(sim, scout).Pace + 0.01f, $"pace {Get(sim, scout).Pace}, speed {Get(sim, scout).Speed}");
+        sim.Disband(1, Owners.Player);
+        Driven(scout);
+        Check(Get(sim, scout).Pace == 0, "still held back");
+    }
+
+    public static void ReinforcingTakesTheNearestUnassignedVehicle()
+    {
+        var sim = Sandbox();
+        sim.FullCoverage = true;
+        var tanks = OfType(sim, "main_battle_tank");
+        int type = Data.Unit("main_battle_tank");
+        sim.FormCompany(1, new[] { tanks[0] }, Owners.Player);
+        var at = Get(sim, tanks[0]).Pos;
+        int nearest = tanks.Skip(1).OrderBy(id => Vector2.Distance(Get(sim, id).Pos, at)).First();
+        Check(sim.NearestUnassigned(1, type, Owners.Player) == nearest, "not the nearest");
+        Check(sim.Reinforce(1, type, Owners.Player) == null && Get(sim, nearest).Company == 1 && Get(sim, nearest).Mode == UnitMode.Moving, "didn't join and set off");
+        sim.FormCompany(2, tanks.Skip(1).Where(id => id != nearest).ToList(), Owners.Player);
+        Check(sim.NearestUnassigned(1, type, Owners.Player) == 0 && sim.Reinforce(1, type, Owners.Player) != null, "took one from another company");
+    }
+
+    public static void EngineersInACompanyDontWanderOff()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        sim.FormCompany(1, Engineers(sim), Owners.Player);
+        var site = Site(sim, "machine_shop", HqCell(sim) - 9);
+        Run(sim, 10);
+        Check(site.Status == BuildingStatus.WaitingForEngineer, $"{site.Status}");
+        Check(sim.AssignBuild(Engineers(sim), site.Id, Owners.Player) == null, "can't be sent by hand");
+    }
+
+    // ---- Formation and support vehicles ----
+
+    static int Put(BattleSim sim, string type, Vector2 at)
+    {
+        int cell = sim.Map.Nearest(sim.Map.CellAt(at), 20, sim.Map.Passable);
+        return Add(sim, type, Owners.Player, sim.Map.Center(cell));
+    }
+
+    /// <summary>The sandbox with nothing on it but what a test puts there.</summary>
+    static BattleSim Bare()
+    {
+        var setup = Setup("sandbox");
+        setup.Forces.Clear();
+        var sim = BattleSim.New(Data, setup);
+        sim.FullCoverage = true;
+        return sim;
+    }
+
+    public static void ACompanyHaltsWithArmorInFrontAndSupportBehind()
+    {
+        var sim = Bare();
+        var ids = new List<int>();
+        // Put down the wrong way round: support in front, armor behind.
+        foreach (var (type, x) in new[] { ("fuel_tanker", 120), ("recon_vehicle", 90), ("main_battle_tank", 60) })
+            for (int k = 0; k < 3; k++) ids.Add(Put(sim, type, FromHq(sim, x, k * 14 - 14)));
+        sim.FormCompany(1, ids, Owners.Player);
+        var target = FromHq(sim, 230, 0); // open ground, with room for every row
+        sim.MoveUnits(ids, target, Owners.Player);
+        float face = Get(sim, ids[0]).Face;
+        var forward = new Vector2(-MathF.Sin(face), -MathF.Cos(face));
+        Run(sim, 160); // the way there goes round water
+        Check(ids.All(id => Get(sim, id).Mode == UnitMode.Idle), "still driving");
+        float Along(int id) => Vector2.Dot(Get(sim, id).Pos - target, forward);
+        float tanks = ids.Skip(6).Min(Along), scouts = ids.Skip(3).Take(3).Max(Along), rear = ids.Take(3).Max(Along);
+        Check(tanks > scouts && ids.Skip(3).Take(3).Min(Along) > rear, $"tanks from {tanks:0}, scouts to {scouts:0}, tankers to {rear:0}");
+    }
+
+    public static void FasterVehiclesWaitForStragglers()
+    {
+        var sim = Bare();
+        int scout = Put(sim, "recon_vehicle", FromHq(sim, 200, 0));
+        int tank = Put(sim, "main_battle_tank", FromHq(sim, 40, 0));
+        sim.FormCompany(1, new[] { scout, tank }, Owners.Player);
+        var from = Get(sim, scout).Pos;
+        sim.MoveUnits(new[] { scout, tank }, FromHq(sim, 420, 0), Owners.Player);
+        Run(sim, 6);
+        float waited = Vector2.Distance(from, Get(sim, scout).Pos);
+        Check(waited < 25, $"the scout drove {waited:0} m on ahead");
+        Run(sim, 40);
+        float apart = Vector2.Distance(Get(sim, scout).Pos, Get(sim, tank).Pos);
+        Check(apart < 45, $"still {apart:0} m apart");
+    }
+
+    public static void StoppingACompanyDrawsItUp()
+    {
+        var sim = Bare();
+        var ids = new List<int> { Put(sim, "main_battle_tank", FromHq(sim, 60, 0)), Put(sim, "recon_vehicle", FromHq(sim, 150, 30)) };
+        sim.FormCompany(1, ids, Owners.Player);
+        sim.MoveUnits(ids, FromHq(sim, 400, 0), Owners.Player);
+        Run(sim, 2);
+        sim.StopUnits(ids, Owners.Player);
+        Check(ids.All(id => Get(sim, id).Mode == UnitMode.Moving), "didn't draw up");
+        Run(sim, 40);
+        Check(ids.All(id => Get(sim, id).Mode == UnitMode.Idle) && Vector2.Distance(Get(sim, ids[0]).Pos, Get(sim, ids[1]).Pos) < 45, "didn't close up");
+    }
+
+    public static void ATankerTopsUpVehiclesThatRunLow()
+    {
+        var sim = Bare();
+        int tanker = Put(sim, "fuel_tanker", FromHq(sim, 400, 0));
+        int low = Put(sim, "main_battle_tank", FromHq(sim, 415, 0)), half = Put(sim, "main_battle_tank", FromHq(sim, 385, 0));
+        float capacity = sim.Stats.Units[Data.Unit("main_battle_tank")].FuelCapacity;
+        sim.State.Units[sim.UnitIndex(low)].Fuel = capacity * 0.1f;
+        sim.State.Units[sim.UnitIndex(half)].Fuel = capacity * 0.5f;
+        Run(sim, 10);
+        Check(Get(sim, low).Fuel > capacity * 0.95f, $"low tank at {Get(sim, low).Fuel / capacity:0.00}");
+        Check(Get(sim, half).Fuel < capacity * 0.5f, "topped up one that wasn't low");
+        Check(Get(sim, tanker).Store < 130, "nothing came out of the tanker");
+    }
+
+    public static void ASupplyTruckRearmsVehiclesThatRunLow()
+    {
+        var sim = Bare();
+        Put(sim, "supply_truck", FromHq(sim, 400, 0));
+        int tank = Put(sim, "main_battle_tank", FromHq(sim, 415, 0));
+        sim.State.Units[sim.UnitIndex(tank)].Ammo = 0;
+        Run(sim, 10);
+        Check(Get(sim, tank).Ammo > sim.Stats.Units[Data.Unit("main_battle_tank")].AmmoCapacity - 0.01f, $"{Get(sim, tank).Ammo}");
+    }
+
+    public static void AnEmptyTankerRefillsAndComesBack()
+    {
+        var sim = Bare();
+        Fill(sim);
+        int tanker = Put(sim, "fuel_tanker", FromHq(sim, 400, 0)), tank = Put(sim, "main_battle_tank", FromHq(sim, 415, 0));
+        sim.FormCompany(1, new[] { tanker, tank }, Owners.Player);
+        sim.State.Units[sim.UnitIndex(tanker)].Store = 0;
+        Run(sim, 1);
+        Check(Get(sim, tanker).Resupplying, "didn't set off");
+        Run(sim, 250);
+        var u = Get(sim, tanker);
+        Check(!u.Resupplying && u.Store > 140, $"resupplying {u.Resupplying}, store {u.Store:0}");
+        Check(Vector2.Distance(u.Pos, Get(sim, tank).Pos) < 45, $"{Vector2.Distance(u.Pos, Get(sim, tank).Pos):0} m from its company");
+    }
+
+    public static void CompaniesLimitSupportVehicles()
+    {
+        var sim = Bare();
+        var tankers = Enumerable.Range(0, 4).Select(k => Put(sim, "fuel_tanker", FromHq(sim, 80, k * 14))).ToList();
+        var posts = Enumerable.Range(0, 2).Select(k => Put(sim, "mobile_command_post", FromHq(sim, 110, k * 14))).ToList();
+        sim.FormCompany(1, tankers.Concat(posts).ToList(), Owners.Player);
+        var members = sim.CompanyMembers(1, Owners.Player);
+        Check(members.Count(tankers.Contains) == 3 && members.Count(posts.Contains) == 1, $"{members.Count} joined");
+        Check(sim.Reinforce(1, Data.Unit("fuel_tanker"), Owners.Player) != null && sim.Reinforce(1, Data.Unit("mobile_command_post"), Owners.Player) != null, "went over the limit");
+    }
+
+    // ---- Armor ----
+
+    public static void ArmorCutsTheDamageOfAHit()
+    {
+        var sim = Bare();
+        Near(sim.ArmorFactor(10, 0), 0.5f, 0.001f, "armor 10 against no piercing");
+        Near(sim.ArmorFactor(4, 5), 1, 0.001f, "piercing beyond the armor");
+        // One shot each from a tank: into a tank's armor, and into an unarmored truck.
+        foreach (var (target, expected) in new[] { ("main_battle_tank", 40f), ("supply_truck", 60f) })
+        {
+            var battle = Bare();
+            int shooter = Put(battle, "main_battle_tank", FromHq(battle, 400, 0));
+            int hit = Add(battle, target, Owners.Enemy, Get(battle, shooter).Pos + new Vector2(0, 30));
+            float full = battle.Stats.Units[Data.Unit(target)].MaxHealth;
+            battle.Attack(new[] { shooter }, hit, Owners.Player);
+            for (int i = 0; i < 100 && Get(battle, hit).Health >= 1; i++) battle.Tick();
+            Near((1 - Get(battle, hit).Health) * full, expected, 0.5f, $"a tank's shot on a {target}");
+        }
+    }
+
+    public static void EveryWeaponCanKillItsOwnKindBeforeArmorRunsItDry()
+    {
+        var sim = Bare();
+        foreach (var def in Data.Units.Where(u => u.Weapon != null))
+        {
+            var s = sim.Stats.Units[Data.Unit(def.Id)];
+            float shots = MathF.Ceiling(s.MaxHealth / (s.Damage * sim.ArmorFactor(s.Armor, s.Piercing)));
+            Check(shots <= s.AmmoCapacity / s.AmmoPerShot, $"{def.Id} needs {shots} shots and carries {s.AmmoCapacity / s.AmmoPerShot}");
+        }
     }
 
     // ---- Engineering vehicles ----

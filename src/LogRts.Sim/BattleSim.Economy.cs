@@ -289,6 +289,8 @@ public sealed partial class BattleSim
         }
         // A new vehicle's first tank comes out of the base's stock, not from nowhere.
         ref var u = ref State.Units[unit];
+        // A tender's load is taken on from the stock too, once it is on the map.
+        u.Store = 0;
         if (BurnsFuel(u))
         {
             u.Fuel = 0;

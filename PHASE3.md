@@ -59,12 +59,20 @@ New vehicles take their first tank from the base's stock. Enemy vehicles burn no
 
 **Built** with these figures (`units.json`), all open to tuning:
 
-| Unit | Health | Range | Damage | Seconds per shot | Shots carried |
-|---|---|---|---|---|---|
-| Main battle tank | 400 | 220 m | 60 | 4 | 12 |
-| Recon vehicle | 150 | 180 m | 12 | 1 | 40 |
-| Armed robot | 100 | 130 m | 8 | 0.8 | 50 |
-| Cargo truck | 120 | none | | | |
+| Unit | Health | Armor | Range | Damage | Armor pierced | Shots a minute | Shots carried |
+|---|---|---|---|---|---|---|---|
+| Main battle tank | 400 | 10 | 220 m | 60 | 5 | 15 | 12 |
+| Recon vehicle | 150 | 4 | 180 m | 12 | 1 | 60 | 40 |
+| Armed robot | 100 | 3 | 130 m | 8 | 0 | 75 | 50 |
+| Drone launch vehicle | 150 | 2 | 500 m | 100 per drone | 10 | 120 launches | 12 drones |
+| Engineering vehicle | 150 | 4 | none | | | | |
+| Mobile command post | 200 | 3 | none | | | | |
+| Fuel tanker, supply truck | 130 | 1 | none | | | | |
+| Cargo truck | 120 | 0 | none | | | | |
+
+Armor cuts the damage a vehicle takes. A weapon ignores as many points of it as it pierces, and
+every 10 points left halve the hit (`rules.json`): a tank's shot does 40 to another tank and the
+full 60 to a truck. Buildings have no armor.
 
 The **Skirmish** setup (in the menu) puts an enemy group and depot a short drive from the base.
 Enemy units hold their ground and have unlimited ammunition. A plain move fires on the way past;
@@ -189,6 +197,22 @@ Changes asked for in playtesting.
   - Dragging a box over units leaves engineers out, unless there is nothing else in it.
 - **Roads** run at any angle and curve. They are still stored as map cells, which may join corner
   to corner; views and trucks follow a smoothed line through them.
+- **Companies** are up to ten numbered groups of vehicles (Ctrl+number), each with a card at the
+  bottom of the screen and a panel for removing vehicles, adding the nearest unassigned one of a
+  type, or disbanding.
+  - A vehicle is in one company at most; trucks can't join. An empty company is gone.
+  - A company ordered together marches in formation at the pace of its slowest vehicle: whoever
+    gets ahead slows or waits, and stragglers drive flat out.
+  - It halts (on arrival, or on X) facing the way it was going, in ranks by armor, with support
+    vehicles at the back. Armor is described under Combat above.
+  - Support vehicles have their own slots at the top of the panel: one command post, three fuel
+    tankers and three supply trucks.
+- **Fuel tankers and supply trucks** top up any friendly vehicle within 45 m that drops below 25%,
+  until it is full. An empty one drives to the nearest base with stock, refills, and returns to its
+  company. Ordered about with its company while refilling, it finishes the trip first.
+  - They are built at the headquarters or a vehicle plant. The sandbox starts with two of each and
+    a command post.
+  - Engineers in a company don't take up jobs by themselves; they can still be sent to one.
 - **Status displays** are as in [STYLE_GUIDE.md](STYLE_GUIDE.md), section 8.
 
 ## Not in this phase
@@ -204,7 +228,7 @@ Each has a proposed answer. Say which to change.
 |---|---|
 | What ends a session? | Built as proposed: win by clearing every outpost; lose if the headquarters is destroyed; no time limit |
 | Out of fuel | Crawl slowly, not stop, so a mistake is recoverable |
-| New units | The mobile command post and the drone launch vehicle; engineering vehicles added after playtesting |
+| New units | The mobile command post and the drone launch vehicle; engineering vehicles, fuel tankers and supply trucks added after playtesting |
 | Supply trucks to the front | Later: units resupply at depots first. DESIGN.md has both |
 | Hiding unseen enemies | Hide the units; no dark shroud over the terrain |
 | Enemy drones | None this phase, so no counter-drone units are needed yet |

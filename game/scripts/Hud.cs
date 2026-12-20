@@ -140,6 +140,8 @@ public partial class Hud : CanvasLayer
             Outline(l, 19);
             bottom.AddChild(l);
         }
+        _cards = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        bottom.AddChild(_cards);
 
         _fuelWarning = new Label { HorizontalAlignment = HorizontalAlignment.Center, Modulate = Warn, MouseFilter = Control.MouseFilterEnum.Ignore };
         Outline(_fuelWarning, 19);
@@ -157,6 +159,7 @@ public partial class Hud : CanvasLayer
         root.AddChild(GoodMenu);
         GoodMenu.IdPressed += id => _onGood?.Invoke((int)id);
 
+        BuildCompanyPanel(root);
         BuildMenu(root);
     }
 
@@ -260,6 +263,16 @@ public partial class Hud : CanvasLayer
         return string.Join("\n", lines);
     }
 
+    /// <summary>A vehicle type's fighting figures, as tooltips show them.</summary>
+    public string UnitStatsText(int type)
+    {
+        var s = _sim.Stats.Units[type];
+        var lines = new List<string> { $"Armor {s.Armor:0}   Health {s.MaxHealth:0}" };
+        if (s.Range > 0) lines.Add($"Damage {s.Damage:0} (pierces {s.Piercing:0} armor), {60 / s.Cooldown:0} shots a minute, range {s.Range:0} m");
+        if (_sim.Data.Units[type].Drones is { } rack) lines.Add($"Drones: damage {rack.Damage:0} (pierces {rack.Piercing:0} armor), {rack.FireRate:0} launches a minute, range {rack.Range:0} m");
+        return string.Join("\n", lines);
+    }
+
     public string CostText(float[] cost)
     {
         var parts = cost.Select((v, g) => (v, g)).Where(x => x.v > 0).Select(x => $"{x.v:0.#} {_sim.Data.Goods[x.g].Name.ToLowerInvariant()}").ToList();
@@ -338,6 +351,7 @@ public partial class Hud : CanvasLayer
         UpdateFuelWarning();
         UpdateAlert();
         UpdateSelection(selected);
+        UpdateCompanies();
     }
 
     void UpdateAlert()
@@ -426,6 +440,8 @@ public partial class Hud : CanvasLayer
         if (racks.Count > 0) text += $"   drones {racks.Sum(i => (int)_sim.State.Units[i].Drones)}/{racks.Sum(i => (int)_sim.Stats.Units[_sim.State.Units[i].Type].DroneCapacity)}";
         var builders = units.Where(i => _sim.IsEngineer(_sim.State.Units[i])).ToList();
         if (builders.Count > 0) text += $"   {builders.Count(i => _sim.State.Units[i].BuildJob != 0)} of {builders.Count} on a job";
+        var tenders = units.Where(i => _sim.IsTender(_sim.State.Units[i].Type)).ToList();
+        if (tenders.Count > 0) text += $"   load {tenders.Average(i => _sim.LoadShare(_sim.State.Units[i])) * 100:0}%";
         return armed.Count == 0 ? text : text + $"   ammo {armed.Average(i => _sim.AmmoShare(_sim.State.Units[i])) * 100:0}%";
     }
 
@@ -465,7 +481,7 @@ public partial class Hud : CanvasLayer
                 row.AddChild(MakeButton("+ " + _sim.Data.Units[type].Name, () =>
                 {
                     if (_sim.QueueUnit(b.Id, type, Owners.Player) is { } error) Message(error);
-                }, "Cost: " + CostText(_sim.Stats.UnitCosts[type])));
+                }, "Cost: " + CostText(_sim.Stats.UnitCosts[type]) + "\n" + UnitStatsText(type)));
             }
             var queue = MakeLabel("", Dim);
             _selection.AddChild(queue);

@@ -13,7 +13,7 @@ namespace LogRts.Game;
 ///   --demo                      builds a small working economy
 ///   --showroom                  the art and sound review screen instead of a battle (camera=X,Z,DISTANCE,YAW)
 ///   --icons                     with --showroom: renders the build icons into assets/icons, then quits
-///   --inputtest                 plays through the controls with real input events, then quits
+///   --inputtest[=FOLDER] [--only=A+B]  plays through the controls with real input events, then quits
 ///   --shot=FILE.png --at=SECONDS        takes a screenshot, then quits
 ///   --bench=SECONDS --report=FILE.json  measures frame and tick times with vsync off, then quits
 /// </summary>
@@ -55,7 +55,7 @@ public sealed class Automation
         }
         if (_args.ContainsKey("demo")) BuildDemo(_main.Sim);
         _clock.Restart();
-        if (_args.TryGetValue("inputtest", out var shots)) _ = new InputTest(_main, shots).Run();
+        if (_args.TryGetValue("inputtest", out var shots)) _ = new InputTest(_main, shots, _args.GetValueOrDefault("only", "")).Run();
         if (_args.ContainsKey("bench"))
         {
             DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
