@@ -78,7 +78,9 @@ public sealed class Expansion
     {
         foreach (var mine in _view.OwnBuildings)
         {
-            if (!mine.Complete || Digs(mine.Type) < 0 || _state.Replaced.Contains(mine.Id) || _view.DepositShare(mine) >= Rules.EmptyShare) continue;
+            if (!mine.Complete || Digs(mine.Type) is not (>= 0 and var good) || _state.Replaced.Contains(mine.Id) || _view.DepositShare(mine) >= Rules.EmptyShare) continue;
+            // It digs only what is right under it: as that goes it slows down, long before it stops.
+            if (_view.Stock(good) >= Rules.Plenty) continue;
             _state.Replaced.Add(mine.Id);
             _quartermaster.Ask(new Want
             {
@@ -87,20 +89,18 @@ public sealed class Expansion
         }
     }
 
-    /// <summary>A mine or well for the good it is shortest of, on the nearest patch nothing of its own stands on.</summary>
+    /// <summary>More of what makes fuel and ammunition when those run low, then a mine or well for the good it is
+    /// shortest of, on the nearest patch with room for one.</summary>
     void Expand()
     {
         if (_quartermaster.Income is not { } income) return;
+        // One that was destroyed is put back once it is safe, not in a hurry somewhere else.
+        var awaited = _state.Standing.Where(s => s.LostAt > 0).Select(s => s.Type).ToHashSet();
+        foreach (var (id, rule) in Rules.Made)
+            if (_view.Stock(_view.Data.Good(id)) < rule.Below) _quartermaster.AskForMore(_view.Data.Good(id), rule.Most, Rules.MinesPerGood, awaited);
         // Nothing new while the last is still to be built.
         if (_state.Wants.Exists(w => w.Kind != WantKind.Unit && w.Kind != WantKind.Route && Digs(w.Type) >= 0)
             || _view.OwnBuildings.Any(b => !b.Complete && Digs(b.Type) >= 0)) return;
-        // Fuel is made, not dug: when it runs short another refinery is wanted, and what feeds it follows by itself.
-        int fuel = _view.Data.Good("fuel"), refinery = _view.Data.Buildings.FindIndex(b => b.Id == "refinery");
-        if (refinery >= 0 && _view.Stock(fuel) < Rules.Plenty && income.Net(fuel) <= 0 && Have(refinery) < Rules.Refineries)
-        {
-            _quartermaster.Ask(new Want { Kind = WantKind.Building, Type = refinery, Count = Have(refinery) + 1, Reason = "short of fuel" });
-            return;
-        }
         var types = Enumerable.Range(0, _view.Data.Buildings.Count).Where(t => Def(t).Buildable && Digs(t) >= 0);
         foreach (int type in types.OrderBy(t => _view.Stock(Digs(t)) + income.Net(Digs(t)) * 2).ThenBy(t => t))
         {
@@ -109,7 +109,6 @@ public sealed class Expansion
             if (_view.OwnBuildings.Count(b => b.Type == type && _view.DepositShare(b) >= Rules.EmptyShare) >= Rules.MinesPerGood) continue;
             var patches = _map().Sites
                 .Where(s => s.Good == good && s.FromHome < float.MaxValue && s.FromHome <= s.FromEnemy * 1.25f && !EnemyNear(s.Center)
-                    && !_view.OwnBuildings.Any(b => b.Type == type && Vector2.Distance(b.Center, s.Center) < 50)
                     && !_view.EnemyBuildings.Any(b => Vector2.Distance(b.Center, s.Center) < Rules.RebuildSafeMeters))
                 .OrderBy(s => s.FromHome);
             var patch = patches.FirstOrDefault(s => _sites.Site(type, s.Center) != null);

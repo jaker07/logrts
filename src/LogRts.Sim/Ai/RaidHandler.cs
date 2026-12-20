@@ -42,6 +42,8 @@ public sealed class RaidHandler : IOperationHandler
         foreach (var c in _view.Contacts)
         {
             if (!c.Live || !Haulage(c.Type)) continue;
+            // One seen in a base or crossing a field says nothing of where the next will pass.
+            if (_view.Nearest(_view.CellAt(c.Pos), (int)(Rules.OnRoadMeters / _view.CellSize), _view.Road) < 0) continue;
             if (_state.Trucks.Find(t => Vector2.Distance(t.At, c.Pos) < Rules.Same) is { } old) old.Tick = _view.Tick;
             else _state.Trucks.Add(new TargetSeen { At = c.Pos, Tick = _view.Tick });
         }
@@ -55,18 +57,19 @@ public sealed class RaidHandler : IOperationHandler
         foreach (var b in _view.EnemyBuildings)
         {
             var def = _view.Data.Buildings[b.Type];
+            if (!def.Buildable) continue;
             if (def.Hub != null && def.Id != "headquarters") yield return new Target(b.Center, b.Id, Rules.DepotValue, $"a {def.Name.ToLowerInvariant()}");
             else if (def.Recipe != null && _view.Data.Recipe(def.Recipe).Deposit != null && Vector2.Distance(b.Center, _view.EnemyHome) > Rules.RemoteMeters)
                 yield return new Target(b.Center, b.Id, Rules.MineValue, $"a remote {def.Name.ToLowerInvariant()}");
         }
         // Whatever comes from home has to come up the road from the edge of the map.
-        foreach (var e in _view.EntryPoints.Where(e => e.Owner != _view.Owner))
-        {
-            var on = Vector2.Lerp(_view.Center(e.Z * _view.MapSize + e.X), _view.EnemyHome, Rules.AlongSupplyRoad);
-            int road = _view.Nearest(_view.CellAt(on), 30, _view.Road);
-            if (road >= 0) yield return new Target(_view.Center(road), 0, Rules.GuessValue, "their supply road");
-        }
+        int step = Math.Max(1, (int)(Rules.SupplyRoadStep / _view.CellSize));
+        foreach (var road in _map().SupplyRoads)
+            for (int i = step / 2; i < road.Count; i += step) yield return new Target(road[i], 0, Rules.GuessValue, "their supply road");
     }
+
+    /// <summary>Whether it can drive so far on what it has: a tank's full load lasts 3 km, a recon vehicle's nearly 5.</summary>
+    bool Reaches(in Unit u, float meters) => _view.Stats.Units[u.Type] is not { FuelCapacity: > 0, FuelPerKm: > 0 } s || u.Fuel / s.FuelPerKm * 1000 >= meters;
 
     float Guards(Vector2 at, out bool looked)
     {
@@ -97,18 +100,23 @@ public sealed class RaidHandler : IOperationHandler
         int company = ReadyGroup();
         if (company == 0) return false;
         var units = Fit(company);
-        float strength = _strength.Of(units);
         var from = Squads.Centre(units);
+        // With its tanker and supply truck behind it a group has only to get there; without, it has to come back too.
+        bool supplied = _squads.Supplied(company);
         Target? best = null;
+        var going = units;
         float bestScore = float.MinValue;
         foreach (var target in Targets())
         {
+            float drive = Vector2.Distance(from, target.At) * Rules.Detour * (supplied ? 1 : 2);
+            var able = units.Where(u => Reaches(u, drive)).ToList();
             float guards = Guards(target.At, out _);
-            if (guards * Rules.Odds > strength) continue;
+            if (able.Count < Rules.FewestVehicles || guards * Rules.Odds > _strength.Of(able)) continue;
             var visit = _state.Raided.FindLast(r => Vector2.Distance(r.At, target.At) < Rules.Same * 2);
             float since = visit == null ? Rules.StaleSeconds : MathF.Min(Rules.StaleSeconds, _view.SecondsSince(visit.Tick));
-            float score = target.Value + since * Rules.PerSecondUnvisited - Vector2.Distance(from, target.At) * Rules.PerMeter - guards * 0.5f;
-            if (score > bestScore) { bestScore = score; best = target; }
+            float score = target.Value + since * Rules.PerSecondUnvisited - Vector2.Distance(from, target.At) * Rules.PerMeter - guards * 0.5f
+                - MathF.Max(0, Rules.OutsideMeters - Vector2.Distance(target.At, _view.EnemyHome)) * Rules.PerMeterInside;
+            if (score > bestScore) { bestScore = score; best = target; going = able; }
         }
         if (best is not { } chosen) return false;
         Guards(chosen.At, out bool looked);
@@ -116,7 +124,7 @@ public sealed class RaidHandler : IOperationHandler
         var op = new Operation
         {
             Kind = OperationKind.Raid, Company = company, Target = chosen.At, TargetBuilding = chosen.Building,
-            Units = units.Select(u => u.Id).ToList(), StrengthAtStart = strength, Why = chosen.What,
+            Units = going.Select(u => u.Id).ToList(), StrengthAtStart = _strength.Of(going), Why = chosen.What,
         };
         Plan(op, from);
         _state.Raided.Add(new TargetSeen { At = chosen.At, Tick = _view.Tick });
@@ -146,22 +154,36 @@ public sealed class RaidHandler : IOperationHandler
                     if (score < best) { best = score; wait = at; }
                 }
         }
-        var route = _map().Routes.OrderBy(r => r.Points.Min(p => Vector2.DistanceSquared(p, target))).FirstOrDefault();
         op.Staging = _squads.Post(1);
-        if (route != null)
+        // Round what is known to be dangerous rather than up the road between the two headquarters.
+        var last = op.Staging;
+        foreach (var p in _map().QuietWay(op.Staging, wait, Danger()) ?? Array.Empty<Vector2>())
         {
-            int closest = 0;
-            for (int i = 1; i < route.Points.Count; i++)
-                if (Vector2.DistanceSquared(route.Points[i], target) < Vector2.DistanceSquared(route.Points[closest], target)) closest = i;
-            if (route.Staging.Count > 0 && closest > route.Points.Count / 3) op.Staging = route.Staging[0];
-            int stride = Math.Max(1, (int)(Rules.WaypointMeters / _view.CellSize));
-            float out_ = Vector2.Distance(op.Staging, _view.Home);
-            for (int i = 0; i <= closest; i += stride)
-                if (Vector2.Distance(route.Points[i], op.Staging) > Rules.WaypointMeters && Vector2.Distance(route.Points[i], _view.Home) > out_)
-                    op.Waypoints.Add(route.Points[i]);
+            if (Vector2.Distance(p, last) < Rules.WaypointMeters || Vector2.Distance(p, wait) < Rules.WaypointMeters / 2) continue;
+            op.Waypoints.Add(p);
+            last = p;
         }
         op.Waypoints.Add(wait);
     }
+
+    /// <summary>How much to avoid a place: for their headquarters, the depots it knows of and the guns it has seen lately.</summary>
+    Func<Vector2, float> Danger()
+    {
+        var places = new List<Vector2> { _view.EnemyHome };
+        places.AddRange(_view.EnemyBuildings.Where(b => _view.Data.Buildings[b.Type] is { Buildable: true, Hub: not null }).Select(b => b.Center));
+        places.AddRange(_view.Contacts.Where(c => _squads.Armed(c.Type) && _strength.Of(c) > 0).Select(c => c.Pos));
+        return at =>
+        {
+            float nearest = float.MaxValue;
+            foreach (var p in places) nearest = MathF.Min(nearest, Vector2.DistanceSquared(p, at));
+            return Rules.KeepClear * MathF.Max(0, 1 - MathF.Sqrt(nearest) / Rules.KeepClearMeters);
+        };
+    }
+
+    /// <summary>A truck in reach of the group, or of the place it lies in wait at.</summary>
+    List<Contact> Prey(Operation op, Vector2 centre) => _view.Contacts
+        .Where(c => c.Live && Haulage(c.Type) && MathF.Min(Vector2.Distance(c.Pos, op.Target), Vector2.Distance(c.Pos, centre)) <= Rules.ChaseMeters)
+        .OrderBy(c => Vector2.DistanceSquared(c.Pos, centre)).ThenBy(c => c.Id).Take(1).ToList();
 
     public void Tick(Operation op)
     {
@@ -179,6 +201,9 @@ public sealed class RaidHandler : IOperationHandler
         }
         if (Reason(op, units, centre) is { } why)
         {
+            // Waited there and saw none: whatever trucks were seen there once don't come that way.
+            if (op.Phase == OperationPhase.Strike && op.TargetBuilding == 0 && op.SeenAt == 0)
+                _state.Trucks.RemoveAll(t => Vector2.Distance(t.At, op.Target) < Rules.Same * 2);
             _runner.Advance(op, OperationPhase.Withdraw, why);
             Order(op, () => _orders.Move(ids, _squads.NearestPost(centre)));
             return;
@@ -186,6 +211,12 @@ public sealed class RaidHandler : IOperationHandler
         bool idle = units.All(u => u.Mode != UnitMode.Moving && !u.Engaged);
         if (op.Phase == OperationPhase.Approach)
         {
+            // Trucks met on the way are what it came for.
+            if (op.TargetBuilding == 0 && Prey(op, centre).Count > 0)
+            {
+                _runner.Advance(op, OperationPhase.Strike, "trucks in reach");
+                return;
+            }
             var next = op.Waypoints[Math.Min(op.NextWaypoint, op.Waypoints.Count - 1)];
             if (Vector2.Distance(centre, next) <= Rules.Reached || idle && _view.SecondsSince(op.OrderedAt) > 15)
             {
@@ -198,8 +229,7 @@ public sealed class RaidHandler : IOperationHandler
 
         // Strike: trucks in reach are gone after, a building is shot up, and otherwise it lies in wait.
         if (_view.SecondsSince(op.OrderedAt) < 4) return;
-        var prey = _view.Contacts.Where(c => c.Live && Haulage(c.Type) && Vector2.Distance(c.Pos, op.Target) <= Rules.ChaseMeters)
-            .OrderBy(c => Vector2.DistanceSquared(c.Pos, centre)).ThenBy(c => c.Id).Take(1).ToList();
+        var prey = Prey(op, centre);
         if (prey.Count > 0)
         {
             op.SeenAt = _view.Tick;
@@ -243,7 +273,7 @@ public sealed class RaidHandler : IOperationHandler
         float enemy = _strength.Of(_view.Contacts.Where(c => c.Live && Vector2.Distance(c.Pos, centre) <= Rules.GuardReach));
         if (enemy > 0 && enemy >= strength) return "a defense as strong as itself";
         if (strength < op.StrengthAtStart * Rules.LeaveBelow) return "too few are left";
-        if (_squads.AmmoShare(units) < Rules.LowAmmo) return "low on ammunition";
+        if (_squads.AmmoShare(units) < Rules.LowAmmo && !_squads.Supplied(op.Company)) return "low on ammunition";
         if (op.Phase != OperationPhase.Strike) return null;
         if (op.TargetBuilding != 0 && !_view.EnemyBuildings.Any(b => b.Id == op.TargetBuilding)) return "the target is gone";
         // Trucks there were and are no more, and time enough for another to have come.

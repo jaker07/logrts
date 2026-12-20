@@ -141,7 +141,9 @@ public sealed class Logistics
         foreach (var depot in _view.Bases.Where(b => b != hq).ToList())
         {
             if (!_view.RoadConnected(hq, depot)) continue;
-            bool built = _view.OwnBuildings.Any(b => b != depot && b.Hub == depot);
+            // What is to be built there is paid for from there.
+            bool built = _view.OwnBuildings.Any(b => b != depot && b.Hub == depot)
+                || _state.Wants.Exists(w => w.Kind == WantKind.Building && w.Near is { } near && _view.BaseCovering(near) == depot);
             foreach (string id in built ? Rules.DepotGoods.Concat(Rules.BuildGoods) : Rules.DepotGoods)
             {
                 int good = _view.Data.Good(id);
@@ -287,7 +289,8 @@ public sealed class Logistics
             string unit = tanker ? "fuel_tanker" : "cargo_truck";
             int type = _view.Data.Unit(unit);
             if (_view.OwnBuildings.Any(b => b.Queue.Contains(type))) continue;
-            if (Have(type) >= (tanker ? Rules.MostTankers : Rules.MostTrucks)) continue;
+            // Those that belong to groups haul nothing.
+            if (Have(type) - _view.Own.Count(u => u.Type == type && u.Company != 0) >= (tanker ? Rules.MostTankers : Rules.MostTrucks)) continue;
             _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"the route for {Good(route.Good)} is short" });
             // One at a time: give it a while to get to work before asking again.
             note.ShortSince = _view.Tick;

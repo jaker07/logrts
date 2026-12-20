@@ -23,6 +23,15 @@ public sealed class Squads
         return _view.Own.Where(u => wanted.Contains(u.Id) && TakesOrders(u)).ToList();
     }
 
+    /// <summary>Whether a group's own tanker and supply truck are there to follow it: its supply line has them run
+    /// out to wherever it is as soon as anyone gets low.</summary>
+    public bool Supplied(int company)
+    {
+        if (_view.OwnRoutes.FirstOrDefault(r => r.Company == company) is not { Convoys.Count: > 0 } line) return false;
+        bool Carried(string good) => _view.Own.Any(u => u.Company == company && u.Route == line.Id && _view.Data.Units[u.Type].Tender?.Good == good);
+        return Carried("fuel") && Carried("ammunition");
+    }
+
     public static Vector2 Centre(IReadOnlyList<Unit> units) =>
         units.Count == 0 ? default : units.Aggregate(Vector2.Zero, (sum, u) => sum + u.Pos) / units.Count;
 

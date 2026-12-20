@@ -926,6 +926,33 @@ public static partial class Tests
         Check(sim.State.Buildings.Count(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "iron_mine") == 2, $"the mine wasn't replaced; {LogText(sim)}");
     }
 
+    public static void ARunningOutMineIsReplacedWhenItsGoodRunsLow()
+    {
+        int Mines(BattleSim sim) => sim.State.Buildings.Count(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "iron_mine");
+        foreach (float ore in new[] { 0f, 1000f })
+        {
+            var sim = Hauling();
+            CommanderOf(sim).Wants.Add(new Want { Kind = WantKind.Building, Type = Data.Building("iron_mine"), Reason = "for the test" });
+            Run(sim, 40);
+            // Half of what is under it dug out: it still digs, but at half the rate.
+            var mine = sim.State.Buildings.First(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "iron_mine");
+            for (int i = 0; i < (mine.W * mine.H + 1) / 2; i++) sim.Map.DepositAmount[sim.Map.Index(mine.X + i % mine.W, mine.Z + i / mine.W)] = 0;
+            HqOf(sim, Owners.Enemy).Stock[Data.Good("iron_ore")] = ore;
+            Run(sim, 40);
+            if (ore == 0) Check(Mines(sim) == 2, $"the mine wasn't replaced; {LogText(sim)}");
+            else Check(Mines(sim) == 1, "replaced with plenty of ore in store");
+        }
+    }
+
+    public static void ShortOfFuelItBuildsWhatMakesMore()
+    {
+        var sim = Wanting(Data, new() { ["steel"] = 600, ["parts"] = 600, ["fuel"] = 50 });
+        CommanderOf(sim).OpeningDoneAt = 1;
+        Run(sim, 61);
+        string asked = Wants(sim) + " " + Built(sim);
+        Check(asked.Contains("refinery") && asked.Contains("oil_well"), $"wants {Wants(sim)}, built {Built(sim)}; {LogText(sim)}");
+    }
+
     public static void ALostBuildingIsRebuiltOnceTheEnemyHasGone()
     {
         var setup = Setup("base_vs_base");
@@ -940,7 +967,7 @@ public static partial class Tests
         sim.NoDeaths = true;
         Destroy(sim, lost);
         Run(sim, 80);
-        Check(Refinery() == null, "rebuilt with the enemy on the spot");
+        Check(Refinery() == null, $"rebuilt with the enemy on the spot; {LogText(sim)}");
         sim.NoDeaths = false;
         for (int i = 0; i < sim.State.UnitCount; i++)
             if (sim.State.Units[i].Id == tank) sim.State.Units[i].Health = 0;
@@ -1069,7 +1096,8 @@ public static partial class Tests
         Several(sim, "recon_vehicle", 2, at); // spare ones, for scouting
         Enlist(sim, 2, Several(sim, "main_battle_tank", 2, at + new Vector2(0, 20)));
         int left = Several(sim, "recon_vehicle", 1, at + new Vector2(0, 40))[0];
-        var rest = Several(sim, "main_battle_tank", 2, at + new Vector2(0, 60));
+        // Most of a raiding group: over half of what it is meant to have
+        var rest = Several(sim, "recon_vehicle", 3, at + new Vector2(0, 60)).Append(Add(sim, "main_battle_tank", Owners.Enemy, at + new Vector2(0, 80))).ToList();
         Enlist(sim, 3, rest.Append(left));
         Run(sim, 10);
         Check(Get(sim, left).Company == 3, "moved while its group was whole");
@@ -1137,14 +1165,16 @@ public static partial class Tests
     }
 
     /// <summary>A battle at the minute the first raid may go, with a raiding group just formed and trucks seen on the player's road.</summary>
-    static (BattleSim Sim, Vector2 Trucks) Raiding(float spread)
+    static (BattleSim Sim, Vector2 Trucks) Raiding(float spread, bool tenders = true)
     {
         var sim = Mustering();
         Run(sim, Data.AiRules.Difficulties["normal"].FirstRaidMinute * 60 - 6);
         var at = Before(sim, Owners.Enemy, 90);
         Several(sim, "recon_vehicle", 2, at); // spare ones, for scouting
         Enlist(sim, 2, Several(sim, "recon_vehicle", 2, at + new Vector2(0, 20)).Concat(Several(sim, "main_battle_tank", 2, at + new Vector2(spread, 40))));
-        var trucks = Before(sim, Owners.Player, 250);
+        // Its tanker and supply truck, to follow it out: without them it may go only as far as it can come back from.
+        if (tenders) Enlist(sim, 2, new[] { Add(sim, "fuel_tanker", Owners.Enemy, at + new Vector2(-20, 0)), Add(sim, "supply_truck", Owners.Enemy, at + new Vector2(-20, 20)) });
+        var trucks = Before(sim, Owners.Player, 450); // farther out than its home guard keeps
         CommanderOf(sim).Trucks.Add(new TargetSeen { At = trucks, Tick = sim.State.Tick });
         return (sim, trucks);
     }
@@ -1170,13 +1200,17 @@ public static partial class Tests
         var (sim, trucks) = Raiding(0);
         var op = RaidOf(sim, 30);
         Check(Vector2.Distance(op.Target, trucks) < 1, $"raids {op.Why}, not where the trucks were seen");
+        // It goes round the player's headquarters, not up the road from it.
+        var home = HomeOf(sim, Owners.Player);
+        float nearest = op.Waypoints.Min(w => Vector2.Distance(w, home));
+        Check(nearest >= Vector2.Distance(op.Waypoints[^1], home) - 50, $"passes {nearest:0} m from their headquarters on the way");
         Until(sim, 420, () => op.Phase >= OperationPhase.Strike, "never got there");
         Check(Vector2.Distance(op.Waypoints[^1], trucks) <= Data.AiRules.Raids.AmbushMeters + 1, "lies in wait far from the road");
     }
 
     public static void RaidersGatherBeforeTheyGo()
     {
-        var (sim, _) = Raiding(150);
+        var (sim, _) = Raiding(300); // far enough from where it gathers, which is between the two
         var op = RaidOf(sim, 30);
         Check(op.Phase == OperationPhase.Gather, "set out without gathering");
         Until(sim, 150, () => op.Phase != OperationPhase.Gather, "never set out");
@@ -1190,9 +1224,37 @@ public static partial class Tests
         var (sim, trucks) = Raiding(0);
         var op = RaidOf(sim, 30);
         Until(sim, 150, () => op.Phase == OperationPhase.Approach, "never set out");
+        // Out past what its home defends, so that the group is not called back to meet them
+        Until(sim, 200, () => Vector2.Distance(Get(sim, op.Units[0]).Pos, HomeOf(sim, Owners.Enemy)) > 700, "never got far");
         var first = Get(sim, op.Units[0]).Pos;
         Several(sim, "main_battle_tank", 8, Toward(sim, first, trucks, 100), Owners.Player);
         Until(sim, 40, () => op.Phase >= OperationPhase.Withdraw, "stayed to be destroyed");
-        Check(LogText(sim).Contains("a defense as strong as itself") || LogText(sim).Contains("too few are left"), "left for some other reason");
+        Check(LogText(sim).Contains("a defense as strong as itself") || LogText(sim).Contains("too few are left"), "left for some other reason: " + LogText(sim));
+    }
+
+    public static void WithoutItsTankerARaidGoesOnlyAsFarAsItCanComeBack()
+    {
+        var (sim, trucks) = Raiding(0, tenders: false);
+        var tank = sim.Stats.Units[Data.Unit("main_battle_tank")];
+        float there = Vector2.Distance(HomeOf(sim, Owners.Enemy), trucks);
+        Check(tank.FuelCapacity / tank.FuelPerKm * 1000 < there * 2 * Data.AiRules.Raids.Detour, "the map is too small for this test");
+        // The tanks can get there but not back, which leaves too few to go.
+        Run(sim, 30);
+        Check(!CommanderOf(sim).Operations.Exists(o => o.Kind == OperationKind.Raid), $"went without its tanker: {LogText(sim)}");
+        var at = Before(sim, Owners.Enemy, 90);
+        Enlist(sim, 2, new[] { Add(sim, "fuel_tanker", Owners.Enemy, at + new Vector2(-20, 0)), Add(sim, "supply_truck", Owners.Enemy, at + new Vector2(-20, 20)) });
+        var op = RaidOf(sim, 30);
+        Check(op.Units.Count == 4, $"{op.Units.Count} went with the tanker behind them");
+    }
+
+    public static void WithNoTrucksSeenItRaidsTheirSupplyRoad()
+    {
+        var (sim, _) = Raiding(0);
+        CommanderOf(sim).Trucks.Clear();
+        var op = RaidOf(sim, 30);
+        Check(op.Why == "their supply road", $"raids {op.Why}");
+        int cell = sim.Map.CellAt(op.Target);
+        Check(sim.Map.RoadCells[cell] != 0, "the target is off the road");
+        Check(Vector2.Distance(op.Target, HomeOf(sim, Owners.Player)) >= Data.AiRules.Raids.OutsideMeters, "the target is under their headquarters' guns");
     }
 }

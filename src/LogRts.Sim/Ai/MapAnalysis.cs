@@ -33,6 +33,8 @@ public sealed class MapAnalysis
 
     public IReadOnlyList<Approach> Routes { get; }
     public IReadOnlyList<Site> Sites { get; }
+    /// <summary>The old roads from each of the enemy's entry points to its headquarters: what home sends it comes that way.</summary>
+    public IReadOnlyList<IReadOnlyList<Vector2>> SupplyRoads { get; }
 
     public MapAnalysis(SideView view)
     {
@@ -42,6 +44,7 @@ public sealed class MapAnalysis
         _fromEnemy = Distances(enemy);
         Sites = FindSites();
         Routes = FindRoutes(home, enemy);
+        SupplyRoads = FindSupplyRoads();
     }
 
     /// <summary>Meters to drive from a start to a place, or a very large number.</summary>
@@ -156,6 +159,38 @@ public sealed class MapAnalysis
             }
         }
         return routes;
+    }
+
+    List<IReadOnlyList<Vector2>> FindSupplyRoads()
+    {
+        var roads = new List<IReadOnlyList<Vector2>>();
+        var search = new GridSearch();
+        int gate = _view.Nearest(_view.CellAt(_view.EnemyHome), 30, _view.OldRoad);
+        foreach (var e in _view.EntryPoints.Where(e => e.Owner != _view.Owner))
+        {
+            int start = _view.Nearest(e.Z * _view.MapSize + e.X, 12, _view.OldRoad);
+            if (gate < 0 || start < 0) continue;
+            // Along the roads, over whatever short gaps there are between them.
+            if (search.Find(_view.MapSize, new[] { start }, new[] { gate }, c => _view.OldRoad(c) || _view.Bridged(c) ? 1 : _view.Crossable(c) ? 20 : -1,
+                    diagonals: true, corner: _view.Crossable) is { } path)
+                roads.Add(path.Select(_view.Center).ToList());
+        }
+        return roads;
+    }
+
+    /// <summary>A way across country that keeps clear of danger: <paramref name="danger"/> is how much dearer a place
+    /// is than safe ground, 0 for not at all. Null if there is none.</summary>
+    public IReadOnlyList<Vector2>? QuietWay(Vector2 from, Vector2 to, Func<Vector2, float> danger)
+    {
+        int start = Open(from), goal = Open(to);
+        if (start < 0 || goal < 0) return null;
+        var costs = new float[_view.MapSize * _view.MapSize];
+        float Cost(int c)
+        {
+            if (costs[c] == 0) costs[c] = _view.Crossable(c) ? _view.GroundCost(c) * (1 + danger(_view.Center(c))) : -1;
+            return costs[c];
+        }
+        return new GridSearch().Find(_view.MapSize, new[] { start }, new[] { goal }, Cost, diagonals: true, corner: _view.Crossable)?.Select(_view.Center).ToList();
     }
 
     float Length(int[] path)

@@ -6,7 +6,7 @@ namespace LogRts.SimTests;
 
 /// <summary>
 /// Whole battles between two commanders, several seeds side by side (AI_OPPONENT.md, section 14):
-///   -- duel [--seeds=1-8] [--minutes=90] [--a=normal] [--b=normal] [--openings=x,y] [--log=FOLDER] [--check=3]
+///   -- duel [--seeds=1-8] [--minutes=90] [--a=normal] [--b=normal] [--openings=x,y] [--log=FOLDER] [--raids] [--check=3]
 /// </summary>
 static class Duel
 {
@@ -25,6 +25,7 @@ static class Duel
         public BattleOutcome Outcome;
         public float Minutes;
         public string? Failed;
+        public RaidReport[] Raids = Array.Empty<RaidReport>();
     }
 
     public static int Run(string[] args)
@@ -42,7 +43,7 @@ static class Duel
         var battles = Enumerable.Range(first, last - first + 1).Select(seed => new Battle { Seed = seed }).ToList();
         Parallel.ForEach(battles, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, battle =>
         {
-            try { Play(battle, minutes, levels, openings, logs); }
+            try { Play(battle, minutes, levels, openings, logs, args.Contains("--raids")); }
             catch (Exception e) { battle.Failed = e.ToString(); }
         });
 
@@ -58,6 +59,9 @@ static class Duel
             string winner = battle.Outcome == BattleOutcome.None ? "nobody" : battle.Outcome == BattleOutcome.Victory ? "A" : "B";
             Console.WriteLine($"     winner: {winner} at {battle.Minutes:0} min");
         }
+        if (args.Contains("--raids"))
+            foreach (var battle in battles.Where(b => b.Failed == null))
+                for (int s = 0; s < 2; s++) battle.Raids[s].Print($"{battle.Seed}-{(s == 0 ? "A" : "B")}");
         var sides = battles.Where(b => b.Failed == null).SelectMany(b => b.Sides).ToList();
         if (sides.Count > 0)
         {
@@ -78,7 +82,7 @@ static class Duel
 
     static string Minute(float at) => at <= 0 ? "-" : at.ToString("0.0");
 
-    static void Play(Battle battle, float minutes, string[] levels, string[]? openings, string? logs)
+    static void Play(Battle battle, float minutes, string[] levels, string[]? openings, string? logs, bool raids)
     {
         var setup = Tests.Setup("base_vs_base");
         setup.Region.Seed = battle.Seed;
@@ -97,10 +101,16 @@ static class Duel
         Count();
         for (int s = 0; s < 2; s++) starting[s] = had[s].Count;
 
+        // Watching the raids takes time: only when asked for, or for the whole commander logs.
+        if (raids || logs != null) battle.Raids = sim.State.Commanders.Select(c => new RaidReport(sim, c)).ToArray();
+
         long end = (long)(minutes * 60 / BattleSim.TickSeconds);
         while (sim.State.Outcome == BattleOutcome.None && sim.State.Tick < end)
         {
             sim.Tick();
+            // Operations are cleared away as they end, so the reports look right after each commander's turn.
+            for (int s = 0; s < battle.Raids.Length; s++)
+                if (sim.State.Tick % 10 == s * 5 + 1) battle.Raids[s].Look();
             if (sim.State.Tick % 10 != 0) continue;
             Count();
             float now = sim.State.Tick * BattleSim.TickSeconds / 60;
@@ -129,7 +139,7 @@ static class Duel
             side.Rescues = state.Rescues.Select(r => r.Tick).Distinct().Count();
             if (state.Log.Where(e => e.Refused).MaxBy(e => e.Count) is { } worst) (side.Refused, side.Refusal) = (worst.Count, worst.Text);
             if (logs == null) continue;
-            var lines = state.Log.Select(e => $"{e.Tick / 600f,6:0.0} {e.Part,-13} {e.Text}{(e.Count > 1 ? $" (x{e.Count}, last {e.LastTick / 600f:0.0})" : "")}").ToList();
+            var lines = battle.Raids[s].Log.Select(e => $"{e.Tick / 600f,6:0.0} {e.Part,-13} {e.Text}{(e.Count > 1 ? $" (x{e.Count}, last {e.LastTick / 600f:0.0})" : "")}").ToList();
             lines.Add("wants: " + string.Join("; ", state.Wants.Select(w => $"{w.Kind} {(w.Kind == WantKind.Unit ? Tests.Data.Units[w.Type].Id : w.Kind == WantKind.Route ? "" : Tests.Data.Buildings[w.Type].Id)} x{w.Count} ({w.Reason})")));
             var hq = sim.State.Buildings.Find(b => b.Owner == state.Owner && sim.Def(b).Id == "headquarters");
             if (hq != null) lines.Add("stock: " + string.Join(", ", Tests.Data.Goods.Select((g, k) => $"{g.Id} {hq.Stock[k]:0}")));

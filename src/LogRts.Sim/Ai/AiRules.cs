@@ -113,11 +113,12 @@ public sealed class AiRules
     public sealed class ExpansionRules
     {
         /// <summary>A mine with less than this share of its ground left is worth replacing.</summary>
-        public float EmptyShare { get; set; } = 0.2f;
+        public float EmptyShare { get; set; } = 0.6f;
         public float EverySeconds { get; set; } = 60;
         public int MinesPerGood { get; set; } = 3;
-        /// <summary>Most refineries it puts up for want of fuel.</summary>
-        public int Refineries { get; set; } = 3;
+        /// <summary>Goods that are made and that the army lives on: below this stock it wants more of what makes them,
+        /// up to so many buildings. What vehicles burn and shoot isn't in the income, so only the stock tells.</summary>
+        public Dictionary<string, MadeGood> Made { get; set; } = new();
         /// <summary>A good stocked above this needs no new mine.</summary>
         public float Plenty { get; set; } = 150;
         public float RebuildSeconds { get; set; } = 60;
@@ -151,6 +152,12 @@ public sealed class AiRules
         public float HintMinute { get; set; } = 10;
         public float BlindMinutes { get; set; } = 6;
         public float HintMeters { get; set; } = 300;
+    }
+
+    public sealed class MadeGood
+    {
+        public float Below { get; set; }
+        public int Most { get; set; } = 1;
     }
 
     /// <summary>The groups and where they wait (section 9).</summary>
@@ -205,8 +212,18 @@ public sealed class AiRules
         public float MineValue { get; set; } = 80;
         public float GuessValue { get; set; } = 50;
         public float RemoteMeters { get; set; } = 250;
-        /// <summary>Where on the way from their entry point to their base the supply road is watched.</summary>
-        public float AlongSupplyRoad { get; set; } = 0.45f;
+        /// <summary>Their army waits round their headquarters: a place nearer to it than this is worth less for every meter.</summary>
+        public float OutsideMeters { get; set; } = 400;
+        public float PerMeterInside { get; set; } = 0.25f;
+        /// <summary>How far apart the places are where a supply road is watched, and how near to one a truck counts as on the road.</summary>
+        public float SupplyRoadStep { get; set; } = 100;
+        public float OnRoadMeters { get; set; } = 12;
+        /// <summary>On the way there it keeps this far from their headquarters, depots and guns if it can; how much
+        /// farther it would drive rather than pass right by one, as a multiple.</summary>
+        public float KeepClearMeters { get; set; } = 350;
+        public float KeepClear { get; set; } = 5;
+        /// <summary>How much farther than in a straight line a raid drives, for the fuel it needs to come back.</summary>
+        public float Detour { get; set; } = 1.4f;
         public float RememberSeconds { get; set; } = 600;
         public float StaleSeconds { get; set; } = 600;
         public float PerSecondUnvisited { get; set; } = 0.05f;
@@ -225,7 +242,7 @@ public sealed class AiRules
         public float GatherSeconds { get; set; } = 90;
         public float WaypointMeters { get; set; } = 150;
         public float Reached { get; set; } = 70;
-        public float ApproachSeconds { get; set; } = 300;
+        public float ApproachSeconds { get; set; } = 600;
         public float AmbushMeters { get; set; } = 150;
         public float ChaseMeters { get; set; } = 250;
         public float AfterSeconds { get; set; } = 30;

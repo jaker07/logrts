@@ -82,7 +82,7 @@ public sealed class BasePlanner : IBuildSites
         var size = _view.Data.Buildings[type].Size;
         foreach (var patch in ordered)
         {
-            if (!Safe(patch.Center) || WorkedOut(patch)) continue;
+            if (!Safe(patch.Center)) continue;
             var spots = new List<(float Score, int X, int Z)>();
             var tried = new HashSet<int>();
             foreach (int c in patch.Cells)
@@ -100,9 +100,6 @@ public sealed class BasePlanner : IBuildSites
         }
         return null;
     }
-
-    bool WorkedOut(Site patch) => _view.OwnBuildings.Any(b => b.Complete && _view.Data.Buildings[b.Type].Recipe is { } r && _view.Data.Recipe(r).Deposit != null
-        && Vector2.Distance(b.Center, patch.Center) < 40 && _view.DepositShare(b) <= 0);
 
     float Share(int good, int x, int z, int w, int h)
     {
