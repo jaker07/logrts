@@ -2,11 +2,12 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-// Vehicle fuel. Driving and idling burn it, and vehicles near a headquarters or depot refill from that hub's stock.
+// Vehicle fuel and field supply. Driving and idling burn fuel, and vehicles near a headquarters or depot refill their
+// tanks and ammunition from that hub's stock.
 // Only the player's vehicles use it: the enemy has no economy to supply them from.
 public sealed partial class BattleSim
 {
-    readonly int _fuel;
+    readonly int _fuel, _ammo;
 
     public bool BurnsFuel(in Unit u) => u.Owner == Owners.Player && Stats.Units[u.Type].FuelCapacity > 0;
 
@@ -18,19 +19,19 @@ public sealed partial class BattleSim
     public bool IsOutOfFuel(in Unit u) => BurnsFuel(u) && u.Fuel <= 0;
 
     /// <summary>True where the vehicle can take on fuel right now: inside a hub that has some.</summary>
-    public bool CanRefuel(in Unit u) => FuelSource(u) != null;
+    public bool CanRefuel(in Unit u) => SupplySource(u, _fuel) != null;
 
     float SpeedFactor(in Unit u) => IsOutOfFuel(u) ? Data.Rules.Fuel.EmptySpeedFactor : 1;
 
-    /// <summary>The hub a vehicle would draw from: the one it is docked in, or the nearest in reach with fuel.</summary>
-    Building? FuelSource(in Unit u)
+    /// <summary>The hub a vehicle would draw a good from: the one it is docked in, or the nearest in reach with some.</summary>
+    Building? SupplySource(in Unit u, int good)
     {
-        if (u.Mode == UnitMode.Docked) return FindBuilding(u.Dock) is { } dock && dock.Stock[_fuel] > 0 ? dock : null;
+        if (u.Mode == UnitMode.Docked) return FindBuilding(u.Dock) is { } dock && dock.Stock[good] > 0 ? dock : null;
         Building? best = null;
         float bestD = float.MaxValue;
         foreach (var hub in _hubs)
         {
-            if (hub.Owner != u.Owner || !hub.Complete || hub.Stock[_fuel] <= 0) continue;
+            if (hub.Owner != u.Owner || !hub.Complete || hub.Stock[good] <= 0) continue;
             float radius = Stats.Buildings[hub.Type].HubRadius, d = Vector2.DistanceSquared(hub.Center, u.Pos);
             if (d <= radius * radius && d < bestD) { best = hub; bestD = d; }
         }
@@ -46,12 +47,21 @@ public sealed partial class BattleSim
         hub.Stock[_fuel] -= take;
     }
 
+    void Rearm(ref Unit u, Building hub, float amount)
+    {
+        float take = MathF.Min(MathF.Min(amount, Stats.Units[u.Type].AmmoCapacity - u.Ammo), hub.Stock[_ammo]);
+        if (take <= 0) return;
+        u.Ammo += take;
+        hub.Stock[_ammo] -= take;
+    }
+
     void TickFuel()
     {
-        float pumped = Data.Rules.Fuel.RefuelPerSecond * TickSeconds;
+        float pumped = Data.Rules.Fuel.RefuelPerSecond * TickSeconds, loaded = Data.Rules.Ammo.RearmPerSecond * TickSeconds;
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
+            if (UsesAmmo(u) && SupplySource(u, _ammo) is { } armory) Rearm(ref u, armory, loaded);
             if (!BurnsFuel(u)) continue;
             // A docked truck's engine is off.
             if (u.Mode != UnitMode.Docked)
@@ -60,7 +70,7 @@ public sealed partial class BattleSim
                 float burn = MathF.Max(s.FuelPerKm * u.Speed * TickSeconds / 1000, s.FuelIdle * TickSeconds);
                 u.Fuel = MathF.Max(0, u.Fuel - burn);
             }
-            if (FuelSource(u) is { } hub) Refuel(ref u, hub, pumped);
+            if (SupplySource(u, _fuel) is { } hub) Refuel(ref u, hub, pumped);
         }
     }
 }

@@ -27,7 +27,7 @@ public partial class Hud : CanvasLayer
     Control _overlay = null!;
     Action? _updateSelection;
     string _selectionKey = "";
-    int _warned = -1;
+    int _warned = -1, _warnedAmmo = -1;
     double _nextUpdate, _messageUntil, _now;
 
     public Hud() { }
@@ -263,6 +263,7 @@ public partial class Hud : CanvasLayer
         Item("Load (F9)", () => _main.Load());
         Item("New sandbox, same map", () => _main.StartSetup("sandbox"));
         Item("New sandbox, random map", () => _main.StartSetup("sandbox", (int)(Time.GetUnixTimeFromSystem() % 100000)));
+        Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
         Item("Quit", () => GetTree().Quit());
     }
@@ -299,7 +300,7 @@ public partial class Hud : CanvasLayer
         _nextUpdate = _now + 0.15;
 
         var selected = _input.SelectedBuilding;
-        var hub = selected?.Hub ?? _sim.Hubs[0];
+        var hub = selected is { Owner: Owners.Player, Hub: { } own } ? own : _sim.Hubs.First(h => h.Owner == Owners.Player);
         _hubName.Text = _sim.Def(hub).Name;
         for (int g = 0; g < _stock.Length; g++)
         {
@@ -331,6 +332,18 @@ public partial class Hud : CanvasLayer
             if (_sim.IsOutOfFuel(u)) empty++;
         }
         _fuelWarning.Text = low == 0 ? "" : $"Low fuel: {low} vehicle{(low == 1 ? "" : "s")}" + (empty == 0 ? "" : $", {empty} out and crawling");
+
+        int dry = 0, silent = 0;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (!_sim.IsLowOnAmmo(u) || _sim.CanRearm(u)) continue;
+            dry++;
+            if (!_sim.CanFire(u)) silent++;
+        }
+        if (dry > 0) _fuelWarning.Text += (_fuelWarning.Text == "" ? "" : "\n") + $"Low ammunition: {dry} vehicle{(dry == 1 ? "" : "s")}" + (silent == 0 ? "" : $", {silent} can't fire");
+        if (_warnedAmmo >= 0 && dry > _warnedAmmo) AudioDirector.Current?.Play("ui_alert");
+        _warnedAmmo = dry;
         // Sound when it gets worse, not for what a loaded battle already had.
         if (_warned >= 0 && low > _warned) AudioDirector.Current?.Play("ui_alert");
         _warned = low;
@@ -356,9 +369,16 @@ public partial class Hud : CanvasLayer
     {
         var text = MakeLabel("");
         _selection.AddChild(text);
-        _selection.AddChild(MakeLabel("Right-click to move, X to stop", Dim));
+        _selection.AddChild(MakeLabel("Right-click to move or attack, F to attack-move, X to stop", Dim));
         return () => text.Text = string.Join("\n", _input.Units.Select(_sim.UnitIndex).Where(i => i >= 0)
-            .GroupBy(i => _sim.State.Units[i].Type).OrderBy(g => g.Key).Select(g => $"{g.Count()} × {_sim.Data.Units[g.Key].Name}{FuelText(g.ToList())}"));
+            .GroupBy(i => _sim.State.Units[i].Type).OrderBy(g => g.Key).Select(g => $"{g.Count()} × {_sim.Data.Units[g.Key].Name}{ConditionText(g.ToList())}{FuelText(g.ToList())}"));
+    }
+
+    string ConditionText(List<int> units)
+    {
+        var text = $"   health {units.Average(i => _sim.State.Units[i].Health) * 100:0}%";
+        var armed = units.Where(i => _sim.UsesAmmo(_sim.State.Units[i])).ToList();
+        return armed.Count == 0 ? text : text + $"   ammo {armed.Average(i => _sim.AmmoShare(_sim.State.Units[i])) * 100:0}%";
     }
 
     string FuelText(List<int> units)
@@ -380,7 +400,12 @@ public partial class Hud : CanvasLayer
         _selection.AddChild(title);
         var status = MakeLabel("", Dim);
         _selection.AddChild(status);
-        updates.Add(() => status.Text = StatusLine(b));
+        if (b.Owner != Owners.Player)
+        {
+            title.Text = "Enemy " + def.Name.ToLowerInvariant();
+            return () => status.Text = $"Health {b.Health * 100:0}%";
+        }
+        updates.Add(() => status.Text = StatusLine(b) + (b.Health < 1 ? $"\nDamaged: health {b.Health * 100:0}%" : ""));
 
         if (b.Complete && def.Produces.Count > 0)
         {

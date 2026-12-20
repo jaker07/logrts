@@ -19,6 +19,8 @@ public enum UnitMode : byte
     Docked,
 }
 
+public enum UnitOrder : byte { None, Attack, AttackMove }
+
 public enum TruckJob : byte { None, ToOrigin, Loading, Waiting, ToDestination, Unloading, ToHub }
 
 /// <summary>One unit. Kept as a flat struct in a dense array so 1,000 of them stay cheap to update.</summary>
@@ -35,8 +37,15 @@ public struct Unit
     public float Stuck;
 
     public float Fuel;
-    /// <summary>1 is undamaged, 0 destroyed. Nothing does damage until combat arrives.</summary>
+    /// <summary>1 is undamaged, 0 destroyed.</summary>
     public float Health;
+
+    // Combat
+    public float Ammo, Cooldown;
+    public UnitOrder Order;
+    public int OrderTarget, Target;
+    /// <summary>Has stopped to shoot.</summary>
+    public bool Engaged;
 
     // Trucks
     public TruckJob Job;
@@ -56,6 +65,8 @@ public sealed class Building
     public int Id { get; set; }
     public int Type { get; set; }
     public int Owner { get; set; }
+    /// <summary>1 is undamaged, 0 destroyed.</summary>
+    public float Health { get; set; } = 1;
     public int X { get; set; }
     public int Z { get; set; }
     public int W { get; set; }

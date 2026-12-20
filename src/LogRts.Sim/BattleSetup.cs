@@ -13,6 +13,8 @@ public sealed class BattleSetup
     public Dictionary<string, float> StartingGoods { get; set; } = new();
     public List<SupplySpec> StrategicSupply { get; set; } = new();
     public List<string> Tech { get; set; } = new();
+    /// <summary>Buildings already standing, besides the headquarters and entry points.</summary>
+    public List<BuildingSpec> Buildings { get; set; } = new();
 
     public static BattleSetup Parse(string json) =>
         JsonSerializer.Deserialize<BattleSetup>(json, GameData.Json) ?? throw new InvalidDataException("Battle setup is empty");
@@ -51,6 +53,15 @@ public sealed class ForceSpec
     public int Owner { get; set; } = 1;
     public string Unit { get; set; } = "";
     public int Count { get; set; } = 1;
+    /// <summary>Where they start: 0 is the headquarters, 1 the enemy's corner. Unset means the owner's own end.</summary>
+    public float? At { get; set; }
+}
+
+public sealed class BuildingSpec
+{
+    public int Owner { get; set; } = 2;
+    public string Type { get; set; } = "";
+    public float At { get; set; } = 1;
 }
 
 public sealed class SupplySpec

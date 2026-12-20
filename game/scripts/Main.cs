@@ -17,6 +17,7 @@ public partial class Main : Node3D
     Node3D? _battle;
     UnitsView _units = null!;
     BuildingsView _buildings = null!;
+    EffectsView _effects = null!;
     StressDriver? _stress;
     Automation? _automation;
     double _accumulator;
@@ -97,11 +98,12 @@ public partial class Main : Node3D
         Terrain = new TerrainView(sim);
         _units = new UnitsView(sim);
         _buildings = new BuildingsView(sim);
+        _effects = new EffectsView(sim);
         var start = sim.Hubs[0].Center;
         Rig = new CameraRig(sim.Map, new Vector2(start.X, start.Y));
         Input = new PlayerInput(this, sim, Rig);
         Hud = new Hud(this, sim, Input);
-        foreach (var n in new Node[] { Terrain, _units, _buildings, Rig, Input, Hud, new AudioDirector(this, sim) }) _battle.AddChild(n);
+        foreach (var n in new Node[] { Terrain, _units, _buildings, _effects, Rig, Input, Hud, new AudioDirector(this, sim) }) _battle.AddChild(n);
         Rig.Camera.MakeCurrent();
         if (_stress != null) Hud.ShowPerformance = true;
     }
@@ -147,6 +149,7 @@ public partial class Main : Node3D
         Terrain.Refresh();
         _buildings.Refresh(Input.BuildingId);
         _units.Draw((float)(_accumulator / BattleSim.TickSeconds), Input.Units, Rig.Camera.GlobalPosition);
+        _effects.Draw(Paused ? 0 : (float)(delta * Speed));
         _automation?.Update();
     }
 
@@ -161,6 +164,7 @@ public partial class Main : Node3D
             long started = Stopwatch.GetTimestamp();
             _stress?.Update();
             Sim.Tick();
+            _effects.Take(Sim.Events);
             TickMs[TickCount++ % TickMs.Length] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         }
     }

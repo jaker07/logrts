@@ -19,7 +19,8 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | WASD or arrows, Shift + middle mouse drag | Move the camera |
 | Middle mouse drag | Rotate and tilt the camera |
 | Q / E, mouse wheel | Rotate, zoom |
-| Left click or drag, right click, X | Select, move, stop |
+| Left click or drag, right click, X | Select; move, or attack an enemy; stop |
+| F, then left click | Attack-move: stop to fight whatever comes into range |
 | Space, `[` and `]` | Pause (orders still work), slower and faster |
 | R, C | Build a road, create a convoy route |
 | Delete | Demolish the selected building |

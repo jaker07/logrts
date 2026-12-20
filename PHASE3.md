@@ -1,6 +1,6 @@
 # Phase 3: sandbox slice
 
-Status: **Milestone 1 built**, waiting for playtesting. Milestones 2–6 are still the plan. The goal and the finish line come from
+Status: **Milestones 1 and 2 built**, waiting for playtesting. Milestones 3–6 are still the plan. The goal and the finish line come from
 [DESIGN.md](DESIGN.md), section 12: a buildup operation that is satisfying to play from start to finish.
 
 ## Where we start
@@ -56,6 +56,20 @@ New vehicles take their first tank from the base's stock. Enemy vehicles burn no
 - Rerun the 1,000-unit benchmark with everyone fighting.
 
 **Done when:** two groups fight it out readably, and the benchmark still holds 60 fps.
+
+**Built** with these figures (`units.json`), all open to tuning:
+
+| Unit | Health | Range | Damage | Seconds per shot | Shots carried |
+|---|---|---|---|---|---|
+| Main battle tank | 400 | 220 m | 60 | 4 | 12 |
+| Recon vehicle | 150 | 180 m | 12 | 1 | 40 |
+| Armed robot | 100 | 130 m | 8 | 0.8 | 50 |
+| Cargo truck | 120 | none | | | |
+
+The **Skirmish** setup (in the menu) puts an enemy group and depot a short drive from the base.
+Enemy units hold their ground and have unlimited ammunition. A plain move fires on the way past;
+attack-move (F) halts to fight. Shots need no line of sight yet (milestone 4), and turrets don't
+turn to aim.
 
 ### 3. Outposts and raids
 

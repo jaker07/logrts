@@ -14,6 +14,7 @@ public sealed class StressDriver
     public StressDriver(BattleSim sim)
     {
         _sim = sim;
+        sim.NoDeaths = true;
         var hq = sim.Hubs.First(h => sim.Def(h).Id == "headquarters");
         var entries = sim.Hubs.Where(h => h.EntryPoint != null).ToList();
         var goods = new[] { "steel", "fuel", "parts" };
@@ -43,11 +44,12 @@ public sealed class StressDriver
         var hq = _sim.Hubs.First(h => _sim.Def(h).Id == "headquarters");
         for (int g = 0; g < hq.Stock.Length; g++) hq.Stock[g] = MathF.Min(hq.Stock[g], hq.Capacity * 0.5f);
 
-        // Tanks are kept full: a crawling army would be an easier load than a fighting one.
+        // Tanks and racks are kept full: a crawling or silent army would be an easier load than a fighting one.
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
             ref var u = ref _sim.State.Units[i];
             u.Fuel = _sim.Stats.Units[u.Type].FuelCapacity;
+            u.Ammo = _sim.Stats.Units[u.Type].AmmoCapacity;
         }
 
         // Orders are staggered so groups don't all ask for a path at once, as with real play.
@@ -57,7 +59,7 @@ public sealed class StressDriver
             var group = _groups[i];
             int owner = _sim.State.Units[_sim.UnitIndex(group[0])].Owner;
             float size = _sim.Map.WorldSize;
-            _sim.MoveUnits(group, new Vector2(_rng.Range(0.1f, 0.9f) * size, _rng.Range(0.1f, 0.9f) * size), owner);
+            _sim.AttackMove(group, new Vector2(_rng.Range(0.35f, 0.65f) * size, _rng.Range(0.35f, 0.65f) * size), owner);
         }
     }
 }

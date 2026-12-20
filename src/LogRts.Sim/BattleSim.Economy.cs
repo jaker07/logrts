@@ -292,5 +292,10 @@ public sealed partial class BattleSim
             u.Fuel = 0;
             Refuel(ref u, hub, float.MaxValue);
         }
+        if (UsesAmmo(u))
+        {
+            u.Ammo = 0;
+            Rearm(ref u, hub, float.MaxValue);
+        }
     }
 }

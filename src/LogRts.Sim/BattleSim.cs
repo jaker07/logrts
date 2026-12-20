@@ -34,6 +34,7 @@ public sealed partial class BattleSim
         Stats = new ResolvedStats(data, state.Setup.Tech);
         _roadCost = data.Amounts(data.Rules.Road.Cost);
         _fuel = data.Good("fuel");
+        _ammo = data.Good("ammunition");
         Map.RebuildCosts();
         foreach (var b in state.Buildings) _buildingById[b.Id] = b;
         for (int i = 0; i < state.UnitCount; i++) _unitIndex[state.Units[i].Id] = i;
@@ -50,12 +51,12 @@ public sealed partial class BattleSim
         var map = MapGenerator.Generate(setup.Region, data);
         var state = new BattleState { Setup = setup, Map = map, Rng = new Rng((ulong)setup.Region.Seed) };
 
-        int AddStarting(string type, int cx, int cz, string? entry)
+        int AddStarting(string type, int cx, int cz, string? entry, int owner = Owners.Player)
         {
             var def = data.Buildings[data.Building(type)];
             var b = new Building
             {
-                Id = state.NextId++, Type = data.Building(type), Owner = Owners.Player,
+                Id = state.NextId++, Type = data.Building(type), Owner = owner,
                 X = cx - def.Size[0] / 2, Z = cz - def.Size[1] / 2, W = def.Size[0], H = def.Size[1],
                 Paid = true, Complete = true, Progress = 1, Stock = new float[data.Goods.Count], EntryPoint = entry,
             };
@@ -71,11 +72,32 @@ public sealed partial class BattleSim
         foreach (var e in map.EntryPoints) AddStarting("entry_point", e.X, e.Z, e.Id);
 
         var sim = new BattleSim(data, state);
-        foreach (int owner in setup.Forces.Select(f => f.Owner).Distinct())
+        // A point on the line from the headquarters (0) to the enemy's corner (1).
+        Vector2 Along(float at) => Vector2.Lerp(map.Center(map.Index(map.StartX, map.StartZ)), map.Center(map.Index(map.EnemyX, map.EnemyZ)), at);
+        foreach (var spec in setup.Buildings)
         {
-            var center = map.Center(owner == Owners.Player ? map.Index(map.StartX, map.StartZ) : map.Index(map.EnemyX, map.EnemyZ));
-            var spots = sim.SpawnSpots(center, 48, 11).GetEnumerator();
-            foreach (var f in setup.Forces.Where(f => f.Owner == owner))
+            var def = data.Buildings[data.Building(spec.Type)];
+            int w = def.Size[0], h = def.Size[1];
+            bool Free(int cell)
+            {
+                int x0 = cell % map.Size - w / 2, z0 = cell / map.Size - h / 2;
+                for (int z = z0 - 1; z <= z0 + h; z++)
+                    for (int x = x0 - 1; x <= x0 + w; x++)
+                        if (!map.InBounds(x, z) || !map.Passable(map.Index(x, z)) || map.RoadCells[map.Index(x, z)] != 0) return false;
+                return true;
+            }
+            int spot = map.Nearest(map.CellAt(Along(spec.At)), 40, Free);
+            if (spot < 0) throw new InvalidDataException($"No room on the map for the {def.Name}");
+            AddStarting(spec.Type, spot % map.Size, spot / map.Size, null, spec.Owner);
+            map.RebuildCosts();
+        }
+        // The buildings above are new to the simulation made earlier.
+        if (setup.Buildings.Count > 0) sim = new BattleSim(data, state);
+        foreach (var group in setup.Forces.GroupBy(f => (f.Owner, At: f.At ?? (f.Owner == Owners.Player ? 0f : 1f))))
+        {
+            int owner = group.Key.Owner;
+            var spots = sim.SpawnSpots(Along(group.Key.At), group.Key.At == 0 ? 48 : 0, 11).GetEnumerator();
+            foreach (var f in group)
             {
                 int type = data.Unit(f.Unit);
                 for (int i = 0; i < f.Count; i++)
@@ -91,6 +113,7 @@ public sealed partial class BattleSim
 
     public void Tick()
     {
+        Events.Clear();
         TickSupply();
         TickConstruction();
         TickRoads();
@@ -98,6 +121,7 @@ public sealed partial class BattleSim
         TickConvoys();
         TickMovement();
         TickFuel();
+        TickCombat();
         State.Tick++;
     }
 
@@ -139,6 +163,7 @@ public sealed partial class BattleSim
             // Forces arrive with full tanks.
             Fuel = Stats.Units[type].FuelCapacity,
             Health = 1,
+            Ammo = Stats.Units[type].AmmoCapacity,
         };
         _unitIndex[State.Units[i].Id] = i;
         return i;
@@ -218,6 +243,14 @@ public sealed partial class BattleSim
     {
         if (FindBuilding(id) is not { } b || b.Owner != owner) return "No such building";
         if (!Def(b).Buildable) return $"{Def(b).Name} can't be demolished";
+        RemoveBuilding(b);
+        return null;
+    }
+
+    /// <summary>Takes a building off the map, along with its routes. Trucks inside are left standing there.</summary>
+    void RemoveBuilding(Building b)
+    {
+        int id = b.Id, owner = b.Owner;
         for (int z = b.Z; z < b.Z + b.H; z++)
             for (int x = b.X; x < b.X + b.W; x++)
             {
@@ -238,7 +271,6 @@ public sealed partial class BattleSim
             u.Job = TruckJob.None;
         }
         RefreshNetworks();
-        return null;
     }
 
     float RoadPlanCost(int i)

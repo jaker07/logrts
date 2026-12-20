@@ -82,6 +82,9 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             u.Mode = UnitMode.Moving;
+            u.Order = UnitOrder.None;
+            u.OrderTarget = 0;
+            u.Engaged = false;
             u.Slot = slot;
             u.GoalCell = goal;
             u.Stuck = 0;
@@ -93,7 +96,12 @@ public sealed partial class BattleSim
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
-            if (i >= 0 && State.Units[i].Owner == owner && State.Units[i].Mode == UnitMode.Moving) State.Units[i].Mode = UnitMode.Idle;
+            if (i < 0 || State.Units[i].Owner != owner || Stats.Units[State.Units[i].Type].IsTruck) continue;
+            ref var u = ref State.Units[i];
+            u.Order = UnitOrder.None;
+            u.OrderTarget = 0;
+            u.Engaged = false;
+            if (u.Mode == UnitMode.Moving) u.Mode = UnitMode.Idle;
         }
     }
 
@@ -185,7 +193,7 @@ public sealed partial class BattleSim
             u.Stuck = 0;
         }
         var dir = Vector2.Zero;
-        bool moving = u.Mode == UnitMode.Moving && FindHeading(ref u, out dir);
+        bool moving = u.Mode == UnitMode.Moving && !u.Engaged && FindHeading(ref u, out dir);
         var steer = Vector2.Zero;
         var push = Vector2.Zero;
         var right = RightOf(dir);

@@ -463,6 +463,106 @@ public static class Tests
         Check(stock - Hq(sim).Stock[fuel] >= Capacity(sim, before) - 0.5f, $"the base only lost {stock - Hq(sim).Stock[fuel]} fuel");
     }
 
+    // ---- Combat ----
+
+    static Vector2 Open(BattleSim sim, Vector2 near) => sim.Map.Center(sim.Map.Nearest(sim.Map.CellAt(near), 20, sim.Map.Passable));
+    static Vector2 FarSpot(BattleSim sim) => Open(sim, sim.Map.Center(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ)));
+    static int Add(BattleSim sim, string type, int owner, Vector2 at) => sim.State.Units[sim.AddUnit(Data.Unit(type), owner, at, 0)].Id;
+    static Unit Get(BattleSim sim, int id) => sim.State.Units[sim.UnitIndex(id)];
+
+    public static void TanksFightAndTheLoserIsRemoved()
+    {
+        var sim = Sandbox();
+        var p = FarSpot(sim);
+        int count = sim.State.UnitCount;
+        int a = Add(sim, "main_battle_tank", Owners.Player, p), b = Add(sim, "main_battle_tank", Owners.Player, Open(sim, p + new Vector2(0, 24)));
+        int enemy = Add(sim, "main_battle_tank", Owners.Enemy, Open(sim, p + new Vector2(-100, 0)));
+        Run(sim, 40);
+        Check(sim.UnitIndex(enemy) < 0, "the outnumbered tank survived");
+        Check(sim.State.UnitCount == count + 2, "unit count is wrong after a death");
+        Check(sim.UnitIndex(a) >= 0 && sim.UnitIndex(b) >= 0 && (Get(sim, a).Health < 1 || Get(sim, b).Health < 1), "no damage taken");
+        for (int i = 0; i < sim.State.UnitCount; i++) Check(sim.UnitIndex(sim.State.Units[i].Id) == i, "unit lookup is stale");
+        Check(Get(sim, a).Ammo < 12, "no ammunition used");
+    }
+
+    public static void EmptyRacksStopTheGunsAndDepotsRefillThem()
+    {
+        var sim = Sandbox();
+        var p = FarSpot(sim);
+        int tank = Add(sim, "main_battle_tank", Owners.Player, p), enemy = Add(sim, "cargo_truck", Owners.Enemy, Open(sim, p + new Vector2(-100, 0)));
+        sim.State.Units[sim.UnitIndex(tank)].Ammo = 0;
+        Run(sim, 20);
+        Check(sim.UnitIndex(enemy) >= 0 && Get(sim, enemy).Health == 1, "fired without ammunition");
+        int near = Add(sim, "main_battle_tank", Owners.Player, Open(sim, Hq(sim).Center + new Vector2(0, 48)));
+        sim.State.Units[sim.UnitIndex(near)].Ammo = 0;
+        float stock = Hq(sim).Stock[Data.Good("ammunition")];
+        Run(sim, 20);
+        Near(Get(sim, near).Ammo, 12, 0.01f, "ammunition after rearming");
+        Near(stock - Hq(sim).Stock[Data.Good("ammunition")], 12, 0.01f, "ammunition leaving the store");
+    }
+
+    public static void AttackOrderChasesAndKills()
+    {
+        var sim = Sandbox();
+        var p = FarSpot(sim);
+        int tank = Add(sim, "main_battle_tank", Owners.Player, p);
+        int prey = Add(sim, "cargo_truck", Owners.Enemy, Open(sim, p + new Vector2(-400, -100)));
+        Check(sim.Attack(new[] { tank }, prey, Owners.Player) == null, "order refused");
+        Run(sim, 90);
+        Check(sim.UnitIndex(prey) < 0, $"target alive, tank {Vector2.Distance(p, Get(sim, tank).Pos)} m from start");
+        Check(Get(sim, tank).Order == UnitOrder.None, "order not finished");
+    }
+
+    public static void AttackMoveStopsToFightThenCarriesOn()
+    {
+        var sim = Sandbox();
+        var p = FarSpot(sim);
+        var goal = Open(sim, p + new Vector2(-500, 0));
+        int tank = Add(sim, "main_battle_tank", Owners.Player, p);
+        int enemy = Add(sim, "cargo_truck", Owners.Enemy, Open(sim, p + new Vector2(-300, 40)));
+        sim.AttackMove(new[] { tank }, goal, Owners.Player);
+        bool halted = false;
+        for (int t = 0; t < 1200; t++) { sim.Tick(); halted |= Get(sim, tank).Engaged; }
+        Check(halted, "never stopped to fight");
+        Check(sim.UnitIndex(enemy) < 0, "enemy survived");
+        Check(Vector2.Distance(Get(sim, tank).Pos, goal) < 40, "didn't carry on to the goal");
+    }
+
+    public static void DestroyedDepotsTakeTheirRoutes()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var depot = Place(sim, "depot", HqCell(sim) + 30, 60);
+        sim.CreateRoute(Hq(sim).Id, depot.Id, Data.Good("steel"), 3, Owners.Player);
+        Run(sim, 30);
+        for (int i = 0; i < 4; i++) Add(sim, "main_battle_tank", Owners.Enemy, Open(sim, depot.Center + new Vector2(120, i * 16)));
+        Run(sim, 90);
+        Check(sim.FindBuilding(depot.Id) == null, "the depot still stands");
+        Check(sim.State.Routes.Count == 0, "its route still exists");
+        Check(sim.Map.Occupant.All(o => o != depot.Id), "the map still shows it");
+    }
+
+    public static void SkirmishSetupPlacesTheEnemy()
+    {
+        var sim = BattleSim.New(Data, Setup("skirmish"));
+        Check(sim.State.Buildings.Count(b => b.Owner == Owners.Enemy) == 1, "no enemy depot");
+        Check(Enumerable.Range(0, sim.State.UnitCount).Count(i => sim.State.Units[i].Owner == Owners.Enemy) == 11, "wrong enemy force");
+        Run(sim, 10);
+        for (int i = 0; i < sim.State.UnitCount; i++) Check(sim.State.Units[i].Health == 1, "fighting started at the base");
+    }
+
+    public static void SaveAndLoadDuringAFight()
+    {
+        var sim = BattleSim.New(Data, Setup("skirmish"));
+        var ids = Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.State.Units[i].Owner == Owners.Player).Select(i => sim.State.Units[i].Id).ToList();
+        sim.AttackMove(ids, FarSpot(sim), Owners.Player);
+        Run(sim, 60);
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        Run(sim, 60);
+        Run(loaded, 60);
+        Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
+    }
+
     // ---- Save and load ----
 
     public static void SaveAndLoadContinueIdentically()

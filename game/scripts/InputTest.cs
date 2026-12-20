@@ -171,11 +171,54 @@ public sealed class InputTest
         await Frames(5);
         Check(Sim.State.Tick == saved && Sim.State.Routes.Count == 1, "loading returns to the saved moment");
         DirAccess.RemoveAbsolute(_main.SavePath);
+        // The game was paused to make that check, and loading leaves it paused.
+        await Press(Key.Space);
+        Check(!_main.Paused, "Space resumes the loaded battle");
 
         await Press(Key.Escape);
         await Frames(5);
         await ClickButton("Resume");
         Check(true, "the menu opens and closes");
+
+        // Combat, in the skirmish: attack-move into the enemy, and right-click one of them.
+        _main.StartSetup("skirmish");
+        await Frames(20);
+        _main.Speed = 1;
+        var enemies = Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.State.Units[i].Owner == Owners.Enemy).Select(i => Sim.State.Units[i].Pos).ToList();
+        var them = enemies.Aggregate(System.Numerics.Vector2.Zero, (a, b) => a + b) / enemies.Count;
+        var home = Sim.Hubs[0].Center;
+        var view = (home + them) / 2;
+        _main.Rig.LookAtPoint(new Vector2(view.X, view.Y));
+        _main.Rig.Set(850, 0);
+        await Frames(5);
+        await Drag(new Vector2(screen.X * 0.05f, screen.Y * 0.08f), new Vector2(screen.X * 0.95f, screen.Y * 0.95f));
+        Check(_main.Input.Units.Count > 0, $"the army is selected ({_main.Input.Units.Count})");
+        await Press(Key.F);
+        Check(_main.Input.Tool == Tool.AttackMove, "F starts an attack-move");
+        // Open ground just beside them: clicking on an enemy would order an attack instead.
+        var away = System.Numerics.Vector2.Normalize(them - home);
+        await Click(OnScreen(them + new System.Numerics.Vector2(-away.Y, away.X) * 110));
+        Check(Enumerable.Range(0, Sim.State.UnitCount).Any(i => Sim.State.Units[i].Order == UnitOrder.AttackMove), "clicking sends them to fight");
+        int start = Sim.State.UnitCount;
+        _main.Speed = 3;
+        long limit = Sim.State.Tick + 2400; // four minutes of battle
+        await Until(() => Sim.State.Tick >= limit || Sim.State.UnitCount < start);
+        Check(Sim.State.UnitCount < start, "units are destroyed in the fight");
+        // Picture the thick of it: once the enemy has taken a few losses' worth of damage.
+        float EnemyHealth() => Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.State.Units[i].Owner == Owners.Enemy).Sum(i => Sim.State.Units[i].Health);
+        await Until(() => Sim.State.Tick >= limit || EnemyHealth() <= 8);
+        _main.Speed = 0.5f;
+        _main.Rig.LookAtPoint(new Vector2(them.X, them.Y));
+        _main.Rig.Set(420, 0);
+        await Snap("battle");
+        int foe = Enumerable.Range(0, Sim.State.UnitCount).FirstOrDefault(i => Sim.State.Units[i].Owner == Owners.Enemy, -1);
+        if (foe >= 0 && _main.Input.Units.Count > 0)
+        {
+            await Press(Key.Space);
+            await Click(OnScreen(Sim.State.Units[foe].Pos), MouseButton.Right);
+            Check(Enumerable.Range(0, Sim.State.UnitCount).Any(i => Sim.State.Units[i].Order == UnitOrder.Attack), "right-clicking an enemy orders an attack");
+            await Press(Key.Space);
+        }
     }
 
     int Units(UnitMode mode) => Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Mode == mode);
@@ -188,6 +231,13 @@ public sealed class InputTest
         await Frames(15); // let the panels catch up
         await _main.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         _main.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_shots, name + ".png"));
+    }
+
+    /// <summary>Waits for something to happen in the battle, giving up after two minutes of real time.</summary>
+    async Task Until(Func<bool> done)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!done() && clock.Elapsed.TotalSeconds < 120) await Frames(1);
     }
 
     async Task Frames(int n)

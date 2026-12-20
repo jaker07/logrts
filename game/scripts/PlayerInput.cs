@@ -6,7 +6,7 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
-public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish }
+public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove }
 
 /// <summary>Turns mouse and keyboard input into selection and orders, and draws the placement previews.</summary>
 public partial class PlayerInput : Node3D
@@ -60,7 +60,7 @@ public partial class PlayerInput : Node3D
         BuildType = buildType;
         _roadFrom = -1;
         _hoverCell = -1;
-        if (tool == Tool.RouteFrom && SelectedBuilding is { } b && _sim.Def(b).Hub != null) { _routeFrom = b.Id; Tool = Tool.RouteTo; }
+        if (tool == Tool.RouteFrom && SelectedBuilding is { Owner: Owners.Player } b && _sim.Def(b).Hub != null) { _routeFrom = b.Id; Tool = Tool.RouteTo; }
         _ghost.Visible = tool == Tool.Build;
         if (tool == Tool.Build) _ghost.Mesh = Models.Building(_sim.Data.Buildings[buildType], _sim.Data, Owners.Player);
         _roadPreview.Begin();
@@ -98,6 +98,7 @@ public partial class PlayerInput : Node3D
             case Key.R: SetTool(Tool.Road); break;
             case Key.C: SetTool(Tool.RouteFrom); break;
             case Key.X: _sim.StopUnits(Units.ToList(), Owners.Player); break;
+            case Key.F when Units.Count > 0: SetTool(Tool.AttackMove); break;
             case Key.Delete:
                 if (SelectedBuilding != null && Report(_sim.Demolish(BuildingId, Owners.Player))) Select(0);
                 break;
@@ -147,6 +148,11 @@ public partial class PlayerInput : Node3D
                 break;
             case Tool.RouteFrom or Tool.RouteTo:
                 ClickRoute(_sim.FindBuilding(_sim.Map.Occupant[cell]));
+                break;
+            case Tool.AttackMove:
+                if (AttackAt(at, cell)) { }
+                else if (Report(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Sound("move_order");
+                if (!shift) SetTool(Tool.None);
                 break;
             case Tool.Demolish:
                 if (_sim.Map.Occupant[cell] != 0) Report(_sim.Demolish(_sim.Map.Occupant[cell], Owners.Player));
@@ -207,7 +213,34 @@ public partial class PlayerInput : Node3D
     {
         if (Tool == Tool.Road && _roadFrom >= 0) { _roadFrom = -1; _hoverCell = -1; return; }
         if (Tool != Tool.None) { SetTool(Tool.None); return; }
-        if (Units.Count > 0 && _rig.MapPoint(at) is { } p && Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player))) Sound("move_order");
+        if (Units.Count == 0 || _rig.MapPoint(at) is not { } p) return;
+        if (AttackAt(at, _sim.Map.CellAt(p))) return;
+        if (Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player))) Sound("move_order");
+    }
+
+    /// <summary>Orders an attack if there is an enemy unit or building under the mouse.</summary>
+    bool AttackAt(Vector2 screen, int cell)
+    {
+        if (EnemyAt(screen, cell) is not (var id and > 0)) return false;
+        if (Report(_sim.Attack(Units.ToList(), id, Owners.Player))) Sound("move_order");
+        return true;
+    }
+
+    int EnemyAt(Vector2 screen, int cell)
+    {
+        int best = 0;
+        float bestD = 26;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (u.Owner == Owners.Player) continue;
+            var world = UnitsView.Ground(_sim.Map, u.Pos) + Vector3.Up;
+            if (_rig.Camera.IsPositionBehind(world)) continue;
+            float d = _rig.Camera.UnprojectPosition(world).DistanceTo(screen);
+            if (d < bestD) { best = u.Id; bestD = d; }
+        }
+        if (best != 0) return best;
+        return _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: not Owners.Player } b ? b.Id : 0;
     }
 
     /// <summary>The footprint corner that centers the current building on a point.</summary>
@@ -219,6 +252,8 @@ public partial class PlayerInput : Node3D
 
     public override void _Process(double delta)
     {
+        Units.RemoveWhere(id => _sim.UnitIndex(id) < 0); // destroyed
+        if (Tool == Tool.AttackMove && Units.Count == 0) SetTool(Tool.None);
         var mouse = GetViewport().GetMousePosition();
         DragBox = _pressed && Tool == Tool.None && IsDrag(mouse) ? BoxTo(mouse) : null;
         UpdateRange(mouse);
@@ -238,6 +273,7 @@ public partial class PlayerInput : Node3D
             case Tool.RouteFrom: Hint = "Convoy route: click where the goods are loaded"; break;
             case Tool.RouteTo: Hint = "Convoy route: click where the goods go"; break;
             case Tool.Demolish: Hint = "Click a building to demolish it"; break;
+            case Tool.AttackMove: Hint = "Attack-move: click where to fight toward"; break;
         }
     }
 
@@ -251,7 +287,7 @@ public partial class PlayerInput : Node3D
             var size = _sim.Data.Buildings[BuildType].Size;
             wanted = (new Vec2(x + size[0] * 0.5f, z + size[1] * 0.5f) * MapState.CellSize, _sim.Stats.Buildings[BuildType].HubRadius);
         }
-        else if (SelectedBuilding is { } b && _sim.Def(b).Hub != null) wanted = (b.Center, _sim.Stats.Buildings[b.Type].HubRadius);
+        else if (SelectedBuilding is { Owner: Owners.Player } b && _sim.Def(b).Hub != null) wanted = (b.Center, _sim.Stats.Buildings[b.Type].HubRadius);
 
         _range.Visible = wanted.Radius > 0;
         if (!_range.Visible || wanted == _rangeShown) return;
