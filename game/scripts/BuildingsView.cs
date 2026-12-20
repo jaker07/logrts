@@ -51,9 +51,10 @@ public partial class BuildingsView : Node3D
             }
             node.Model.Scale = new Vector3(1, b.Complete ? 1 : Mathf.Max(0.06f, b.Progress), 1);
             string name = b.EntryPoint == null ? def.Name : $"{def.Name} ({b.EntryPoint.Replace('_', ' ')})";
-            string text = !b.Complete ? (b.Paid ? $"{name}\n{b.Progress * 100:0}%" : $"{name}\n{StatusText(b.Status)}") : IsProblem(b.Status) ? $"{name}\n{StatusText(b.Status)}" : name;
+            if (b.Owner == Owners.Enemy) name = "Enemy " + name.ToLowerInvariant();
+            string text = !b.Complete ? (b.Paid ? $"{name}\n{b.Progress * 100:0}%" : $"{name}\n{StatusText(b.Status)}") : IsProblem(b.Status) && b.Owner == Owners.Player ? $"{name}\n{StatusText(b.Status)}" : name;
             if (node.Label.Text != text) node.Label.Text = text;
-            node.Label.Modulate = b.Id == selected ? new Color(0.65f, 0.85f, 1) : IsProblem(b.Status) ? new Color(1, 0.83f, 0.4f) : new Color(0.92f, 0.92f, 0.9f);
+            node.Label.Modulate = b.Id == selected ? new Color(0.65f, 0.85f, 1) : b.Owner == Owners.Enemy ? new Color(1, 0.55f, 0.55f) : IsProblem(b.Status) ? new Color(1, 0.83f, 0.4f) : new Color(0.92f, 0.92f, 0.9f);
         }
         if (_nodes.Count == _sim.State.Buildings.Count) return;
         foreach (int id in _nodes.Keys.Where(id => _sim.FindBuilding(id) == null).ToList())

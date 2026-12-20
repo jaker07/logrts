@@ -15,7 +15,7 @@ public partial class Hud : CanvasLayer
     BattleSim _sim = null!;
     PlayerInput _input = null!;
 
-    Label _hubName = null!, _power = null!, _clock = null!, _hint = null!, _message = null!, _perf = null!;
+    Label _hubName = null!, _power = null!, _clock = null!, _hint = null!, _message = null!, _perf = null!, _fuelWarning = null!, _alert = null!;
     Label[] _stock = null!;
     Button _pause = null!;
     readonly List<(Button Button, float Speed)> _speedButtons = new();
@@ -27,6 +27,8 @@ public partial class Hud : CanvasLayer
     Control _overlay = null!;
     Action? _updateSelection;
     string _selectionKey = "";
+    int _alerted;
+    int _warned = -1, _warnedAmmo = -1;
     double _nextUpdate, _messageUntil, _now;
 
     public Hud() { }
@@ -37,6 +39,8 @@ public partial class Hud : CanvasLayer
     }
 
     public bool ShowPerformance { get => _perf.Visible; set => _perf.Visible = value; }
+    public string FuelWarning => _fuelWarning.Text;
+    public string AlertText => _alert.Text;
 
     // ---- Look ----
 
@@ -136,6 +140,14 @@ public partial class Hud : CanvasLayer
             bottom.AddChild(l);
         }
 
+        _fuelWarning = new Label { HorizontalAlignment = HorizontalAlignment.Center, Modulate = Warn, MouseFilter = Control.MouseFilterEnum.Ignore };
+        Outline(_fuelWarning, 19);
+        Pin(_fuelWarning, root, 0.5f, 0, 58);
+
+        _alert = new Label { HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(1, 0.5f, 0.4f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        Outline(_alert, 21);
+        Pin(_alert, root, 0.5f, 0, 112);
+
         _perf = new Label { Visible = false, Position = new Vector2(14, 70) };
         Outline(_perf, 16);
         root.AddChild(_perf);
@@ -219,6 +231,9 @@ public partial class Hud : CanvasLayer
         AddTool("Road", Tool.Road, "R", () => _input.Tool == Tool.Road);
         AddTool("Convoy route", Tool.RouteFrom, "C", () => _input.Tool is Tool.RouteFrom or Tool.RouteTo);
         AddTool("Demolish", Tool.Demolish, "Or select a building and press Delete", () => _input.Tool == Tool.Demolish);
+        var overlay = MakeButton("Supply view", () => _main.Overlay.Toggle(), "L. Depot ranges, convoy routes and shortages.", toggle: true);
+        _toolButtons.Add((overlay, () => _main.Overlay.Visible));
+        column.AddChild(overlay);
     }
 
     string BuildTooltip(BuildingDef def)
@@ -233,7 +248,7 @@ public partial class Hud : CanvasLayer
         }
         if (def.Power.Use > 0) lines.Add($"Uses {def.Power.Use:0.#} power");
         if (def.Power.Output > 0) lines.Add($"Makes {def.Power.Output:0.#} power" + (def.Power.Fuel != null ? " from fuel" : ""));
-        if (def.Hub != null) lines.Add($"Starts a new base network ({def.Hub.Radius:0} m). Supply it with convoys over roads.");
+        if (def.Hub != null) lines.Add($"Starts a new base network ({def.Hub.Radius:0} m). Supply it with convoys over roads.\nVehicles within that range refuel from its stock.");
         if (def.ExtraStoragePerGood > 0) lines.Add($"Adds {def.ExtraStoragePerGood:0} storage for each good");
         if (def.Produces.Count > 0) lines.Add("Builds vehicles");
         return string.Join("\n", lines);
@@ -257,6 +272,8 @@ public partial class Hud : CanvasLayer
         Item("Load (F9)", () => _main.Load());
         Item("New sandbox, same map", () => _main.StartSetup("sandbox"));
         Item("New sandbox, random map", () => _main.StartSetup("sandbox", (int)(Time.GetUnixTimeFromSystem() % 100000)));
+        Item("Buildup operation (outposts and raids)", () => _main.StartSetup("operation"));
+        Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
         Item("Quit", () => GetTree().Quit());
     }
@@ -293,7 +310,7 @@ public partial class Hud : CanvasLayer
         _nextUpdate = _now + 0.15;
 
         var selected = _input.SelectedBuilding;
-        var hub = selected?.Hub ?? _sim.Hubs[0];
+        var hub = selected is { Owner: Owners.Player, Hub: { } own } ? own : _sim.Hubs.First(h => h.Owner == Owners.Player);
         _hubName.Text = _sim.Def(hub).Name;
         for (int g = 0; g < _stock.Length; g++)
         {
@@ -309,7 +326,47 @@ public partial class Hud : CanvasLayer
         foreach (var (b, active) in _toolButtons) b.SetPressedNoSignal(active());
         if (_sim.State.RoadStalled && _message.Text == "") Message("Road building is waiting for steel");
         if (_perf.Visible) _perf.Text = _main.PerformanceText();
+        UpdateFuelWarning();
+        UpdateAlert();
         UpdateSelection(selected);
+    }
+
+    void UpdateAlert()
+    {
+        var alerts = _main.Alerts;
+        if (alerts.Count > _alerted) AudioDirector.Current?.Play("ui_alert");
+        _alerted = alerts.Count;
+        bool fresh = alerts.Count > 0 && (_sim.State.Tick - alerts.Tick) * BattleSim.TickSeconds < 10;
+        _alert.Text = fresh ? $"{alerts.Text} (J to look)" : "";
+    }
+
+    /// <summary>Warns about vehicles that are low and have nowhere to fill up where they are.</summary>
+    void UpdateFuelWarning()
+    {
+        int low = 0, empty = 0;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (!_sim.IsLowOnFuel(u) || _sim.CanRefuel(u)) continue;
+            low++;
+            if (_sim.IsOutOfFuel(u)) empty++;
+        }
+        _fuelWarning.Text = low == 0 ? "" : $"Low fuel: {low} vehicle{(low == 1 ? "" : "s")}" + (empty == 0 ? "" : $", {empty} out and crawling");
+
+        int dry = 0, silent = 0;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (!_sim.IsLowOnAmmo(u) || _sim.CanRearm(u)) continue;
+            dry++;
+            if (!_sim.CanFire(u)) silent++;
+        }
+        if (dry > 0) _fuelWarning.Text += (_fuelWarning.Text == "" ? "" : "\n") + $"Low ammunition: {dry} vehicle{(dry == 1 ? "" : "s")}" + (silent == 0 ? "" : $", {silent} can't fire");
+        if (_warnedAmmo >= 0 && dry > _warnedAmmo) AudioDirector.Current?.Play("ui_alert");
+        _warnedAmmo = dry;
+        // Sound when it gets worse, not for what a loaded battle already had.
+        if (_warned >= 0 && low > _warned) AudioDirector.Current?.Play("ui_alert");
+        _warned = low;
     }
 
     /// <summary>The panel's rows are rebuilt only when what they show changes shape; numbers update in place.</summary>
@@ -332,9 +389,26 @@ public partial class Hud : CanvasLayer
     {
         var text = MakeLabel("");
         _selection.AddChild(text);
-        _selection.AddChild(MakeLabel("Right-click to move, X to stop", Dim));
+        _selection.AddChild(MakeLabel("Right-click to move or attack, F to attack-move, X to stop", Dim));
         return () => text.Text = string.Join("\n", _input.Units.Select(_sim.UnitIndex).Where(i => i >= 0)
-            .GroupBy(i => _sim.State.Units[i].Type).OrderBy(g => g.Key).Select(g => $"{g.Count()} × {_sim.Data.Units[g.Key].Name}"));
+            .GroupBy(i => _sim.State.Units[i].Type).OrderBy(g => g.Key).Select(g => $"{g.Count()} × {_sim.Data.Units[g.Key].Name}{ConditionText(g.ToList())}{FuelText(g.ToList())}"));
+    }
+
+    string ConditionText(List<int> units)
+    {
+        var text = $"   health {units.Average(i => _sim.State.Units[i].Health) * 100:0}%";
+        var armed = units.Where(i => _sim.UsesAmmo(_sim.State.Units[i])).ToList();
+        return armed.Count == 0 ? text : text + $"   ammo {armed.Average(i => _sim.AmmoShare(_sim.State.Units[i])) * 100:0}%";
+    }
+
+    string FuelText(List<int> units)
+    {
+        var burning = units.Where(i => _sim.BurnsFuel(_sim.State.Units[i])).ToList();
+        if (burning.Count == 0) return "";
+        float average = burning.Average(i => _sim.FuelShare(_sim.State.Units[i]));
+        int empty = burning.Count(i => _sim.IsOutOfFuel(_sim.State.Units[i]));
+        int filling = burning.Count(i => _sim.FuelShare(_sim.State.Units[i]) < 0.98f && _sim.CanRefuel(_sim.State.Units[i]));
+        return $"   fuel {average * 100:0}%" + (empty > 0 ? $", {empty} out" : "") + (filling > 0 ? $", {filling} refueling" : "");
     }
 
     Action ShowBuilding(Building b, List<ConvoyRoute> routes)
@@ -346,7 +420,12 @@ public partial class Hud : CanvasLayer
         _selection.AddChild(title);
         var status = MakeLabel("", Dim);
         _selection.AddChild(status);
-        updates.Add(() => status.Text = StatusLine(b));
+        if (b.Owner != Owners.Player)
+        {
+            title.Text = "Enemy " + def.Name.ToLowerInvariant();
+            return () => status.Text = $"Health {b.Health * 100:0}%";
+        }
+        updates.Add(() => status.Text = StatusLine(b) + (b.Health < 1 ? $"\nDamaged: health {b.Health * 100:0}%" : ""));
 
         if (b.Complete && def.Produces.Count > 0)
         {
@@ -371,6 +450,7 @@ public partial class Hud : CanvasLayer
             var trucks = MakeLabel("", Dim);
             _selection.AddChild(trucks);
             updates.Add(() => trucks.Text = $"Trucks here: {_sim.CountTrucks(Owners.Player, u => u.Dock == b.Id)}   Idle in all bases: {_sim.CountTrucks(Owners.Player, u => u.Job == TruckJob.None)}");
+            if (def.Hub.Radius > 0) _selection.AddChild(MakeLabel($"Vehicles within {_sim.Stats.Buildings[b.Type].HubRadius:0} m refuel from this stock", Dim));
             foreach (var r in routes) updates.Add(RouteRow(r, b));
             _selection.AddChild(MakeButton("New convoy route from here (C)", () => _input.SetTool(Tool.RouteFrom)));
         }

@@ -13,6 +13,13 @@ public sealed class BattleSetup
     public Dictionary<string, float> StartingGoods { get; set; } = new();
     public List<SupplySpec> StrategicSupply { get; set; } = new();
     public List<string> Tech { get; set; } = new();
+    /// <summary>Buildings already standing, besides the headquarters and entry points.</summary>
+    public List<BuildingSpec> Buildings { get; set; } = new();
+
+    /// <summary>Enemy raids arriving from the map edge.</summary>
+    public List<RaidSpec> Raids { get; set; } = new();
+    /// <summary>No new raid arrives while this many raiders are still about.</summary>
+    public int MaxRaiders { get; set; } = 16;
 
     public static BattleSetup Parse(string json) =>
         JsonSerializer.Deserialize<BattleSetup>(json, GameData.Json) ?? throw new InvalidDataException("Battle setup is empty");
@@ -51,6 +58,26 @@ public sealed class ForceSpec
     public int Owner { get; set; } = 1;
     public string Unit { get; set; } = "";
     public int Count { get; set; } = 1;
+    /// <summary>Where they start: 0 is the headquarters, 1 the enemy's corner. Unset means the owner's own end.</summary>
+    public float? At { get; set; }
+    /// <summary>Offset to one side of that line, as a share of its length.</summary>
+    public float Side { get; set; }
+}
+
+public sealed class RaidSpec
+{
+    public float FirstSeconds { get; set; } = 300;
+    /// <summary>Zero means it happens once.</summary>
+    public float EverySeconds { get; set; }
+    public List<ForceSpec> Units { get; set; } = new();
+}
+
+public sealed class BuildingSpec
+{
+    public int Owner { get; set; } = 2;
+    public string Type { get; set; } = "";
+    public float At { get; set; } = 1;
+    public float Side { get; set; }
 }
 
 public sealed class SupplySpec

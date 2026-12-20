@@ -109,14 +109,16 @@ public partial class AudioDirector : Node3D
         player.Play();
     }
 
-    public void PlayAt(string id, Vector3 at)
+    public void PlayAt(string id, Vector3 at, float pitch = 1)
     {
         if (!SoundBank.Defs.TryGetValue(id, out var def) || at.DistanceTo(_listener.GlobalPosition) > def.Range) return;
         if (SoundBank.Any(id) is not { } stream || !Due(id, def)) return;
         var player = _world[_nextWorld++ % _world.Count];
         Configure(player, def);
         player.Stream = stream;
-        player.PitchScale = SoundBank.PitchFor(def);
+        player.PitchScale = SoundBank.PitchFor(def) * pitch;
+        // Lighter weapons reuse the cannon, pitched up and turned down.
+        if (pitch > 1) player.VolumeDb -= 9;
         player.Position = at;
         player.Play();
     }

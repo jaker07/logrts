@@ -2,7 +2,7 @@
 
 A single-player, modern-military strategy game for Windows: real-time battles inside a turn-based strategic campaign, focused on supply, production, and logistics. Built with Godot 4.8 (C#).
 
-Status: Phase 2, testing the art pipeline: generated models and sounds can be dropped into the gray-box battle prototype. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, and [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction.
+Status: Phase 3, building the sandbox slice (see [PHASE3.md](PHASE3.md)): vehicles now burn fuel and refuel near the headquarters and depots. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, and [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction.
 
 ## Running it
 
@@ -19,10 +19,13 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | WASD or arrows, Shift + middle mouse drag | Move the camera |
 | Middle mouse drag | Rotate and tilt the camera |
 | Q / E, mouse wheel | Rotate, zoom |
-| Left click or drag, right click, X | Select, move, stop |
+| Left click or drag, right click, X | Select; move, or attack an enemy; stop |
+| F, then left click | Attack-move: stop to fight whatever comes into range |
 | Space, `[` and `]` | Pause (orders still work), slower and faster |
 | R, C | Build a road, create a convoy route |
 | Delete | Demolish the selected building |
+| L | Supply view: depot ranges, convoy routes and shortages |
+| J | Jump to the latest attack alert |
 | F5, F9, F3 | Save, load, performance display |
 | Esc | Cancel the current tool, or open the menu |
 

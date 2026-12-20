@@ -278,11 +278,24 @@ public sealed partial class BattleSim
         b.Queue.RemoveAt(0);
         b.QueueProgress = 0;
         b.QueuePaid = false;
-        if (Stats.Units[type].IsTruck) AddDockedTruck(type, b.Owner, hub);
+        int unit;
+        if (Stats.Units[type].IsTruck) unit = AddDockedTruck(type, b.Owner, hub);
         else
         {
             int cell = Map.Nearest(Map.Index(b.X + b.W / 2, b.Z + b.H / 2), 20, Map.Passable);
-            AddUnit(type, b.Owner, cell >= 0 ? Map.Center(cell) : b.Center, 0);
+            unit = AddUnit(type, b.Owner, cell >= 0 ? Map.Center(cell) : b.Center, 0);
+        }
+        // A new vehicle's first tank comes out of the base's stock, not from nowhere.
+        ref var u = ref State.Units[unit];
+        if (BurnsFuel(u))
+        {
+            u.Fuel = 0;
+            Refuel(ref u, hub, float.MaxValue);
+        }
+        if (UsesAmmo(u))
+        {
+            u.Ammo = 0;
+            Rearm(ref u, hub, float.MaxValue);
         }
     }
 }

@@ -82,6 +82,9 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             u.Mode = UnitMode.Moving;
+            u.Order = UnitOrder.None;
+            u.OrderTarget = 0;
+            u.Engaged = false;
             u.Slot = slot;
             u.GoalCell = goal;
             u.Stuck = 0;
@@ -93,7 +96,12 @@ public sealed partial class BattleSim
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
-            if (i >= 0 && State.Units[i].Owner == owner && State.Units[i].Mode == UnitMode.Moving) State.Units[i].Mode = UnitMode.Idle;
+            if (i < 0 || State.Units[i].Owner != owner || Stats.Units[State.Units[i].Type].IsTruck) continue;
+            ref var u = ref State.Units[i];
+            u.Order = UnitOrder.None;
+            u.OrderTarget = 0;
+            u.Engaged = false;
+            if (u.Mode == UnitMode.Moving) u.Mode = UnitMode.Idle;
         }
     }
 
@@ -185,7 +193,7 @@ public sealed partial class BattleSim
             u.Stuck = 0;
         }
         var dir = Vector2.Zero;
-        bool moving = u.Mode == UnitMode.Moving && FindHeading(ref u, out dir);
+        bool moving = u.Mode == UnitMode.Moving && !u.Engaged && FindHeading(ref u, out dir);
         var steer = Vector2.Zero;
         var push = Vector2.Zero;
         var right = RightOf(dir);
@@ -221,7 +229,7 @@ public sealed partial class BattleSim
             var wanted = dir + steer;
             if (wanted.LengthSquared() > 0.01f) dir = Vector2.Normalize(wanted);
             int cell = Map.CellAt(u.Pos);
-            float speed = s.Speed * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
+            float speed = s.Speed * SpeedFactor(u) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
             float toSlot = Vector2.Distance(u.Pos, u.Slot);
             speed = MathF.Min(speed, 1 + toSlot * 0.8f);
             var before = u.Pos;
@@ -274,7 +282,7 @@ public sealed partial class BattleSim
         }
 
         var forward = Direction(u.Heading);
-        float speed = s.Speed;
+        float speed = s.Speed * SpeedFactor(u);
         int hx = (int)(u.Pos.X / HashCell), hz = (int)(u.Pos.Y / HashCell);
         for (int z = Math.Max(0, hz - 1); z <= Math.Min(_hashSize - 1, hz + 1); z++)
             for (int x = Math.Max(0, hx - 1); x <= Math.Min(_hashSize - 1, hx + 1); x++)

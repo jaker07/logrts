@@ -55,6 +55,8 @@ public sealed class BuildingDef
     public float ExtraStoragePerGood { get; set; }
     public HubDef? Hub { get; set; }
     public PowerDef Power { get; set; } = new();
+    /// <summary>Zero means it can't be destroyed.</summary>
+    public float Health { get; set; } = 500;
     public List<string> Produces { get; set; } = new();
 }
 
@@ -65,6 +67,20 @@ public sealed class DriveDef
     public string Supply { get; set; } = "fuel";
     public float Capacity { get; set; }
     public float PerKm { get; set; }
+    /// <summary>Burned while standing still with the engine running.</summary>
+    public float IdlePerMinute { get; set; }
+}
+
+public sealed class WeaponDef
+{
+    public float Range { get; set; }
+    public float Damage { get; set; }
+    /// <summary>Seconds between shots.</summary>
+    public float Cooldown { get; set; } = 1;
+    public float AmmoPerShot { get; set; } = 1;
+    public float AmmoCapacity { get; set; }
+    public string Sound { get; set; } = "";
+    public float SoundPitch { get; set; } = 1;
 }
 
 public sealed class UnitDef
@@ -80,6 +96,8 @@ public sealed class UnitDef
     public float TurnRate { get; set; } = 2;
     public float Cargo { get; set; }
     public DriveDef Drive { get; set; } = new();
+    public float Health { get; set; } = 100;
+    public WeaponDef? Weapon { get; set; }
     public float BuildSeconds { get; set; } = 15;
     public Dictionary<string, float> Cost { get; set; } = new();
 }
@@ -107,9 +125,26 @@ public sealed class RoadRules
     public float CellsPerSecond { get; set; } = 3;
 }
 
+public sealed class FuelRules
+{
+    /// <summary>Share of normal speed an empty vehicle still manages.</summary>
+    public float EmptySpeedFactor { get; set; } = 0.2f;
+    /// <summary>A tank below this share is "low": the fuel bar shows and the player is warned.</summary>
+    public float LowShare { get; set; } = 0.25f;
+    public float RefuelPerSecond { get; set; } = 3;
+}
+
+public sealed class AmmoRules
+{
+    public float LowShare { get; set; } = 0.25f;
+    public float RearmPerSecond { get; set; } = 1.5f;
+}
+
 public sealed class RulesDef
 {
+    public AmmoRules Ammo { get; set; } = new();
     public RoadRules Road { get; set; } = new();
+    public FuelRules Fuel { get; set; } = new();
     public float BufferCycles { get; set; } = 3;
     public float TruckLoadPerSecond { get; set; } = 5;
     public float ConvoyMaxWaitSeconds { get; set; } = 45;
@@ -212,12 +247,15 @@ public sealed class ResolvedStats
     public struct UnitStats
     {
         public float Speed, OffRoadFactor, Accel, TurnRate, Radius, Cargo;
+        /// <summary>Zero for vehicles that don't burn fuel.</summary>
+        public float FuelCapacity, FuelPerKm, FuelIdle; // FuelIdle is per second
         public bool IsTruck;
+        public float MaxHealth, Range, Damage, Cooldown, AmmoPerShot, AmmoCapacity; // Range is zero for unarmed units
     }
 
     public struct BuildingStats
     {
-        public float ProductionSpeed, Throughput, PowerOutput, PowerUse, FuelPerSecond, Storage, HubRadius, HubThroughput;
+        public float MaxHealth, ProductionSpeed, Throughput, PowerOutput, PowerUse, FuelPerSecond, Storage, HubRadius, HubThroughput;
         public int PowerFuel; // good index or -1
         public RecipeDef? Recipe;
         public float[] Inputs, Outputs, Cost;
@@ -253,8 +291,17 @@ public sealed class ResolvedStats
                 Accel = Apply("unit", d.Id, "accel", d.Accel),
                 TurnRate = Apply("unit", d.Id, "turnRate", d.TurnRate),
                 Cargo = Apply("unit", d.Id, "cargo", d.Cargo),
+                FuelCapacity = d.Drive.Supply == "fuel" ? Apply("unit", d.Id, "fuelCapacity", d.Drive.Capacity) : 0,
+                FuelPerKm = Apply("unit", d.Id, "fuelPerKm", d.Drive.PerKm),
+                FuelIdle = Apply("unit", d.Id, "fuelIdle", d.Drive.IdlePerMinute / 60),
                 Radius = (d.Size[0] + d.Size[2]) * 0.25f,
                 IsTruck = d.Cargo > 0,
+                MaxHealth = Apply("unit", d.Id, "health", d.Health),
+                Range = d.Weapon == null ? 0 : Apply("unit", d.Id, "range", d.Weapon.Range),
+                Damage = Apply("unit", d.Id, "damage", d.Weapon?.Damage ?? 0),
+                Cooldown = Apply("unit", d.Id, "cooldown", d.Weapon?.Cooldown ?? 1),
+                AmmoPerShot = d.Weapon?.AmmoPerShot ?? 0,
+                AmmoCapacity = Apply("unit", d.Id, "ammoCapacity", d.Weapon?.AmmoCapacity ?? 0),
             };
             UnitCosts[i] = data.Amounts(d.Cost);
         }
@@ -266,6 +313,7 @@ public sealed class ResolvedStats
             var recipe = d.Recipe == null ? null : data.Recipe(d.Recipe);
             Buildings[i] = new BuildingStats
             {
+                MaxHealth = Apply("building", d.Id, "health", d.Health),
                 ProductionSpeed = Apply("building", d.Id, "productionSpeed", 1),
                 Throughput = Apply("building", d.Id, "throughput", d.Throughput),
                 PowerOutput = Apply("building", d.Id, "powerOutput", d.Power.Output),

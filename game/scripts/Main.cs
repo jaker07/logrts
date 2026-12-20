@@ -17,7 +17,10 @@ public partial class Main : Node3D
     Node3D? _battle;
     UnitsView _units = null!;
     BuildingsView _buildings = null!;
+    EffectsView _effects = null!;
     StressDriver? _stress;
+    public Alerts Alerts { get; private set; } = null!;
+    public LogisticsOverlay Overlay { get; private set; } = null!;
     Automation? _automation;
     double _accumulator;
 
@@ -97,11 +100,15 @@ public partial class Main : Node3D
         Terrain = new TerrainView(sim);
         _units = new UnitsView(sim);
         _buildings = new BuildingsView(sim);
+        _effects = new EffectsView(sim);
         var start = sim.Hubs[0].Center;
         Rig = new CameraRig(sim.Map, new Vector2(start.X, start.Y));
         Input = new PlayerInput(this, sim, Rig);
         Hud = new Hud(this, sim, Input);
-        foreach (var n in new Node[] { Terrain, _units, _buildings, Rig, Input, Hud, new AudioDirector(this, sim) }) _battle.AddChild(n);
+        foreach (var n in new Node[] { Terrain, _units, _buildings, _effects, Rig, Input, Hud, new AudioDirector(this, sim) }) _battle.AddChild(n);
+        Alerts = new Alerts(sim);
+        Overlay = new LogisticsOverlay(sim);
+        _battle.AddChild(Overlay);
         Rig.Camera.MakeCurrent();
         if (_stress != null) Hud.ShowPerformance = true;
     }
@@ -137,6 +144,8 @@ public partial class Main : Node3D
             case Key.F3: Hud.ShowPerformance = !Hud.ShowPerformance; break;
             case Key.F5: Save(); break;
             case Key.F9: Load(); break;
+            case Key.L: Overlay.Toggle(); break;
+            case Key.J when Alerts.Last is { } at: Rig.LookAtPoint(new Vector2(at.X, at.Y)); break;
         }
     }
 
@@ -147,6 +156,7 @@ public partial class Main : Node3D
         Terrain.Refresh();
         _buildings.Refresh(Input.BuildingId);
         _units.Draw((float)(_accumulator / BattleSim.TickSeconds), Input.Units, Rig.Camera.GlobalPosition);
+        _effects.Draw(Paused ? 0 : (float)(delta * Speed));
         _automation?.Update();
     }
 
@@ -161,6 +171,8 @@ public partial class Main : Node3D
             long started = Stopwatch.GetTimestamp();
             _stress?.Update();
             Sim.Tick();
+            _effects.Take(Sim.Events);
+            Alerts.Take(Sim.Events);
             TickMs[TickCount++ % TickMs.Length] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         }
     }

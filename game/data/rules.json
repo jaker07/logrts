@@ -1,5 +1,7 @@
 {
   "road": { "cost": { "steel": 0.5 }, "bridgeCostMultiplier": 4, "cellsPerSecond": 3 },
+  "fuel": { "emptySpeedFactor": 0.2, "lowShare": 0.25, "refuelPerSecond": 3 },
+  "ammo": { "lowShare": 0.25, "rearmPerSecond": 1.5 },
   "bufferCycles": 3,
   "truckLoadPerSecond": 5,
   "convoyMaxWaitSeconds": 45

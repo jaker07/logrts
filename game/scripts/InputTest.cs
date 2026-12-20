@@ -69,6 +69,29 @@ public sealed class InputTest
         await Press(Key.X);
         Check(Units(UnitMode.Moving) == 0, "X stops them");
 
+        // Fuel: with nothing to refill from, low and empty vehicles show bars and a warning.
+        int fuel = Sim.Data.Good("fuel");
+        float stored = hq.Stock[fuel];
+        hq.Stock[fuel] = 0;
+        var picked = _main.Input.Units.Select(Sim.UnitIndex).ToList();
+        for (int k = 0; k < picked.Count; k++)
+            Sim.State.Units[picked[k]].Fuel = Sim.Stats.Units[Sim.State.Units[picked[k]].Type].FuelCapacity * (k < 3 ? 0 : k < 8 ? 0.15f : 0.7f);
+        // Some damage too, to show the health bar; nothing in the game causes any yet.
+        for (int k = 0; k < picked.Count; k++) Sim.State.Units[picked[k]].Health = k % 4 == 1 ? 0.4f : k % 4 == 2 ? 0.2f : 1;
+        await Frames(15);
+        Check(_main.Hud.FuelWarning.Contains("out and crawling"), $"empty vehicles raise a warning ('{_main.Hud.FuelWarning}')");
+        _main.Rig.Set(220, 0);
+        await Snap("fuel");
+        _main.Rig.Set(420, 0);
+        hq.Stock[fuel] = stored;
+        foreach (int i in picked)
+        {
+            Sim.State.Units[i].Fuel = Sim.Stats.Units[Sim.State.Units[i].Type].FuelCapacity;
+            Sim.State.Units[i].Health = 1;
+        }
+        await Frames(15);
+        Check(_main.Hud.FuelWarning == "", "the warning clears once they are fueled");
+
         // Active pause
         await Press(Key.Space);
         long tick = Sim.State.Tick;
@@ -116,6 +139,7 @@ public sealed class InputTest
         await Press(Key.Escape);
         await Click(OnScreen(hq.Center));
         Check(_main.Input.BuildingId == hq.Id, "clicking the headquarters selects it");
+        await Snap("range");
         await Press(Key.C);
         Check(_main.Input.Tool == Tool.RouteTo, "C starts a route from the selected base");
         await Click(OnScreen(depot.Center));
@@ -147,11 +171,96 @@ public sealed class InputTest
         await Frames(5);
         Check(Sim.State.Tick == saved && Sim.State.Routes.Count == 1, "loading returns to the saved moment");
         DirAccess.RemoveAbsolute(_main.SavePath);
+        // The game was paused to make that check, and loading leaves it paused.
+        await Press(Key.Space);
+        Check(!_main.Paused, "Space resumes the loaded battle");
 
         await Press(Key.Escape);
         await Frames(5);
         await ClickButton("Resume");
         Check(true, "the menu opens and closes");
+
+        // Combat, in the skirmish: attack-move into the enemy, and right-click one of them.
+        _main.StartSetup("skirmish");
+        await Frames(20);
+        _main.Speed = 1;
+        var enemies = Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.State.Units[i].Owner == Owners.Enemy).Select(i => Sim.State.Units[i].Pos).ToList();
+        var them = enemies.Aggregate(System.Numerics.Vector2.Zero, (a, b) => a + b) / enemies.Count;
+        var home = Sim.Hubs[0].Center;
+        var view = (home + them) / 2;
+        _main.Rig.LookAtPoint(new Vector2(view.X, view.Y));
+        _main.Rig.Set(850, 0);
+        await Frames(5);
+        await Drag(new Vector2(screen.X * 0.05f, screen.Y * 0.08f), new Vector2(screen.X * 0.95f, screen.Y * 0.95f));
+        Check(_main.Input.Units.Count > 0, $"the army is selected ({_main.Input.Units.Count})");
+        await Press(Key.F);
+        Check(_main.Input.Tool == Tool.AttackMove, "F starts an attack-move");
+        // Open ground just beside them: clicking on an enemy would order an attack instead.
+        var away = System.Numerics.Vector2.Normalize(them - home);
+        await Click(OnScreen(them + new System.Numerics.Vector2(-away.Y, away.X) * 110));
+        Check(Enumerable.Range(0, Sim.State.UnitCount).Any(i => Sim.State.Units[i].Order == UnitOrder.AttackMove), "clicking sends them to fight");
+        int start = Sim.State.UnitCount;
+        _main.Speed = 3;
+        long limit = Sim.State.Tick + 2400; // four minutes of battle
+        await Until(() => Sim.State.Tick >= limit || Sim.State.UnitCount < start);
+        Check(Sim.State.UnitCount < start, "units are destroyed in the fight");
+        // Picture the thick of it: once the enemy has taken a few losses' worth of damage.
+        float EnemyHealth() => Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.State.Units[i].Owner == Owners.Enemy).Sum(i => Sim.State.Units[i].Health);
+        await Until(() => Sim.State.Tick >= limit || EnemyHealth() <= 8);
+        _main.Speed = 0.5f;
+        _main.Rig.LookAtPoint(new Vector2(them.X, them.Y));
+        _main.Rig.Set(420, 0);
+        await Snap("battle");
+        int foe = Enumerable.Range(0, Sim.State.UnitCount).FirstOrDefault(i => Sim.State.Units[i].Owner == Owners.Enemy, -1);
+        if (foe >= 0 && _main.Input.Units.Count > 0)
+        {
+            await Press(Key.Space);
+            await Click(OnScreen(Sim.State.Units[foe].Pos), MouseButton.Right);
+            Check(Enumerable.Range(0, Sim.State.UnitCount).Any(i => Sim.State.Units[i].Order == UnitOrder.Attack), "right-clicking an enemy orders an attack");
+            await Press(Key.Space);
+        }
+
+        await Outposts();
+    }
+
+    /// <summary>The buildup operation: the supply view, and an alert when raiders reach the supply lines.</summary>
+    async Task Outposts()
+    {
+        _main.StartSetup("operation");
+        await Frames(20);
+        var map = Sim.Map;
+        var hq = Sim.Hubs[0];
+        var west = Sim.Hubs.First(h => h.EntryPoint == "west_road");
+        int depotType = Sim.Data.Building("depot");
+        int spot = map.Nearest(map.Index(map.StartX + 30, map.StartZ), 60, i => Sim.CheckPlacement(depotType, i % map.Size, i / map.Size, Owners.Player) == null);
+        Sim.PlaceBuilding(depotType, spot % map.Size, spot / map.Size, Owners.Player);
+        var depot = Sim.State.Buildings[^1];
+        Sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(depot.X + 1, depot.Z + depot.H));
+        Sim.CreateRoute(west.Id, hq.Id, Sim.Data.Good("steel"), 3, Owners.Player);
+        Sim.CreateRoute(hq.Id, depot.Id, Sim.Data.Good("fuel"), 3, Owners.Player);
+        Check(Sim.State.Buildings.Count(b => b.Owner == Owners.Enemy) == 3, "the enemy holds three outposts");
+        // Run ahead to just after the first raid arrives.
+        while (Sim.State.Tick < 3050) Sim.Tick();
+        await Press(Key.L);
+        await Frames(40);
+        Check(_main.Overlay.Visible && _main.Overlay.Texts.Any(t => t.StartsWith("Steel")) && _main.Overlay.Texts.Any(t => t.Contains("ammunition")),
+            $"L shows routes and depot stock ({string.Join(" | ", _main.Overlay.Texts)})");
+        _main.Speed = 3;
+        await Until(() => _main.Hud.AlertText != "");
+        Check(_main.Hud.AlertText.Contains("under attack"), $"a raid raises an alert ('{_main.Hud.AlertText}')");
+        // Let the fight develop for a few seconds before looking.
+        long seen = Sim.State.Tick;
+        await Until(() => Sim.State.Tick >= seen + 60);
+        await Press(Key.Space);
+        var at = _main.Alerts.Last ?? default;
+        _main.Rig.LookAtPoint(new Vector2(hq.Center.X, hq.Center.Y));
+        await Press(Key.J);
+        Check(new Vector2(_main.Rig.Focus.X, _main.Rig.Focus.Z).DistanceTo(new Vector2(at.X, at.Y)) < 1, "J jumps to the alert");
+        _main.Rig.Set(600, 0);
+        await Snap("raid");
+        _main.Rig.LookAtPoint(new Vector2((hq.Center.X + west.Center.X) / 2, hq.Center.Y));
+        _main.Rig.Set(1300, 0);
+        await Snap("supply");
     }
 
     int Units(UnitMode mode) => Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Mode == mode);
@@ -164,6 +273,13 @@ public sealed class InputTest
         await Frames(15); // let the panels catch up
         await _main.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
         _main.GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(_shots, name + ".png"));
+    }
+
+    /// <summary>Waits for something to happen in the battle, giving up after two minutes of real time.</summary>
+    async Task Until(Func<bool> done)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!done() && clock.Elapsed.TotalSeconds < 120) await Frames(1);
     }
 
     async Task Frames(int n)
