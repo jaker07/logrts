@@ -332,6 +332,8 @@ public partial class Hud : CanvasLayer
         foreach (var (b, speed) in _speedButtons) b.SetPressedNoSignal(!_main.Paused && _main.Speed == speed);
         foreach (var (b, active) in _toolButtons) b.SetPressedNoSignal(active());
         if (_sim.State.RoadStalled && _message.Text == "") Message("Road building is waiting for steel");
+        else if (_sim.State.RoadQueue.Count > 0 && _message.Text == "" && !Enumerable.Range(0, _sim.State.UnitCount).Any(i => _sim.State.Units[i].BuildJob == BattleSim.RoadJob))
+            Message("The planned road is waiting for an engineering vehicle");
         if (_perf.Visible) _perf.Text = _main.PerformanceText();
         UpdateFuelWarning();
         UpdateAlert();
@@ -406,6 +408,8 @@ public partial class Hud : CanvasLayer
         var text = MakeLabel("");
         _selection.AddChild(text);
         _selection.AddChild(MakeLabel("Right-click to move or attack, F to attack-move, X to stop", Dim));
+        if (_input.Units.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsEngineer(_sim.State.Units[i])))
+            _selection.AddChild(MakeLabel("Right-click a construction site or planned road to work on it", Dim));
         if (_input.Units.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i])))
             _selection.AddChild(MakeButton("Drone strike (G)", () => _input.SetTool(Tool.Strike), "Send a salvo to hunt an area."));
         return () => text.Text = string.Join("\n", _input.Units.Select(_sim.UnitIndex).Where(i => i >= 0)
@@ -420,6 +424,8 @@ public partial class Hud : CanvasLayer
         if (cut > 0) text = $"   {cut} out of network" + text;
         var racks = units.Where(i => _sim.IsLauncher(_sim.State.Units[i])).ToList();
         if (racks.Count > 0) text += $"   drones {racks.Sum(i => (int)_sim.State.Units[i].Drones)}/{racks.Sum(i => (int)_sim.Stats.Units[_sim.State.Units[i].Type].DroneCapacity)}";
+        var builders = units.Where(i => _sim.IsEngineer(_sim.State.Units[i])).ToList();
+        if (builders.Count > 0) text += $"   {builders.Count(i => _sim.State.Units[i].BuildJob != 0)} of {builders.Count} on a job";
         return armed.Count == 0 ? text : text + $"   ammo {armed.Average(i => _sim.AmmoShare(_sim.State.Units[i])) * 100:0}%";
     }
 

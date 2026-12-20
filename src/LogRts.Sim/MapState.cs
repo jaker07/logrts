@@ -150,6 +150,14 @@ public sealed class MapState
                 for (int dx = -1; dx <= 1; dx++)
                     if (InBounds(x + dx, z + dz) && (Ground)GroundCells[Index(x + dx, z + dz)] == Ground.Water) Fill(x + dx, z + dz);
         }
+        // Units don't cut between blocked corners, so a road going corner to corner opens both of them.
+        for (int dz = -1; dz <= 1; dz += 2)
+            for (int dx = -1; dx <= 1; dx += 2)
+            {
+                if (!InBounds(x + dx, z + dz) || RoadCells[Index(x + dx, z + dz)] == 0) continue;
+                if ((Ground)GroundCells[Index(x + dx, z)] is Ground.Water or Ground.Rock) Fill(x + dx, z);
+                if ((Ground)GroundCells[Index(x, z + dz)] is Ground.Water or Ground.Rock) Fill(x, z + dz);
+            }
         RefreshCost(cell);
         RoadVersion++;
     }

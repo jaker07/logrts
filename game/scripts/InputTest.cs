@@ -182,6 +182,8 @@ public sealed class InputTest
 
         // Combat, in the skirmish: attack-move into the enemy, and right-click one of them.
         _main.StartSetup("skirmish");
+        // The army could flatten the enemy depot and win before the checks are done, so make it last.
+        foreach (var b in Sim.State.Buildings.Where(b => b.Owner == Owners.Enemy)) b.Health = 1000;
         await Frames(20);
         _main.Speed = 1;
         var enemies = Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.State.Units[i].Owner == Owners.Enemy).Select(i => Sim.State.Units[i].Pos).ToList();
@@ -346,6 +348,74 @@ public sealed class InputTest
         await Until(() => Sim.State.UnitCount < trucks);
         Check(Sim.State.UnitCount < trucks, "the drones destroy something");
         await EndBattle();
+        await Engineers();
+    }
+
+    /// <summary>A road at an angle and a building, put up by engineering vehicles; then the status badges.</summary>
+    async Task Engineers()
+    {
+        _main.StartSetup("sandbox");
+        _main.Paused = false;
+        await Frames(20);
+        var hq = Sim.Hubs[0];
+        var map = Sim.Map;
+        int size = map.Size;
+        var engineers = Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.IsEngineer(Sim.State.Units[i])).Select(i => Sim.State.Units[i].Id).ToList();
+        Check(engineers.Count == 2, "the sandbox starts with two engineering vehicles");
+
+        int shop = Sim.Data.Building("machine_shop");
+        int spot = map.Nearest(map.Index(map.StartX - 8, map.StartZ - 5), 14, i => Sim.CheckPlacement(shop, i % size, i / size, Owners.Player) == null);
+        Check(Sim.PlaceBuilding(shop, spot % size, spot / size, Owners.Player) == null, "a site is placed");
+        var site = Sim.State.Buildings[^1];
+        _main.Speed = 3;
+        await Until(() => engineers.Any(id => Sim.State.Units[Sim.UnitIndex(id)].BuildJob == site.Id));
+        int second = engineers.First(id => Sim.State.Units[Sim.UnitIndex(id)].BuildJob != site.Id);
+
+        // Send the other one to help, by selecting it and right-clicking the site.
+        var at = Sim.State.Units[Sim.UnitIndex(second)].Pos;
+        _main.Rig.LookAtPoint(new Vector2(at.X, at.Y));
+        _main.Rig.Set(220, 0);
+        await Frames(5);
+        await Click(OnScreen(at));
+        Check(_main.Input.Units.SetEquals(new[] { second }), "an engineering vehicle can be selected");
+        _main.Rig.LookAtPoint(new Vector2(site.Center.X, site.Center.Y));
+        await Frames(5);
+        await Click(OnScreen(site.Center), MouseButton.Right);
+        Check(Sim.State.Units[Sim.UnitIndex(second)].BuildJob == site.Id, "right-clicking a site sends an engineer to it");
+        await Until(() => Sim.Builders(site.Id) == 2);
+        await Snap("building");
+        await Until(() => site.Complete);
+        Check(site.Complete, "two engineers finish the building");
+
+        // A road off at an angle from the base's own.
+        var start = hq.Center + new System.Numerics.Vector2(40, -40);
+        int from = map.Nearest(map.CellAt(start), 10, i => Sim.PlanRoad(i, i) != null && map.RoadCells[i] == 0);
+        int to = map.Nearest(map.CellAt(start + new System.Numerics.Vector2(200, -120)), 14, i => Sim.PlanRoad(from, i) != null && map.RoadCells[i] == 0);
+        Check(Sim.BuildRoad(from, to) == null, "an angled road is planned");
+        _main.Rig.LookAtPoint(new Vector2((map.Center(from).X + map.Center(to).X) / 2, (map.Center(from).Y + map.Center(to).Y) / 2));
+        _main.Rig.Set(330, 0);
+        await Until(() => Sim.State.RoadQueue.Count <= 14);
+        await Snap("road_building");
+        await Until(() => Sim.State.RoadQueue.Count == 0);
+        Check(Sim.State.RoadQueue.Count == 0, "the engineers lay the road");
+        await Snap("road_built");
+
+        // Badges and bars: low, empty, hurt and badly hurt.
+        var tanks = Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.Data.Units[Sim.State.Units[i].Type].Id == "main_battle_tank").Take(4).ToList();
+        _main.Input.Select(0);
+        _main.Paused = true;
+        Sim.State.Units[tanks[0]].Fuel *= 0.2f;
+        Sim.State.Units[tanks[1]].Fuel = 0;
+        Sim.State.Units[tanks[1]].Ammo = 0;
+        Sim.State.Units[tanks[2]].Ammo *= 0.2f;
+        Sim.State.Units[tanks[3]].Health = 0.3f;
+        var middle = tanks.Aggregate(System.Numerics.Vector2.Zero, (sum, i) => sum + Sim.State.Units[i].Pos) / tanks.Count;
+        _main.Rig.LookAtPoint(new Vector2(middle.X, middle.Y));
+        _main.Rig.Set(170, 0);
+        await Frames(5);
+        Sim.State.Units[tanks[0]].Health = 0.8f;
+        await Frames(3);
+        await Snap("badges");
     }
 
     /// <summary>End the battle early and read the result.</summary>
@@ -375,7 +445,10 @@ public sealed class InputTest
     async Task Until(Func<bool> done)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (!done() && clock.Elapsed.TotalSeconds < 120) await Frames(1);
+        // A finished battle stands still, so nothing more will happen in it: say so instead of waiting.
+        while (!done() && Sim.State.Outcome == BattleOutcome.None && clock.Elapsed.TotalSeconds < 60) await Frames(1);
+        if (!done()) Check(false, Sim.State.Outcome != BattleOutcome.None ? $"the battle ended ({Sim.State.Outcome}) while a step was waiting"
+            : "a step gave up waiting after a minute");
     }
 
     async Task Frames(int n)

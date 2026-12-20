@@ -67,7 +67,7 @@ public partial class LogisticsOverlay : Node3D
             var color = stuck ? Problem : Color.FromHtml(good.Color).Lightened(0.2f);
             var cells = _sim.RouteCells(r);
             // Routes sharing a road are drawn side by side.
-            var points = cells?.Select(c => _sim.Map.Center(c) + new Vec2(1, 1) * ((i % 4 - 1.5f) * 3)).ToList();
+            var points = cells == null ? null : RoadGeometry.Smooth(System.Array.ConvertAll(cells, _sim.Map.Center)).Select(p => p + new Vec2(1, 1) * ((i % 4 - 1.5f) * 3)).ToList();
             if (points == null)
             {
                 if (_sim.FindBuilding(r.From) is not { } from || _sim.FindBuilding(r.To) is not { } to) continue;
@@ -115,18 +115,38 @@ public partial class LogisticsOverlay : Node3D
         return at;
     }
 
+    /// <summary>One continuous band along a line: neighboring pieces share their edge, so bends have no gaps.</summary>
     public static ArrayMesh Ribbon(MapState map, IReadOnlyList<Vec2> points, float width)
     {
+        // Drop repeats, and cut long pieces up so that the band follows the ground.
+        var line = new List<Vec2>();
+        foreach (var p in points)
+        {
+            if (line.Count == 0) { line.Add(p); continue; }
+            var from = line[^1];
+            if (Vec2.DistanceSquared(from, p) < 0.01f) continue;
+            int pieces = (int)MathF.Ceiling(Vec2.Distance(from, p) / MapState.CellSize);
+            for (int i = 1; i <= pieces; i++) line.Add(Vec2.Lerp(from, p, i / (float)pieces));
+        }
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
-        for (int i = 0; i + 1 < points.Count; i++)
+        var left = new Vector3[line.Count];
+        var right = new Vector3[line.Count];
+        for (int i = 0; i < line.Count && line.Count > 1; i++)
         {
-            var along = points[i + 1] - points[i];
-            if (along == Vec2.Zero) continue;
-            var side = Vec2.Normalize(new Vec2(-along.Y, along.X)) * width / 2;
-            Vector3 a = Lifted(map, points[i] - side), b = Lifted(map, points[i] + side), c = Lifted(map, points[i + 1] + side), d = Lifted(map, points[i + 1] - side);
-            foreach (var v in new[] { a, b, c, a, c, d }) st.AddVertex(v);
+            Vec2 into = Vec2.Normalize(line[i] - line[Math.Max(0, i - 1)]), on = Vec2.Normalize(line[Math.Min(line.Count - 1, i + 1)] - line[i]);
+            if (i == 0) into = on;
+            if (i == line.Count - 1) on = into;
+            var normal = new Vec2(-into.Y, into.X);
+            var mitre = new Vec2(-on.Y, on.X) + normal;
+            mitre = mitre.LengthSquared() < 1e-4f ? normal : Vec2.Normalize(mitre);
+            // Widen at a bend so the band keeps its width, within reason at a hairpin.
+            var side = mitre * (width / 2 / MathF.Max(0.4f, Vec2.Dot(mitre, normal)));
+            left[i] = Lifted(map, line[i] - side);
+            right[i] = Lifted(map, line[i] + side);
         }
+        for (int i = 0; i + 1 < line.Count; i++)
+            foreach (var v in new[] { left[i], right[i], right[i + 1], left[i], right[i + 1], left[i + 1] }) st.AddVertex(v);
         return st.Commit();
     }
 

@@ -83,6 +83,36 @@ public partial class UnitsView : Node3D
         Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/bar.gdshader"), RenderPriority = 1 },
     };
 
+    /// <summary>Health under this share keeps its bar up, under the unit.</summary>
+    const float KeptBelow = 0.5f;
+    const ulong HurtMilliseconds = 1000;
+    /// <summary>The health last seen for each unit and building, and when it last went down.</summary>
+    readonly Dictionary<int, (float Health, ulong At)> _hurt = new();
+
+    /// <summary>True for a second after damage. Ids are shared by units and buildings, so one table serves both.</summary>
+    bool JustHurt(int id, float health, ulong now)
+    {
+        if (!_hurt.TryGetValue(id, out var seen)) seen = (1, 0);
+        if (health < seen.Health - 1e-4f) seen = (health, now);
+        else seen.Health = health;
+        _hurt[id] = seen;
+        return seen.At != 0 && now - seen.At < HurtMilliseconds;
+    }
+
+    /// <summary>A point on the ground at the side of something that is nearest the camera: below it on screen.</summary>
+    static Vector3 UnderSide(Vector3 center, Vector3 camera, float radius)
+    {
+        var toward = new Vector3(camera.X - center.X, 0, camera.Z - center.Z);
+        return toward.LengthSquared() < 0.01f ? center : center + toward.Normalized() * radius;
+    }
+
+    /// <summary>0 fine, 1 low, 2 empty. A launch vehicle's drones count as its ammunition.</summary>
+    float AmmoLevel(in Unit u)
+    {
+        if (_sim.IsLauncher(u)) return u.Owner != Owners.Player ? 0 : u.Drones < 1 ? 2 : _sim.IsLowOnDrones(u) ? 1 : 0;
+        return !_sim.UsesAmmo(u) ? 0 : !_sim.CanFire(u) ? 2 : _sim.IsLowOnAmmo(u) ? 1 : 0;
+    }
+
     public static Vector3 Ground(MapState map, System.Numerics.Vector2 p) => new(p.X, map.HeightAt(p), p.Y);
 
     public System.Numerics.Vector2 DrawnPosition(int index, float blend) =>
@@ -95,6 +125,7 @@ public partial class UnitsView : Node3D
         _rings.Begin();
         _status.Begin();
         var map = _sim.Map;
+        ulong now = Time.GetTicksMsec();
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
             ref var u = ref _sim.State.Units[i];
@@ -117,14 +148,24 @@ public partial class UnitsView : Node3D
                 lods[Math.Min(detail, lods.Length - 1)].Add(basis * place.Basis, at + basis * place.Origin, u.Owner == Owners.Enemy ? _enemy : _player);
             if (u.Cargo > 0) _cargo.Add(basis, at + basis * type.CargoOffset, _goodColors[u.CargoGood]);
             if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
-            var status = new Color(u.Health, _sim.BurnsFuel(u) ? _sim.FuelShare(u) : -1, _sim.IsLauncher(u) && u.Owner == Owners.Player ? _sim.DroneShare(u) : _sim.UsesAmmo(u) ? _sim.AmmoShare(u) : -1,
-                (_sim.IsLowOnFuel(u) ? 1 : 0) + (_sim.IsLowOnAmmo(u) || (_sim.IsLauncher(u) && _sim.IsLowOnDrones(u)) ? 2 : 0) + (u.Owner == Owners.Player && _sim.IsOutOfNetwork(u) ? 4 : 0));
-            _status.Add(Basis.Identity, at + Vector3.Up * (_sim.Data.Units[u.Type].Size[1] + 2.5f), status);
+            float top = _sim.Data.Units[u.Type].Size[1] + 2.5f;
+            float fuel = _sim.IsOutOfFuel(u) ? 2 : _sim.IsLowOnFuel(u) ? 1 : 0;
+            bool cut = u.Owner == Owners.Player && _sim.IsOutOfNetwork(u);
+            float ammo = AmmoLevel(u);
+            bool hurt = JustHurt(u.Id, u.Health, now);
+            if (u.Health < KeptBelow)
+                _status.Add(Basis.Identity, UnderSide(at, camera, _sim.Stats.Units[u.Type].Radius), new Color(u.Health, 0, 0, 2));
+            if (fuel > 0 || ammo > 0 || cut || (hurt && u.Health >= KeptBelow))
+                _status.Add(Basis.Identity, at + Vector3.Up * top, new Color(hurt && u.Health >= KeptBelow ? u.Health : -1, fuel, ammo, cut ? 1 : 0));
         }
-        // Buildings only show a bar once they are damaged.
         foreach (var b in _sim.State.Buildings)
-            if (b.Health < 1 && _sim.IsVisible(b))
-                _status.Add(Basis.Identity, Ground(map, b.Center) + Vector3.Up * (_sim.Def(b).Height + 3), new Color(b.Health, -1, -1, 0));
+        {
+            if (b.Health >= 1 || !_sim.IsVisible(b)) continue;
+            bool hurt = JustHurt(b.Id, b.Health, now);
+            var at = Ground(map, b.Center);
+            if (b.Health < KeptBelow) _status.Add(Basis.Identity, UnderSide(at, camera, b.W * MapState.CellSize * 0.5f), new Color(b.Health, 0, 0, 2));
+            else if (hurt) _status.Add(Basis.Identity, at + Vector3.Up * (_sim.Def(b).Height + 3), new Color(b.Health, 0, 0, 0));
+        }
         foreach (var t in _types) foreach (var (_, lods) in t.Parts) foreach (var batch in lods) batch.End();
         _cargo.End();
         _rings.End();

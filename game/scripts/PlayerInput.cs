@@ -30,7 +30,15 @@ public partial class PlayerInput : Node3D
 
     readonly MeshInstance3D _ghost = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D _ghostMaterial = new() { Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
-    InstanceBatch _roadPreview = null!;
+    readonly MeshInstance3D _roadPreview = new()
+    {
+        CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        MaterialOverride = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(Color.FromHtml(Palette.Hazard), 0.75f),
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        },
+    };
     // The outline of a hub's reach: who it serves, and where vehicles refuel.
     readonly MeshInstance3D _range = new() { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D _rangeMaterial = new()
@@ -51,7 +59,6 @@ public partial class PlayerInput : Node3D
         _range.MaterialOverride = _rangeMaterial;
         AddChild(_range);
         AddChild(_strike);
-        _roadPreview = new InstanceBatch(new MeshBuilder().Box(0, 0.2f, 0, 7, 0.3f, 7, Palette.Hazard).Build(Models.Instanced), sim.Map.WorldSize, shadows: false);
         AddChild(_roadPreview);
     }
 
@@ -66,8 +73,7 @@ public partial class PlayerInput : Node3D
         if (tool == Tool.RouteFrom && SelectedBuilding is { Owner: Owners.Player } b && _sim.Def(b).Hub != null) { _routeFrom = b.Id; Tool = Tool.RouteTo; }
         _ghost.Visible = tool == Tool.Build;
         if (tool == Tool.Build) _ghost.Mesh = Models.Building(_sim.Data.Buildings[buildType], _sim.Data, Owners.Player);
-        _roadPreview.Begin();
-        _roadPreview.End();
+        _roadPreview.Mesh = null;
         Hint = "";
         _main.Terrain.ShowGrid = tool is Tool.Build or Tool.Road;
     }
@@ -212,11 +218,14 @@ public partial class PlayerInput : Node3D
     {
         if (!add) Units.Clear();
         BuildingId = 0;
+        var engineers = new List<int>();
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
             ref var u = ref _sim.State.Units[i];
-            if (!_sim.Stats.Units[u.Type].IsTruck && PickPoint(u) is { } p && box.HasPoint(p)) Units.Add(u.Id);
+            if (!_sim.Stats.Units[u.Type].IsTruck && PickPoint(u) is { } p && box.HasPoint(p)) (_sim.IsEngineer(u) ? (ICollection<int>)engineers : Units).Add(u.Id);
         }
+        // Dragging over the army leaves engineers at their work; a box with only engineers in it takes them.
+        if (Units.Count == 0) Units.UnionWith(engineers);
         if (Units.Count > 0) Sound("select_unit");
     }
 
@@ -226,7 +235,23 @@ public partial class PlayerInput : Node3D
         if (Tool != Tool.None) { SetTool(Tool.None); return; }
         if (Units.Count == 0 || _rig.MapPoint(at) is not { } p) return;
         if (AttackAt(at, _sim.Map.CellAt(p))) return;
-        if (Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player))) Ordered();
+        var movers = Units.ToList();
+        var engineers = movers.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsEngineer(_sim.State.Units[i])).ToList();
+        // Engineers sent onto a construction site or a planned road work on it; anyone else just drives there.
+        int cell = _sim.Map.CellAt(p);
+        if (engineers.Count > 0)
+        {
+            string? assigned = _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: Owners.Player, Complete: false } site
+                ? _sim.AssignBuild(engineers, site.Id, Owners.Player)
+                : _sim.State.RoadQueue.Contains(cell) ? _sim.AssignRoads(engineers, Owners.Player) : "";
+            if (assigned == null)
+            {
+                Sound("move_order");
+                movers = movers.Except(engineers).ToList();
+                if (movers.Count == 0) return;
+            }
+        }
+        if (Report(_sim.MoveUnits(movers, p, Owners.Player))) Ordered();
     }
 
     List<int> Launchers() => Units.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i])).ToList();
@@ -350,15 +375,11 @@ public partial class PlayerInput : Node3D
         if (cell == _hoverCell) return;
         _hoverCell = cell;
         var path = _roadFrom < 0 ? new[] { cell } : _sim.PlanRoad(_roadFrom, cell);
-        _roadPreview.Begin();
-        foreach (int c in path ?? System.Array.Empty<int>())
-        {
-            var at = UnitsView.Ground(_sim.Map, _sim.Map.Center(c));
-            at.Y = Mathf.Max(at.Y, MapState.WaterLevel);
-            _roadPreview.Add(Basis.Identity, at, default);
-        }
-        _roadPreview.End();
+        var line = path == null ? System.Array.Empty<Vec2>() : RoadGeometry.Smooth(System.Array.ConvertAll(path, _sim.Map.Center));
+        // A single cell (the start not yet chosen) shows as a short stub.
+        if (line.Length == 1) line = new[] { line[0] - new Vec2(3.5f, 0), line[0] + new Vec2(3.5f, 0) };
+        _roadPreview.Mesh = line.Length > 1 ? LogisticsOverlay.Ribbon(_sim.Map, line, 7) : null;
         Hint = _roadFrom < 0 ? "Road: click the start, then the end" : path == null ? "No way to build a road there"
-            : $"Road: {path.Length * MapState.CellSize:0} m, costs {_main.Hud.CostText(_sim.RoadCost(path))} (hold Shift to continue)";
+            : $"Road: {_sim.RoadLength(path):0} m, costs {_main.Hud.CostText(_sim.RoadCost(path))} (hold Shift to continue)";
     }
 }

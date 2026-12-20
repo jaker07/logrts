@@ -146,6 +146,15 @@ public sealed class TechDef
     public List<ModifierDef> Modifiers { get; set; } = new();
 }
 
+public sealed class ConstructionRules
+{
+    /// <summary>How close an engineering vehicle must be to a building, or to the next cell of a road, to work.</summary>
+    public float Range { get; set; } = 16;
+    public float RoadRange { get; set; } = 20;
+    /// <summary>Most vehicles that speed up one job.</summary>
+    public int MaxBuilders { get; set; } = 4;
+}
+
 public sealed class RoadRules
 {
     public Dictionary<string, float> Cost { get; set; } = new();
@@ -179,6 +188,7 @@ public sealed class NetworkRules
 public sealed class RulesDef
 {
     public NetworkRules Network { get; set; } = new();
+    public ConstructionRules Construction { get; set; } = new();
     /// <summary>Most strike drones in the air at once.</summary>
     public int MaxDrones { get; set; } = 300;
     public AmmoRules Ammo { get; set; } = new();
