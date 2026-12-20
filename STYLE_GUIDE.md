@@ -281,7 +281,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 ### 13.1 Concept image template (units)
 
 > Concept render of a [unit description], modern military vehicle, three-quarter
-> top-down view, full object visible and centered, chunky readable silhouette, slightly
+> top-down view of the front and left side, full object visible and centered, chunky readable silhouette, slightly
 > exaggerated proportions, clean stylized PBR materials, flat matte olive-gray paint,
 > subtle edge wear, few large details, neutral light-gray studio background, soft even
 > lighting, no strong shadows, no text, no logos, no insignia, no camouflage pattern,
@@ -291,9 +291,20 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 
 > Concept render of a [building description], modern military-industrial building,
 > three-quarter top-down view, full building visible and centered on a flat square base,
-> function clearly visible from above, clean stylized PBR materials, warm concrete walls,
-> gray roof with rooftop machinery, few large details, neutral light-gray background,
-> soft even lighting, no text, no logos, no people, no vehicles.
+> function clearly visible from above, chunky miniature model look for a strategy game,
+> only a few oversized simple structures with thick shapes, open space between them,
+> clean stylized PBR materials, warm concrete walls, plain gray roofs, muted colors,
+> neutral light-gray background, soft even lighting, no thin pipes, no lattice towers,
+> no railings, no fences, no trees, no grass, no red, no blue, no text, no logos,
+> no people, no vehicles.
+
+The building description has to be chunky too: name a few big things ("two large fat
+storage tanks", "one thick pipe run", "a stout solid flare stack") and no fine detail.
+Thin parts break up or vanish when the image becomes a 3D model, and busy layouts don't
+read at default zoom. Red and blue are excluded because they are the team colors.
+
+`tools/assets/manifest.json` holds the templates and descriptions the scripts actually
+send. Change them together with this section.
 
 ### 13.3 Rules for every generation
 
@@ -313,6 +324,29 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 - [ ] Correct scale, forward axis, and pivots; parts split and sockets placed
 - [ ] Team mask reads clearly from above
 - [ ] Looks right in-game next to existing assets (screenshot comparison)
+
+### 13.5 Notes from the Phase 2 test
+
+**Refinery:** the chunky prompt worked; it reads as a refinery at default zoom.
+
+**Forward depot:** kept in the game, but redo it when model generation resumes. Its
+description was:
+
+> forward supply depot with a low open-fronted storage shed, a row of large cargo
+> containers, a few big stacked crates, an open loading yard and a short solid radio mast
+
+What was wrong with the result:
+
+- Smeared, streaked textures, worst on the containers and crates.
+- A dark triangle on the shed roof, already present in the generated model.
+- The whole shed roof became team color, which dominates the building.
+
+Ideas for the next attempt (untested): break up the shed roof with a few large pieces of
+rooftop machinery, so team color covers less of it; pick fewer, larger containers; compare
+several concepts and check the raw model's textures before cleanup.
+
+**All buildings:** they came out pale and gray against the terrain. The game darkens them
+in the shader, but warmer concept images would help more.
 
 ## 15. Audio direction
 

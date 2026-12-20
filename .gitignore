@@ -11,3 +11,6 @@ export_presets.cfg
 
 # Local output
 /artifacts/
+
+# Raw generated art and Blender work files
+/art/

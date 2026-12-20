@@ -26,5 +26,7 @@ If code and docs disagree, raise it with the user; update the docs when a design
 - The user is the playtester and art director. Share screenshots and short summaries of what
   changed and what to look at.
 - Work on a branch; the user approves merges to `main`.
+- Don't generate more 3D models until the user asks: gameplay comes first. Keep the five generated
+  models; every other unit and building, including new ones, uses a gray-box model.
 - Unit and faction designs are original. Never name real vehicles in generation prompts, and
   never copy content (names, units, art, maps) from existing games.

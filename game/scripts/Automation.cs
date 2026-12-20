@@ -11,6 +11,8 @@ namespace LogRts.Game;
 ///   --setup=ID  --seed=N  --speed=X
 ///   --camera=X,Z,DISTANCE,YAW   in meters and degrees; "base" instead of X,Z keeps the headquarters in view
 ///   --demo                      builds a small working economy
+///   --showroom                  the art and sound review screen instead of a battle (camera=X,Z,DISTANCE,YAW)
+///   --icons                     with --showroom: renders the build icons into assets/icons, then quits
 ///   --inputtest                 plays through the controls with real input events, then quits
 ///   --shot=FILE.png --at=SECONDS        takes a screenshot, then quits
 ///   --bench=SECONDS --report=FILE.json  measures frame and tick times with vsync off, then quits
@@ -28,6 +30,7 @@ public sealed class Automation
     int _ticksSeen;
     bool _done;
 
+    public bool Showroom => _args.ContainsKey("showroom");
     public string? Setup => _args.GetValueOrDefault("setup");
     public int? Seed => _args.TryGetValue("seed", out var s) ? int.Parse(s) : null;
 
@@ -58,6 +61,23 @@ public sealed class Automation
             DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
             Engine.MaxFps = 0;
         }
+    }
+
+    public void Begin(Showroom showroom)
+    {
+        if (_args.TryGetValue("camera", out var camera))
+        {
+            var p = camera.Split(',').Select(Number).ToArray();
+            showroom.SetView(p[0], p[1], p[2], p[3]);
+        }
+        if (_args.ContainsKey("icons")) _ = Icons(showroom);
+        _clock.Restart();
+    }
+
+    async System.Threading.Tasks.Task Icons(Showroom showroom)
+    {
+        await showroom.RenderIcons("res://assets/icons");
+        _main.GetTree().Quit();
     }
 
     public void Update()

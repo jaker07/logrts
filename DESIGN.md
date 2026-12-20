@@ -272,6 +272,8 @@ and solar the smallest. This ties the energy transition into the near-future det
 5. Import into Godot through a **shared unit shader** (unified palette, team color, edge wear, damage) to keep every asset consistent.
 6. Build icons rendered automatically from the in-game models with fixed lighting.
 
+The scripts for steps 1–3, 5 and 6 are in [tools/assets](tools/assets/README.md).
+
 ### 11.2 Free / CC0 sources
 
 - **Textures, skies, props:** Poly Haven, ambientCG (CC0).
@@ -294,7 +296,13 @@ and solar the smallest. This ties the energy transition into the near-future det
 
 ## 12. Development phases
 
-Phase 1 is built and its stress test passes (section 9). Phase 2 is next.
+Phase 1 is built and its stress test passes (section 9). In Phase 2, the five test models are in the
+game; the sounds are not yet.
+
+**Model generation is deferred** until more of the gameplay is built, because units and buildings may
+still be added or removed. The five test models stay in use. Everything else, including anything added
+in later phases, is drawn with gray-box models. When generation resumes, start from the notes in
+[STYLE_GUIDE.md](STYLE_GUIDE.md), section 13.5.
 
 | Phase | Goal | Done when |
 |---|---|---|

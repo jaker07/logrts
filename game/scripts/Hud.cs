@@ -66,6 +66,7 @@ public partial class Hud : CanvasLayer
     {
         // Never keep keyboard focus: the keys belong to the camera and shortcuts.
         var b = new Button { Text = text, TooltipText = tooltip, ToggleMode = toggle, FocusMode = Control.FocusModeEnum.None };
+        b.Pressed += () => AudioDirector.Current?.Play("ui_click");
         b.Pressed += pressed;
         return b;
     }
@@ -196,6 +197,12 @@ public partial class Hud : CanvasLayer
             if (!def.Buildable) continue;
             int type = t;
             var b = MakeButton(def.Name, () => _input.SetTool(Tool.Build, type), BuildTooltip(def), toggle: true);
+            if (ModelLibrary.Icon(def.Id) is { } icon)
+            {
+                b.Icon = icon;
+                b.ExpandIcon = true;
+                b.CustomMinimumSize = new Vector2(0, 34);
+            }
             b.CustomMinimumSize = new Vector2(158, 0);
             _toolButtons.Add((b, () => _input.Tool == Tool.Build && _input.BuildType == type));
             grid.AddChild(b);

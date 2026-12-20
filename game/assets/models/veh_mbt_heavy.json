@@ -1,0 +1,11 @@
+{
+  "meanLuminance": 0.1295,
+  "parts": [
+    "barrel",
+    "hull",
+    "turret"
+  ],
+  "trianglesLod0": 8807,
+  "trianglesLod1": 3999,
+  "trianglesLod2": 1497
+}

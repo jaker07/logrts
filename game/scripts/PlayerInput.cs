@@ -95,10 +95,16 @@ public partial class PlayerInput : Node3D
         }
     }
 
+    static void Sound(string id) => AudioDirector.Current?.Play(id);
+
     /// <summary>Shows an order's error, if any. True when the order went through.</summary>
     bool Report(string? error)
     {
-        if (error != null) _main.Hud.Message(error);
+        if (error != null)
+        {
+            _main.Hud.Message(error);
+            Sound("ui_error");
+        }
         return error == null;
     }
 
@@ -123,7 +129,11 @@ public partial class PlayerInput : Node3D
                 break;
             case Tool.Road:
                 if (_roadFrom < 0) _roadFrom = cell;
-                else if (Report(_sim.BuildRoad(_roadFrom, cell))) _roadFrom = shift ? cell : -1;
+                else if (Report(_sim.BuildRoad(_roadFrom, cell)))
+                {
+                    _roadFrom = shift ? cell : -1;
+                    Sound("place_road");
+                }
                 _hoverCell = -1;
                 break;
             case Tool.RouteFrom or Tool.RouteTo:
@@ -143,7 +153,11 @@ public partial class PlayerInput : Node3D
         if (b == from) { Report("Pick a different destination"); return; }
         _main.Hud.AskForGood(from, good =>
         {
-            if (Report(_sim.CreateRoute(from.Id, b.Id, good, 2, Owners.Player))) Select(from.Id);
+            if (Report(_sim.CreateRoute(from.Id, b.Id, good, 2, Owners.Player)))
+            {
+                Select(from.Id);
+                Sound("ui_confirm");
+            }
             SetTool(Tool.None);
         });
     }
@@ -165,6 +179,7 @@ public partial class PlayerInput : Node3D
         if (!add) Units.Clear();
         BuildingId = best < 0 ? _sim.Map.Occupant[cell] : 0;
         if (best >= 0 && !Units.Add(best)) Units.Remove(best);
+        if (best >= 0) Sound("select_unit");
     }
 
     void SelectBox(Rect2 box, bool add)
@@ -176,13 +191,14 @@ public partial class PlayerInput : Node3D
             ref var u = ref _sim.State.Units[i];
             if (!_sim.Stats.Units[u.Type].IsTruck && PickPoint(u) is { } p && box.HasPoint(p)) Units.Add(u.Id);
         }
+        if (Units.Count > 0) Sound("select_unit");
     }
 
     void RightClick(Vector2 at)
     {
         if (Tool == Tool.Road && _roadFrom >= 0) { _roadFrom = -1; _hoverCell = -1; return; }
         if (Tool != Tool.None) { SetTool(Tool.None); return; }
-        if (Units.Count > 0 && _rig.MapPoint(at) is { } p) Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player));
+        if (Units.Count > 0 && _rig.MapPoint(at) is { } p && Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player))) Sound("move_order");
     }
 
     /// <summary>The footprint corner that centers the current building on a point.</summary>

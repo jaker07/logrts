@@ -1,0 +1,27 @@
+// Every sound the game knows. The files are assets/audio/<id>_<number>.ogg (or .wav); several numbers are
+// variations picked at random. A sound with no files is silent. "volume" is in decibels, "pitch" the random
+// spread, "range" how far in meters a sound placed in the world carries, "every" the shortest gap in seconds,
+// and "emitters" the unit or building ids that play a loop.
+{
+  "ui_click": { "volume": -10, "pitch": 0.03 },
+  "ui_confirm": { "volume": -8 },
+  "ui_error": { "volume": -6, "every": 0.2 },
+  "ui_alert": { "volume": -4, "every": 8 },
+  "select_unit": { "volume": -10, "pitch": 0.05 },
+  "move_order": { "volume": -8, "pitch": 0.05 },
+  "place_building": { "volume": -6, "pitch": 0.05 },
+  "place_road": { "volume": -6, "pitch": 0.08 },
+  "construction_complete": { "volume": -4 },
+  "unit_ready": { "volume": -4 },
+  "truck_load": { "volume": -6, "pitch": 0.1, "range": 500, "every": 0.6 },
+  "cannon_fire": { "volume": 0, "pitch": 0.08, "range": 1200 },
+  "explosion": { "volume": 0, "pitch": 0.1, "range": 1400 },
+  "amb_wind": { "loop": true, "volume": -18 },
+  "amb_refinery": { "loop": true, "volume": -8, "range": 400, "emitters": ["refinery", "oil_well", "chemical_plant"] },
+  "amb_factory": { "loop": true, "volume": -8, "range": 400, "emitters": ["steel_mill", "machine_shop", "vehicle_plant", "munitions_factory"] },
+  "amb_generator": { "loop": true, "volume": -10, "range": 350, "emitters": ["diesel_generator"] },
+  "engine_tank": { "loop": true, "volume": -8, "range": 420, "emitters": ["main_battle_tank"] },
+  "engine_truck": { "loop": true, "volume": -10, "range": 380, "emitters": ["cargo_truck"] },
+  "engine_recon": { "loop": true, "volume": -10, "range": 380, "emitters": ["recon_vehicle"] },
+  "engine_robot": { "loop": true, "volume": -14, "range": 260, "emitters": ["armed_robot"] }
+}

@@ -4,7 +4,7 @@ using LogRts.Sim;
 
 namespace LogRts.Game;
 
-/// <summary>Builds the gray-box placeholder meshes out of boxes and cylinders. Replaced by real models in Phase 2.</summary>
+/// <summary>Builds the gray-box placeholder meshes out of boxes and cylinders, for anything without a generated model yet.</summary>
 public sealed class MeshBuilder
 {
     readonly List<Vector3> _vertices = new(), _normals = new();
@@ -89,7 +89,7 @@ public static class Palette
 
 public static class Models
 {
-    static readonly Shader Shader = GD.Load<Shader>("res://shaders/model.gdshader");
+    public static readonly Shader Shader = GD.Load<Shader>("res://shaders/model.gdshader");
 
     /// <summary>For MultiMeshes: the team color comes from each instance's custom data.</summary>
     public static readonly ShaderMaterial Instanced = new() { Shader = Shader };
@@ -145,6 +145,56 @@ public static class Models
         return b.Build(Instanced);
     }
 
+    /// <summary>The building's generated model if it has one, otherwise its gray box, with its loading bays.</summary>
+    public static Node3D BuildingNode(BuildingDef def, GameData data, int owner)
+    {
+        if (ModelLibrary.Building(def.Id, owner) is not { } asset) return new MeshInstance3D { Mesh = Building(def, data, owner) };
+
+        const float cell = MapState.CellSize;
+        float w = def.Size[0] * cell, d = def.Size[1] * cell;
+        var node = new Node3D();
+        // A plain pad reaching below ground, so the model never floats on a slope, and the bays on top of it.
+        var pad = new MeshBuilder().Box(0, -2, 0, w - 0.6f, 2.1f, d - 0.6f, "#8E8A80");
+        node.AddChild(new MeshInstance3D { Mesh = SideBays(pad, def, data, w, d).Build(OwnedMaterial(owner)) });
+        float[] from = { 0, 260, 700 }, to = { 260, 700, 0 };
+        foreach (var part in asset.Parts)
+            for (int lod = 0; lod < AssetModel.Levels; lod++)
+                node.AddChild(new MeshInstance3D
+                {
+                    Mesh = part.Lods[lod], Transform = part.Place.Translated(Vector3.Up * 0.1f),
+                    VisibilityRangeBegin = from[lod], VisibilityRangeEnd = to[lod],
+                });
+        return node;
+    }
+
+    /// <summary>Loading bays in the colors of what goes in (front left) and comes out (front right).</summary>
+    static MeshBuilder Bays(MeshBuilder b, BuildingDef def, GameData data, float w, float d, float y)
+    {
+        if (def.Recipe == null) return b;
+        var recipe = data.Recipe(def.Recipe);
+        float x = -w * 0.36f;
+        foreach (string id in recipe.Inputs.Keys) { b.Box(x, y, d * 0.44f, 2.4f, 0.12f, 2.2f, data.Goods[data.Good(id)].Color); x += 2.8f; }
+        x = w * 0.36f;
+        foreach (string id in recipe.Outputs.Keys) { b.Box(x, y, d * 0.44f, 2.4f, 0.12f, 2.2f, data.Goods[data.Good(id)].Color); x -= 2.8f; }
+        return b;
+    }
+
+    /// <summary>The same bays for a generated model, which covers the front of the pad: inputs left, outputs right.</summary>
+    static MeshBuilder SideBays(MeshBuilder b, BuildingDef def, GameData data, float w, float d)
+    {
+        if (def.Recipe == null) return b;
+        var recipe = data.Recipe(def.Recipe);
+        void Column(IEnumerable<string> goods, float x)
+        {
+            float z = d * 0.36f;
+            foreach (string id in goods) { b.Box(x, 0.1f, z, 2.6f, 0.2f, 3.2f, data.Goods[data.Good(id)].Color); z -= 3.8f; }
+        }
+        Column(recipe.Inputs.Keys, -w / 2 + 1.9f);
+        Column(recipe.Outputs.Keys, w / 2 - 1.9f);
+        return b;
+    }
+
+    /// <summary>The gray box, also used for the placement preview.</summary>
     public static ArrayMesh Building(BuildingDef def, GameData data, int owner)
     {
         if (Buildings.TryGetValue((def.Id, owner), out var cached)) return cached;
@@ -179,15 +229,6 @@ public static class Models
                     b.Cylinder(w * 0.28f, 0.3f, d * 0.22f, 1.1f, 0.8f, h + 4, Palette.Trim, 8);
                 break;
         }
-        // Loading bays in the colors of what goes in (front left) and comes out (front right).
-        if (def.Recipe != null)
-        {
-            var recipe = data.Recipe(def.Recipe);
-            float x = -w * 0.36f;
-            foreach (string id in recipe.Inputs.Keys) { b.Box(x, 0.36f, d * 0.44f, 2.4f, 0.12f, 2.2f, data.Goods[data.Good(id)].Color); x += 2.8f; }
-            x = w * 0.36f;
-            foreach (string id in recipe.Outputs.Keys) { b.Box(x, 0.36f, d * 0.44f, 2.4f, 0.12f, 2.2f, data.Goods[data.Good(id)].Color); x -= 2.8f; }
-        }
-        return Buildings[(def.Id, owner)] = b.Build(OwnedMaterial(owner));
+        return Buildings[(def.Id, owner)] = Bays(b, def, data, w, d, 0.36f).Build(OwnedMaterial(owner));
     }
 }
