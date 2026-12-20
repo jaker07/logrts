@@ -1,37 +1,47 @@
 # Campaign (Strategic Layer) Design
 
-Status: **Draft.** This document describes the turn-based strategic layer that surrounds the
-real-time battles. It is a target to build toward. The first playable iteration is still the
-real-time sandbox (see [DESIGN.md](DESIGN.md)), but the battle layer is built from the start
-so it can plug into this campaign.
+Status: **First version.** This document describes the turn-based strategic layer that
+surrounds the real-time battles. It is a target to build toward. The first playable iteration
+is still the real-time sandbox (see [DESIGN.md](DESIGN.md)), but the battle layer is built from
+the start so it can plug into this campaign. Items marked **Draft** are starting points to
+refine; decisions are collected in section 14.
 
 Inspiration: the strategic map, national production, and tech tree of grand strategy games
-such as Hearts of Iron IV, made much simpler. Politics is light; industry, logistics, and
-technology are deep.
+such as Hearts of Iron IV, but **much smaller and simpler**. A campaign is a **regional war in
+a limited theater**, not a world war. Politics is light; industry, logistics, and technology
+are where the depth is.
 
 ---
 
 ## 1. Core loop
 
-A campaign is one long war played over many turns on a 2D strategic map. Between turns the
+A campaign is one regional war played over many turns on a 2D theater map. Between turns the
 player fights real-time operations (battles) in regions they choose.
+
+**Scale rule:** In a typical turn there is **one obvious primary move** for the player, plus
+**2–3 other engagements or events** that are auto-resolved. The strategic layer should never
+feel like managing dozens of fronts.
 
 Each turn:
 
 1. **Reports.** Results of last turn, intelligence on enemy moves, trade offers, events.
-2. **Economy.** Set national production, research, and trade.
-3. **Military planning.** Move and allocate forces between regions; assign units and supplies
-   to operations.
-4. **Choose an operation.** Pick a region and an operation type (section 6). The player can
+2. **Economy.** Set home production, research, and trade; manage theater regions.
+3. **Military planning.** Move forces between theater regions; assign units and supplies to
+   the next operation.
+4. **Choose an operation.** Pick a region and an operation type (section 7). The player can
    fight it in real time or auto-resolve it.
-5. **Resolve.** The player's operation is fought (or auto-resolved). All other engagements
-   on the map are auto-resolved.
+5. **Resolve.** The player's operation is fought (or auto-resolved). The 2–3 other
+   engagements and events of the turn are auto-resolved.
 6. **Update.** Region control, damage, stockpiles, and casualties are applied. Other nations
    take their turns.
 
-## 2. Strategic map
+## 2. The theater map
 
-- A **2D map divided into regions** (provinces). Region count: **Open** (draft: ~60–150).
+- **A 2D map of ~25–40 regions:** enough for a main front plus a secondary front or coastal
+  flank.
+- **The theater may or may not include the warring nations' homelands.** Often the war is
+  fought in a third region, with the main participants projecting force into it (see
+  section 4).
 - Each region has:
   - **Terrain type** (plains, industrial/mixed, hills, forest, desert, urban, coast, etc.),
     which also selects the battle-map biome.
@@ -40,7 +50,7 @@ Each turn:
     move through and into the region.
   - **Industry:** installed facilities (mines, refineries, steel mills, factories) with
     capacity levels.
-  - **Population:** provides manpower and some research and money.
+  - **Population:** local manpower and some money, depending on who controls the region.
   - **Urbanization and fortification levels.**
   - **Owner and controller** (they differ when a region is occupied).
 - **Presentation:** a clean, modern "command table" map. Regions are tinted by controller,
@@ -51,8 +61,14 @@ Each turn:
 
 Politics exists mainly to give the economy outside options.
 
-- **Nations:** the player, enemies, allies, and neutrals. Each has a relation score with the
-  player. War and alliances are mostly fixed by the campaign setup in the first version.
+- **Playable nations:** two in the first full campaign: the **US-inspired nation** and the
+  **Chinese-inspired nation**, each with its own faction roster and tech tree. Both have
+  invented names, flags, and insignia.
+- **Other nations:** local nations of the theater, allies, and neutrals. Each has a relation
+  score with the player. Local nations may fight using equipment bought from the major powers.
+- **War structure: simple shifts.** The campaign sets who is at war at the start. During the
+  campaign, neutrals can **join a side, stop or start trading, or allow and deny transit**,
+  driven by events, war progress, and relations. No full diplomacy system.
 - **Trade is the main political activity:**
   - **Buy and sell goods** (steel, fuel, ammunition, etc.) on a market.
   - **Trade agreements:** a recurring delivery of goods each turn in exchange for money or
@@ -61,50 +77,81 @@ Politics exists mainly to give the economy outside options.
     the national pool. Purchased equipment can be a foreign design.
   - **Embargoes and blockades:** trade needs a route (shared border, sea lane, or air route),
     and routes can be cut by enemy action.
-- **Money:** a national treasury, funded by taxes and exports, spent on trade and some
-  construction. **Draft.**
+- **Money:** a national treasury, funded by the home economy, taxes in controlled regions,
+  and exports; spent on trade and some construction. **Draft.**
 - **Deliberately left out:** elections, ideologies, complex diplomacy, puppet states.
 
-## 4. Macro economy
+## 4. Economy: home and theater
 
-The macro economy determines what is available to the player in each battle. It is driven by
-the regions the player controls and by the tech tree.
+The macro economy determines what is available to the player in each battle. It has two
+parts.
 
-- **One shared goods list.** The macro economy uses the **same goods and recipes** as the
-  battle layer (crude oil → fuel, iron ore → steel → parts, and so on), abstracted to
-  per-turn throughput. The player learns one economy, not two.
+### 4.1 Home economy (off-map)
+
+- Each major nation has a **home economy that is not on the theater map**: its core industry,
+  research, manpower, and money.
+- The player develops it through menus: building and upgrading industry, assigning
+  production lines, and funding research.
+- It has its own base natural resources, but they are rarely enough on their own: theater
+  resources and trade make up the difference.
+- It can be affected indirectly: blockades and cut supply routes limit what reaches the
+  theater, and events can raise or lower output. It is not attacked directly.
+
+### 4.2 Theater economy (on-map)
+
+- Captured or allied theater regions add **natural resources, local industry, forward
+  production, and infrastructure** (ports, airfields, rail).
+- Theater facilities can be built, damaged, captured, and destroyed in battles.
+
+### 4.3 Shared rules
+
+- **One shared goods list.** Both parts use the **same goods and recipes** as the battle
+  layer (crude oil → fuel, iron ore → steel → parts, and so on), abstracted to per-turn
+  throughput. The player learns one economy, not two.
 - **Strategic-only resources:** Money, Manpower, and Research points.
-- **Extraction:** Regions with deposits produce raw resources once extraction facilities are
-  built there. Capacity depends on deposit size, facility level, and tech.
-- **National industry:** Facilities in controlled regions turn raw resources into goods and
-  equipment. Capacity is built over several turns and can be damaged or captured.
-- **Production lines:** The player assigns factory capacity to equipment types (tanks,
-  trucks, artillery, ammunition). Output goes to the national stockpile and equipment pool.
-- **Strategic logistics:** Goods and equipment travel over the region network by road, rail,
-  sea, and air. Each link has a throughput limit set by infrastructure and tech. Damage,
-  occupation, and blockades reduce it. This decides how much supply can reach a battle.
-- **Hurting the enemy economy:** Capturing resource regions, destroying industry in raids,
-  and cutting supply links weaken the enemy's future battles.
+- **Production lines:** The player assigns factory capacity (home and theater) to equipment
+  types (tanks, trucks, aircraft, ammunition). Output goes to the national stockpile and
+  equipment pool.
+- **Getting it to the theater:** Goods and equipment from home enter the theater through
+  **entry regions**: ports, airfields, and border crossings. Each has a throughput limit set
+  by its infrastructure and tech, reduced by damage, occupation, and blockades.
+- **Inside the theater:** Goods move over the region network by road, rail, sea, and air,
+  with throughput limits on each link. This decides how much supply reaches a battle.
+- **Hurting the enemy economy:** Capturing resource regions and entry regions, destroying
+  theater industry in raids, and cutting supply links weaken the enemy's future battles.
 
 ## 5. Tech tree
 
+- **One tree per playable nation**, sharing most structure but with faction-specific units
+  and strengths.
 - **Branches (Draft):** Armor; Infantry and Support; Artillery and Air Defense; Aviation;
   Logistics; Industry and Extraction; Electronics and Command.
-- **Research points** come from research facilities, population, and some trade, and are
-  spent on technologies over several turns.
+- **Research points** come mainly from the home economy, plus some from trade and events, and
+  are spent on technologies over several turns.
 - **What technology does:**
-  - Unlocks unit types and upgrades in battles.
+  - Unlocks unit types and upgrades in battles, including aircraft.
   - Unlocks battle buildings and production recipes, or makes recipes more efficient.
-  - Improves macro extraction and production.
-  - Raises logistics throughput on both layers (better trucks, rail, airlift).
+  - Improves home and theater extraction and production.
+  - Raises logistics throughput on both layers (better trucks, rail, airlift, port capacity).
   - Unlocks operation types (airborne insertion needs airlift; amphibious landing needs
     landing craft).
 - **Designed for an AI-art budget:** Most technologies are stat upgrades or visual variants
   of existing models (add-on armor, new turret, new weapon pod). Whole new models are reserved
   for major unlocks.
-- **Size (Draft):** ~60–100 technologies in 3–4 tiers.
+- **Size (Draft):** ~60–100 technologies per nation in 3–4 tiers.
 
-## 6. Operations
+## 6. Air and naval power
+
+- **In battles:** helicopters, **fighters, ground-attack jets, and the fight for air
+  superiority** are part of real-time battles (details in [DESIGN.md](DESIGN.md)).
+- **On the campaign map:** air superiority over a region carries into battles in it (for
+  example, which side's jets can operate freely at the start). Strategic bombing of theater
+  industry and airlift capacity are resolved on the campaign map.
+- **Naval forces are campaign-map only:** sea transport, blockades, and protecting sea lanes.
+  Naval support in battles (e.g. for amphibious landings) is represented abstractly, such as
+  off-map fire support or supply arrival rates, not with ships on the battle map.
+
+## 7. Operations
 
 The player chooses where to fight next. Which operations are available depends on the map
 (adjacency, control), committed forces, logistics, and tech.
@@ -121,91 +168,99 @@ The player chooses where to fight next. Which operations are available depends o
 Each operation type defines its start state, entry points, supply channels, victory and
 defeat conditions, any time limit, and retreat rules. More types can be added later.
 
-## 7. From campaign to battle: the battle setup
+## 8. From campaign to battle: the battle setup
 
 When an operation starts, the campaign produces a **battle setup** that fully defines the
 starting state of the real-time battle:
 
 - **Map:** generated from the region's data (terrain type, urbanization, deposits, existing
-  infrastructure and industry, roads and rail, coastline) with a stored seed, so the same
-  region always produces the same basic geography.
+  infrastructure and industry, roads and rail, coastline) with the region's fixed seed, plus
+  any saved player-built structures (section 12).
 - **Player forces:** the units the player committed from the national pool, with their tech
-  upgrades.
+  upgrades, including any aircraft and the airfields they fly from.
 - **Starting supplies:** goods the player allocated to the operation.
 - **Strategic supply:** goods that keep arriving during the battle at **entry points** (rail
   head, port, airfield, map-edge road, drop zone). The rate is limited by strategic logistics
-  throughput. This is how the national economy feeds a battle; local production in the battle
-  supplements it.
+  throughput. This is how the home and theater economies feed a battle; local production in
+  the battle supplements it.
+- **Air situation:** which side holds air superiority at the start.
 - **Available tech:** which units, buildings, and recipes the player can build in the battle.
 - **Enemy:** forces, fortifications, and infrastructure in the region, and the enemy's own
-  strategic supply rate.
+  supply and reinforcement schedule.
 - **Operation rules:** goals, time limits, and retreat options for this operation type.
 
-## 8. From battle to campaign: the battle result
+## 9. From battle to campaign: the battle result
 
 When the battle ends, it produces a **battle result** that the campaign applies:
 
 - **Region control:** captured, held, or lost.
 - **Surviving units** return to the national pool; damaged units cost goods to repair.
 - **Leftover goods** stay in the region as a stockpile or return to the national stockpile.
-- **Infrastructure and industry** built or destroyed in the battle update the region.
+- **Infrastructure and industry** built or destroyed in the battle update the region, and
+  player-built structures are saved for the next battle there.
 - **Captured** equipment and resources.
 - **Casualties** reduce manpower.
 
-## 9. Auto-resolve
+## 10. Auto-resolve
 
 - All engagements the player doesn't fight are resolved by a simple combat model that uses
-  force strength, supply, terrain, fortification, and tech.
+  force strength, supply, terrain, fortification, air superiority, and tech.
 - The player can auto-resolve their own operations to skip routine ones.
 - Auto-resolve must roughly agree with what happens when the same battle is fought in real
   time, so neither choice is always better. It will be calibrated against real-time results.
 
-## 10. Opponents
+## 11. Opponents
 
 - **Strategic AI:** Other nations take turns: production, research, trade, and attacks.
   Turn-based AI is much simpler to build than real-time AI.
-- **Battle AI (recommended approach):** Enemies in battles are run by a "commander" AI with
-  an **abstracted economy**. It receives reinforcements and supplies on a schedule set by its
-  strategic strength and the battle map's infrastructure, instead of running full production
-  chains itself. Its units still use ammo and fuel and depend on its depots and convoys, so
-  raiding its supply lines still works. This is far simpler than an AI that plays the full
-  economy, and it fits the operation types, which are rarely symmetric.
+- **Battle AI, first version: commander AI.** Enemies in battles are run by a "commander" AI
+  with an **abstracted economy**. It receives reinforcements and supplies on a schedule set by
+  its strategic strength and the battle map's infrastructure, instead of running full
+  production chains itself. Its units still use ammo and fuel and depend on its depots and
+  convoys, so raiding its supply lines still works.
+- **Battle AI, later: full-economy AI.** Once everything else works, attempt an AI that builds
+  and runs the same production chains as the player. The commander AI remains as a fallback.
 
-## 11. Campaign structure
+## 12. Persistence of battle maps (hybrid)
 
-**Open** (draft in parentheses):
+When the player returns to a region:
 
-- **World:** fictional world, real-world geography with invented nations, or one fictional
-  theater (draft: one fictional theater at continental scale).
-- **Player nation:** always the US-inspired nation, or a choice of nations (draft: always the
-  US-inspired nation at first).
-- **Start:** handcrafted or generated for each campaign (draft: handcrafted first).
-- **Length:** number of turns and operations, and typical battle length (draft: ~30–50
-  operations per campaign, battles of 30–90 minutes).
-- **Victory and defeat:** (draft: win by capturing the enemy's key regions or forcing a
-  surrender; lose if the capital falls or war support collapses).
+- **Terrain** is regenerated from the region's fixed seed, so the geography is always the same.
+- **Player-built structures** (buildings, roads, depots, fortifications) are **saved exactly**
+  and restored, minus anything destroyed or captured since.
+- **Everything else** (neutral buildings, the enemy's facilities, scattered props) is
+  regenerated from the region's current infrastructure and industry levels.
 
-## 12. Persistence of battle maps
+## 13. Campaign structure
 
-**Open.** When the player returns to a region, how much of the previous battle is remembered?
+- **Player nation:** chosen at the start: the US-inspired or the Chinese-inspired nation.
+- **Starting world:** one handcrafted theater first. Generated theaters are added once the
+  systems are proven.
+- **Length:** ~30–50 operations per campaign, with battles of 30–90 minutes (roughly 20–60
+  hours per campaign).
+- **Victory and defeat (Draft):** win by capturing the theater's key regions or forcing the
+  enemy to withdraw; lose if your key regions fall or home war support collapses.
 
-- **Abstract (simplest):** Regions store infrastructure and industry levels. The map
-  generator rebuilds a plausible layout from those levels.
-- **Exact:** The full battle map state is saved per region and reloaded. Bases built in a
-  buildup operation appear exactly as left. Larger saves, more complex.
-- **Hybrid (draft recommendation):** The terrain comes from the region's seed; buildings and
-  roads the player placed are saved exactly; everything else is regenerated from levels.
+## 14. Decisions log
 
-## 13. Open questions
+| Question | Decision |
+|---|---|
+| Strategic scale | A regional war in a limited theater; much smaller and simpler than Hearts of Iron IV |
+| Theater map size | ~25–40 regions |
+| Moves per turn | Usually one obvious primary operation, plus 2–3 auto-resolved engagements or events |
+| Homelands | May or may not be in the theater; each major nation has an off-map home economy |
+| Player nation | Choice of nation; two playable at first (US-inspired, Chinese-inspired) |
+| Campaign start | Handcrafted theater first; generated theaters later |
+| Campaign length | ~30–50 operations, 30–90 minute battles |
+| Battle-map persistence | Hybrid: seeded terrain, player-built structures saved exactly, the rest regenerated |
+| Battle AI | Commander AI with abstracted economy first; full-economy AI attempted later |
+| Air and naval scope | Helicopters, fighters, ground-attack jets, and air superiority in battles; navies on the campaign map only |
+| War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit |
 
-1. World type and scale (section 11).
-2. Player nation: fixed or chosen.
-3. Handcrafted or generated campaign starts.
-4. Campaign length and typical battle length.
-5. Battles per turn: one player-led operation per turn (draft) or several.
-6. Battle-map persistence (section 12).
-7. Battle AI: abstracted commander economy (draft) or full symmetric economy.
-8. Air and naval scope: draft is helicopters and some aircraft in battles; naval forces and
-   strategic bombing abstracted on the campaign map only.
-9. War structure: one war with fixed sides, or dynamic diplomacy with nations joining and
-   leaving.
+## 15. Remaining open questions
+
+1. **Turn length** in game time (for example, one week or one month per turn).
+2. **Victory and defeat conditions** (section 13 draft).
+3. **Role of local theater nations:** allies the player directs, independent AI nations, or
+   both.
+4. **War support:** whether a home morale/war-support value exists, and what changes it.

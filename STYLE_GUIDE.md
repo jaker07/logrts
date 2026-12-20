@@ -60,8 +60,22 @@ designs, not real vehicles and not copies of any existing game's roster.
 - **Prompts never name real vehicles.** Describe the features wanted ("slab-sided turret,
   long smoothbore gun, wide tracks") so the designs stay original.
 
-A second faction later should differ in shape language first (e.g. rounded, heavier,
-older), color second.
+**Second faction (Draft):** A large, rapidly modernized force **inspired by the modern
+Chinese military**, with an invented nation name, flag, and insignia, and original designs.
+It must differ from the first faction in shape language first, color second.
+
+- **Shapes:** Lower, wider hulls; wedge-shaped add-on armor on turret fronts; more sloped,
+  smoothed surfaces than the first faction's flat slabs.
+- **Fleet character:** A visible mix of generations: sleek new designs alongside older,
+  rounder vehicles still in service. Strong emphasis on wheeled vehicles, rocket artillery,
+  and air defense; many variants built on shared chassis (which also saves art work).
+- **Details:** Integrated, tidier stowage than the first faction; prominent sensor masts and
+  launcher boxes.
+- **Base paint (Draft):** A cooler, darker green-gray `#5A6352`, so the two factions differ
+  even before team color. Flat matte, no camouflage, same as the first faction.
+
+Team colors mark **player vs. enemy**, not nation: whichever nation the player chooses is
+blue. Nation identity comes from shape language, base paint, and insignia.
 
 ## 4. Color
 
@@ -69,7 +83,7 @@ older), color second.
 
 | Role | Color | Notes |
 |---|---|---|
-| Vehicle base paint | Desaturated olive-gray `#6B6E5A` | Matte. Team color is applied separately. |
+| Vehicle base paint | Desaturated olive-gray `#6B6E5A` (first faction) | Matte. Team color is applied separately. The second faction uses `#5A6352` (section 3). |
 | Metal (bare, worn) | Steel gray `#8A8D91` | Edges and wear only. |
 | Dark trim | Charcoal `#2E3033` | Tracks, tires, vents, gun barrels. |
 | Building walls | Warm concrete `#B5AEA2` | Large flat areas. |
@@ -305,3 +319,4 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 | First biome | Industrial / mixed: plains, towns, rail yards, old factories |
 | Team colors | Blue (player) vs. red (enemy) |
 | Camouflage | None: flat matte paint plus team-color panels |
+| Second faction's inspiration | Modern Chinese military (invented nation, original designs) |
