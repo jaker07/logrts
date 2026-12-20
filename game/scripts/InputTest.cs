@@ -345,6 +345,18 @@ public sealed class InputTest
         _main.Speed = 3;
         await Until(() => Sim.State.UnitCount < trucks);
         Check(Sim.State.UnitCount < trucks, "the drones destroy something");
+        await EndBattle();
+    }
+
+    /// <summary>End the battle early and read the result.</summary>
+    async Task EndBattle()
+    {
+        _main.ResultFolder = "user://test_results";
+        Sim.Withdraw();
+        await Frames(5);
+        Check(_main.Hud.ResultShown, "ending the battle shows the result");
+        Check(System.IO.File.Exists(_main.ResultPath) && System.IO.File.ReadAllText(_main.ResultPath).Contains("\"withdrawn\""), "the battle result file is written");
+        await Snap("result");
     }
 
     int Units(UnitMode mode) => Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Mode == mode);

@@ -31,7 +31,8 @@
   ],
   "raids": [
     { "firstSeconds": 300, "everySeconds": 210, "units": [ { "unit": "recon_vehicle", "count": 2 }, { "unit": "armed_robot", "count": 2 } ] },
-    { "firstSeconds": 720, "everySeconds": 420, "units": [ { "unit": "main_battle_tank", "count": 2 }, { "unit": "recon_vehicle", "count": 1 } ] }
+    { "firstSeconds": 720, "everySeconds": 420, "units": [ { "unit": "main_battle_tank", "count": 2 }, { "unit": "recon_vehicle", "count": 1 } ] },
+    { "firstSeconds": 1500, "everySeconds": 480, "target": "headquarters", "units": [ { "unit": "main_battle_tank", "count": 5 }, { "unit": "armed_robot", "count": 4 } ] }
   ],
   "startingGoods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 120 },
   "strategicSupply": [

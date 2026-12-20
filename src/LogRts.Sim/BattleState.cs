@@ -147,6 +147,18 @@ public sealed class BattleState
     public List<Raid> Raids { get; set; } = new();
     /// <summary>Strike drones in the air.</summary>
     public List<Drone> Drones { get; set; } = new();
+
+    // How the battle stands, and what has been lost for the battle result.
+    public BattleOutcome Outcome { get; set; }
+    /// <summary>Enemy buildings at the start: the outposts to clear.</summary>
+    public int Outposts { get; set; }
+    /// <summary>Buildings with this id or higher were put up during the battle.</summary>
+    public int FirstBuiltId { get; set; }
+    public int[] UnitsLost { get; set; } = Array.Empty<int>();
+    public int[] EnemyUnitsLost { get; set; } = Array.Empty<int>();
+    /// <summary>The types of the player's destroyed buildings.</summary>
+    public List<int> BuildingsLost { get; set; } = new();
+    public int RoadsBuilt { get; set; }
     /// <summary>The tick each of the setup's raids next arrives.</summary>
     public List<long> RaidDue { get; set; } = new();
 }

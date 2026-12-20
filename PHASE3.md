@@ -1,6 +1,6 @@
 # Phase 3: sandbox slice
 
-Status: **Milestones 1 to 5 built**, waiting for playtesting. Milestone 6 is still the plan. The goal and the finish line come from
+Status: **All six milestones built**, waiting for playtesting. The goal and the finish line come from
 [DESIGN.md](DESIGN.md), section 12: a buildup operation that is satisfying to play from start to finish.
 
 ## Where we start
@@ -158,6 +158,24 @@ turn to aim.
 
 **Done when:** you play start to finish and want to play again.
 
+**Built:**
+
+- You win the buildup operation by destroying all three enemy depots (guards can be left alive),
+  and lose if the headquarters is destroyed. There is no time limit. **End battle and see the
+  result** in the menu stops early. The top bar counts the outposts left.
+- The result screen lists time, region held or lost, outposts, survivors and how many need repair,
+  losses, buildings built and lost, road built and leftover goods. The same is written to
+  `%APPDATA%\Godot\app_userdata\LogRTS\results\` as JSON. Goods are only the player's; there is
+  no captured equipment or manpower yet.
+- Balance changes from headless full-session runs: an **assault on the headquarters** (5 tanks,
+  4 robots) at 25 minutes, then every 8, since raids otherwise never went for it; headquarters
+  health 6,000 (was 2,000), because one light raid could destroy it before an army got home.
+- Fixed: units shoving each other could strain at one spot until they ran out of fuel.
+
+**Not verified:** that the operation can be won. Simple scripted strategies, using only the
+starting army and no production or depots, cleared at most 2 of 3 outposts before losing the
+headquarters. That needs a real playtest.
+
 ## Not in this phase
 
 Jamming, signals detection and electric vehicles (Phase 5). Aircraft, air defense and cyber
@@ -169,7 +187,7 @@ Each has a proposed answer. Say which to change.
 
 | Question | Proposal |
 |---|---|
-| What ends a session? | Win by clearing every outpost; lose if the headquarters is destroyed; no time limit |
+| What ends a session? | Built as proposed: win by clearing every outpost; lose if the headquarters is destroyed; no time limit |
 | Out of fuel | Crawl slowly, not stop, so a mistake is recoverable |
 | New units | Only the mobile command post and the drone launch vehicle |
 | Supply trucks to the front | Later: units resupply at depots first. DESIGN.md has both |

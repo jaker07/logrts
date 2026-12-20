@@ -13,6 +13,8 @@ public sealed partial class BattleSim
     int _hashSize;
     int[] _hashHead = Array.Empty<int>(), _hashNext = Array.Empty<int>();
     Vector2[] _push = Array.Empty<Vector2>();
+    /// <summary>The speed each unit driving in the open asked for this tick; 0 for the rest.</summary>
+    float[] _wanted = Array.Empty<float>();
 
     void InitMovement()
     {
@@ -116,7 +118,7 @@ public sealed partial class BattleSim
     {
         var units = State.Units;
         int n = State.UnitCount;
-        if (_hashNext.Length < n) { _hashNext = new int[units.Length]; _push = new Vector2[units.Length]; }
+        if (_hashNext.Length < n) { _hashNext = new int[units.Length]; _push = new Vector2[units.Length]; _wanted = new float[units.Length]; }
         Array.Fill(_hashHead, -1);
         for (int i = 0; i < n; i++)
         {
@@ -136,6 +138,7 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             _push[i] = Vector2.Zero;
+            _wanted[i] = 0;
             u.PrevPos = u.Pos;
             u.PrevHeading = u.Heading;
             if (u.Mode == UnitMode.Docked) continue;
@@ -144,6 +147,20 @@ public sealed partial class BattleSim
         }
         for (int i = 0; i < n; i++)
             if (_push[i] != Vector2.Zero) TryMove(ref State.Units[i], _push[i]);
+        for (int i = 0; i < n; i++)
+            if (_wanted[i] > 0) CheckWedged(ref State.Units[i], _wanted[i]);
+    }
+
+    /// <summary>
+    /// Gives up when wedged: quickly if already near the destination, slowly otherwise. Judged after neighbors
+    /// have shoved, so a unit that is pushed back as fast as it drives doesn't count as getting anywhere.
+    /// </summary>
+    void CheckWedged(ref Unit u, float speed)
+    {
+        float before = Vector2.Distance(u.PrevPos, u.Slot);
+        if (Vector2.Distance(u.PrevPos, u.Pos) < 0.15f * speed * TickSeconds || (before < 25 && Vector2.Distance(u.Pos, u.Slot) >= before - 0.02f)) u.Stuck += TickSeconds;
+        else u.Stuck = MathF.Max(0, u.Stuck - TickSeconds * 0.5f);
+        if (u.Stuck > (before < 25 ? 2f : 20f)) u.Mode = UnitMode.Idle;
     }
 
     /// <summary>Moves a unit, sliding along blocked cells instead of entering them.</summary>
@@ -239,12 +256,8 @@ public sealed partial class BattleSim
             float speed = s.Speed * SpeedFactor(u) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
             float toSlot = Vector2.Distance(u.Pos, u.Slot);
             speed = MathF.Min(speed, 1 + toSlot * 0.8f);
-            var before = u.Pos;
             Advance(ref u, s, dir, speed);
-            // Give up when wedged: quickly if already near the destination, slowly otherwise.
-            if (Vector2.Distance(before, u.Pos) < 0.15f * speed * TickSeconds || (toSlot < 25 && Vector2.Distance(u.Pos, u.Slot) >= toSlot - 0.02f)) u.Stuck += TickSeconds;
-            else u.Stuck = MathF.Max(0, u.Stuck - TickSeconds * 0.5f);
-            if (u.Stuck > (toSlot < 25 ? 2f : 20f)) u.Mode = UnitMode.Idle;
+            _wanted[index] = speed;
         }
         else if (u.Speed > 0)
         {

@@ -813,6 +813,79 @@ public static class Tests
         Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
     }
 
+    // ---- A whole session ----
+
+    static BattleSim Skirmish() => BattleSim.New(Data, Setup("skirmish"));
+
+    static void Destroy(BattleSim sim, Building b) { b.Health = 0; sim.Tick(); }
+
+    public static void ClearingEveryOutpostWins()
+    {
+        var sim = Skirmish();
+        Check(sim.State.Outposts == 1 && sim.OutpostsLeft == 1, $"{sim.State.Outposts} outposts");
+        Destroy(sim, sim.State.Buildings.First(b => b.Owner == Owners.Enemy));
+        Check(sim.State.Outcome == BattleOutcome.Victory, $"outcome {sim.State.Outcome}");
+        long ended = sim.State.Tick;
+        Run(sim, 5);
+        Check(sim.State.Tick == ended, "a finished battle kept running");
+        var result = sim.Result();
+        Check(result.Outcome == "victory" && result.RegionControl == "held" && result.EnemyOutpostsDestroyed == 1, result.ToJson());
+    }
+
+    public static void LosingTheHeadquartersLoses()
+    {
+        var sim = Skirmish();
+        Destroy(sim, Hq(sim));
+        Check(sim.State.Outcome == BattleOutcome.Defeat, $"outcome {sim.State.Outcome}");
+        var result = sim.Result();
+        Check(result.RegionControl == "lost" && result.BuildingsLost.GetValueOrDefault("headquarters") == 1, result.ToJson());
+    }
+
+    public static void TheResultListsSurvivorsLossesGoodsAndBuildings()
+    {
+        var sim = Sandbox();
+        Fill(sim, 100);
+        var depot = Place(sim, "depot", HqCell(sim));
+        Run(sim, 90);
+        Check(depot.Complete, "depot not built");
+        int units = sim.State.UnitCount;
+        int lost = Add(sim, "cargo_truck", Owners.Player, FromHq(sim, 100, 0));
+        sim.State.Units[sim.UnitIndex(lost)].Health = 0;
+        int hurt = Add(sim, "recon_vehicle", Owners.Player, FromHq(sim, 100, 50));
+        sim.State.Units[sim.UnitIndex(hurt)].Health = 0.5f;
+        sim.Tick();
+        sim.Withdraw();
+        var result = sim.Result();
+        Check(result.Outcome == "withdrawn" && result.RegionControl == "held", result.Outcome);
+        Check(result.Survivors.Count == units + 1 && result.Survivors.Any(s => s.Unit == "recon_vehicle" && s.Health < 1), "survivors");
+        Check(result.UnitsLost.GetValueOrDefault("cargo_truck") == 1, "losses");
+        Check(result.BuildingsBuilt.Single().Type == "depot", "buildings built");
+        Check(result.LeftoverGoods.GetValueOrDefault("steel") > 0, "leftover goods");
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        Check(loaded.State.Outcome == BattleOutcome.Withdrawn && loaded.Result().ToJson() == result.ToJson(), "lost in the save");
+    }
+
+    public static void AnAssaultGoesForTheHeadquarters()
+    {
+        var sim = Operation();
+        var spec = sim.State.Setup.Raids.FindIndex(r => r.Target == "headquarters");
+        Check(spec >= 0, "the operation has no assault");
+        sim.State.RaidDue[spec] = 0;
+        sim.Tick();
+        var raid = sim.State.Raids.Single();
+        Check(raid.Assault && raid.TargetBuilding == Hq(sim).Id, "not aimed at the headquarters");
+    }
+
+    public static void AUnitShovedBackAsFastAsItDrivesGivesUp()
+    {
+        var sim = Sandbox();
+        // Twelve sent to one spot through each other: nobody may still be straining at it a minute later.
+        var ids = Enumerable.Range(0, 12).Select(n => Add(sim, "main_battle_tank", Owners.Player, FromHq(sim, 150 + n * 8, n % 3 * 8))).ToList();
+        foreach (int id in ids) sim.MoveUnits(new[] { id }, FromHq(sim, 200, 0), Owners.Player);
+        Run(sim, 60);
+        Check(ids.All(id => Get(sim, id).Mode == UnitMode.Idle), $"{ids.Count(id => Get(sim, id).Mode == UnitMode.Moving)} still driving");
+    }
+
     // ---- Save and load ----
 
     public static void SaveAndLoadContinueIdentically()

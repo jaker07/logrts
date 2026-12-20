@@ -31,6 +31,10 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | F5, F9, F3 | Save, load, performance display |
 | Esc | Cancel the current tool, or open the menu |
 
+The **Buildup operation** (in the menu) is a whole session: destroy the three enemy depots without
+losing your headquarters, or end it early from the menu. Each finished battle writes a result file
+to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
+
 ## Layout
 
 | Path | Contents |

@@ -25,6 +25,10 @@ public partial class Main : Node3D
     public NetworkOverlay Network { get; private set; } = null!;
     Automation? _automation;
     double _accumulator;
+    bool _resultShown;
+    /// <summary>Where the last finished battle's result was written.</summary>
+    public string ResultPath { get; private set; } = "";
+    public string ResultFolder { get; set; } = "user://results";
 
     public PlayerInput Input { get; private set; } = null!;
     public BattleSim Sim { get; private set; } = null!;
@@ -97,6 +101,7 @@ public partial class Main : Node3D
         Sim = sim;
         _stress = sim.State.Setup.Operation == "stress_test" ? new StressDriver(sim) : null;
         _accumulator = 0;
+        _resultShown = false;
         _battle = new Node3D();
         AddChild(_battle);
         Terrain = new TerrainView(sim);
@@ -165,7 +170,24 @@ public partial class Main : Node3D
         _units.Draw((float)(_accumulator / BattleSim.TickSeconds), Input.Units, Rig.Camera.GlobalPosition);
         _drones.Draw((float)(_accumulator / BattleSim.TickSeconds));
         _effects.Draw(Paused ? 0 : (float)(delta * Speed));
+        if (!_resultShown && Sim.State.Outcome != BattleOutcome.None) FinishBattle();
         _automation?.Update();
+    }
+
+    /// <summary>Writes the battle result file and puts up the result screen.</summary>
+    void FinishBattle()
+    {
+        _resultShown = true;
+        var result = Sim.Result();
+        ResultPath = ProjectSettings.GlobalizePath($"{ResultFolder}/{result.Setup}-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+        DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(ResultFolder));
+        using (var file = FileAccess.Open(ResultPath, FileAccess.ModeFlags.Write))
+        {
+            if (file == null) ResultPath = $"nowhere: {FileAccess.GetOpenError()}";
+            else file.StoreString(result.ToJson());
+        }
+        Hud.ShowResult(result, ResultPath);
+        AudioDirector.Current?.Play("ui_confirm");
     }
 
     void Advance(double seconds)

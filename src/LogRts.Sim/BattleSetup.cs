@@ -69,6 +69,8 @@ public sealed class RaidSpec
     public float FirstSeconds { get; set; } = 300;
     /// <summary>Zero means it happens once.</summary>
     public float EverySeconds { get; set; }
+    /// <summary>"supply" goes for depots and convoy roads; "headquarters" for the base itself.</summary>
+    public string Target { get; set; } = "supply";
     public List<ForceSpec> Units { get; set; } = new();
 }
 
