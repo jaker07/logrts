@@ -46,6 +46,8 @@ public struct Unit
     public int OrderTarget, Target;
     /// <summary>Has stopped to shoot.</summary>
     public bool Engaged;
+    /// <summary>The raid an enemy unit belongs to, or 0.</summary>
+    public int Raid;
 
     // Trucks
     public TruckJob Job;
@@ -129,4 +131,7 @@ public sealed class BattleState
     public List<int> RoadQueue { get; set; } = new();
     public float RoadProgress { get; set; }
     public bool RoadStalled { get; set; }
+    public List<Raid> Raids { get; set; } = new();
+    /// <summary>The tick each of the setup's raids next arrives.</summary>
+    public List<long> RaidDue { get; set; } = new();
 }

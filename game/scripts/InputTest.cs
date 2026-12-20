@@ -219,6 +219,48 @@ public sealed class InputTest
             Check(Enumerable.Range(0, Sim.State.UnitCount).Any(i => Sim.State.Units[i].Order == UnitOrder.Attack), "right-clicking an enemy orders an attack");
             await Press(Key.Space);
         }
+
+        await Outposts();
+    }
+
+    /// <summary>The buildup operation: the supply view, and an alert when raiders reach the supply lines.</summary>
+    async Task Outposts()
+    {
+        _main.StartSetup("operation");
+        await Frames(20);
+        var map = Sim.Map;
+        var hq = Sim.Hubs[0];
+        var west = Sim.Hubs.First(h => h.EntryPoint == "west_road");
+        int depotType = Sim.Data.Building("depot");
+        int spot = map.Nearest(map.Index(map.StartX + 30, map.StartZ), 60, i => Sim.CheckPlacement(depotType, i % map.Size, i / map.Size, Owners.Player) == null);
+        Sim.PlaceBuilding(depotType, spot % map.Size, spot / map.Size, Owners.Player);
+        var depot = Sim.State.Buildings[^1];
+        Sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(depot.X + 1, depot.Z + depot.H));
+        Sim.CreateRoute(west.Id, hq.Id, Sim.Data.Good("steel"), 3, Owners.Player);
+        Sim.CreateRoute(hq.Id, depot.Id, Sim.Data.Good("fuel"), 3, Owners.Player);
+        Check(Sim.State.Buildings.Count(b => b.Owner == Owners.Enemy) == 3, "the enemy holds three outposts");
+        // Run ahead to just after the first raid arrives.
+        while (Sim.State.Tick < 3050) Sim.Tick();
+        await Press(Key.L);
+        await Frames(40);
+        Check(_main.Overlay.Visible && _main.Overlay.Texts.Any(t => t.StartsWith("Steel")) && _main.Overlay.Texts.Any(t => t.Contains("ammunition")),
+            $"L shows routes and depot stock ({string.Join(" | ", _main.Overlay.Texts)})");
+        _main.Speed = 3;
+        await Until(() => _main.Hud.AlertText != "");
+        Check(_main.Hud.AlertText.Contains("under attack"), $"a raid raises an alert ('{_main.Hud.AlertText}')");
+        // Let the fight develop for a few seconds before looking.
+        long seen = Sim.State.Tick;
+        await Until(() => Sim.State.Tick >= seen + 60);
+        await Press(Key.Space);
+        var at = _main.Alerts.Last ?? default;
+        _main.Rig.LookAtPoint(new Vector2(hq.Center.X, hq.Center.Y));
+        await Press(Key.J);
+        Check(new Vector2(_main.Rig.Focus.X, _main.Rig.Focus.Z).DistanceTo(new Vector2(at.X, at.Y)) < 1, "J jumps to the alert");
+        _main.Rig.Set(600, 0);
+        await Snap("raid");
+        _main.Rig.LookAtPoint(new Vector2((hq.Center.X + west.Center.X) / 2, hq.Center.Y));
+        _main.Rig.Set(1300, 0);
+        await Snap("supply");
     }
 
     int Units(UnitMode mode) => Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Mode == mode);

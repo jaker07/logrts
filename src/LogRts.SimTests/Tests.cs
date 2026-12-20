@@ -563,6 +563,104 @@ public static class Tests
         Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
     }
 
+    // ---- Outposts and raids ----
+
+    static BattleSim Operation() => BattleSim.New(Data, Setup("operation"));
+    static int Count(BattleSim sim, Func<Unit, bool> test) => Enumerable.Range(0, sim.State.UnitCount).Count(i => test(sim.State.Units[i]));
+
+    public static void OutpostsStandOnManyMaps()
+    {
+        var bad = new List<string>();
+        for (int seed = 1; seed <= 40; seed++)
+        {
+            var setup = Setup("operation");
+            setup.Region.Seed = seed;
+            try
+            {
+                var sim = BattleSim.New(Data, setup);
+                var field = new FlowField();
+                field.Build(sim.Map, sim.Map.Index(sim.Map.StartX, sim.Map.StartZ + 2));
+                foreach (var b in sim.State.Buildings.Where(b => b.Owner == Owners.Enemy))
+                {
+                    if (!field.Reaches(sim.Map.Nearest(sim.Map.CellAt(b.Center), 6, sim.Map.Passable))) bad.Add($"{seed}: outpost unreachable");
+                    if (Vector2.Distance(b.Center, Hq(sim).Center) < 450) bad.Add($"{seed}: outpost beside the base");
+                }
+            }
+            catch (Exception e) { bad.Add($"{seed}: {e.Message}"); }
+        }
+        Check(bad.Count == 0, $"{bad.Count} problems: " + string.Join("; ", bad.Take(10)));
+    }
+
+    public static void RaidsArriveOnScheduleFromTheEdge()
+    {
+        var sim = Operation();
+        Run(sim, 299);
+        Check(sim.State.Raids.Count == 0, "came early");
+        Run(sim, 1.5f);
+        Check(sim.State.Raids.Count == 1 && Count(sim, u => u.Raid != 0) == 4, "no raid on time");
+        float size = sim.Map.WorldSize;
+        for (int i = 0; i < sim.State.UnitCount; i++)
+        {
+            var u = sim.State.Units[i];
+            if (u.Raid != 0) Check(MathF.Min(MathF.Min(u.Pos.X, u.Pos.Y), MathF.Min(size - u.Pos.X, size - u.Pos.Y)) < 120, "raider arrived away from the edge");
+        }
+    }
+
+    /// <summary>The Milestone 3 finish line: an unguarded convoy gets hurt; guards on the road help.</summary>
+    public static void RaidsHurtUnguardedConvoysAndGuardsHelp()
+    {
+        (int Lost, float Delivered, int RaidersLeft) Play(bool guarded)
+        {
+            var setup = Setup("sandbox");
+            setup.Raids.Add(new RaidSpec { FirstSeconds = 30, EverySeconds = 0, Units = { new ForceSpec { Unit = "recon_vehicle", Count = 2 } } });
+            var sim = BattleSim.New(Data, setup);
+            var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+            entry.Stock[Data.Good("steel")] = 400;
+            Hq(sim).Stock[Data.Good("steel")] = 0;
+            sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 4, Owners.Player);
+            Run(sim, 31);
+            var raid = sim.State.Raids[0];
+            if (guarded)
+                for (int i = 0; i < 5; i++) Add(sim, "main_battle_tank", Owners.Player, Open(sim, raid.Target + new Vector2(i * 14 - 28, 30)));
+            int trucks = sim.CountTrucks(Owners.Player, _ => true);
+            Run(sim, 500);
+            return (trucks - sim.CountTrucks(Owners.Player, _ => true), sim.State.Routes[0].Delivered, Count(sim, u => u.Raid != 0));
+        }
+        var open = Play(false);
+        var held = Play(true);
+        Check(open.Lost > 0, $"no truck lost unguarded; delivered {open.Delivered}");
+        Check(held.Lost < open.Lost && held.RaidersLeft == 0, $"guards: lost {held.Lost} vs {open.Lost}, {held.RaidersLeft} raiders left");
+    }
+
+    public static void ADestroyedDepotLosesWhatWasInIt()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var depot = Place(sim, "depot", HqCell(sim) + 30, 60);
+        Run(sim, 30);
+        depot.Stock[Data.Good("steel")] = 100;
+        int truck = sim.AddUnit(Data.Unit("cargo_truck"), Owners.Player, depot.Center, 0);
+        sim.State.Units[truck].Mode = UnitMode.Docked;
+        sim.State.Units[truck].Dock = depot.Id;
+        int id = sim.State.Units[truck].Id;
+        depot.Health = 0;
+        Run(sim, 0.2f);
+        Check(sim.FindBuilding(depot.Id) == null, "still standing");
+        Check(sim.UnitIndex(id) < 0, "the truck inside survived");
+    }
+
+    public static void SaveAndLoadDuringARaid()
+    {
+        var sim = Operation();
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 4, Owners.Player);
+        Run(sim, 330);
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        Run(sim, 250);
+        Run(loaded, 250);
+        Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
+    }
+
     // ---- Save and load ----
 
     public static void SaveAndLoadContinueIdentically()

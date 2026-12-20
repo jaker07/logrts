@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed }
+public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit }
 
 /// <summary>Something that happened in the last tick, for the view to draw and play. Never saved.</summary>
 public readonly record struct BattleEvent(BattleEventKind Kind, int Type, int Owner, Vector2 Pos, Vector2 To = default, float Heading = 0);
@@ -193,12 +193,24 @@ public sealed partial class BattleSim
         {
             ref var o = ref State.Units[i];
             o.Health = MathF.Max(floor, o.Health - damage / Stats.Units[o.Type].MaxHealth);
+            // Only the player's losses are news.
+            if (o.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.UnitHit, o.Type, o.Owner, o.Pos));
         }
-        else if (FindBuilding(targetId) is { } b) b.Health = MathF.Max(floor, b.Health - damage / Stats.Buildings[b.Type].MaxHealth);
+        else if (FindBuilding(targetId) is { } b)
+        {
+            b.Health = MathF.Max(floor, b.Health - damage / Stats.Buildings[b.Type].MaxHealth);
+            if (b.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.BuildingHit, b.Type, b.Owner, b.Center));
+        }
     }
 
     void RemoveDestroyed()
     {
+        // Trucks inside a destroyed hub go with it, along with their loads.
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Mode == UnitMode.Docked && FindBuilding(u.Dock) is { Health: <= 0 }) u.Health = 0;
+        }
         for (int i = State.UnitCount - 1; i >= 0; i--)
         {
             ref var u = ref State.Units[i];

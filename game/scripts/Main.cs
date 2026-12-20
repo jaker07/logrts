@@ -19,6 +19,8 @@ public partial class Main : Node3D
     BuildingsView _buildings = null!;
     EffectsView _effects = null!;
     StressDriver? _stress;
+    public Alerts Alerts { get; private set; } = null!;
+    public LogisticsOverlay Overlay { get; private set; } = null!;
     Automation? _automation;
     double _accumulator;
 
@@ -104,6 +106,9 @@ public partial class Main : Node3D
         Input = new PlayerInput(this, sim, Rig);
         Hud = new Hud(this, sim, Input);
         foreach (var n in new Node[] { Terrain, _units, _buildings, _effects, Rig, Input, Hud, new AudioDirector(this, sim) }) _battle.AddChild(n);
+        Alerts = new Alerts(sim);
+        Overlay = new LogisticsOverlay(sim);
+        _battle.AddChild(Overlay);
         Rig.Camera.MakeCurrent();
         if (_stress != null) Hud.ShowPerformance = true;
     }
@@ -139,6 +144,8 @@ public partial class Main : Node3D
             case Key.F3: Hud.ShowPerformance = !Hud.ShowPerformance; break;
             case Key.F5: Save(); break;
             case Key.F9: Load(); break;
+            case Key.L: Overlay.Toggle(); break;
+            case Key.J when Alerts.Last is { } at: Rig.LookAtPoint(new Vector2(at.X, at.Y)); break;
         }
     }
 
@@ -165,6 +172,7 @@ public partial class Main : Node3D
             _stress?.Update();
             Sim.Tick();
             _effects.Take(Sim.Events);
+            Alerts.Take(Sim.Events);
             TickMs[TickCount++ % TickMs.Length] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         }
     }

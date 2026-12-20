@@ -1,6 +1,6 @@
 # Phase 3: sandbox slice
 
-Status: **Milestones 1 and 2 built**, waiting for playtesting. Milestones 3–6 are still the plan. The goal and the finish line come from
+Status: **Milestones 1 to 3 built**, waiting for playtesting. Milestones 4–6 are still the plan. The goal and the finish line come from
 [DESIGN.md](DESIGN.md), section 12: a buildup operation that is satisfying to play from start to finish.
 
 ## Where we start
@@ -80,6 +80,18 @@ turn to aim.
 - Losing a depot or a truck loses what was in it.
 
 **Done when:** unguarded supply lines get hurt, and escorting or patrolling them helps.
+
+**Built** as the **Buildup operation** setup (`operation.json`, in the menu), all open to tuning:
+
+- Three enemy outposts, each a depot with guards, on the far side of the map. Guards hold their ground.
+- A light raid (2 recon vehicles, 2 robots) at 5 minutes, then every 3.5 minutes. A heavier one
+  (2 tanks, 1 recon) at 12 minutes, then every 7. No new raid while 16 raiders are still about.
+- A raid enters at a map edge at least 300 m from the headquarters and your depots, and picks a
+  depot or a spot on a convoy route. With neither, it waits on a supply road. It moves on when its
+  depot is gone or it has had nothing to shoot for 90 seconds.
+- A destroyed truck takes its load; a destroyed depot takes its stock, its routes and the trucks inside.
+- Attack alerts (J jumps there) and a supply view (L).
+- There is no patrol order yet: guard a road by parking units beside it or escorting by hand.
 
 ### 4. Control network and sight
 

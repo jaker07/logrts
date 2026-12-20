@@ -72,8 +72,18 @@ public sealed partial class BattleSim
         foreach (var e in map.EntryPoints) AddStarting("entry_point", e.X, e.Z, e.Id);
 
         var sim = new BattleSim(data, state);
-        // A point on the line from the headquarters (0) to the enemy's corner (1).
-        Vector2 Along(float at) => Vector2.Lerp(map.Center(map.Index(map.StartX, map.StartZ)), map.Center(map.Index(map.EnemyX, map.EnemyZ)), at);
+        // A point on the line from the headquarters (0) to the enemy's corner (1), or off to one side of it.
+        Vector2 Along(float at, float side)
+        {
+            var home = map.Center(map.Index(map.StartX, map.StartZ));
+            var line = map.Center(map.Index(map.EnemyX, map.EnemyZ)) - home;
+            var p = home + line * at + new Vector2(-line.Y, line.X) * side;
+            return Vector2.Clamp(p, new Vector2(64), new Vector2(map.WorldSize - 64));
+        }
+        state.RaidDue = setup.Raids.Select(r => (long)(r.FirstSeconds / TickSeconds)).ToList();
+        // Outposts and their guards only go where the base can get to them.
+        var reach = new FlowField();
+        reach.Build(map, map.Nearest(map.CellAt(map.Center(map.Index(map.StartX, map.StartZ))), 12, map.Passable));
         foreach (var spec in setup.Buildings)
         {
             var def = data.Buildings[data.Building(spec.Type)];
@@ -81,22 +91,24 @@ public sealed partial class BattleSim
             bool Free(int cell)
             {
                 int x0 = cell % map.Size - w / 2, z0 = cell / map.Size - h / 2;
+                if (!reach.Reaches(cell)) return false;
                 for (int z = z0 - 1; z <= z0 + h; z++)
                     for (int x = x0 - 1; x <= x0 + w; x++)
                         if (!map.InBounds(x, z) || !map.Passable(map.Index(x, z)) || map.RoadCells[map.Index(x, z)] != 0) return false;
                 return true;
             }
-            int spot = map.Nearest(map.CellAt(Along(spec.At)), 40, Free);
+            int spot = map.Nearest(map.CellAt(Along(spec.At, spec.Side)), 60, Free);
             if (spot < 0) throw new InvalidDataException($"No room on the map for the {def.Name}");
             AddStarting(spec.Type, spot % map.Size, spot / map.Size, null, spec.Owner);
             map.RebuildCosts();
         }
         // The buildings above are new to the simulation made earlier.
         if (setup.Buildings.Count > 0) sim = new BattleSim(data, state);
-        foreach (var group in setup.Forces.GroupBy(f => (f.Owner, At: f.At ?? (f.Owner == Owners.Player ? 0f : 1f))))
+        foreach (var group in setup.Forces.GroupBy(f => (f.Owner, At: f.At ?? (f.Owner == Owners.Player ? 0f : 1f), f.Side)))
         {
             int owner = group.Key.Owner;
-            var spots = sim.SpawnSpots(Along(group.Key.At), group.Key.At == 0 ? 48 : 0, 11).GetEnumerator();
+            var spots = sim.SpawnSpots(Along(group.Key.At, group.Key.Side), group.Key.At == 0 && group.Key.Side == 0 ? 48 : 0, 11)
+                .Where(p => owner == Owners.Player || reach.Reaches(map.CellAt(p))).GetEnumerator();
             foreach (var f in group)
             {
                 int type = data.Unit(f.Unit);
@@ -119,6 +131,7 @@ public sealed partial class BattleSim
         TickRoads();
         TickEconomy();
         TickConvoys();
+        TickRaids();
         TickMovement();
         TickFuel();
         TickCombat();

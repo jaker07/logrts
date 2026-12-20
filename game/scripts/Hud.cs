@@ -15,7 +15,7 @@ public partial class Hud : CanvasLayer
     BattleSim _sim = null!;
     PlayerInput _input = null!;
 
-    Label _hubName = null!, _power = null!, _clock = null!, _hint = null!, _message = null!, _perf = null!, _fuelWarning = null!;
+    Label _hubName = null!, _power = null!, _clock = null!, _hint = null!, _message = null!, _perf = null!, _fuelWarning = null!, _alert = null!;
     Label[] _stock = null!;
     Button _pause = null!;
     readonly List<(Button Button, float Speed)> _speedButtons = new();
@@ -27,6 +27,7 @@ public partial class Hud : CanvasLayer
     Control _overlay = null!;
     Action? _updateSelection;
     string _selectionKey = "";
+    int _alerted;
     int _warned = -1, _warnedAmmo = -1;
     double _nextUpdate, _messageUntil, _now;
 
@@ -39,6 +40,7 @@ public partial class Hud : CanvasLayer
 
     public bool ShowPerformance { get => _perf.Visible; set => _perf.Visible = value; }
     public string FuelWarning => _fuelWarning.Text;
+    public string AlertText => _alert.Text;
 
     // ---- Look ----
 
@@ -142,6 +144,10 @@ public partial class Hud : CanvasLayer
         Outline(_fuelWarning, 19);
         Pin(_fuelWarning, root, 0.5f, 0, 58);
 
+        _alert = new Label { HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(1, 0.5f, 0.4f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        Outline(_alert, 21);
+        Pin(_alert, root, 0.5f, 0, 112);
+
         _perf = new Label { Visible = false, Position = new Vector2(14, 70) };
         Outline(_perf, 16);
         root.AddChild(_perf);
@@ -225,6 +231,9 @@ public partial class Hud : CanvasLayer
         AddTool("Road", Tool.Road, "R", () => _input.Tool == Tool.Road);
         AddTool("Convoy route", Tool.RouteFrom, "C", () => _input.Tool is Tool.RouteFrom or Tool.RouteTo);
         AddTool("Demolish", Tool.Demolish, "Or select a building and press Delete", () => _input.Tool == Tool.Demolish);
+        var overlay = MakeButton("Supply view", () => _main.Overlay.Toggle(), "L. Depot ranges, convoy routes and shortages.", toggle: true);
+        _toolButtons.Add((overlay, () => _main.Overlay.Visible));
+        column.AddChild(overlay);
     }
 
     string BuildTooltip(BuildingDef def)
@@ -263,6 +272,7 @@ public partial class Hud : CanvasLayer
         Item("Load (F9)", () => _main.Load());
         Item("New sandbox, same map", () => _main.StartSetup("sandbox"));
         Item("New sandbox, random map", () => _main.StartSetup("sandbox", (int)(Time.GetUnixTimeFromSystem() % 100000)));
+        Item("Buildup operation (outposts and raids)", () => _main.StartSetup("operation"));
         Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
         Item("Quit", () => GetTree().Quit());
@@ -317,7 +327,17 @@ public partial class Hud : CanvasLayer
         if (_sim.State.RoadStalled && _message.Text == "") Message("Road building is waiting for steel");
         if (_perf.Visible) _perf.Text = _main.PerformanceText();
         UpdateFuelWarning();
+        UpdateAlert();
         UpdateSelection(selected);
+    }
+
+    void UpdateAlert()
+    {
+        var alerts = _main.Alerts;
+        if (alerts.Count > _alerted) AudioDirector.Current?.Play("ui_alert");
+        _alerted = alerts.Count;
+        bool fresh = alerts.Count > 0 && (_sim.State.Tick - alerts.Tick) * BattleSim.TickSeconds < 10;
+        _alert.Text = fresh ? $"{alerts.Text} (J to look)" : "";
     }
 
     /// <summary>Warns about vehicles that are low and have nowhere to fill up where they are.</summary>

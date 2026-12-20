@@ -47,6 +47,7 @@ public partial class PlayerInput : Node3D
         _main = main; _sim = sim; _rig = rig;
         _ghost.MaterialOverride = _ghostMaterial;
         AddChild(_ghost);
+        _range.MaterialOverride = _rangeMaterial;
         AddChild(_range);
         _roadPreview = new InstanceBatch(new MeshBuilder().Box(0, 0.2f, 0, 7, 0.3f, 7, Palette.Hazard).Build(Models.Instanced), sim.Map.WorldSize, shadows: false);
         AddChild(_roadPreview);
@@ -292,28 +293,7 @@ public partial class PlayerInput : Node3D
         _range.Visible = wanted.Radius > 0;
         if (!_range.Visible || wanted == _rangeShown) return;
         _rangeShown = wanted;
-        _range.Mesh = RangeMesh(wanted.Center, wanted.Radius);
-    }
-
-    /// <summary>A thin band following the ground.</summary>
-    ArrayMesh RangeMesh(Vec2 center, float radius)
-    {
-        const int sides = 160;
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        Vector3 At(int k, float r)
-        {
-            float a = Mathf.Tau * k / sides;
-            var at = UnitsView.Ground(_sim.Map, center + new Vec2(Mathf.Cos(a), Mathf.Sin(a)) * r);
-            at.Y = Mathf.Max(at.Y, MapState.WaterLevel) + 0.8f;
-            return at;
-        }
-        for (int i = 0; i < sides; i++)
-            foreach (var v in new[] { At(i, radius - 1.5f), At(i, radius), At(i + 1, radius), At(i, radius - 1.5f), At(i + 1, radius), At(i + 1, radius - 1.5f) })
-                st.AddVertex(v);
-        var mesh = st.Commit();
-        mesh.SurfaceSetMaterial(0, _rangeMaterial);
-        return mesh;
+        _range.Mesh = LogisticsOverlay.Ring(_sim.Map, wanted.Center, wanted.Radius);
     }
 
     void PreviewRoad(int cell)
