@@ -1,0 +1,13 @@
+// Which asset in assets/models stands for which unit or building. Anything not listed, or whose files
+// are missing, is drawn as a gray box.
+{
+  "units": {
+    "main_battle_tank": "veh_mbt_heavy",
+    "cargo_truck": "veh_truck_cargo",
+    "recon_vehicle": "veh_recon_wheeled"
+  },
+  "buildings": {
+    "refinery": "bld_refinery",
+    "depot": "bld_depot"
+  }
+}

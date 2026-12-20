@@ -3,14 +3,19 @@ using LogRts.Sim;
 
 namespace LogRts.Game;
 
-/// <summary>RTS camera: pan with WASD, arrows, or middle mouse; rotate with Q/E; zoom with the wheel.</summary>
+/// <summary>
+/// RTS camera: pan with WASD, arrows, or Shift and middle drag; rotate and tilt with middle drag (or rotate with
+/// Q/E); zoom with the wheel.
+/// </summary>
 public partial class CameraRig : Node3D
 {
     const float MinDistance = 45, MaxDistance = 1500, Fov = 38;
+    const float MinPitch = 25, MaxPitch = 88, TurnPerPixel = 0.3f, TiltPerPixel = 0.2f; // degrees
 
     MapState _map = null!;
     Vector3 _focus;
     float _distance = 330, _targetDistance = 330, _yaw;
+    float _tilt; // degrees the player has added to the usual pitch
 
     public Camera3D Camera { get; } = new() { Fov = Fov, Near = 1, Far = 5000 };
 
@@ -23,6 +28,15 @@ public partial class CameraRig : Node3D
         LookAtPoint(focus);
         Place();
     }
+
+    public Vector3 Focus => _focus;
+    public float Distance => _distance;
+    public float Yaw => _yaw;
+    /// <summary>How steeply the camera looks down, in degrees.</summary>
+    public float Pitch => Mathf.Clamp(UsualPitch + _tilt, MinPitch, MaxPitch);
+
+    // 55 degrees at working heights, steeper toward the strategic view.
+    float UsualPitch => Mathf.Lerp(55, 72, Mathf.SmoothStep(500, MaxDistance, _distance));
 
     public void LookAtPoint(Vector2 p) => _focus = new Vector3(p.X, 0, p.Y);
 
@@ -41,8 +55,15 @@ public partial class CameraRig : Node3D
         }
         if (e is InputEventMouseMotion m && (m.ButtonMask & MouseButtonMask.Middle) != 0)
         {
-            float perPixel = 2 * _distance * Mathf.Tan(Mathf.DegToRad(Fov / 2)) / GetViewport().GetVisibleRect().Size.Y;
-            Pan(new Vector2(-m.Relative.X, -m.Relative.Y / 0.8f) * perPixel);
+            if (m.ShiftPressed)
+            {
+                float perPixel = 2 * _distance * Mathf.Tan(Mathf.DegToRad(Fov / 2)) / GetViewport().GetVisibleRect().Size.Y;
+                Pan(new Vector2(-m.Relative.X, -m.Relative.Y / 0.8f) * perPixel);
+                return;
+            }
+            // Drag sideways to turn, down to look from higher up. Kept within limits, so it never has to be unwound.
+            _yaw -= Mathf.DegToRad(m.Relative.X * TurnPerPixel);
+            _tilt = Mathf.Clamp(Pitch + m.Relative.Y * TiltPerPixel, MinPitch, MaxPitch) - UsualPitch;
         }
     }
 
@@ -66,10 +87,11 @@ public partial class CameraRig : Node3D
     {
         _focus = new Vector3(Mathf.Clamp(_focus.X, 0, _map.WorldSize), 0, Mathf.Clamp(_focus.Z, 0, _map.WorldSize));
         float ground = Mathf.Max(0, _map.HeightAt(new System.Numerics.Vector2(_focus.X, _focus.Z)));
-        // 55 degrees at working heights, steeper toward the strategic view.
-        float pitch = Mathf.DegToRad(Mathf.Lerp(55, 72, Mathf.SmoothStep(500, MaxDistance, _distance)));
-        var basis = new Basis(Vector3.Up, _yaw) * new Basis(Vector3.Right, -pitch);
-        Camera.Transform = new Transform3D(basis, _focus + Vector3.Up * ground + basis.Z * _distance);
+        var basis = new Basis(Vector3.Up, _yaw) * new Basis(Vector3.Right, -Mathf.DegToRad(Pitch));
+        var at = _focus + Vector3.Up * ground + basis.Z * _distance;
+        // A low view from close in could otherwise end up inside a hill behind the focus.
+        at.Y = Mathf.Max(at.Y, _map.HeightAt(new System.Numerics.Vector2(at.X, at.Z)) + 8);
+        Camera.Transform = new Transform3D(basis, at);
     }
 
     /// <summary>The map point under a screen position, or null when it's off the map.</summary>

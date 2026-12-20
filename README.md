@@ -2,7 +2,7 @@
 
 A single-player, modern-military strategy game for Windows: real-time battles inside a turn-based strategic campaign, focused on supply, production, and logistics. Built with Godot 4.8 (C#).
 
-Status: Phase 1, a gray-box battle prototype with placeholder graphics. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, and [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction.
+Status: Phase 2, testing the art pipeline: generated models and sounds can be dropped into the gray-box battle prototype. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, and [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction.
 
 ## Running it
 
@@ -16,7 +16,8 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 
 | Input | Action |
 |---|---|
-| WASD or arrows, middle mouse drag | Move the camera |
+| WASD or arrows, Shift + middle mouse drag | Move the camera |
+| Middle mouse drag | Rotate and tilt the camera |
 | Q / E, mouse wheel | Rotate, zoom |
 | Left click or drag, right click, X | Select, move, stop |
 | Space, `[` and `]` | Pause (orders still work), slower and faster |
@@ -32,7 +33,8 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | `src/LogRts.Sim` | The battle simulation: plain C#, no Godot, runs headless |
 | `src/LogRts.SimTests` | Simulation tests and the headless benchmark |
 | `game` | The Godot project: views, input, and interface |
-| `game/data` | Goods, recipes, buildings, units, tech, rules, and battle setups |
+| `game/data` | Goods, recipes, buildings, units, tech, rules, battle setups, art and sound lists |
+| `tools/assets` | [Asset pipeline](tools/assets/README.md): Tripo generation and Blender cleanup |
 
 ## Testing
 
@@ -42,5 +44,6 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
 | `.\run.ps1 --inputtest` | Plays through the controls with real input events |
 | `.\run.ps1 --setup=stress_1000 --bench=30` | 1,000-unit benchmark with graphics |
+| `.\run.ps1 --showroom` | Art and sound review: gray boxes beside generated models, and a sound board |
 
 More launch options are listed in `game/scripts/Automation.cs`.

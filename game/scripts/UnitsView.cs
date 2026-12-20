@@ -10,21 +10,45 @@ namespace LogRts.Game;
 public partial class UnitsView : Node3D
 {
     BattleSim _sim = null!;
-    InstanceBatch[] _types = null!;
+    TypeView[] _types = null!;
     InstanceBatch _cargo = null!, _rings = null!;
     Color[] _goodColors = null!;
     readonly Color _player = Palette.Player.SrgbToLinear(), _enemy = Palette.Enemy.SrgbToLinear();
+
+    /// <summary>One unit type: a batch for every part at every level of detail. A gray box is one of each.</summary>
+    sealed class TypeView
+    {
+        public (Transform3D Place, InstanceBatch[] Lods)[] Parts = null!;
+        public Vector3 CargoOffset;
+    }
+
+    /// <summary>Camera distances in meters at which the middle and lowest detail take over.</summary>
+    const float NearDetail = 230, FarDetail = 620;
 
     public UnitsView() { }
 
     public UnitsView(BattleSim sim)
     {
         _sim = sim;
-        _types = sim.Data.Units.Select(d => Batch(Models.Unit(d), true)).ToArray();
+        _types = sim.Data.Units.Select(View).ToArray();
         _goodColors = sim.Data.Goods.Select(g => Palette.Linear(g.Color)).ToArray();
         // The crate takes its color from the instance, through the same channel as team colors.
         _cargo = Batch(new MeshBuilder().Box(0, 1.65f, 1.5f, 2.9f, 1.9f, 3.2f, "#808080", 1).Box(0, 1.65f, 4.0f, 2.9f, 1.4f, 1.5f, "#808080", 1).Build(Models.Instanced), true);
         _rings = Batch(RingMesh(), false);
+    }
+
+    /// <summary>Where the gray-box cargo crate is modeled: the middle of its underside.</summary>
+    static readonly Vector3 CratePosition = new(0, 1.65f, 2.75f);
+
+    TypeView View(UnitDef def)
+    {
+        if (ModelLibrary.Unit(def.Id) is not { } asset)
+            return new TypeView { Parts = new[] { (Transform3D.Identity, new[] { Batch(Models.Unit(def), true) }) } };
+        return new TypeView
+        {
+            Parts = asset.Parts.Select(p => (p.Place, p.Lods.Select((m, lod) => Batch(m, lod < 2)).ToArray())).ToArray(),
+            CargoOffset = asset.Sockets.TryGetValue("cargo_0", out var socket) ? socket - CratePosition : Vector3.Zero,
+        };
     }
 
     InstanceBatch Batch(Mesh mesh, bool shadows)
@@ -57,9 +81,9 @@ public partial class UnitsView : Node3D
     public System.Numerics.Vector2 DrawnPosition(int index, float blend) =>
         System.Numerics.Vector2.Lerp(_sim.State.Units[index].PrevPos, _sim.State.Units[index].Pos, blend);
 
-    public void Draw(float blend, HashSet<int> selected)
+    public void Draw(float blend, HashSet<int> selected, Vector3 camera)
     {
-        foreach (var t in _types) t.Begin();
+        foreach (var t in _types) foreach (var (_, lods) in t.Parts) foreach (var batch in lods) batch.Begin();
         _cargo.Begin();
         _rings.Begin();
         var map = _sim.Map;
@@ -78,11 +102,15 @@ public partial class UnitsView : Node3D
             var forward = new Vector3(-Mathf.Sin(heading), 0, -Mathf.Cos(heading));
             var right = forward.Cross(up).Normalized();
             var basis = new Basis(right, up, right.Cross(up));
-            _types[u.Type].Add(basis, at, u.Owner == Owners.Enemy ? _enemy : _player);
-            if (u.Cargo > 0) _cargo.Add(basis, at, _goodColors[u.CargoGood]);
+            var type = _types[u.Type];
+            float away = camera.DistanceSquaredTo(at);
+            int detail = away < NearDetail * NearDetail ? 0 : away < FarDetail * FarDetail ? 1 : 2;
+            foreach (var (place, lods) in type.Parts)
+                lods[Math.Min(detail, lods.Length - 1)].Add(basis * place.Basis, at + basis * place.Origin, u.Owner == Owners.Enemy ? _enemy : _player);
+            if (u.Cargo > 0) _cargo.Add(basis, at + basis * type.CargoOffset, _goodColors[u.CargoGood]);
             if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
         }
-        foreach (var t in _types) t.End();
+        foreach (var t in _types) foreach (var (_, lods) in t.Parts) foreach (var batch in lods) batch.End();
         _cargo.End();
         _rings.End();
     }

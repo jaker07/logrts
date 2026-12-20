@@ -1,0 +1,28 @@
+{
+  "imageModel": "seedream_v5",
+  "meshModel": "P1-20260311",
+  "vehicleTemplate": "Concept render of a {description}, modern military vehicle, three-quarter top-down view of the front and left side, full object visible and centered, chunky readable silhouette, slightly exaggerated proportions, clean stylized PBR materials, flat matte olive-gray paint, subtle edge wear, few large details, neutral light-gray studio background, soft even lighting, no strong shadows, no text, no logos, no insignia, no camouflage pattern, no people.",
+  "buildingTemplate": "Concept render of a {description}, modern military-industrial building, three-quarter top-down view, full building visible and centered on a flat square base, function clearly visible from above, chunky miniature model look for a strategy game, only a few oversized simple structures with thick shapes, open space between them, clean stylized PBR materials, warm concrete walls, plain gray roofs, muted colors, neutral light-gray background, soft even lighting, no thin pipes, no lattice towers, no railings, no fences, no trees, no grass, no red, no blue, no text, no logos, no people, no vehicles.",
+  "assets": [
+    {
+      "id": "veh_mbt_heavy", "kind": "unit", "splitTurret": true, "def": "main_battle_tank", "triangles": 10000, "texture": 1024, "yaw": 90,
+      "description": "main battle tank with angular faceted armor, a flat slab-sided turret, a long smoothbore gun, wide tracks, boxy modular add-on armor, a small remote weapon station and stowage crates on the turret rear"
+    },
+    {
+      "id": "veh_truck_cargo", "kind": "unit", "def": "cargo_truck", "cargoBed": true, "triangles": 7000, "texture": 1024, "yaw": 90,
+      "description": "heavy eight-wheeled cargo truck with an angular flat-fronted armored cab and a long completely empty flat cargo bed with low side rails, large tires"
+    },
+    {
+      "id": "veh_recon_wheeled", "kind": "unit", "def": "recon_vehicle", "triangles": 6000, "texture": 1024, "yaw": 90,
+      "description": "six-wheeled armored reconnaissance vehicle with a faceted angular hull, a small flat turret with a short autocannon, a tall sensor mast at the rear and large tires"
+    },
+    {
+      "id": "bld_refinery", "kind": "building", "def": "refinery", "triangles": 20000, "texture": 2048, "yaw": 0,
+      "description": "compact oil refinery with two large fat cylindrical storage tanks, two thick distillation columns, one thick pipe run, a low control block and a stout solid flare stack"
+    },
+    {
+      "id": "bld_depot", "kind": "building", "def": "depot", "triangles": 15000, "texture": 2048, "yaw": 0,
+      "description": "forward supply depot with a low open-fronted storage shed, a row of large cargo containers, a few big stacked crates, an open loading yard and a short solid radio mast"
+    }
+  ]
+}

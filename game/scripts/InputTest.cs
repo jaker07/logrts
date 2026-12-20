@@ -40,6 +40,26 @@ public sealed class InputTest
         _main.Rig.Set(420, 0);
         await Frames(5);
 
+        // Turning and tilting the camera
+        var middle = _main.GetViewport().GetVisibleRect().Size / 2;
+        float yaw = _main.Rig.Yaw, pitch = _main.Rig.Pitch;
+        var focus = _main.Rig.Focus;
+        await MiddleDrag(middle, middle + new Vector2(150, 0));
+        Check(_main.Rig.Yaw != yaw && Mathf.IsEqualApprox(_main.Rig.Pitch, pitch), "dragging sideways with the middle button turns the camera");
+        await MiddleDrag(middle, middle + new Vector2(0, -100));
+        Check(_main.Rig.Pitch < pitch - 10, $"dragging up lowers the view ({pitch:0} to {_main.Rig.Pitch:0} degrees)");
+        Check(_main.Rig.Focus.IsEqualApprox(focus), "without moving the point it looks at");
+        await MiddleDrag(middle, middle + new Vector2(0, -900));
+        await MiddleDrag(middle, middle + new Vector2(0, 100));
+        Check(_main.Rig.Pitch is > 40 and < 50, $"the tilt stops at its limit and comes straight back ({_main.Rig.Pitch:0} degrees)");
+        await MiddleDrag(middle, middle + new Vector2(150, 0), shift: true);
+        Check(!_main.Rig.Focus.IsEqualApprox(focus), "Shift and middle drag moves the camera");
+        // Put the view back for the steps below.
+        await MiddleDrag(middle, middle + new Vector2(0, 50));
+        _main.Rig.LookAtPoint(new Vector2(focus.X, focus.Z));
+        _main.Rig.Set(420, 0);
+        await Frames(5);
+
         // Selection and movement
         var screen = _main.GetViewport().GetVisibleRect().Size;
         await Drag(new Vector2(screen.X * 0.2f, screen.Y * 0.1f), new Vector2(screen.X * 0.8f, screen.Y * 0.9f));
@@ -177,6 +197,17 @@ public sealed class InputTest
         await Move((from + to) / 2, MouseButtonMask.Left);
         await Move(to, MouseButtonMask.Left);
         await Button(to, MouseButton.Left, false);
+    }
+
+    async Task MiddleDrag(Vector2 from, Vector2 to, bool shift = false)
+    {
+        await Button(from, MouseButton.Middle, true);
+        Godot.Input.ParseInputEvent(new InputEventMouseMotion
+        {
+            Position = to, GlobalPosition = to, Relative = to - from, ButtonMask = MouseButtonMask.Middle, ShiftPressed = shift,
+        });
+        await Frames(2);
+        await Button(to, MouseButton.Middle, false);
     }
 
     async Task Press(Key key)

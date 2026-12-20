@@ -38,6 +38,13 @@ public partial class Main : Node3D
         _data = GameData.Load(f => ReadText("res://data/" + f));
         AddLighting();
         _automation = Automation.FromArguments(this);
+        if (_automation?.Showroom == true)
+        {
+            var showroom = new Showroom(_data);
+            AddChild(showroom);
+            _automation.Begin(showroom);
+            return;
+        }
         StartSetup(_automation?.Setup ?? "sandbox", _automation?.Seed);
         _automation?.Begin();
     }
@@ -94,7 +101,7 @@ public partial class Main : Node3D
         Rig = new CameraRig(sim.Map, new Vector2(start.X, start.Y));
         Input = new PlayerInput(this, sim, Rig);
         Hud = new Hud(this, sim, Input);
-        foreach (var n in new Node[] { Terrain, _units, _buildings, Rig, Input, Hud }) _battle.AddChild(n);
+        foreach (var n in new Node[] { Terrain, _units, _buildings, Rig, Input, Hud, new AudioDirector(this, sim) }) _battle.AddChild(n);
         Rig.Camera.MakeCurrent();
         if (_stress != null) Hud.ShowPerformance = true;
     }
@@ -105,6 +112,7 @@ public partial class Main : Node3D
         if (file == null) { Hud.Message($"Couldn't save: {FileAccess.GetOpenError()}"); return; }
         file.StoreBuffer(SaveGame.Write(Sim));
         Hud.Message("Battle saved");
+        AudioDirector.Current?.Play("ui_confirm");
     }
 
     public void Load()
@@ -120,7 +128,7 @@ public partial class Main : Node3D
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (Sim == null || e is not InputEventKey { Pressed: true, Echo: false } key) return;
         switch (key.Keycode)
         {
             case Key.Space: Paused = !Paused; break;
@@ -134,10 +142,11 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        if (Sim == null) { _automation?.Update(); return; } // the showroom
         if (!Paused) Advance(delta * Speed);
         Terrain.Refresh();
         _buildings.Refresh(Input.BuildingId);
-        _units.Draw((float)(_accumulator / BattleSim.TickSeconds), Input.Units);
+        _units.Draw((float)(_accumulator / BattleSim.TickSeconds), Input.Units, Rig.Camera.GlobalPosition);
         _automation?.Update();
     }
 

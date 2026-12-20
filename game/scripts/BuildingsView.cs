@@ -9,7 +9,7 @@ namespace LogRts.Game;
 public partial class BuildingsView : Node3D
 {
     BattleSim _sim = null!;
-    readonly Dictionary<int, (MeshInstance3D Model, Label3D Label)> _nodes = new();
+    readonly Dictionary<int, (Node3D Model, Label3D Label)> _nodes = new();
 
     public BuildingsView() { }
     public BuildingsView(BattleSim sim) => _sim = sim;
@@ -38,7 +38,8 @@ public partial class BuildingsView : Node3D
             if (!_nodes.TryGetValue(b.Id, out var node))
             {
                 var at = UnitsView.Ground(_sim.Map, b.Center);
-                node.Model = new MeshInstance3D { Mesh = Models.Building(def, _sim.Data, b.Owner), Position = at };
+                node.Model = Models.BuildingNode(def, _sim.Data, b.Owner);
+                node.Model.Position = at;
                 node.Label = new Label3D
                 {
                     Position = at + Vector3.Up * (def.Height + 8), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
