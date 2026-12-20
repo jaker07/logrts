@@ -3,7 +3,7 @@ using LogRts.Sim;
 
 namespace LogRts.SimTests;
 
-public static class Tests
+public static partial class Tests
 {
     static readonly string DataDir = FindDataDir();
     internal static readonly GameData Data = GameData.LoadFrom(DataDir);
@@ -84,8 +84,8 @@ public static class Tests
     /// <summary>The generator has to hold up over many seeds, not just the ones in the setup files.</summary>
     public static void ManySeedsGivePlayableMaps()
     {
-        var bad = new List<string>();
-        for (int seed = 1; seed <= 60; seed++)
+        var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Parallel.For(1, 61, seed =>
         {
             var setup = Setup("sandbox");
             setup.Region.Seed = seed;
@@ -94,21 +94,21 @@ public static class Tests
             setup.Region.Water = seed % 4 / 3f;
             BattleSim sim;
             try { sim = BattleSim.New(Data, setup); }
-            catch (Exception e) { bad.Add($"{seed}: {e.Message}"); continue; }
+            catch (Exception e) { bad.Enqueue($"{seed}: {e.Message}"); return; }
             var map = sim.Map;
             var field = new FlowField();
             field.Build(map, map.Index(map.StartX, map.StartZ + 2));
-            if (!field.Reaches(map.Nearest(map.Index(map.EnemyX, map.EnemyZ), 3, map.Passable))) bad.Add($"{seed}: enemy start unreachable");
+            if (!field.Reaches(map.Nearest(map.Index(map.EnemyX, map.EnemyZ), 3, map.Passable))) bad.Enqueue($"{seed}: enemy start unreachable");
             foreach (var hub in sim.Hubs)
-                if (!sim.RoadConnected(hub, Hq(sim))) bad.Add($"{seed}: {hub.EntryPoint ?? "hq"} has no road to the base");
+                if (!sim.RoadConnected(hub, Hq(sim))) bad.Enqueue($"{seed}: {hub.EntryPoint ?? "hq"} has no road to the base");
             for (int g = 0; g < Data.Goods.Count; g++)
                 if (setup.Region.Deposits.Any(d => Data.Good(d.Good) == g) && !Enumerable.Range(0, map.DepositGood.Length).Any(i => map.DepositGood[i] == g + 1 && field.Reaches(i)))
-                    bad.Add($"{seed}: {Data.Goods[g].Id} unreachable");
+                    bad.Enqueue($"{seed}: {Data.Goods[g].Id} unreachable");
             foreach (string mine in new[] { "oil_well", "iron_mine" })
-                if (map.Nearest(HqCell(sim), 16, i => sim.CheckPlacement(Data.Building(mine), i % map.Size, i / map.Size, Owners.Player) == null) < 0) bad.Add($"{seed}: no {mine} site near the base");
+                if (map.Nearest(HqCell(sim), 16, i => sim.CheckPlacement(Data.Building(mine), i % map.Size, i / map.Size, Owners.Player) == null) < 0) bad.Enqueue($"{seed}: no {mine} site near the base");
             float open = map.Cost.Count(c => c != 0) / (float)map.Cost.Length;
-            if (open < 0.6f) bad.Add($"{seed}: only {open:P0} drivable");
-        }
+            if (open < 0.6f) bad.Enqueue($"{seed}: only {open:P0} drivable");
+        });
         Check(bad.Count == 0, $"{bad.Count} problems: " + string.Join("; ", bad.Take(12)));
     }
 
@@ -175,20 +175,22 @@ public static class Tests
     }
 
     /// <summary>An extractor beyond the base, with a road to it.</summary>
-    static Building RemoteSite(BattleSim sim, string type)
+    static Building RemoteSite(BattleSim sim, string type, int owner = Owners.Player, Building? home = null)
     {
+        home ??= Hq(sim);
         int t = Data.Building(type), n = sim.Map.Size;
         var def = Data.Buildings[t];
         int wanted = Data.Good(Data.Recipe(def.Recipe!).Deposit!) + 1;
         // Mostly on the ore, so that it produces at a fair rate.
         bool Rich(int i) => Enumerable.Range(0, def.Size[0] * def.Size[1])
             .Count(k => sim.Map.DepositGood[i + k % def.Size[0] + k / def.Size[0] * n] == wanted) * 2 > def.Size[0] * def.Size[1];
-        int spot = sim.Map.Nearest(HqCell(sim), n, i => sim.CheckPlacement(t, i % n, i / n, Owners.Player) == null
-            && Vector2.Distance(sim.Map.Center(i), Hq(sim).Center) > 200 && Rich(i));
-        Check(spot >= 0 && sim.PlaceBuilding(t, spot % n, spot / n, Owners.Player) == null, $"no remote place for a {type}");
+        int from = sim.Map.CellAt(home.Center);
+        int spot = sim.Map.Nearest(from, n, i => sim.CheckPlacement(t, i % n, i / n, owner) == null
+            && Vector2.Distance(sim.Map.Center(i), home.Center) > 200 && Vector2.Distance(sim.Map.Center(i), Hq(sim).Center) > 200 && Rich(i));
+        Check(spot >= 0 && sim.PlaceBuilding(t, spot % n, spot / n, owner) == null, $"no remote place for a {type}");
         var b = sim.State.Buildings[^1];
         b.Complete = true;
-        var road = sim.PlanRoad(HqCell(sim) + 2 * n, sim.Map.Nearest(sim.Map.Index(b.X - 1, b.Z + b.H / 2), 4, c => sim.Map.Occupant[c] == 0 && sim.Map.Passable(c)));
+        var road = sim.PlanRoad(home == Hq(sim) ? HqCell(sim) + 2 * n : sim.Map.Index(home.X + 1, home.Z + home.H), sim.Map.Nearest(sim.Map.Index(b.X - 1, b.Z + b.H / 2), 4, c => sim.Map.Occupant[c] == 0 && sim.Map.Passable(c)));
         Check(road != null, "no way to the site");
         foreach (int c in road!) sim.Map.SetRoad(c, RoadKind.Built);
         return b;
@@ -480,13 +482,13 @@ public static class Tests
         var sim = Sandbox();
         Fill(sim, 400);
         int from = HqCell(sim) + 2 * sim.Map.Size, to = sim.Map.Nearest(from + 20, 10, i => sim.Map.GroundAt(i) == Ground.Grass && sim.Map.RoadCells[i] == 0);
-        Check(sim.BuildRoad(from, to) == null, "couldn't plan");
-        int cells = sim.State.RoadQueue.Count;
-        float price = sim.RoadCost(sim.State.RoadQueue.ToArray())[Data.Good("steel")];
+        Check(sim.BuildRoad(from, to, Owners.Player) == null, "couldn't plan");
+        int cells = sim.Roads(Owners.Player).Queue.Count;
+        float price = sim.RoadCost(sim.Roads(Owners.Player).Queue.ToArray())[Data.Good("steel")];
         Check(price >= cells * 0.5f && price <= cells * 0.5f * 1.42f, $"price {price} for {cells} cells");
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(from));
         Run(sim, cells * 2 + 20); // including the drive out to the work
-        Check(sim.Map.RoadCells[to] != 0 && sim.State.RoadQueue.Count == 0, "road not finished");
+        Check(sim.Map.RoadCells[to] != 0 && sim.Roads(Owners.Player).Queue.Count == 0, "road not finished");
         Near(400 - Hq(sim).Stock[Data.Good("steel")], price, 1, "steel spent");
     }
 
@@ -530,7 +532,7 @@ public static class Tests
         {
             Check(sim.State.Routes[0].Status == RouteStatus.NoRoad, $"status is {sim.State.Routes[0].Status}, expected NoRoad");
             int access = sim.Map.Index(depot.X + 1, depot.Z + depot.H);
-            Check(sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, access) == null, "can't reach the depot by road");
+            Check(sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, access, Owners.Player) == null, "can't reach the depot by road");
         }
         Run(sim, 300);
         Check(depot.Stock[Data.Good("ammunition")] >= 60, $"depot has {depot.Stock[Data.Good("ammunition")]} ammunition, route is {sim.State.Routes[0].Status}");
@@ -541,7 +543,7 @@ public static class Tests
         var sim = Sandbox();
         Fill(sim);
         var depot = Place(sim, "depot", HqCell(sim) + 30, 60);
-        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(depot.X + 1, depot.Z + depot.H));
+        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(depot.X + 1, depot.Z + depot.H), Owners.Player);
         sim.CreateRoute(Hq(sim).Id, depot.Id, Data.Good("steel"), 4, Owners.Player);
         Run(sim, 75);
         Check(sim.Demolish(depot.Id, Owners.Player) == null, "couldn't demolish");
@@ -686,7 +688,7 @@ public static class Tests
         Fill(sim);
         var depot = Place(sim, "depot", sim.Map.CellAt(sim.State.Units[tanks[0]].Pos), 60);
         sim.StopUnits(ids, Owners.Player);
-        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(depot.X + 1, depot.Z + depot.H));
+        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(depot.X + 1, depot.Z + depot.H), Owners.Player);
         sim.CreateRoute(Hq(sim).Id, depot.Id, fuel, 4, Owners.Player);
         Run(sim, 400);
         Check(sim.State.Routes[0].Delivered > 30, $"delivered {sim.State.Routes[0].Delivered}, route is {sim.State.Routes[0].Status}");
@@ -900,8 +902,8 @@ public static class Tests
 
     public static void OutpostsStandOnManyMaps()
     {
-        var bad = new List<string>();
-        for (int seed = 1; seed <= 40; seed++)
+        var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Parallel.For(1, 41, seed =>
         {
             var setup = Setup("operation");
             setup.Region.Seed = seed;
@@ -912,12 +914,12 @@ public static class Tests
                 field.Build(sim.Map, sim.Map.Index(sim.Map.StartX, sim.Map.StartZ + 2));
                 foreach (var b in sim.State.Buildings.Where(b => b.Owner == Owners.Enemy))
                 {
-                    if (!field.Reaches(sim.Map.Nearest(sim.Map.CellAt(b.Center), 6, sim.Map.Passable))) bad.Add($"{seed}: outpost unreachable");
-                    if (Vector2.Distance(b.Center, Hq(sim).Center) < 450) bad.Add($"{seed}: outpost beside the base");
+                    if (!field.Reaches(sim.Map.Nearest(sim.Map.CellAt(b.Center), 6, sim.Map.Passable))) bad.Enqueue($"{seed}: outpost unreachable");
+                    if (Vector2.Distance(b.Center, Hq(sim).Center) < 450) bad.Enqueue($"{seed}: outpost beside the base");
                 }
             }
-            catch (Exception e) { bad.Add($"{seed}: {e.Message}"); }
-        }
+            catch (Exception e) { bad.Enqueue($"{seed}: {e.Message}"); }
+        });
         Check(bad.Count == 0, $"{bad.Count} problems: " + string.Join("; ", bad.Take(10)));
     }
 
@@ -1489,10 +1491,10 @@ public static class Tests
         var map = sim.Map;
         // A depot well beyond the river, with its road joined to the bridge and the bridge to the headquarters.
         var east = Place(sim, "depot", map.Index(x + 24, z), 40);
-        sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(x - 8, z));
-        sim.BuildRoad(map.Index(x + 8, z), map.Index(east.X + 1, east.Z + east.H));
-        foreach (int c in sim.State.RoadQueue) map.SetRoad(c, RoadKind.Built);
-        sim.State.RoadQueue.Clear();
+        sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(x - 8, z), Owners.Player);
+        sim.BuildRoad(map.Index(x + 8, z), map.Index(east.X + 1, east.Z + east.H), Owners.Player);
+        foreach (int c in sim.Roads(Owners.Player).Queue) map.SetRoad(c, RoadKind.Built);
+        sim.Roads(Owners.Player).Queue.Clear();
         Check(sim.RoadConnected(Hq(sim), east), "the depot isn't joined");
         Shell(sim, bridge, Owners.Enemy);
         // Another way round may exist on this map; if so it mustn't use the fallen span.
@@ -1714,7 +1716,7 @@ public static class Tests
         Place(sim, "steel_mill", HqCell(sim));
         var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
         sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 5, Owners.Player);
-        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, HqCell(sim) + 14);
+        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, HqCell(sim) + 14, Owners.Player);
         Run(sim, 90);
         var ids = Enumerable.Range(0, sim.State.UnitCount).Select(i => sim.State.Units[i].Id).ToList();
         sim.MoveUnits(ids, sim.Map.Center(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ)), Owners.Player);

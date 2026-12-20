@@ -1,0 +1,65 @@
+namespace LogRts.Sim.Ai;
+
+/// <summary>
+/// The opponent: one for each side that isn't played by a person. Puts its parts together and gives each its turn.
+/// All it remembers is in its <see cref="CommanderState"/>; whatever else its parts hold must follow from that and
+/// from what the side can see, since they are made afresh when a battle is loaded.
+/// </summary>
+public sealed class Commander
+{
+    /// <summary>
+    /// Turns come on different ticks: of every ten, one commander has the first five and the other the last five,
+    /// and each part has a place of its own in them. That needs rhythms of whole seconds, which AiRules are.
+    /// </summary>
+    const int TicksASecond = 10, TicksEach = 5;
+    const int OperationsTick = 0, StrategistTick = 1, QuartermasterTick = 2, ScoutsTick = 4;
+
+    readonly int _first;
+
+    /// <param name="index">Its place among the battle's commanders.</param>
+    public Commander(BattleSim sim, CommanderState state, int index = 0)
+    {
+        if (!sim.FullSide(state.Owner)) throw new InvalidDataException("A commander needs a side with an economy: set \"equalSides\" in the battle setup");
+        State = state;
+        _first = index * TicksEach;
+        View = new SideView(sim, state.Owner);
+        Log = new CommanderLog(state, View);
+        Orders = new Orders(sim, state, Log);
+        Strength = new Strength(View);
+        // 3.4 puts its BasePlanner in the place of NearestSites.
+        Quartermaster = new Quartermaster(state, View, Orders, Log, new NearestSites(View));
+        // 4.1 to 6.1 add their handlers to this.
+        Operations = new OperationRunner(state, View, Log);
+    }
+
+    // For the debug view, the tests and the parts that later milestones add.
+    public CommanderState State { get; }
+    public SideView View { get; }
+    public CommanderLog Log { get; }
+    public Orders Orders { get; }
+    public Strength Strength { get; }
+    public Quartermaster Quartermaster { get; }
+    public OperationRunner Operations { get; }
+
+    /// <summary>Called once a tick; does only the work that is due.</summary>
+    public void Think()
+    {
+        var rhythm = View.Rules.Rhythm;
+        if (View.Tick == 0) Log.Write($"Takes command: {State.Difficulty}, opening '{State.Opening}'", View.Home);
+        Orders.SendWaiting();
+        if (Due(rhythm.Operations, OperationsTick)) Turn("Operations", Operations.Tick);
+        // 5.1: if (Due(rhythm.Strategist, StrategistTick)) Turn("Strategist", Strategist.Think);
+        if (Due(rhythm.Quartermaster, QuartermasterTick)) Turn("Quartermaster", Quartermaster.Think);
+        // 4.1: if (Due(rhythm.Scouts, ScoutsTick)) Turn("Scouts", Scouts.Think);
+    }
+
+    bool Due(int seconds, int tick) => View.Tick % (seconds * TicksASecond) == _first + tick;
+
+    void Turn(string part, Action think)
+    {
+        View.Refresh();
+        Log.Part = part;
+        think();
+        Log.Part = "Commander";
+    }
+}

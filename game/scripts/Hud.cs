@@ -251,7 +251,7 @@ public partial class Hud : CanvasLayer
         foreach (var entry in lines.GroupBy(l => l.EntryPoint))
         {
             var hub = _sim.Hubs.FirstOrDefault(h => h.EntryPoint == entry.Key);
-            if (hub == null) continue;
+            if (hub is not { Owner: Owners.Player }) continue;
             var place = PlaceName(hub.Id);
             var title = Ui.Button(place, () =>
             {
@@ -309,6 +309,7 @@ public partial class Hud : CanvasLayer
         Item("Load (F9)", () => _main.Load());
         Item("New sandbox, same map", () => _main.StartSetup("sandbox"));
         Item("New sandbox, random map", () => _main.StartSetup("sandbox", (int)(Time.GetUnixTimeFromSystem() % 100000)));
+        Item("Base against base", () => _main.StartSetup("base_vs_base"));
         Item("Buildup operation (outposts and raids)", () => _main.StartSetup("operation"));
         Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
@@ -380,12 +381,12 @@ public partial class Hud : CanvasLayer
         Add("WarnFuel", "good_fuel", w =>
         {
             // Low, with nowhere to fill up where they are.
-            int empty = Gather(w, (in Unit u) => _sim.IsLowOnFuel(u) && !_sim.CanRefuel(u), (in Unit u) => _sim.IsOutOfFuel(u));
+            int empty = Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.IsLowOnFuel(u) && !_sim.CanRefuel(u), (in Unit u) => _sim.IsOutOfFuel(u));
             return (w.Units.Count, empty > 0, $"Low fuel: {w.Units.Count} vehicle{S(w.Units.Count)}" + (empty == 0 ? "" : $", {empty} out and crawling"));
         });
         Add("WarnAmmo", "good_ammunition", w =>
         {
-            int silent = Gather(w, (in Unit u) => _sim.IsLowOnAmmo(u) && !_sim.CanRearm(u), (in Unit u) => !_sim.CanFire(u));
+            int silent = Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.IsLowOnAmmo(u) && !_sim.CanRearm(u), (in Unit u) => !_sim.CanFire(u));
             return (w.Units.Count, silent > 0, $"Low ammunition: {w.Units.Count} vehicle{S(w.Units.Count)}" + (silent == 0 ? "" : $", {silent} can't fire"));
         });
         Add("WarnNetwork", "overlay_network", w =>
@@ -464,8 +465,8 @@ public partial class Hud : CanvasLayer
         _nextUpdate = _now + 0.15;
 
         UpdateTopBar();
-        if (_sim.State.RoadStalled && _message.Text == "") Message("Road building is waiting for steel");
-        else if (_sim.State.RoadQueue.Count > 0 && _message.Text == "" && !Enumerable.Range(0, _sim.State.UnitCount).Any(i => _sim.State.Units[i].BuildJob == BattleSim.RoadJob))
+        if (_sim.Roads(Owners.Player).Stalled && _message.Text == "") Message("Road building is waiting for steel");
+        else if (_sim.Roads(Owners.Player).Queue.Count > 0 && _message.Text == "" && !Enumerable.Range(0, _sim.State.UnitCount).Any(i => _sim.State.Units[i] is { Owner: Owners.Player, BuildJob: BattleSim.RoadJob }))
             Message("The planned road is waiting for an engineering vehicle");
         if (_perf.Visible) _perf.Text = _main.PerformanceText();
         UpdateWarnings();

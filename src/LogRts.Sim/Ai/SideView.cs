@@ -1,0 +1,124 @@
+using System.Numerics;
+
+namespace LogRts.Sim.Ai;
+
+/// <summary>
+/// What one side may know, and the commander's only source of it. Read-only: what it hands out must not be changed.
+/// Every part of the commander reads through this. Adding a member is fine as long as a player of this side could
+/// know the answer: its own things, the geography, and what it has seen.
+/// </summary>
+public sealed class SideView
+{
+    readonly BattleSim _sim;
+    readonly List<Unit> _own = new();
+    readonly List<Building> _buildings = new();
+    readonly List<ConvoyRoute> _routes = new();
+    readonly List<Contact> _contacts = new();
+    readonly List<BuildingContact> _enemyBuildings = new();
+
+    public SideView(BattleSim sim, int owner)
+    {
+        _sim = sim;
+        Owner = owner;
+        Supply = sim.State.Setup.StrategicSupply
+            .Select(s => (Entry: sim.State.Buildings.Find(b => b.EntryPoint == s.EntryPoint)!, Line: s))
+            .Where(x => x.Entry.Owner == owner).Select(x => new HomeSupply(x.Entry, sim.Data.Good(x.Line.Good), x.Line.PerMinute)).ToList();
+    }
+
+    public int Owner { get; }
+    public long Tick => _sim.State.Tick;
+    public float Seconds => Tick * BattleSim.TickSeconds;
+    public float SecondsSince(long tick) => (Tick - tick) * BattleSim.TickSeconds;
+    public GameData Data => _sim.Data;
+    public ResolvedStats Stats => _sim.Stats;
+    public AiRules Rules => Data.AiRules;
+
+    /// <summary>Both sides know both starting corners.</summary>
+    public Vector2 Home => Corner(Owner);
+    public Vector2 EnemyHome => Corner(Owners.Other(Owner));
+    Vector2 Corner(int owner) => Map.Center(owner == Owners.Player ? Map.Index(Map.StartX, Map.StartZ) : Map.Index(Map.EnemyX, Map.EnemyZ));
+
+    // ---- Its own side. The lists are refreshed when the commander thinks. ----
+
+    /// <summary>Copies. A side isn't told which of its vehicles the enemy sees, so those marks are cleared.</summary>
+    public IReadOnlyList<Unit> Own => _own;
+    /// <summary>Its buildings, finished or not, entry points included. Whether the enemy has found one is marked on it,
+    /// and isn't for this side to know: a test looks for code that reads it.</summary>
+    public IReadOnlyList<Building> OwnBuildings => _buildings;
+    public IReadOnlyList<ConvoyRoute> OwnRoutes => _routes;
+    /// <summary>What home sends, whether or not anyone collects it.</summary>
+    public IReadOnlyList<HomeSupply> Supply { get; }
+
+    /// <summary>A finished headquarters or depot: somewhere goods can be spent from.</summary>
+    public bool IsBase(Building b) => b.Complete && Stats.Buildings[b.Type].HubRadius > 0;
+    public IEnumerable<Building> Bases => _buildings.Where(IsBase);
+    /// <summary>In all its bases together.</summary>
+    public float Stock(int good) => Bases.Sum(b => b.Stock[good]);
+    public Building? BaseNear(Vector2 at) => Bases.MinBy(b => Vector2.DistanceSquared(b.Center, at));
+    /// <summary>The base whose network reaches a place, or null.</summary>
+    public Building? BaseCovering(Vector2 at) =>
+        BaseNear(at) is { } b && Vector2.Distance(b.Center, at) <= Stats.Buildings[b.Type].HubRadius ? b : null;
+    /// <summary>How much of a mine's ground still has something in it.</summary>
+    public float DepositShare(Building mine) => _sim.DepositShare(mine);
+
+    /// <summary>Why a building can't go there, its cost included, or null. X and Z are its lowest corner.</summary>
+    public string? CheckPlacement(int type, int x, int z) => _sim.CheckPlacement(type, x, z, Owner);
+    /// <summary>Whether there is room for it, paid for or not.</summary>
+    public bool Fits(int type, int x, int z) => _sim.CheckPlacement(type, x, z, Owner, paid: true) == null;
+
+    // ---- The enemy, as far as it has been seen ----
+
+    /// <summary>Enemy vehicles seen now or remembered.</summary>
+    public IReadOnlyList<Contact> Contacts => _contacts;
+    /// <summary>Enemy buildings as last seen.</summary>
+    public IReadOnlyList<BuildingContact> EnemyBuildings => _enemyBuildings;
+    public bool Explored(int cell) => _sim.CellExplored(cell, Owner);
+    public bool InSight(int cell) => _sim.CellInSight(cell, Owner);
+
+    // ---- Geography: everyone knows it ----
+
+    MapState Map => _sim.Map;
+    /// <summary>Cells along one side of the map, and the width of one in meters.</summary>
+    public int MapSize => Map.Size;
+    public float CellSize => MapState.CellSize;
+    public int CellAt(Vector2 p) => Map.CellAt(p);
+    public Vector2 Center(int cell) => Map.Center(cell);
+    /// <summary>The nearest cell that passes a test, at most so many cells away, or -1.</summary>
+    public int Nearest(int cell, int reach, Func<int, bool> test) => Map.Nearest(cell, reach, test);
+    public Ground GroundAt(int cell) => Map.GroundAt(cell);
+    public float HeightAt(Vector2 p) => Map.HeightAt(p);
+    /// <summary>The good in the ground, or -1.</summary>
+    public int Deposit(int cell) => Map.DepositGood[cell] - 1;
+    public IReadOnlyList<EntryPointState> EntryPoints => Map.EntryPoints;
+    /// <summary>Neutral houses, works and tracks.</summary>
+    public IReadOnlyList<NeutralStructure> Towns => Map.Neutrals;
+
+    // ---- Roads as this side knows them ----
+
+    public bool Road(int cell) => _sim.KnownRoad(cell, Owner);
+    public int[]? PlanRoad(int from, int to) => _sim.PlanRoad(from, to, Owner);
+    public float[] RoadCost(int[] cells) => _sim.RoadCost(cells, Owner);
+
+    /// <summary>Called by the commander before one of its parts thinks.</summary>
+    internal void Refresh()
+    {
+        var state = _sim.State;
+        _own.Clear();
+        for (int i = 0; i < state.UnitCount; i++)
+        {
+            if (state.Units[i].Owner != Owner) continue;
+            var u = state.Units[i];
+            u.Spotted = u.Shared = false;
+            _own.Add(u);
+        }
+        _buildings.Clear();
+        _buildings.AddRange(state.Buildings.Where(b => b.Owner == Owner));
+        _routes.Clear();
+        _routes.AddRange(state.Routes.Where(r => r.Owner == Owner));
+        var memory = state.Memory(Owner);
+        _contacts.Clear();
+        foreach (var g in memory.Ghosts) _contacts.Add(new Contact(g.Id, g.Type, g.Pos, g.Health, g.SeenAt, g.SeenAt == memory.LookedAt));
+        _enemyBuildings.Clear();
+        foreach (var b in memory.Memories) _enemyBuildings.Add(new BuildingContact(b.Id, b.Type, b.Center, b.Health, b.Complete, b.SeenAt == memory.LookedAt));
+    }
+}

@@ -61,14 +61,14 @@ public partial class Minimap : Control
     void Repaint()
     {
         var map = _sim.Map;
-        var now = (_sim.FogVersion, map.RoadVersion, map.DeckVersion, Deposits);
+        var now = (_sim.FogVersion, _sim.KnownVersion, map.DeckVersion, Deposits);
         if (now == _drawn) return;
         _drawn = now;
         var goods = _sim.Data.Goods.Select(Ui.GoodColor).ToArray();
         for (int i = 0; i < _land.Length; i++)
         {
             var c = _land[i];
-            if (map.RoadCells[i] != 0 && map.Deck[i] != MapState.FallenDeck) c = RoadColor;
+            if (_sim.KnownRoad(i) && map.Deck[i] != MapState.FallenDeck) c = RoadColor;
             else if (Deposits && map.DepositGood[i] != 0) c = c.Lerp(goods[map.DepositGood[i] - 1], 0.75f);
             // The same three steps as the fog on the ground: in sight, seen before, never seen.
             if (!_sim.CellInSight(i)) c *= _sim.CellExplored(i) ? 0.6f : 0.3f;

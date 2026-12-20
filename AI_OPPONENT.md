@@ -1,0 +1,446 @@
+# AI Opponent (real-time battles)
+
+Status: **Milestones 1 and 2 built.** The enemy knows only what it has seen, and a commander works down a
+short test opening: it builds a small base and then stops. It doesn't scout, haul or fight yet. This document says what the opponent does and how its code is put
+together. [AI_TASKS.md](AI_TASKS.md) splits the work into tasks. The turn-based strategic AI is not
+covered here ([CAMPAIGN.md](CAMPAIGN.md), section 11).
+
+Figures are starting values to tune, unless a section calls them a rule.
+
+---
+
+## 1. Decisions
+
+| Question | Decision |
+|---|---|
+| Economy | Real but simplified: it builds real bases, mines, depots and convoys and pays real costs. It follows prepared build orders and gets a small, logged rescue when it stalls |
+| Knowledge | Only what its own side has seen, plus a vague hint after a long time without finding anything |
+| Battle | Even start, base against base. Destroying the enemy headquarters wins; losing yours loses |
+| Field rules | Fuel, ammunition, the control network and engineers bind it as they bind the player |
+| Length | 60–90 minutes; small raids from about 8 minutes, the first real attack at about 20–25 |
+| Character | A believable commander that gives a good fight, rather than the strongest possible player |
+| Difficulty | Easy and Normal differ in skill only. Hard adds an economic bonus, and the menu says so |
+| Scripted raids | Removed, with the buildup operation, in the last task |
+| Technology | Plain C# in the simulation. No behavior-tree library (LimboAI needs Godot, and the simulation runs without it) and no machine learning |
+| Units | Only those in the game today. Turrets and vehicle repairs would be a separate decision, for both sides |
+| Surrender | Never; it fights to the end |
+
+## 2. Rules the opponent must keep
+
+1. **Same orders.** It acts only through the order methods the player's interface uses, with its own
+   owner number. It never changes the battle state directly. The one exception is the rescue (section 7).
+2. **Same eyes.** It reads the battle only through `SideView` (section 4), which gives it its own side
+   and what that side has seen. The hint (section 8) comes through `SideView` too.
+3. **Either side.** Nothing in it assumes it is the enemy. It must be able to play owner 1, so that two
+   of them can fight without a player.
+4. **Everything serializes.** Whatever it remembers is in `CommanderState` and is saved. A loaded battle
+   goes on exactly as the original would have.
+5. **Repeatable.** It draws random numbers only from the generator in its own state. It uses no clock,
+   no `Random`, and no order that depends on how a dictionary or set happens to be laid out.
+6. **Cheap.** Its thinking is spread over ticks and averages under 0.5 ms a tick with 200 units a side.
+   Path fields are shared with the player and only two are built a tick, so it gives at most two group
+   orders in any ten ticks.
+7. **Explains itself.** Every decision of note is written to its log with a reason.
+
+## 3. What it does in a normal battle
+
+| Time | Behavior on Normal |
+|---|---|
+| 0–8 min | Builds its base from an opening, sends scouts, keeps its army at home |
+| 8–20 min | Raids convoys and remote mines with small groups; claims contested deposits with depots |
+| 20–25 min | First assault, with its supply along; sometimes a feint |
+| 25–60 min | Larger assaults, changing approach when one fails; rebuilds what it loses |
+| 60–90 min | Commits most of its force to a decisive push |
+
+Times are when it may start, not a script. It goes when it is strong and supplied enough.
+
+## 4. Code structure
+
+All of it goes in `src/LogRts.Sim/Ai/`, namespace `LogRts.Sim.Ai`, one class per file.
+
+```
+BattleSim.Tick
+  └─ Commander (one per AI side)        thinks on its own rhythm
+       ├─ Strategist      stance                           every 10 s
+       ├─ Quartermaster   what to build next               every 2 s
+       ├─ BasePlanner     where it goes                    when asked
+       ├─ Scouts          where to look                    every 5 s
+       └─ Operations      raids, defense, assaults         every 1 s
+            └─ handlers, one for each kind of operation
+  reads through SideView, acts through Orders, remembers in CommanderState
+```
+
+### 4.1 Interfaces
+
+These names are fixed: tasks refer to them. Members may be added. Changing or removing one is an Opus
+job, because other tasks depend on it.
+
+```csharp
+// In BattleSetup: "commanders": [ { "owner": 2, "difficulty": "normal" } ]
+public sealed class CommanderSpec
+{
+    public int Owner { get; set; } = 2;
+    public string Difficulty { get; set; } = "normal";
+    public string? Opening { get; set; }   // unset: picked at random
+    public int? Seed { get; set; }         // unset: from the map's seed
+}
+
+// In BattleState.Commanders. Plain data only.
+public sealed class CommanderState
+{
+    public int Owner { get; set; }
+    public string Difficulty { get; set; } = "normal";
+    public string Opening { get; set; } = "";
+    public Rng Rng { get; set; } = new();
+    public Stance Stance { get; set; }
+    public long StanceSince { get; set; }
+    public List<Operation> Operations { get; set; } = new();
+    public List<LogEntry> Log { get; set; } = new();      // newest last, at most 400
+    public List<Rescue> Rescues { get; set; } = new();
+    // Each part adds its own fields here.
+}
+
+public enum Stance : byte { Open, Expand, Harass, BuildUp, Assault, Defend, Recover }
+
+public sealed class Commander
+{
+    public Commander(BattleSim sim, CommanderState state);
+    public void Think();        // called once a tick; does only the work that is due
+}
+
+/// What one side may know. Read-only.
+public sealed class SideView
+{
+    int Owner; long Tick; float Seconds;
+    GameData Data; ResolvedStats Stats; AiRules Rules;
+    Vector2 Home; Vector2 EnemyHome;                      // both sides know both starting corners
+    IReadOnlyList<Unit> Own;                              // copies, refreshed when the commander thinks
+    IReadOnlyList<Building> OwnBuildings;
+    IReadOnlyList<ConvoyRoute> OwnRoutes;
+    IReadOnlyList<Contact> Contacts;                      // enemy vehicles seen now or remembered
+    IReadOnlyList<BuildingContact> EnemyBuildings;        // as last seen
+    bool Explored(int cell); bool InSight(int cell);
+    float Stock(int good);                                // in all its bases together
+    Building? BaseNear(Vector2 at);
+    string? CheckPlacement(int type, int x, int z);
+    // Ground, deposits, entry points and towns: everyone knows the geography.
+    // Roads as this side knows them.
+}
+
+public readonly record struct Contact(int Id, int Type, Vector2 Pos, float Health, long SeenAt, bool Live);
+public readonly record struct BuildingContact(int Id, int Type, Vector2 Center, float Health, bool Complete, bool Live);
+
+/// The order methods, with the owner filled in. Returns the simulation's own error text, or null.
+public sealed class Orders { /* PlaceBuilding, QueueUnit, BuildRoad, CreateRoute, SetDesign, AddConvoy, FormCompany, Move, AttackMove, Attack, Strike, AssignBuild, Demolish... */ }
+
+public enum OperationKind : byte { Scout, Raid, Defend, Assault, Feint }
+public enum OperationPhase : byte { Gather, Approach, Strike, Withdraw, Done }
+
+public sealed class Operation
+{
+    public int Id { get; set; }
+    public OperationKind Kind { get; set; }
+    public OperationPhase Phase { get; set; }
+    public long PhaseSince { get; set; }
+    public int Company { get; set; }                      // the group doing it
+    public int TargetBuilding { get; set; }
+    public Vector2 Target { get; set; }
+    public Vector2 Staging { get; set; }
+    public List<Vector2> Waypoints { get; set; } = new();
+    public int NextWaypoint { get; set; }
+    public float StrengthAtStart { get; set; }
+    public string Why { get; set; } = "";
+}
+
+public sealed class LogEntry { long Tick; string Part; string Text; Vector2? At; int Count; }   // repeats are counted, not listed
+public sealed class Rescue { long Tick; string Good; float Amount; string Why; }
+```
+
+- **Who may touch the simulation:** only `SideView`, `Orders` and `Commander` mention `BattleSim` or
+  `BattleState`. A test searches the other files for those words.
+- **Figures** live in `game/data/ai.json`, read into `AiRules` by `GameData`: openings, difficulty
+  levels, and the numbers in this document. No tuning number is written into code.
+
+### 4.2 Full sides
+
+Skirmish guards and many tests use enemies with no base to supply them. They keep today's exemptions: no
+fuel or ammunition use, always linked, no fog.
+
+`BattleSim.FullSide(int owner)` is the only place that decides this: true for the player, and for anyone
+when the setup says `"equalSides": true`. Rules that ask today whether the owner is the player ask
+`FullSide` instead. Rules about what the interface shows keep asking for the player.
+
+## 5. The battle: base against base
+
+- **Setup file:** `base_vs_base.json`, with `"equalSides": true`, both headquarters, the same starting
+  goods, forces and supply for both, and one commander.
+- **Map layout `even`** (a new setting; existing setups keep theirs):
+  - oil and iron inside each headquarters' reach
+  - copper and rare earths 26–80 cells from each, nearer to their own headquarters than to the other
+  - one oil and one iron deposit in the contested middle
+  - a road and a rail entry point for each side: west and south for owner 1, east and north for owner 2
+- **Fair** means the driving distance to each matching deposit and entry point differs by no more than a
+  third between the sides.
+- **Supply from home** is rolled once, and both sides get the same.
+- **How fairness is reached:** the enemy starts across the map's middle from the player, entry points are
+  level with their owner's headquarters, and deposits are placed after the roads, where the driving distance
+  is known. A seed that still comes out unfair is varied up to five times.
+
+## 6. Facts the plans rest on
+
+From `units.json`, `buildings.json` and `recipes.json`. When those change, check these.
+
+**Production of one building at full speed, per minute:**
+
+| Building | Uses | Makes |
+|---|---|---|
+| Oil well | | 30 crude oil |
+| Iron mine | | 30 iron ore |
+| Copper mine | | 24 copper |
+| Rare earth mine | | 8 rare earths |
+| Refinery | 30 crude oil | 18 fuel, 6 chemicals |
+| Steel mill | 30 iron ore | 18 steel |
+| Machine shop | 16 steel | 12 parts |
+| Electronics plant | 12 copper, 4 rare earths | 8 electronics |
+| Chemical plant | 12 chemicals | 9 explosives |
+| Munitions factory | 10 steel, 5 explosives | 20 ammunition |
+| Drone factory | 4 electronics, 2 parts, 2 explosives | 4 strike drones |
+
+- **Mines** make less when part of their footprint is off the deposit.
+- **A machine shop eats nearly all the steel of one mill.** Supply from home already brings about 15
+  parts a minute, so the shop comes after the mill, and after a second source of steel if steel is short.
+- **Power:** a headquarters makes 8. Well, mine, refinery, mill and shop use 16 together, so the first
+  generator (12) belongs near the start.
+- **Electronics limit the army.** Every combat vehicle needs them: 8 for a tank or robot, 3 for a recon
+  vehicle, 10 for a drone launcher. The starting 60 is seven tanks, and home sends more on only some maps.
+- **One refinery's chemicals** are enough for about 18 ammunition a minute.
+
+**Attacking:**
+
+- The headquarters has 6,000 health; buildings have no armor. A tank's full load does 720 damage, a
+  robot's 400, a recon vehicle's 480, a launcher's rack 1,200. Killing a headquarters takes over eight
+  full tank loads even if nobody defends it.
+- A supply truck carries 60 ammunition: 3,600 damage from tanks.
+- A depot has 800 health and most other buildings 500.
+- A tank's range is 3 km. The headquarters are about 1 to 2 km apart in a straight line, and farther by
+  road, so tanks arrive but often can't return without fuel.
+- A tank sees 190 m and shoots 220 m; a recon vehicle sees 400 m. Every attacking group needs a scout.
+- Robots need the network. Beyond the headquarters' 500 m they need a command post with them (350 m).
+- Nothing repairs vehicles. Withdrawing saves them for later; it doesn't make them whole.
+
+## 7. Economy
+
+**Openings** (`ai.json`): an ordered list of things to have. Three to start with:
+
+| Opening | Idea |
+|---|---|
+| `standard` | Oil and iron, generator, refinery, steel mill, vehicle plant; then copper, rare earths, electronics; then ammunition |
+| `fast_armor` | Vehicle plant early, spends the starting electronics on tanks, electronics later |
+| `expander` | Depots and remote mines first, with fewer vehicles |
+
+**Quartermaster.** It keeps a list of wants, most important first: the rest of the opening, then what the
+stance asks for. Every two seconds:
+
+1. Drop wants that are met or under way.
+2. Take the first want. If a base can pay, hand it to the base planner or a plant.
+3. If not, find the good that will take longest to collect at today's income. Over 120 seconds, and
+   something that makes it could be built: put that in front, unless it is under way already. The search
+   goes at most six steps down the chain and never asks twice for the same thing.
+4. The first want reserves its goods. Later wants may use only what is left over.
+5. Before anything that uses power, add a generator if use would pass 90% of supply.
+6. Keep a reserve: fuel 100 and steel 40, from the fifth minute on. Generators and the mill come first.
+
+**Upkeep of the chain:** wants for trucks, engineers (two, then three after the first depot), tankers
+and supply trucks come from the same list, so they compete fairly with tanks.
+
+**Base planner.** It tries legal spots and scores them by rules, not by a drawn plan:
+
+- plants near the headquarters, warehouses and generators behind them, seen from the enemy
+- mines where the most cells are on the deposit
+- one free cell around every building, and no building on the straight line between the headquarters'
+  gate and the nearest road
+- depots beside contested deposits or along the approach to the enemy, on ground that isn't seen
+
+**Roads and convoys.** Connect every depot and remote mine with the shortest road it can afford. Create
+one route for each good an entry point offers, one good at a time, most needed first. Add escorts to
+routes that have been raided.
+
+**Expansion.** When the opening is done, or a deposit is under 20%, take the best next site: the good it
+needs most, near home, and not near known enemies.
+
+**Rebuilding.** A destroyed building that was part of the opening becomes a want again after 60 seconds,
+and only if no enemy is near its site.
+
+**Rescue.** If nothing has been paid for or finished in 180 seconds, and the first want can't be paid, it
+is given what is missing: at most 60 of each good, at most once in five minutes, and at most four times a
+battle. Each rescue is logged. Many rescues in test battles mean a planning bug: fix that, don't raise
+the limit.
+
+## 8. Knowledge and scouting
+
+- It remembers vehicles and buildings as last seen, as the player does. A remembered vehicle counts for
+  less as time passes: full strength for 30 seconds, down to nothing at five minutes.
+- Two recon vehicles scout from the start: first its own deposits and the middle, then the enemy's likely
+  depot sites, then around the enemy base. They turn back when they see armed enemies.
+- Before an operation, a scout looks at the target. Without a look in the last three minutes it adds 30%
+  to its estimate of the defense.
+- **Hint:** if it has found no enemy building by minute 10, or has lost sight of everything for six
+  minutes, it is told a point within 300 m of a random enemy building. It sends a scout there. The hint
+  never gives a target. It is logged.
+
+## 9. Fighting
+
+### Groups
+
+It uses companies, with their formations and automatic supply lines:
+
+| Company | Purpose | Made of |
+|---|---|---|
+| 1 | Home guard | 3–4 tanks and robots; never leaves the base area |
+| 2, 3 | Raiders | 2 recon vehicles, 2–3 robots or tanks |
+| 4, 5, 6 | Main force | Tanks and robots, 1 scout, a command post, tankers and supply trucks |
+| 7 | Feint | Borrowed from the others when needed |
+
+New vehicles join the group farthest below its planned size, home guard first.
+
+### Strength
+
+One vehicle: `√(damage per second × health × (1 + armor ÷ 10))`, times its health share. With today's
+figures a tank is about 110, a recon vehicle 50, a robot 36. A group's strength is the sum. A fight is
+worth it at **1.3 times** the enemy's estimated strength, and a group pulls back below **0.6 times**.
+The difficulty level adds an error to every estimate of the enemy.
+
+A loaded launcher counts as 60, an empty one and unarmed vehicles as nothing.
+
+### Operations
+
+Each one moves through gather, approach, strike, and withdraw or done. Rules for all:
+
+- **Gather first.** Nobody leaves the staging point until 80% of the group is within 120 m of it, or 90
+  seconds have passed with at least 60% there.
+- **Approach** by one of the map's two or three routes (section 10), by attack-move from point to point.
+- **Never in dribs and drabs.** Stragglers wait at the staging point for the next operation.
+- **Withdraw** below the strength limit, when under 25% ammunition with no supply truck, or when the goal
+  is gone. Move, don't attack-move, to the nearest base.
+
+| Kind | Goal | Starts when |
+|---|---|---|
+| **Scout** | Look somewhere | All the time |
+| **Raid** | A convoy road, remote mine or depot seen or guessed | From minute 8, a raider group is ready, and 3–5 minutes since the last |
+| **Defend** | Enemies near a base, mine or route | At once, with the nearest groups that are strong enough together |
+| **Assault** | A depot first, the headquarters when strong enough | Stance is Assault and the supply check passes |
+| **Feint** | Be seen somewhere else | One assault in three, 60–90 seconds before it |
+
+### Supply check for an assault
+
+All must hold before the group leaves staging:
+
+- everyone has at least 90% fuel and ammunition
+- the group has a tanker and a supply truck, two supply trucks if the goal is the headquarters, and its
+  supply line has a convoy design
+- the base it draws on holds at least 150 fuel and 60 ammunition after filling everyone
+- if the goal is over 900 m by road from its nearest base, a forward depot is built on the way first
+
+### Danger map
+
+A coarse grid (64 m squares). Losses add to the squares around them, and the figure halves every five
+minutes. Routes through high squares cost more, so it stops walking into the same ambush. A raid that
+went well leaves a low figure there, so it comes back.
+
+## 10. Reading the map
+
+Worked out once, at the start, from geography both sides know:
+
+- two or three **approach routes** between the two headquarters: the best path, then the best path with
+  the first made expensive, and again
+- **crossings**: the bridges on those routes (water can't be driven through)
+- **staging points**: open ground with trees or distance between it and the enemy, about a third and two
+  thirds of the way
+- **sites**: each deposit and entry point, its distance to both sides, and whose side it is on
+
+## 11. Strategist
+
+Every ten seconds it scores the stances and takes the best. It keeps one for at least 90 seconds, except
+that Defend can come at any time.
+
+| Stance | Chosen when | What it changes |
+|---|---|---|
+| **Open** | Until the opening is done or minute 12 | Follows the opening |
+| **Expand** | Income of a needed good is low, and the army isn't clearly weaker | Depots, mines and escorts first |
+| **Harass** | Enemy convoys or remote mines are known and raiders are ready | More raiders |
+| **BuildUp** | Economy is steady and the army is below what the next assault needs | Tanks, tankers and ammunition first |
+| **Assault** | Estimated strength is at least 1.3 times the defense, and the time allows it | Starts an assault |
+| **Defend** | An enemy force near a base is stronger than the home guard | All groups come home |
+| **Recover** | It has lost 40% of its army in five minutes, or the last assault failed | Fills up groups before anything else |
+
+Every assault needs more strength than the last: what the last target turned out to hold, times 1.3.
+After a failed assault it prefers another route or target.
+
+**Pacing.** At least eight minutes between assaults on Normal. From minute 60 the gap shrinks to four, the
+home guard shrinks to two vehicles, and the goal is always the headquarters.
+
+## 12. Difficulty
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Delay before reacting to something new | 20–40 s | 8–15 s | 3–6 s |
+| Error in judging enemy strength | ±35% | ±20% | ±10% |
+| Operations at once, besides scouting and defense | 1 | 2 | 3 |
+| Earliest raid | 12 min | 8 min | 7 min |
+| Earliest assault | 30 min | 20 min | 18 min |
+| Least time between assaults | 12 min | 8 min | 6 min |
+| Feints | never | one in three | one in two |
+| Starting goods and supply from home | as yours | as yours | 25% more |
+
+Mistakes come from delay and misjudgment, never from random bad orders.
+
+## 13. Where it will be hard, and the shortcut
+
+| Difficulty | Shortcut |
+|---|---|
+| Economies that lock up, such as no steel to build the steel mill | Tested openings, reserves, and the rescue |
+| Good-looking bases | Scoring rules and spare room, not layouts |
+| Supplying an attack | The player's company supply lines do the driving; the check decides whether to go |
+| Reading terrain | Routes and staging points worked out once |
+| Units arriving one at a time | The gather rule |
+| Seeming cunning | Feints and another route after a failure |
+| Seeming experienced | The danger map |
+| Seeming human | Delays and misjudged strength |
+| Not finding the player | The hint |
+| Showing its intelligence | The timeline on the result screen |
+| Judging whether it is fun | Tests can't. Playtest from milestone 3 on |
+
+## 14. Testing
+
+- **Rules** get headless tests as usual, on the smallest battle that shows them. The suite had 89 tests
+  and took 18 seconds when this was written, close to the 20-second limit in [CLAUDE.md](CLAUDE.md), so
+  **whole battles don't go in it**.
+- **Whole battles** are played by `dotnet run --project src/LogRts.SimTests -- duel`: two commanders,
+  several seeds, side by side. It prints a table and fails on the limits below.
+- **Fairness test:** two copies of a battle differ only in something the commander hasn't seen. Its orders
+  must be identical.
+- **Debug view** (F4): its stance, wants, operations, what it knows, and its log, drawn over the map.
+
+**Limits for `duel` at the end of each milestone** (eight seeds, Normal against Normal):
+
+| After | Must hold |
+|---|---|
+| 3 | The opening is finished by minute 15 in at least 7 of 8; at most one rescue a side on average; no refused order repeated more than 20 times |
+| 4 | Both sides lose trucks to raids in at least 6 of 8 |
+| 5 | The first assault leaves between minutes 18 and 28 in at least 6 of 8; at least 6 end with a headquarters destroyed by minute 120 |
+| 6 | Half the battles last 55–95 minutes; Hard beats Easy in at least 7 of 8 |
+
+## 15. Accepted limits
+
+- It can't reason about bridges as targets. It repairs those it needs and never plans to destroy one.
+- Placing a building on ground where something unseen stands is refused, which tells either side that
+  something is there.
+- Ground leveled for an unseen building can be noticed on the terrain.
+- It doesn't recognize bluffs or deliberate bait beyond the danger map.
+
+## 16. Later
+
+- Other starting positions: an enemy already dug in, and the campaign's operation types.
+- Turrets and repairs, if the game gets them.
+- Named commander personalities, as sets of figures in `ai.json`.
+- Using cyber, electronic warfare and aircraft once they exist.

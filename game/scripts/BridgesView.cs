@@ -28,8 +28,8 @@ public partial class BridgesView : Node3D
         // Drawn as last seen: a span that falls out of sight looks whole until someone looks.
         int down = 0;
         foreach (var bridge in _sim.State.Bridges) down = down * 31 + (bridge.SeenDown ? 2 : 1);
-        if (_seen == (map.RoadVersion, map.DeckVersion, down)) return;
-        _seen = (map.RoadVersion, map.DeckVersion, down);
+        if (_seen == (_sim.KnownVersion, map.DeckVersion, down)) return;
+        _seen = (_sim.KnownVersion, map.DeckVersion, down);
         foreach (var old in GetChildren()) old.QueueFree();
         foreach (var bridge in _sim.State.Bridges) AddChild(new MeshInstance3D { Mesh = Build(bridge) });
     }
@@ -40,11 +40,12 @@ public partial class BridgesView : Node3D
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
 
+        // One the enemy has built shows only as far as the player has seen it.
         var spans = new HashSet<(int, int)>();
-        foreach (int cell in bridge.Cells.Where(c => map.RoadCells[c] != 0))
+        foreach (int cell in bridge.Cells.Where(c => _sim.KnownRoad(c)))
         {
             int x = cell % map.Size, z = cell / map.Size;
-            bool Road(int dx, int dz) => map.InBounds(x + dx, z + dz) && map.RoadCells[map.Index(x + dx, z + dz)] != 0;
+            bool Road(int dx, int dz) => map.InBounds(x + dx, z + dz) && _sim.KnownRoad(map.Index(x + dx, z + dz));
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
@@ -103,12 +104,12 @@ public partial class BridgesView : Node3D
             }
         }
 
-        foreach (int cell in bridge.Cells.Where(c => map.RoadCells[c] != 0))
+        foreach (int cell in bridge.Cells.Where(c => _sim.KnownRoad(c)))
         {
             var at = At(cell);
             var p = map.Center(cell);
             float bed = map.HeightAt(p) - 1;
-            bool gone = bridge.Down && Vec2.Distance(p, middle) < broken;
+            bool gone = bridge.SeenDown && Vec2.Distance(p, middle) < broken;
             float top = gone ? 0.6f : MapState.DeckHeight - 0.8f;
             Beam(st, new Vector3(at.X, bed, at.Z), new Vector3(at.X, top, at.Z), 3, 3, Pier);
         }

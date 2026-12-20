@@ -272,7 +272,7 @@ public sealed class InputTest
         await Press(Key.R);
         await Click(OnScreen(map.Center(map.Index(map.StartX, map.StartZ + 2))));
         await Click(OnScreen(map.Center(map.Index(depot.X + 1, depot.Z + depot.H))));
-        Check(Sim.State.RoadQueue.Count > 0, $"the road tool queues a road ({Sim.State.RoadQueue.Count} cells)");
+        Check(Sim.Roads(Owners.Player).Queue.Count > 0, $"the road tool queues a road ({Sim.Roads(Owners.Player).Queue.Count} cells)");
         await Press(Key.Escape);
         await Click(OnScreen(hq.Center));
         Check(_main.Input.BuildingId == hq.Id, "clicking the headquarters selects it");
@@ -520,11 +520,36 @@ public sealed class InputTest
     /// </summary>
     async Task Operation()
     {
+        if (Looking) await HiddenRoad();
         await Start("operation");
         await NetworkControls();
         await DroneStrike();
         await SupplyAndRaid();
         await EndBattle();
+    }
+
+    /// <summary>An enemy road and depot, only to be photographed: before and after a scout has passed.</summary>
+    async Task HiddenRoad()
+    {
+        await Start("base_vs_base");
+        var map = Sim.Map;
+        var theirs = Sim.Hubs.First(h => h.Owner == Owners.Enemy && h.EntryPoint == null);
+        int n = map.Size, from = map.Index(theirs.X + 1, theirs.Z + theirs.H + 1);
+        int to = map.Nearest(map.CellAt((theirs.Center * 3 + Sim.Hubs[0].Center) / 4), 20, i => Sim.PlanRoad(from, i, Owners.Enemy) != null);
+        foreach (int c in Sim.PlanRoad(from, to, Owners.Enemy)!) map.SetRoad(c, RoadKind.Built);
+        var middle = map.Center(Sim.PlanRoad(from, to, Owners.Enemy)![^12]);
+        _main.Rig.LookAtPoint(new Vector2(middle.X, middle.Y));
+        _main.Rig.Set(500, 0);
+        Sim.NoDeaths = true;
+        await Frames(20);
+        await Snap("enemy_road_unseen");
+        Sim.AddUnit(Sim.Data.Unit("recon_vehicle"), Owners.Player, middle, 0);
+        long start = Sim.State.Tick;
+        await Until(() => Sim.State.Tick >= start + 6);
+        int scout = Sim.State.UnitCount - 1;
+        Sim.State.Units[scout].Pos = Sim.State.Units[scout].PrevPos = Sim.State.Units[0].Pos;
+        await Until(() => Sim.State.Tick >= start + 12);
+        await Snap("enemy_road_seen");
     }
 
     async Task NetworkControls()
@@ -609,7 +634,7 @@ public sealed class InputTest
         int spot = map.Nearest(map.Index(map.StartX + 30, map.StartZ), 60, i => Sim.CheckPlacement(depotType, i % map.Size, i / map.Size, Owners.Player) == null);
         Sim.PlaceBuilding(depotType, spot % map.Size, spot / map.Size, Owners.Player);
         var depot = Sim.State.Buildings[^1];
-        Sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(depot.X + 1, depot.Z + depot.H));
+        Sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(depot.X + 1, depot.Z + depot.H), Owners.Player);
         Sim.CreateRoute(west.Id, hq.Id, Sim.Data.Good("steel"), 3, Owners.Player);
         Sim.CreateRoute(hq.Id, depot.Id, Sim.Data.Good("fuel"), 3, Owners.Player);
         // Run ahead to just after the first raid arrives.
@@ -680,7 +705,7 @@ public sealed class InputTest
         Check(Sim.State.Units[Sim.UnitIndex(second)].BuildJob == site.Id, "right-clicking a site sends an engineer to it");
         if (!Looking) return;
 
-        await Until(() => Sim.Builders(site.Id) == 2);
+        await Until(() => Sim.Builders(site.Id, Owners.Player) == 2);
         await Snap("building");
         await Until(() => site.Complete);
 
@@ -688,12 +713,12 @@ public sealed class InputTest
         var start = hq.Center + new System.Numerics.Vector2(40, -40);
         int from = map.Nearest(map.CellAt(start), 10, i => Sim.PlanRoad(i, i) != null && map.RoadCells[i] == 0);
         int to = map.Nearest(map.CellAt(start + new System.Numerics.Vector2(200, -120)), 14, i => Sim.PlanRoad(from, i) != null && map.RoadCells[i] == 0);
-        Sim.BuildRoad(from, to);
+        Sim.BuildRoad(from, to, Owners.Player);
         _main.Rig.LookAtPoint(new Vector2((map.Center(from).X + map.Center(to).X) / 2, (map.Center(from).Y + map.Center(to).Y) / 2));
         _main.Rig.Set(330, 0);
-        await Until(() => Sim.State.RoadQueue.Count <= 14);
+        await Until(() => Sim.Roads(Owners.Player).Queue.Count <= 14);
         await Snap("road_building");
-        await Until(() => Sim.State.RoadQueue.Count == 0);
+        await Until(() => Sim.Roads(Owners.Player).Queue.Count == 0);
         await Snap("road_built");
 
         // Badges and bars: low, empty, hurt and badly hurt.

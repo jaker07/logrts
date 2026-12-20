@@ -1,11 +1,13 @@
 using System.Numerics;
 using System.Text.Json.Serialization;
+using LogRts.Sim.Ai;
 
 namespace LogRts.Sim;
 
 public static class Owners
 {
     public const int Player = 1, Enemy = 2;
+    public static int Other(int owner) => owner == Player ? Enemy : Player;
 }
 
 public enum UnitMode : byte
@@ -111,18 +113,44 @@ public sealed class Bridge
     /// <summary>The steel for the repair in hand has been paid.</summary>
     public bool Funded { get; set; }
     public bool Stalled { get; set; }
-    /// <summary>As the player last saw it.</summary>
-    public float SeenHealth { get; set; } = 1;
-    public bool SeenDown { get; set; }
+    /// <summary>As the player last saw it. Derived from their <see cref="SideMemory"/>, for the views.</summary>
+    [JsonIgnore] public float SeenHealth = 1;
+    [JsonIgnore] public bool SeenDown;
 }
 
-/// <summary>Where an enemy vehicle was when the player last saw it.</summary>
+/// <summary>A bridge as one side last saw it. One it has no note of counts as whole.</summary>
+public sealed class BridgeMemory
+{
+    public int Id { get; set; }
+    public float Health { get; set; } = 1;
+    public bool Down { get; set; }
+}
+
+/// <summary>What one side knows of the map and of the other side. Only full sides have one.</summary>
+public sealed class SideMemory
+{
+    public int Owner { get; set; }
+    /// <summary>The tick it last looked around. Whatever was seen then is in sight now.</summary>
+    public long LookedAt { get; set; }
+    /// <summary>One per map cell: 1 where the side has ever had sight.</summary>
+    public byte[] Explored { get; set; } = Array.Empty<byte>();
+    /// <summary>One per map cell: the kind of road the side knows of there.</summary>
+    public byte[] Roads { get; set; } = Array.Empty<byte>();
+    /// <summary>The other side's vehicles and buildings as last seen.</summary>
+    public List<Ghost> Ghosts { get; set; } = new();
+    public List<Building> Memories { get; set; } = new();
+    public List<BridgeMemory> Bridges { get; set; } = new();
+}
+
+/// <summary>Where a vehicle was when the other side last saw it.</summary>
 public sealed class Ghost
 {
     public int Id { get; set; }
     public int Type { get; set; }
     public System.Numerics.Vector2 Pos { get; set; }
     public float Heading { get; set; }
+    public float Health { get; set; } = 1;
+    public long SeenAt { get; set; }
 }
 
 public sealed class Building
@@ -134,6 +162,8 @@ public sealed class Building
     public float Health { get; set; } = 1;
     /// <summary>The other side has found it.</summary>
     public bool Seen { get; set; }
+    /// <summary>Remembered buildings only: the tick this is how it looked.</summary>
+    public long SeenAt { get; set; }
     public int X { get; set; }
     public int Z { get; set; }
     public int W { get; set; }
@@ -205,6 +235,18 @@ public sealed class Convoy
     public float Waited { get; set; }
 }
 
+/// <summary>One side's road building: what is waiting to be laid and how far the engineers have got.</summary>
+public sealed class RoadWork
+{
+    public int Owner { get; set; }
+    /// <summary>Road cells waiting to be built, in order.</summary>
+    public List<int> Queue { get; set; } = new();
+    public float Progress { get; set; }
+    public bool Stalled { get; set; }
+    /// <summary>The id of the latest road order.</summary>
+    public int Order { get; set; }
+}
+
 /// <summary>Everything that changes during a battle. Saving a battle is saving this.</summary>
 public sealed class BattleState
 {
@@ -216,20 +258,18 @@ public sealed class BattleState
     public Unit[] Units { get; set; } = Array.Empty<Unit>();
     public int UnitCount { get; set; }
     public List<Bridge> Bridges { get; set; } = new();
-    /// <summary>One per map cell: 1 where the player has ever had sight.</summary>
-    public byte[] Explored { get; set; } = Array.Empty<byte>();
+    /// <summary>What each full side knows.</summary>
+    public List<SideMemory> Sides { get; set; } = new();
     /// <summary>Enemy vehicles and buildings as the player last saw them.</summary>
-    public List<Ghost> Ghosts { get; set; } = new();
-    public List<Building> Memories { get; set; } = new();
+    [JsonIgnore] public List<Ghost> Ghosts => Memory(Owners.Player).Ghosts;
+    [JsonIgnore] public List<Building> Memories => Memory(Owners.Player).Memories;
     public List<Building> Buildings { get; set; } = new();
     public List<ConvoyRoute> Routes { get; set; } = new();
-    /// <summary>Road cells waiting to be built, in order.</summary>
-    public List<int> RoadQueue { get; set; } = new();
-    public float RoadProgress { get; set; }
-    public bool RoadStalled { get; set; }
-    /// <summary>The id of the latest road order.</summary>
-    public int RoadOrder { get; set; }
+    /// <summary>Each side's planned roads.</summary>
+    public List<RoadWork> RoadWorks { get; set; } = new();
     public List<Raid> Raids { get; set; } = new();
+    /// <summary>What each AI commander remembers. Only the commander itself reads or changes it.</summary>
+    public List<CommanderState> Commanders { get; set; } = new();
     /// <summary>Strike drones in the air.</summary>
     public List<Drone> Drones { get; set; } = new();
 
@@ -237,6 +277,8 @@ public sealed class BattleState
     public BattleOutcome Outcome { get; set; }
     /// <summary>Enemy buildings at the start: the outposts to clear.</summary>
     public int Outposts { get; set; }
+    /// <summary>The enemy started with a headquarters: destroying it wins.</summary>
+    public bool EnemyHeadquarters { get; set; }
     /// <summary>Buildings with this id or higher were put up during the battle.</summary>
     public int FirstBuiltId { get; set; }
     public int[] UnitsLost { get; set; } = Array.Empty<int>();
@@ -246,4 +288,14 @@ public sealed class BattleState
     public int RoadsBuilt { get; set; }
     /// <summary>The tick each of the setup's raids next arrives.</summary>
     public List<long> RaidDue { get; set; } = new();
+
+    /// <summary>What a side knows, started if it has nothing yet.</summary>
+    public SideMemory Memory(int owner)
+    {
+        foreach (var m in Sides)
+            if (m.Owner == owner) return m;
+        var memory = new SideMemory { Owner = owner };
+        Sides.Add(memory);
+        return memory;
+    }
 }

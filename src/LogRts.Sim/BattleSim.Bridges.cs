@@ -25,7 +25,7 @@ public sealed partial class BattleSim
     public float RepairCost(Bridge bridge) =>
         bridge.Funded ? 0 : MathF.Ceiling(BridgeLength(bridge) * Data.Rules.Bridge.RepairSteelPerCell * (1 - bridge.Health));
 
-    /// <summary>An engineer is at a damaged bridge, but no base of the player's has the steel to start.</summary>
+    /// <summary>An engineer of the player's is at a damaged bridge, but no base of theirs has the steel to start.</summary>
     public bool BridgeNeedsSteel(Bridge bridge) => bridge.Stalled;
 
     /// <summary>Groups decked cells into bridges, keeping the ones already known.</summary>
@@ -114,13 +114,16 @@ public sealed partial class BattleSim
         {
             bridge.Stalled = false;
             if (bridge.Health >= 1) continue;
-            int builders = Builders(bridge.Id);
+            // Both sides' engineers work on it together; the side with more of them there pays.
+            int ours = Builders(bridge.Id, Owners.Player), theirs = Builders(bridge.Id, Owners.Enemy);
+            int builders = Math.Min(ours + theirs, Data.Rules.Construction.MaxBuilders);
             if (builders == 0) continue;
+            int payer = theirs > ours ? Owners.Enemy : Owners.Player;
             if (!bridge.Funded)
             {
                 var cost = new float[Data.Goods.Count];
                 cost[Data.Good("steel")] = RepairCost(bridge);
-                if (!PayFromNearestHub(BridgeCenter(bridge), Owners.Player, cost)) { bridge.Stalled = true; continue; }
+                if (!PayFromNearestHub(BridgeCenter(bridge), payer, cost)) { bridge.Stalled = payer == Owners.Player; continue; }
                 bridge.Funded = true;
             }
             bridge.Health = MathF.Min(1, bridge.Health + builders * TickSeconds / (rules.RepairSecondsPerCell * BridgeLength(bridge)));

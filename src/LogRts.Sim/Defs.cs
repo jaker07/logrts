@@ -1,4 +1,5 @@
 using System.Text.Json;
+using LogRts.Sim.Ai;
 
 namespace LogRts.Sim;
 
@@ -292,13 +293,15 @@ public sealed class GameData
     public List<UnitDef> Units { get; }
     public List<TechDef> Techs { get; }
     public RulesDef Rules { get; }
+    /// <summary>The AI opponent's figures.</summary>
+    public AiRules AiRules { get; }
 
     readonly Dictionary<string, int> _good = new(), _building = new(), _unit = new();
 
     GameData(List<GoodDef> goods, List<RecipeDef> recipes, List<BuildingDef> buildings, List<UnitDef> units,
-        List<TechDef> techs, RulesDef rules)
+        List<TechDef> techs, RulesDef rules, AiRules aiRules)
     {
-        Goods = goods; Recipes = recipes; Buildings = buildings; Units = units; Techs = techs; Rules = rules;
+        Goods = goods; Recipes = recipes; Buildings = buildings; Units = units; Techs = techs; Rules = rules; AiRules = aiRules;
         for (int i = 0; i < goods.Count; i++) AddUnique(_good, goods[i].Id, i, "good");
         for (int i = 0; i < buildings.Count; i++) AddUnique(_building, buildings[i].Id, i, "building");
         for (int i = 0; i < units.Count; i++) AddUnique(_unit, units[i].Id, i, "unit");
@@ -315,7 +318,7 @@ public sealed class GameData
         }
         return new GameData(Get<List<GoodDef>>("goods.json"), Get<List<RecipeDef>>("recipes.json"),
             Get<List<BuildingDef>>("buildings.json"), Get<List<UnitDef>>("units.json"),
-            Get<List<TechDef>>("tech.json"), Get<RulesDef>("rules.json"));
+            Get<List<TechDef>>("tech.json"), Get<RulesDef>("rules.json"), Get<AiRules>("ai.json"));
     }
 
     public static GameData LoadFrom(string directory) => Load(f => File.ReadAllText(Path.Combine(directory, f)));
@@ -363,6 +366,7 @@ public sealed class GameData
             if (u.Size.Length != 3 || u.Speed <= 0) throw new InvalidDataException($"Unit '{u.Id}' needs size [w, h, l] and speed > 0");
         }
         Amounts(Rules.Road.Cost);
+        AiRules.Validate(this);
     }
 }
 

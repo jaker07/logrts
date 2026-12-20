@@ -34,18 +34,18 @@ public sealed partial class BattleSim
     }
 
     /// <summary>The goods a building can't be paid for with anywhere just now, by name; empty if one base can pay.</summary>
-    public List<string> MissingGoods(int buildingType)
+    public List<string> MissingGoods(int buildingType, int owner = Owners.Player)
     {
         var cost = Stats.Buildings[buildingType].Cost;
-        var bases = _hubs.Where(h => IsBase(h, Owners.Player)).ToList();
+        var bases = _hubs.Where(h => IsBase(h, owner)).ToList();
         if (bases.Any(h => CanPay(h, cost, 1))) return new();
         var closest = bases.MinBy(h => cost.Select((need, g) => MathF.Max(0, need - h.Stock[g])).Sum());
         return cost.Select((need, g) => (need, g)).Where(x => x.need > 0 && (closest == null || closest.Stock[x.g] < x.need))
             .Select(x => Data.Goods[x.g].Name.ToLowerInvariant()).ToList();
     }
 
-    /// <summary>Why the player can't afford a building anywhere just now, or null.</summary>
-    public string? BuildingShortfall(int type) => ShortEverywhere(Stats.Buildings[type].Cost, Owners.Player);
+    /// <summary>Why a side can't afford a building anywhere just now, or null.</summary>
+    public string? BuildingShortfall(int type, int owner = Owners.Player) => ShortEverywhere(Stats.Buildings[type].Cost, owner);
 
     /// <summary>Why a vehicle can't be ordered here just now for want of goods, or null.</summary>
     public string? UnitShortfall(Building at, int unitType) =>

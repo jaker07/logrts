@@ -28,6 +28,7 @@ public sealed class Alerts
         {
             if (e.Kind == BattleEventKind.ConvoyShort)
             {
+                if (e.Owner != Owners.Player) continue;
                 Last = e.Pos;
                 string whose = e.Type < 0 ? $"Company {-e.Type % 10}'s" : $"The {_sim.Data.Goods[e.Type].Name.ToLowerInvariant()}";
                 Text = $"{whose} supply line is short of vehicles: not all its convoys are operating";

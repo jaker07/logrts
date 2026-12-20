@@ -7,8 +7,26 @@ public static class MapGenerator
     {
         if (region.Terrain != "industrial_mixed") throw new InvalidDataException($"Unknown terrain type '{region.Terrain}'");
         if (region.Size < 128 || region.Size % 32 != 0) throw new InvalidDataException("Map size must be a multiple of 32, at least 128");
-        return new Builder(region, data).Run();
+        if (region.Layout == "frontier") return new Builder(region, data).Run();
+        if (region.Layout != "even") throw new InvalidDataException($"Unknown map layout '{region.Layout}'");
+        // An even map has to be fair. A seed that isn't gets a few variations, always in the same order.
+        MapState? first = null;
+        InvalidDataException? failed = null;
+        for (int k = 0; k < Variations; k++)
+        {
+            try
+            {
+                var builder = new Builder(region.Variation(k * 100003), data);
+                var map = builder.Run();
+                if (builder.Fair()) return map;
+                first ??= map;
+            }
+            catch (InvalidDataException e) { failed = e; }
+        }
+        return first ?? throw failed!;
     }
+
+    const int Variations = 5;
 
     sealed class Builder
     {
@@ -20,6 +38,8 @@ public static class MapGenerator
         readonly bool[] _reserved; // flattened sites, kept free of forest
         readonly List<(int X, int Z, int R)> _towns = new();
         readonly List<(int X, int Z)> _deposits = new();
+        readonly List<(DepositSpec Spec, int X, int Z)> _placed = new(); // even maps: what went where, to compare the sides
+        bool Even => _r.Layout == "even";
         readonly GridSearch _search = new();
 
         public Builder(RegionSpec r, GameData data)
@@ -38,12 +58,14 @@ public static class MapGenerator
             PickStarts();
             PlaceEntryPoints();
             PlaceTowns();
-            PlaceDeposits();
+            if (!Even) PlaceDeposits();
             ClassifyGround();
             BuildTownsAndIndustry();
             _m.RebuildCosts();
             ConnectRoads();
             PlantTrees();
+            // An even map places them last, when it can tell how far each side has to drive to them.
+            if (Even) PlaceDeposits();
             EnsureReachable();
             // Again now that every road has been graded.
             for (int i = 0; i < _n * _n; i++) _m.BuildAbutment(i);
@@ -102,6 +124,8 @@ public static class MapGenerator
 
         // ---- Sites ----
 
+        (int X, int Z) Start(int owner) => owner == Owners.Player ? (_m.StartX, _m.StartZ) : (_m.EnemyX, _m.EnemyZ);
+
         /// <summary>Height range around a cell plus a penalty for water; lower is a better site.</summary>
         float SiteScore(int cx, int cz, int radius)
         {
@@ -123,6 +147,7 @@ public static class MapGenerator
         {
             (int, int)? best = null;
             float bestScore = float.MaxValue;
+            if (x1 <= x0 || z1 <= z0) return null;
             for (int i = 0; i < tries; i++)
             {
                 int x = _rng.Int(x0, x1), z = _rng.Int(z0, z1);
@@ -145,6 +170,8 @@ public static class MapGenerator
                 {
                     float d = MathF.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
                     float t = (1 - Smooth(radius, outer, d)) * strength;
+                    // Water already marked out stays as deep as it was. (Ground isn't classified yet on a frontier map.)
+                    if (WetCorner(x, z)) continue;
                     ref float h = ref _m.Heights[z * _w + x];
                     h += (level - h) * t;
                 }
@@ -153,13 +180,29 @@ public static class MapGenerator
                     if (!Far(x, z, cx, cz, radius)) _reserved[_m.Index(x, z)] = true;
         }
 
+        bool WetCorner(int x, int z)
+        {
+            for (int dz = -1; dz <= 0; dz++)
+                for (int dx = -1; dx <= 0; dx++)
+                    if (_m.InBounds(x + dx, z + dz) && _m.GroundAt(_m.Index(x + dx, z + dz)) == Ground.Water) return true;
+            return false;
+        }
+
         void PickStarts()
         {
             int a = _n / 6, b = _n / 3;
             (_m.StartX, _m.StartZ) = BestSite(a, _n - b, b, _n - a, 16)!.Value;
             Flatten(_m.StartX, _m.StartZ, 18);
-            (_m.EnemyX, _m.EnemyZ) = BestSite(_n - b, a, _n - a, b, 14)!.Value;
-            Flatten(_m.EnemyX, _m.EnemyZ, 14);
+            if (!Even)
+            {
+                (_m.EnemyX, _m.EnemyZ) = BestSite(_n - b, a, _n - a, b, 14)!.Value;
+                Flatten(_m.EnemyX, _m.EnemyZ, 14);
+                return;
+            }
+            // Across the middle of the map from the player's, and leveled as widely.
+            int mx = _n - _m.StartX, mz = _n - _m.StartZ;
+            (_m.EnemyX, _m.EnemyZ) = BestSite(mx - 6, mz - 6, mx + 6, mz + 6, 16)!.Value;
+            Flatten(_m.EnemyX, _m.EnemyZ, 18);
         }
 
         void PlaceEntryPoints()
@@ -168,16 +211,24 @@ public static class MapGenerator
             {
                 const int margin = 6;
                 int lo = _n / 8, hi = _n - _n / 8;
+                // On an even map each side's entry points are level with its own headquarters.
+                int alongX = 0, alongZ = 0, loX = lo, hiX = hi, loZ = lo, hiZ = hi;
+                if (Even)
+                {
+                    (alongX, alongZ) = Start(e.Owner);
+                    (loX, hiX) = (Math.Max(lo, alongX - 8), Math.Min(hi, alongX + 8));
+                    (loZ, hiZ) = (Math.Max(lo, alongZ - 8), Math.Min(hi, alongZ + 8));
+                }
                 var (x, z) = (e.Edge switch
                 {
-                    "west" => BestSite(margin, lo, margin + 4, hi, 5),
-                    "east" => BestSite(_n - margin - 4, lo, _n - margin, hi, 5),
-                    "north" => BestSite(lo, margin, hi, margin + 4, 5),
-                    "south" => BestSite(lo, _n - margin - 4, hi, _n - margin, 5),
+                    "west" => BestSite(margin, loZ, margin + 4, hiZ, 5),
+                    "east" => BestSite(_n - margin - 4, loZ, _n - margin, hiZ, 5),
+                    "north" => BestSite(loX, margin, hiX, margin + 4, 5),
+                    "south" => BestSite(loX, _n - margin - 4, hiX, _n - margin, 5),
                     _ => throw new InvalidDataException($"Entry point '{e.Id}': unknown edge '{e.Edge}'"),
                 })!.Value;
                 Flatten(x, z, 5);
-                _m.EntryPoints.Add(new EntryPointState { Id = e.Id, Kind = e.Kind, X = x, Z = z });
+                _m.EntryPoints.Add(new EntryPointState { Id = e.Id, Kind = e.Kind, Owner = e.Owner, X = x, Z = z });
             }
         }
 
@@ -190,7 +241,7 @@ public static class MapGenerator
             {
                 int radius = _rng.Int(8, 11 + (int)(_r.Urbanization * 6));
                 var site = BestSite(24, 24, _n - 24, _n - 24, radius, (x, z) =>
-                    Far(x, z, _m.StartX, _m.StartZ, 40) && Far(x, z, _m.EnemyX, _m.EnemyZ, 34)
+                    Far(x, z, _m.StartX, _m.StartZ, 40) && Far(x, z, _m.EnemyX, _m.EnemyZ, Even ? 40 : 34)
                     && _m.EntryPoints.All(e => Far(x, z, e.X, e.Z, 26)) && _towns.All(t => Far(x, z, t.X, t.Z, 44)));
                 if (site is not { } s) continue;
                 Flatten(s.X, s.Z, radius, 0.85f);
@@ -200,6 +251,7 @@ public static class MapGenerator
 
         void PlaceDeposits()
         {
+            if (Even) { PlaceEvenDeposits(); return; }
             for (int i = 0; i < _r.Deposits.Count; i++)
             {
                 var spec = _r.Deposits[i];
@@ -216,20 +268,125 @@ public static class MapGenerator
                         && _deposits.All(d => Far(x, z, d.X, d.Z, near ? 12 : 22)), 600);
                 if (site is not { } s) throw new InvalidDataException($"Seed {_r.Seed}: no room for deposit {i} ({spec.Good})");
                 if (!near) Flatten(s.X, s.Z, 4);
-                _deposits.Add((s.X, s.Z));
-                var cells = new List<int>();
-                for (int z = s.Z - 4; z <= s.Z + 4; z++)
-                    for (int x = s.X - 4; x <= s.X + 4; x++)
-                    {
-                        float d = MathF.Sqrt((x - s.X) * (x - s.X) + (z - s.Z) * (z - s.Z));
-                        if (d <= 2.6f + 1.4f * Noise.Fbm(x / 2f, z / 2f, _r.Seed + i, 1)) cells.Add(_m.Index(x, z));
-                    }
-                foreach (int c in cells)
-                {
-                    _m.DepositGood[c] = (byte)(good + 1);
-                    _m.DepositAmount[c] = spec.Amount / cells.Count;
-                }
+                Deposit(s.X, s.Z, good, spec.Amount, i);
             }
+        }
+
+        void Deposit(int cx, int cz, int good, float amount, int number)
+        {
+            _deposits.Add((cx, cz));
+            var cells = new List<int>();
+            for (int z = cz - 4; z <= cz + 4; z++)
+                for (int x = cx - 4; x <= cx + 4; x++)
+                {
+                    float d = MathF.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                    if (d <= 2.6f + 1.4f * Noise.Fbm(x / 2f, z / 2f, _r.Seed + number, 1)) cells.Add(_m.Index(x, z));
+                }
+            foreach (int c in cells)
+            {
+                _m.DepositGood[c] = (byte)(good + 1);
+                _m.DepositAmount[c] = amount / cells.Count;
+                if (Even) _m.GroundCells[c] = (byte)Ground.Dirt; // the ground has been classified already
+            }
+        }
+
+        /// <summary>Open ground all round a deposit's middle, so that the whole of it can be built on.</summary>
+        bool Clear(int cx, int cz)
+        {
+            for (int z = cz - 4; z <= cz + 4; z++)
+                for (int x = cx - 4; x <= cx + 4; x++)
+                {
+                    if (!_m.InBounds(x, z)) return false;
+                    int i = _m.Index(x, z);
+                    if (_m.Blocked[i] != 0 || _m.RoadCells[i] != 0 || _m.GroundAt(i) is Ground.Water or Ground.Rock) return false;
+                }
+            return true;
+        }
+
+        static bool Level(float a, float b) => MathF.Max(a, b) <= MathF.Min(a, b) * 1.3f;
+
+        static float Cells(int x, int z, (int X, int Z) from) => MathF.Sqrt((x - from.X) * (x - from.X) + (z - from.Z) * (z - from.Z));
+
+        /// <summary>
+        /// Near deposits, then home, then the middle; in each, one side and then the other. The second of a pair
+        /// is looked for across the map from where the first went, so that both sides have the same way to go.
+        /// </summary>
+        void PlaceEvenDeposits()
+        {
+            var order = _r.Deposits.Select((spec, i) => (spec, i))
+                .OrderBy(d => d.spec.Place switch
+                {
+                    "near" => 0, "home" => 1, "middle" => 2,
+                    _ => throw new InvalidDataException($"Deposit {d.i}: an even map needs a place of near, home or middle"),
+                })
+                .ThenBy(d => _r.Deposits.Take(d.i).Count(o => o.Place == d.spec.Place && o.Owner == d.spec.Owner))
+                .ThenBy(d => d.spec.Owner).ToList();
+            _m.RebuildCosts();
+            var fields = new[] { new FlowField(), new FlowField() };
+            fields[0].Build(_m, _m.Index(_m.StartX, _m.StartZ));
+            fields[1].Build(_m, _m.Index(_m.EnemyX, _m.EnemyZ));
+            foreach (var (spec, i) in order)
+            {
+                int good = _data.Good(spec.Good);
+                bool near = spec.Place == "near", middle = spec.Place == "middle";
+                var own = Start(spec.Owner);
+                var other = Start(spec.Owner == Owners.Player ? Owners.Enemy : Owners.Player);
+                bool Fits(int x, int z)
+                {
+                    float mine = Cells(x, z, own), theirs = Cells(x, z, other);
+                    if (middle ? MathF.Abs(mine - theirs) > 14 : near ? mine < 8 || mine > 13 : mine < 26 || mine > 80 || mine > theirs - 15) return false;
+                    if (!_m.EntryPoints.All(e => Far(x, z, e.X, e.Z, 12)) || !_towns.All(t => Far(x, z, t.X, t.Z, t.R + 7))
+                        || !_deposits.All(d => Far(x, z, d.X, d.Z, near ? 12 : 22)) || !Clear(x, z)) return false;
+                    int cell = _m.Index(x, z), side = spec.Owner == Owners.Player ? 0 : 1;
+                    if (!fields[0].Reaches(cell) || !fields[1].Reaches(cell)) return false;
+                    if (middle) return Level(fields[0].Meters(_m, cell), fields[1].Meters(_m, cell));
+                    var pair = _placed.Where(p => p.Spec.Place == spec.Place && p.Spec.Good == spec.Good && p.Spec.Owner != spec.Owner).ToList();
+                    return pair.Count == 0 || Level(fields[side].Meters(_m, cell), fields[1 - side].Meters(_m, _m.Index(pair[0].X, pair[0].Z)));
+                }
+                (int X, int Z)? site = null;
+                var twin = _placed.Where(p => p.Spec.Place == spec.Place && p.Spec.Good == spec.Good && p.Spec.Owner != spec.Owner).ToList();
+                if (!middle && twin.Count > 0)
+                {
+                    int mx = own.X + other.X - twin[0].X, mz = own.Z + other.Z - twin[0].Z;
+                    for (int reach = 2; reach <= 10 && site == null; reach += 4)
+                        site = BestSite(Math.Max(10, mx - reach), Math.Max(10, mz - reach), Math.Min(_n - 10, mx + reach + 1), Math.Min(_n - 10, mz + reach + 1), 4, Fits, 200);
+                }
+                int max = near ? 13 : middle ? _n : 80;
+                site ??= BestSite(Math.Max(10, own.X - max), Math.Max(10, own.Z - max), Math.Min(_n - 10, own.X + max), Math.Min(_n - 10, own.Z + max), 4, Fits, 1500);
+                if (site is not { } s) throw new InvalidDataException($"Seed {_r.Seed}: no room for deposit {i} ({spec.Good})");
+                if (!near) Flatten(s.X, s.Z, 4);
+                _placed.Add((spec, s.X, s.Z));
+                Deposit(s.X, s.Z, good, spec.Amount, i);
+            }
+        }
+
+        /// <summary>Whether neither side has much farther to drive than the other, to any deposit or entry point.</summary>
+        public bool Fair()
+        {
+            var first = new FlowField();
+            var second = new FlowField();
+            first.Build(_m, _m.Index(_m.StartX, _m.StartZ));
+            second.Build(_m, _m.Index(_m.EnemyX, _m.EnemyZ));
+            FlowField Of(int owner) => owner == Owners.Player ? first : second;
+            bool Level(int cell, int owner, int otherCell, int otherOwner)
+            {
+                float a = Of(owner).Meters(_m, cell), b = Of(otherOwner).Meters(_m, otherCell);
+                return Of(owner).Reaches(cell) && Of(otherOwner).Reaches(otherCell) && MathF.Max(a, b) <= MathF.Min(a, b) * 4 / 3;
+            }
+            foreach (var group in _placed.GroupBy(p => (p.Spec.Place, p.Spec.Good)))
+            {
+                var mine = group.Where(p => p.Spec.Owner == Owners.Player).ToList();
+                var theirs = group.Where(p => p.Spec.Owner != Owners.Player).ToList();
+                if (group.Key.Place == "middle")
+                {
+                    if (group.Any(p => !Level(_m.Index(p.X, p.Z), Owners.Player, _m.Index(p.X, p.Z), Owners.Enemy))) return false;
+                }
+                else if (mine.Zip(theirs).Any(t => !Level(_m.Index(t.First.X, t.First.Z), Owners.Player, _m.Index(t.Second.X, t.Second.Z), Owners.Enemy))) return false;
+            }
+            foreach (var kind in _m.EntryPoints.GroupBy(e => e.Kind))
+                if (kind.Where(e => e.Owner == Owners.Player).Zip(kind.Where(e => e.Owner != Owners.Player))
+                    .Any(t => !Level(_m.Index(t.First.X, t.First.Z), Owners.Player, _m.Index(t.Second.X, t.Second.Z), Owners.Enemy))) return false;
+            return true;
         }
 
         // ---- Ground and structures ----
@@ -371,6 +528,7 @@ public static class MapGenerator
             if (x < 2 || z < 2 || x >= _n - 2 || z >= _n - 2) return -1;
             // Keep the headquarters and entry point sites clear.
             if (Math.Abs(x - _m.StartX) <= 2 && z >= _m.StartZ - 2 && z < _m.StartZ + 2) return -1;
+            if (Even && Math.Abs(x - _m.EnemyX) <= 2 && z >= _m.EnemyZ - 2 && z < _m.EnemyZ + 2) return -1;
             foreach (var e in _m.EntryPoints)
                 if (Math.Abs(x - e.X) <= 1 && Math.Abs(z - e.Z) <= 1) return -1;
             if (_m.DepositGood[i] != 0) return 12;
@@ -412,6 +570,7 @@ public static class MapGenerator
         }
 
         int RoadStart => _m.Index(_m.StartX, _m.StartZ + 2); // just outside the headquarters footprint
+        int EnemyRoadStart => _m.Index(_m.EnemyX, _m.EnemyZ + 2);
 
         void ConnectRoads()
         {
@@ -419,7 +578,10 @@ public static class MapGenerator
             // Always join to the part of the network that already reaches the base.
             foreach (var e in _m.EntryPoints) LayRoad(_m.Index(e.X, e.Z + 2), Connected(RoadStart));
             foreach (var t in _towns) LayRoad(_m.Index(t.X, t.Z), Connected(RoadStart));
-            LayRoad(_m.Index(_m.EnemyX, _m.EnemyZ), Connected(RoadStart));
+            if (!Even) { LayRoad(_m.Index(_m.EnemyX, _m.EnemyZ), Connected(RoadStart)); return; }
+            var joined = Connected(RoadStart);
+            _m.SetRoad(EnemyRoadStart, RoadKind.Existing);
+            LayRoad(EnemyRoadStart, joined);
         }
 
         HashSet<int> Connected(int start)
@@ -443,12 +605,33 @@ public static class MapGenerator
         /// <summary>Every deposit must be drivable from the start; lay a road to any that isn't.</summary>
         void EnsureReachable()
         {
+            if (Even) { EnsureReachableFromBoth(); return; }
             foreach (var (x, z) in _deposits)
             {
                 _m.RebuildCosts();
                 var field = new FlowField();
                 field.Build(_m, RoadStart);
                 if (!field.Reaches(_m.Index(x, z))) LayRoad(_m.Index(x, z + 4), Connected(RoadStart));
+            }
+        }
+
+        void EnsureReachableFromBoth()
+        {
+            var goals = _deposits.Select(d => (Cell: _m.Index(d.X, d.Z), Road: _m.Index(d.X, d.Z + 4)))
+                .Concat(_m.EntryPoints.Select(e => (Cell: _m.Index(e.X, e.Z), Road: _m.Index(e.X, e.Z + 2)))).ToList();
+            var field = new FlowField();
+            foreach (int start in new[] { RoadStart, EnemyRoadStart })
+            {
+                _m.RebuildCosts();
+                field.Build(_m, start);
+                foreach (var (cell, road) in goals)
+                {
+                    if (field.Reaches(cell)) continue;
+                    LayRoad(road, Connected(start));
+                    _m.RebuildCosts();
+                    field.Build(_m, start);
+                    if (!field.Reaches(cell)) throw new InvalidDataException($"Seed {_r.Seed}: part of the map can't be reached");
+                }
             }
         }
     }

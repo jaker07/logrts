@@ -1,0 +1,42 @@
+{
+  "id": "base_vs_base",
+  "name": "Base against base",
+  "operation": "buildup",
+  "equalSides": true,
+  "commanders": [{ "owner": 2, "difficulty": "normal" }],
+  "region": {
+    "seed": 4207, "size": 256, "terrain": "industrial_mixed", "urbanization": 0.5, "hilliness": 0.5, "water": 0.5, "layout": "even",
+    "deposits": [
+      { "good": "crude_oil", "amount": 12000, "place": "near", "owner": 1 }, { "good": "crude_oil", "amount": 12000, "place": "near", "owner": 2 },
+      { "good": "iron_ore", "amount": 12000, "place": "near", "owner": 1 }, { "good": "iron_ore", "amount": 12000, "place": "near", "owner": 2 },
+      { "good": "copper", "amount": 9000, "place": "home", "owner": 1 }, { "good": "copper", "amount": 9000, "place": "home", "owner": 2 },
+      { "good": "rare_earths", "amount": 5000, "place": "home", "owner": 1 }, { "good": "rare_earths", "amount": 5000, "place": "home", "owner": 2 },
+      { "good": "crude_oil", "amount": 8000, "place": "middle" }, { "good": "iron_ore", "amount": 9000, "place": "middle" }
+    ],
+    "entryPoints": [
+      { "id": "west_road", "kind": "road", "edge": "west", "owner": 1 }, { "id": "south_rail", "kind": "rail", "edge": "south", "owner": 1 },
+      { "id": "east_road", "kind": "road", "edge": "east", "owner": 2 }, { "id": "north_rail", "kind": "rail", "edge": "north", "owner": 2 }
+    ]
+  },
+  "forces": [
+    { "owner": 1, "unit": "engineering_vehicle", "count": 2 },
+    { "owner": 1, "unit": "mobile_command_post", "count": 1 },
+    { "owner": 1, "unit": "fuel_tanker", "count": 1 },
+    { "owner": 1, "unit": "supply_truck", "count": 1 },
+    { "owner": 1, "unit": "cargo_truck", "count": 8 },
+    { "owner": 1, "unit": "main_battle_tank", "count": 4 },
+    { "owner": 1, "unit": "recon_vehicle", "count": 2 },
+    { "owner": 1, "unit": "armed_robot", "count": 4 },
+    { "owner": 2, "unit": "engineering_vehicle", "count": 2 },
+    { "owner": 2, "unit": "mobile_command_post", "count": 1 },
+    { "owner": 2, "unit": "fuel_tanker", "count": 1 },
+    { "owner": 2, "unit": "supply_truck", "count": 1 },
+    { "owner": 2, "unit": "cargo_truck", "count": 8 },
+    { "owner": 2, "unit": "main_battle_tank", "count": 4 },
+    { "owner": 2, "unit": "recon_vehicle", "count": 2 },
+    { "owner": 2, "unit": "armed_robot", "count": 4 }
+  ],
+  "startingGoods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 120 },
+  "economy": {},
+  "tech": []
+}

@@ -238,13 +238,12 @@ When the battle ends, it produces a **battle result** that the campaign applies:
 
 - **Strategic AI:** Other nations take turns: production, research, trade, and attacks.
   Turn-based AI is much simpler to build than real-time AI.
-- **Battle AI, first version: commander AI.** Enemies in battles are run by a "commander" AI
-  with an **abstracted economy**. It receives reinforcements and supplies on a schedule set by
-  its strategic strength and the battle map's infrastructure, instead of running full
-  production chains itself. Its units still use ammo and fuel and depend on its depots and
-  convoys, so raiding its supply lines still works.
-- **Battle AI, later: full-economy AI.** Once everything else works, attempt an AI that builds
-  and runs the same production chains as the player. The commander AI remains as a fallback.
+- **Battle AI:** one AI commander that builds a real base, runs production chains and convoys, and fights
+  under the player's rules. It follows prepared build orders and gets a small rescue if its economy
+  stalls. Raiding its supply lines works because it depends on them. Design:
+  [AI_OPPONENT.md](AI_OPPONENT.md). It is built first for even, base-against-base battles; the campaign
+  later sets its starting base, goods and supply from the enemy's strategic strength, and adds the other
+  operation types.
 
 ## 12. Persistence of battle maps (hybrid)
 
@@ -278,7 +277,7 @@ When the player returns to a region:
 | Campaign start | Handcrafted theater first; generated theaters later |
 | Campaign length | ~30–50 operations, 30–90 minute battles |
 | Battle-map persistence | Hybrid: seeded terrain, player-built structures saved exactly, the rest regenerated |
-| Battle AI | Commander AI with abstracted economy first; full-economy AI attempted later |
+| Battle AI | One AI commander with a real but simplified economy ([AI_OPPONENT.md](AI_OPPONENT.md)); replaces the earlier plan of an abstracted economy first |
 | Air and naval scope | Cargo helicopters, fighters, ground-attack jets, drones, and air superiority in battles; navies on the campaign map only |
 | War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit |
 

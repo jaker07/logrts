@@ -158,7 +158,7 @@ public sealed class Automation
             Place(type, home - 6 * map.Size + 5);
         if (Place("depot", home + 28) is { } depot)
         {
-            sim.BuildRoad(road, map.Index(depot.X + 1, depot.Z + depot.H));
+            sim.BuildRoad(road, map.Index(depot.X + 1, depot.Z + depot.H), Owners.Player);
             sim.CreateRoute(hq.Id, depot.Id, sim.Data.Good("ammunition"), 3, Owners.Player);
         }
         foreach (var s in sim.State.Setup.StrategicSupply.Take(2))

@@ -15,6 +15,10 @@ public sealed class BattleSetup
     /// <summary>Set to have the supply rates rolled from the home economy instead of listed.</summary>
     public EconomySpec? Economy { get; set; }
     public List<string> Tech { get; set; } = new();
+    /// <summary>The enemy follows the same rules as the player: it pays, hauls, builds and needs supply.</summary>
+    public bool EqualSides { get; set; }
+    /// <summary>The sides an AI commander plays. They need equal sides.</summary>
+    public List<CommanderSpec> Commanders { get; set; } = new();
     /// <summary>Buildings already standing, besides the headquarters and entry points.</summary>
     public List<BuildingSpec> Buildings { get; set; } = new();
 
@@ -37,14 +41,27 @@ public sealed class RegionSpec
     public float Urbanization { get; set; } = 0.5f;
     public float Hilliness { get; set; } = 0.5f;
     public float Water { get; set; } = 0.5f;
+    /// <summary>"frontier": the enemy holds country the player pushes into. "even": two matching sides.</summary>
+    public string Layout { get; set; } = "frontier";
     public List<DepositSpec> Deposits { get; set; } = new();
     public List<EntrySpec> EntryPoints { get; set; } = new();
+
+    /// <summary>The same region from another seed, for when a seed gives an unfair even map.</summary>
+    public RegionSpec Variation(int offset)
+    {
+        var copy = (RegionSpec)MemberwiseClone();
+        copy.Seed += offset;
+        return copy;
+    }
 }
 
 public sealed class DepositSpec
 {
     public string Good { get; set; } = "";
     public float Amount { get; set; }
+    /// <summary>"near", "home" or "middle", and whose it is. Only the even layout reads them.</summary>
+    public string? Place { get; set; }
+    public int Owner { get; set; } = 1;
 }
 
 public sealed class EntrySpec
@@ -53,6 +70,7 @@ public sealed class EntrySpec
     public string Kind { get; set; } = "road";
     /// <summary>"north", "south", "east" or "west".</summary>
     public string Edge { get; set; } = "west";
+    public int Owner { get; set; } = 1;
 }
 
 public sealed class ForceSpec
@@ -82,6 +100,17 @@ public sealed class BuildingSpec
     public string Type { get; set; } = "";
     public float At { get; set; } = 1;
     public float Side { get; set; }
+}
+
+public sealed class CommanderSpec
+{
+    public int Owner { get; set; } = 2;
+    /// <summary>One of the difficulties in ai.json.</summary>
+    public string Difficulty { get; set; } = "normal";
+    /// <summary>One of the openings in ai.json. Unset: drawn.</summary>
+    public string? Opening { get; set; }
+    /// <summary>Unset: from the map's seed.</summary>
+    public int? Seed { get; set; }
 }
 
 public sealed class EconomySpec
