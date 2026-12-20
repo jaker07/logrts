@@ -12,5 +12,9 @@
     "weapon": { "range": 220, "damage": 60, "cooldown": 4.0, "ammoPerShot": 1, "ammoCapacity": 12, "sound": "cannon_fire" } },
   { "id": "mobile_command_post", "name": "Mobile command post", "role": "command", "size": [3.6, 4.0, 9.0], "speed": 13, "offRoadFactor": 0.75, "accel": 4, "turnRate": 2.0,
     "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 3.0, "idlePerMinute": 0.3 }, "buildSeconds": 30, "cost": { "steel": 20, "parts": 15, "electronics": 25 }, "health": 200,
-    "sight": 150, "network": 350 }
+    "sight": 150, "network": 350 },
+  { "id": "drone_launcher", "name": "Drone launch vehicle", "role": "combat", "size": [3.6, 4.0, 9.5], "speed": 13, "offRoadFactor": 0.7, "accel": 4, "turnRate": 2.0,
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 3.0, "idlePerMinute": 0.3 }, "buildSeconds": 30, "cost": { "steel": 25, "parts": 20, "electronics": 10 }, "health": 150,
+    "sight": 150,
+    "drones": { "capacity": 12, "salvo": 4, "launchSeconds": 0.5, "loadPerSecond": 1, "range": 500, "leash": 150, "sight": 100, "speed": 40, "damage": 100, "endurance": 45 } }
 ]

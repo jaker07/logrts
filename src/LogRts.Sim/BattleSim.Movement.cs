@@ -89,6 +89,7 @@ public sealed partial class BattleSim
             u.Order = UnitOrder.None;
             u.OrderTarget = 0;
             u.Engaged = false;
+            u.Salvo = 0;
             u.Slot = slot;
             u.GoalCell = goal;
             u.Stuck = 0;
@@ -106,6 +107,7 @@ public sealed partial class BattleSim
             u.Order = UnitOrder.None;
             u.OrderTarget = 0;
             u.Engaged = false;
+            u.Salvo = 0;
             if (u.Mode == UnitMode.Moving) u.Mode = UnitMode.Idle;
         }
     }

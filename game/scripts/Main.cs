@@ -18,6 +18,7 @@ public partial class Main : Node3D
     UnitsView _units = null!;
     BuildingsView _buildings = null!;
     EffectsView _effects = null!;
+    DronesView _drones = null!;
     StressDriver? _stress;
     public Alerts Alerts { get; private set; } = null!;
     public LogisticsOverlay Overlay { get; private set; } = null!;
@@ -102,6 +103,8 @@ public partial class Main : Node3D
         _units = new UnitsView(sim);
         _buildings = new BuildingsView(sim);
         _effects = new EffectsView(sim);
+        _drones = new DronesView(sim);
+        _battle.AddChild(_drones);
         var start = sim.Hubs[0].Center;
         Rig = new CameraRig(sim.Map, new Vector2(start.X, start.Y));
         Input = new PlayerInput(this, sim, Rig);
@@ -160,6 +163,7 @@ public partial class Main : Node3D
         Terrain.Refresh();
         _buildings.Refresh(Input.BuildingId);
         _units.Draw((float)(_accumulator / BattleSim.TickSeconds), Input.Units, Rig.Camera.GlobalPosition);
+        _drones.Draw((float)(_accumulator / BattleSim.TickSeconds));
         _effects.Draw(Paused ? 0 : (float)(delta * Speed));
         _automation?.Update();
     }

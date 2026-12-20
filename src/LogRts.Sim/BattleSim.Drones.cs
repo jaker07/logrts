@@ -1,0 +1,161 @@
+using System.Numerics;
+
+namespace LogRts.Sim;
+
+/// <summary>A strike drone in the air. Far lighter than a unit, and counted against its own limit.</summary>
+public sealed class Drone
+{
+    public int Id { get; set; }
+    public int Owner { get; set; }
+    /// <summary>The unit type of the launcher, which holds the drone's figures.</summary>
+    public int Launcher { get; set; }
+    public Vector2 Pos { get; set; }
+    public Vector2 PrevPos { get; set; }
+    /// <summary>The middle of the area it was sent to.</summary>
+    public Vector2 Area { get; set; }
+    public int Target { get; set; }
+    public float Age { get; set; }
+    public bool Linked { get; set; }
+}
+
+// Strike drones are goods: launch vehicles load them from a hub and use them up. The player points a launcher at
+// an area; each drone flies there and hunts on its own within a leash of that point until its battery runs out.
+public sealed partial class BattleSim
+{
+    readonly int _strikeDrones;
+
+    public bool IsLauncher(in Unit u) => Stats.Units[u.Type].DroneCapacity > 0;
+    public float DroneShare(in Unit u) => IsLauncher(u) ? u.Drones / Stats.Units[u.Type].DroneCapacity : 1;
+    public bool IsLowOnDrones(in Unit u) => u.Owner == Owners.Player && DroneShare(u) < Data.Rules.Ammo.LowShare;
+
+    /// <summary>Sends a salvo from each launcher at an area, driving into range first if need be.</summary>
+    public string? LaunchStrike(IReadOnlyList<int> unitIds, Vector2 area, int owner)
+    {
+        bool launcher = false, any = false;
+        foreach (int id in unitIds)
+        {
+            int i = UnitIndex(id);
+            if (i < 0 || State.Units[i].Owner != owner || !IsLauncher(State.Units[i])) continue;
+            launcher = true;
+            ref var u = ref State.Units[i];
+            int loaded = (int)(u.Drones + 1e-3f);
+            if (loaded == 0) continue;
+            u.Salvo = Math.Min(Data.Units[u.Type].Drones!.Salvo, loaded);
+            u.StrikeAt = area;
+            u.Mode = UnitMode.Idle;
+            u.Order = UnitOrder.None;
+            u.OrderTarget = 0;
+            u.Engaged = false;
+            any = true;
+        }
+        return any ? null : launcher ? "No drones loaded: resupply at a depot that has some" : "Select a drone launch vehicle";
+    }
+
+    void TickDrones()
+    {
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Salvo <= 0 || u.Mode == UnitMode.Docked || u.Health <= 0) continue;
+            var rack = Data.Units[u.Type].Drones!;
+            u.Cooldown = MathF.Max(0, u.Cooldown - TickSeconds);
+            if (Vector2.DistanceSquared(u.Pos, u.StrikeAt) > rack.Range * rack.Range) { Chase(ref u, u.StrikeAt); continue; }
+            u.Mode = UnitMode.Idle;
+            if (u.Cooldown > 0 || State.Drones.Count >= Data.Rules.MaxDrones) continue;
+            u.Cooldown = rack.LaunchSeconds;
+            u.Drones = MathF.Max(0, u.Drones - 1);
+            u.Salvo--;
+            Launch(u.Type, u.Owner, u.Pos, u.StrikeAt);
+        }
+
+        for (int i = State.Drones.Count - 1; i >= 0; i--)
+        {
+            var d = State.Drones[i];
+            if (Fly(d)) continue;
+            State.Drones[i] = State.Drones[^1];
+            State.Drones.RemoveAt(State.Drones.Count - 1);
+        }
+    }
+
+    /// <summary>Puts a drone in the air. Orders go through <see cref="LaunchStrike"/>; this is also used by the benchmark.</summary>
+    public void Launch(int launcherType, int owner, Vector2 from, Vector2 area) =>
+        State.Drones.Add(new Drone
+        {
+            Id = State.NextId++, Launcher = launcherType, Owner = owner, Pos = from, PrevPos = from, Area = area,
+            Linked = owner != Owners.Player || InCoverage(from),
+        });
+
+    /// <summary>Moves one drone on by a tick; false once it has struck or run out.</summary>
+    bool Fly(Drone d)
+    {
+        var rack = Data.Units[d.Launcher].Drones!;
+        d.PrevPos = d.Pos;
+        d.Age += TickSeconds;
+        if (d.Age > rack.Endurance) return false;
+        d.Linked = d.Owner != Owners.Player || FullCoverage || InCoverage(d.Pos);
+
+        Vector2 aim = default;
+        bool hunting = d.Target != 0 && TargetPosition(d.Target, out aim) && Vector2.Distance(aim, d.Area) <= rack.Leash + 30;
+        if (!hunting)
+        {
+            d.Target = (State.Tick + d.Id) % SightTicks == 0 ? PickDroneTarget(d, rack) : 0;
+            hunting = d.Target != 0 && TargetPosition(d.Target, out aim);
+        }
+        if (!hunting)
+        {
+            // Out to the area, then circle it.
+            float angle = d.Age * 1.2f + d.Id;
+            aim = Vector2.Distance(d.Pos, d.Area) > 60 ? d.Area : d.Area + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 40;
+        }
+
+        var to = aim - d.Pos;
+        float distance = to.Length(), step = rack.Speed * TickSeconds;
+        if (hunting && distance <= step + 3)
+        {
+            d.Pos = aim;
+            Events.Add(new BattleEvent(BattleEventKind.DroneStrike, d.Launcher, d.Owner, aim));
+            Damage(d.Target, d.Linked ? rack.Damage : rack.Damage * Data.Rules.Network.UncoveredAccuracy);
+            return false;
+        }
+        if (distance > 0.01f) d.Pos += to / distance * MathF.Min(step, distance);
+        return true;
+    }
+
+    /// <summary>The nearest hostile in the area it can see that other drones haven't already doomed.</summary>
+    int PickDroneTarget(Drone d, DroneRackDef rack)
+    {
+        int best = 0;
+        float bestD = float.MaxValue;
+        int reach = (int)(rack.Leash / TargetCell) + 1, hx = (int)(d.Area.X / TargetCell), hz = (int)(d.Area.Y / TargetCell);
+        for (int z = Math.Max(0, hz - reach); z <= Math.Min(_targetSize - 1, hz + reach); z++)
+            for (int x = Math.Max(0, hx - reach); x <= Math.Min(_targetSize - 1, hx + reach); x++)
+                for (int j = _targetHead[z * _targetSize + x]; j >= 0; j = _targetNext[j])
+                {
+                    ref var o = ref State.Units[j];
+                    if (o.Owner == d.Owner || o.Health <= 0 || Vector2.DistanceSquared(o.Pos, d.Area) > rack.Leash * rack.Leash) continue;
+                    float dist = Vector2.DistanceSquared(o.Pos, d.Pos);
+                    if (dist >= bestD || (dist > rack.Sight * rack.Sight && !(d.Linked && o.Shared))) continue;
+                    if (Doomed(o.Id, o.Health * Stats.Units[o.Type].MaxHealth, rack.Damage)) continue;
+                    best = o.Id;
+                    bestD = dist;
+                }
+        if (best != 0) return best;
+        foreach (var b in State.Buildings)
+        {
+            if (b.Owner == d.Owner || !CanBeAttacked(b) || b.Health <= 0 || Vector2.DistanceSquared(b.Center, d.Area) > rack.Leash * rack.Leash) continue;
+            float dist = Vector2.DistanceSquared(b.Center, d.Pos);
+            if (dist >= bestD || (dist > rack.Sight * rack.Sight && d.Owner == Owners.Player && !b.Seen)) continue;
+            best = b.Id;
+            bestD = dist;
+        }
+        return best;
+    }
+
+    bool Doomed(int target, float health, float damage)
+    {
+        float coming = 0;
+        foreach (var other in State.Drones)
+            if (other.Target == target) coming += damage;
+        return coming >= health;
+    }
+}

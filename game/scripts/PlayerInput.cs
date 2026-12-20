@@ -6,7 +6,7 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
-public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove }
+public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike }
 
 /// <summary>Turns mouse and keyboard input into selection and orders, and draws the placement previews.</summary>
 public partial class PlayerInput : Node3D
@@ -39,6 +39,7 @@ public partial class PlayerInput : Node3D
         AlbedoColor = new Color(0.65f, 0.85f, 1, 0.55f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
     };
     (Vec2 Center, float Radius) _rangeShown;
+    readonly Node3D _strike = new();
 
     public PlayerInput() { }
 
@@ -49,6 +50,7 @@ public partial class PlayerInput : Node3D
         AddChild(_ghost);
         _range.MaterialOverride = _rangeMaterial;
         AddChild(_range);
+        AddChild(_strike);
         _roadPreview = new InstanceBatch(new MeshBuilder().Box(0, 0.2f, 0, 7, 0.3f, 7, Palette.Hazard).Build(Models.Instanced), sim.Map.WorldSize, shadows: false);
         AddChild(_roadPreview);
     }
@@ -103,6 +105,7 @@ public partial class PlayerInput : Node3D
                 ReportCutOff();
                 break;
             case Key.F when Units.Count > 0: SetTool(Tool.AttackMove); break;
+            case Key.G when Launchers().Count > 0: SetTool(Tool.Strike); break;
             case Key.Delete:
                 if (SelectedBuilding != null && Report(_sim.Demolish(BuildingId, Owners.Player))) Select(0);
                 break;
@@ -156,6 +159,10 @@ public partial class PlayerInput : Node3D
             case Tool.AttackMove:
                 if (AttackAt(at, cell)) { }
                 else if (Report(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Ordered();
+                if (!shift) SetTool(Tool.None);
+                break;
+            case Tool.Strike:
+                if (Report(_sim.LaunchStrike(Units.ToList(), p, Owners.Player))) Sound("move_order");
                 if (!shift) SetTool(Tool.None);
                 break;
             case Tool.Demolish:
@@ -222,6 +229,8 @@ public partial class PlayerInput : Node3D
         if (Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player))) Ordered();
     }
 
+    List<int> Launchers() => Units.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i])).ToList();
+
     void Ordered()
     {
         Sound("move_order");
@@ -239,7 +248,15 @@ public partial class PlayerInput : Node3D
     bool AttackAt(Vector2 screen, int cell)
     {
         if (EnemyAt(screen, cell) is not (var id and > 0)) return false;
-        if (Report(_sim.Attack(Units.ToList(), id, Owners.Player))) Ordered();
+        // Launch vehicles answer an attack order with a salvo at the spot; the rest go after the target.
+        var launchers = Launchers();
+        if (launchers.Count > 0)
+        {
+            var spot = _sim.UnitIndex(id) is >= 0 and var i ? _sim.State.Units[i].Pos : _sim.FindBuilding(id)!.Center;
+            if (Report(_sim.LaunchStrike(launchers, spot, Owners.Player))) Sound("move_order");
+            if (launchers.Count == Units.Count) return true;
+        }
+        if (Report(_sim.Attack(Units.Except(launchers).ToList(), id, Owners.Player))) Ordered();
         return true;
     }
 
@@ -270,8 +287,9 @@ public partial class PlayerInput : Node3D
     public override void _Process(double delta)
     {
         Units.RemoveWhere(id => _sim.UnitIndex(id) < 0); // destroyed
-        if (Tool == Tool.AttackMove && Units.Count == 0) SetTool(Tool.None);
+        if (Tool is Tool.AttackMove or Tool.Strike && Units.Count == 0) SetTool(Tool.None);
         var mouse = GetViewport().GetMousePosition();
+        UpdateStrikeRings(mouse);
         DragBox = _pressed && Tool == Tool.None && IsDrag(mouse) ? BoxTo(mouse) : null;
         UpdateRange(mouse);
 
@@ -290,8 +308,23 @@ public partial class PlayerInput : Node3D
             case Tool.RouteFrom: Hint = "Convoy route: click where the goods are loaded"; break;
             case Tool.RouteTo: Hint = "Convoy route: click where the goods go"; break;
             case Tool.Demolish: Hint = "Click a building to demolish it"; break;
+            case Tool.Strike:
+                Hint = "Drone strike: click the area to hunt (hold Shift for more salvos)";
+                break;
             case Tool.AttackMove: Hint = "Attack-move: click where to fight toward"; break;
         }
+    }
+
+    /// <summary>While aiming a strike: each launcher's reach, and the area the drones will hunt.</summary>
+    void UpdateStrikeRings(Vector2 mouse)
+    {
+        foreach (var c in _strike.GetChildren()) c.QueueFree();
+        if (Tool != Tool.Strike) return;
+        var launchers = Launchers().Select(id => _sim.State.Units[_sim.UnitIndex(id)]).ToList();
+        void Ring(Vec2 at, float radius) =>
+            _strike.AddChild(new MeshInstance3D { Mesh = LogisticsOverlay.Ring(_sim.Map, at, radius), MaterialOverride = _rangeMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        foreach (var u in launchers) Ring(u.Pos, _sim.Data.Units[u.Type].Drones!.Range);
+        if (launchers.Count > 0 && _rig.MapPoint(mouse) is { } p) Ring(p, _sim.Data.Units[launchers[0].Type].Drones!.Leash);
     }
 
     /// <summary>Shows the reach of the hub being placed, or else of the selected one.</summary>

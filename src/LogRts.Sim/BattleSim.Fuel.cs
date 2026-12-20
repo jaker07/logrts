@@ -55,6 +55,14 @@ public sealed partial class BattleSim
         hub.Stock[_ammo] -= take;
     }
 
+    void LoadDrones(ref Unit u, Building hub, float amount)
+    {
+        float take = MathF.Min(MathF.Min(amount, Stats.Units[u.Type].DroneCapacity - u.Drones), hub.Stock[_strikeDrones]);
+        if (take <= 0) return;
+        u.Drones += take;
+        hub.Stock[_strikeDrones] -= take;
+    }
+
     void TickFuel()
     {
         float pumped = Data.Rules.Fuel.RefuelPerSecond * TickSeconds, loaded = Data.Rules.Ammo.RearmPerSecond * TickSeconds;
@@ -62,6 +70,8 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             if (UsesAmmo(u) && SupplySource(u, _ammo) is { } armory) Rearm(ref u, armory, loaded);
+            if (u.Owner == Owners.Player && IsLauncher(u) && SupplySource(u, _strikeDrones) is { } rackSource)
+                LoadDrones(ref u, rackSource, Data.Units[u.Type].Drones!.LoadPerSecond * TickSeconds);
             if (!BurnsFuel(u)) continue;
             // A docked truck's engine is off.
             if (u.Mode != UnitMode.Docked)

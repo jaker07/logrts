@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit }
+public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit, DroneStrike }
 
 /// <summary>Something that happened in the last tick, for the view to draw and play. Never saved.</summary>
 public readonly record struct BattleEvent(BattleEventKind Kind, int Type, int Owner, Vector2 Pos, Vector2 To = default, float Heading = 0);
@@ -179,6 +179,7 @@ public sealed partial class BattleSim
             Events.Add(new BattleEvent(BattleEventKind.Shot, u.Type, u.Owner, u.Pos, aim));
             Damage(u.Target, cutOff ? s.Damage * network.UncoveredAccuracy : s.Damage);
         }
+        TickDrones();
         RemoveDestroyed();
     }
 

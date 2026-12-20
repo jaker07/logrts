@@ -302,6 +302,49 @@ public sealed class InputTest
         _main.Rig.Set(1100, 0);
         _main.Rig.LookAtPoint(new Vector2((hq.Center.X + there.X) / 2, (hq.Center.Y + there.Y) / 2));
         await Snap("network");
+        await Drones();
+    }
+
+    /// <summary>Select the launch vehicle, aim with G, and watch the salvo strike.</summary>
+    async Task Drones()
+    {
+        _main.StartSetup("operation");
+        _main.Paused = false;
+        await Frames(20);
+        var hq = Sim.Hubs[0];
+        int launcher = Enumerable.Range(0, Sim.State.UnitCount).First(i => Sim.IsLauncher(Sim.State.Units[i]));
+        int id = Sim.State.Units[launcher].Id;
+        var from = Sim.State.Units[launcher].Pos;
+        // A target for them, a little way off.
+        var inward = System.Numerics.Vector2.Normalize(new System.Numerics.Vector2(Sim.Map.WorldSize / 2) - hq.Center);
+        var there = Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(hq.Center + inward * 380), 30, Sim.Map.Passable));
+        for (int k = 0; k < 3; k++) Sim.AddUnit(Sim.Data.Unit("cargo_truck"), Owners.Enemy, there + new System.Numerics.Vector2(k * 14, 0), 0);
+        _main.Rig.LookAtPoint(new Vector2(from.X, from.Y));
+        _main.Rig.Set(260, 0);
+        await Frames(10);
+        await Click(OnScreen(from));
+        Check(_main.Input.Units.Contains(id), "the launch vehicle can be selected");
+        await Press(Key.G);
+        Check(_main.Input.Tool == Tool.Strike, "G aims a drone strike");
+        _main.Rig.LookAtPoint(new Vector2((from.X + there.X) / 2, (from.Y + there.Y) / 2));
+        _main.Rig.Set(850, 0);
+        await Frames(5);
+        await Move(OnScreen(there));
+        await Snap("aim");
+        _main.Speed = 1;
+        await Click(OnScreen(there));
+        await Until(() => Sim.State.Drones.Count >= 4);
+        Check(Sim.State.Drones.Count == 4, $"a salvo of four takes off ({Sim.State.Drones.Count})");
+        long sent = Sim.State.Tick;
+        await Until(() => Sim.State.Tick >= sent + 40);
+        await Press(Key.Space);
+        _main.Rig.Set(420, 0);
+        await Snap("drones");
+        await Press(Key.Space);
+        int trucks = Sim.State.UnitCount;
+        _main.Speed = 3;
+        await Until(() => Sim.State.UnitCount < trucks);
+        Check(Sim.State.UnitCount < trucks, "the drones destroy something");
     }
 
     int Units(UnitMode mode) => Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Mode == mode);

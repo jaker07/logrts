@@ -64,6 +64,14 @@ public partial class EffectsView : Node3D
                     if (weapon.Sound != "") AudioDirector.Current?.PlayAt(weapon.Sound, muzzle, weapon.SoundPitch);
                     break;
                 }
+                case BattleEventKind.DroneStrike:
+                {
+                    // Small and sharp, higher pitched than a vehicle blowing up.
+                    Add(Look.Fire, at + Vector3.Up * 2, Basis.Identity, 5, 0.4f);
+                    Add(Look.Smoke, at + Vector3.Up * 3, Basis.Identity, 3, 2);
+                    AudioDirector.Current?.PlayAt("explosion", at, 1.7f);
+                    break;
+                }
                 case BattleEventKind.UnitDestroyed:
                 {
                     var size = _sim.Data.Units[e.Type].Size;

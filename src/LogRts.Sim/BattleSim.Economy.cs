@@ -297,5 +297,10 @@ public sealed partial class BattleSim
             u.Ammo = 0;
             Rearm(ref u, hub, float.MaxValue);
         }
+        if (IsLauncher(u))
+        {
+            u.Drones = 0;
+            LoadDrones(ref u, hub, float.MaxValue);
+        }
     }
 }

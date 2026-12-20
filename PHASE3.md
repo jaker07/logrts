@@ -1,6 +1,6 @@
 # Phase 3: sandbox slice
 
-Status: **Milestones 1 to 4 built**, waiting for playtesting. Milestones 5 and 6 are still the plan. The goal and the finish line come from
+Status: **Milestones 1 to 5 built**, waiting for playtesting. Milestone 6 is still the plan. The goal and the finish line come from
 [DESIGN.md](DESIGN.md), section 12: a buildup operation that is satisfying to play from start to finish.
 
 ## Where we start
@@ -130,6 +130,24 @@ turn to aim.
 - Drones are lightweight objects with their own limit, apart from the unit count.
 
 **Done when:** the chain from drone factory to launch vehicle is worth building and supplying.
+
+**Built** with these figures (`units.json`), all open to tuning:
+
+| Launch vehicle | Drones |
+|---|---|
+| Carries 12, sends 4 per order | 100 damage, 40 m/s, 45 s of battery |
+| Launches up to 500 m away | Hunt within 150 m of the chosen point, see 100 m |
+
+- **G**, then click an area. A vehicle out of range drives closer first. Right-clicking an enemy
+  sends a salvo at where it is.
+- A drone picks the nearest target it can see that other drones won't already destroy. With
+  nothing to hit, it circles until its battery is flat and is lost.
+- Drones spot for their side. In coverage they also use what others see; outside it they do 60% damage.
+- Empty racks load from a headquarters or depot that has strike drones, one a second. A depot needs
+  its own convoy route for them.
+- Drones have their own limit of 300. Nothing can shoot them down yet (Phase 3 has no enemy drones
+  or air defense).
+- The buildup operation starts with one loaded launch vehicle.
 
 ### 6. A whole session
 

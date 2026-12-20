@@ -53,6 +53,13 @@ public sealed class StressDriver
             u.Ammo = _sim.Stats.Units[u.Type].AmmoCapacity;
         }
 
+        // A full sky of drones, on top of the units.
+        int launcher = _sim.Data.Unit("drone_launcher");
+        float map = _sim.Map.WorldSize;
+        for (int n = 0; n < 4 && _sim.State.Drones.Count < _sim.Data.Rules.MaxDrones; n++)
+            _sim.Launch(launcher, n % 2 == 0 ? Owners.Player : Owners.Enemy,
+                new Vector2(_rng.Range(0.3f, 0.7f) * map, _rng.Range(0.3f, 0.7f) * map), new Vector2(_rng.Range(0.35f, 0.65f) * map, _rng.Range(0.35f, 0.65f) * map));
+
         // Orders are staggered so groups don't all ask for a path at once, as with real play.
         for (int i = 0; i < _groups.Count; i++)
         {

@@ -386,7 +386,8 @@ public partial class Hud : CanvasLayer
     void UpdateSelection(Building? b)
     {
         var routes = b == null ? new List<ConvoyRoute>() : _sim.State.Routes.Where(r => r.From == b.Id || r.To == b.Id).ToList();
-        string key = b != null ? $"b{b.Id} {b.Complete} {string.Join(",", routes.Select(r => r.Id))}" : _input.Units.Count > 0 ? "units" : "";
+        bool launching = _input.Units.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i]));
+        string key = b != null ? $"b{b.Id} {b.Complete} {string.Join(",", routes.Select(r => r.Id))}" : _input.Units.Count > 0 ? (launching ? "units with launchers" : "units") : "";
         if (key != _selectionKey)
         {
             _selectionKey = key;
@@ -403,6 +404,8 @@ public partial class Hud : CanvasLayer
         var text = MakeLabel("");
         _selection.AddChild(text);
         _selection.AddChild(MakeLabel("Right-click to move or attack, F to attack-move, X to stop", Dim));
+        if (_input.Units.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i])))
+            _selection.AddChild(MakeButton("Drone strike (G)", () => _input.SetTool(Tool.Strike), "Send a salvo to hunt an area."));
         return () => text.Text = string.Join("\n", _input.Units.Select(_sim.UnitIndex).Where(i => i >= 0)
             .GroupBy(i => _sim.State.Units[i].Type).OrderBy(g => g.Key).Select(g => $"{g.Count()} × {_sim.Data.Units[g.Key].Name}{ConditionText(g.ToList())}{FuelText(g.ToList())}"));
     }
@@ -413,6 +416,8 @@ public partial class Hud : CanvasLayer
         var armed = units.Where(i => _sim.UsesAmmo(_sim.State.Units[i])).ToList();
         int cut = units.Count(i => _sim.IsOutOfNetwork(_sim.State.Units[i]));
         if (cut > 0) text = $"   {cut} out of network" + text;
+        var racks = units.Where(i => _sim.IsLauncher(_sim.State.Units[i])).ToList();
+        if (racks.Count > 0) text += $"   drones {racks.Sum(i => (int)_sim.State.Units[i].Drones)}/{racks.Sum(i => (int)_sim.Stats.Units[_sim.State.Units[i].Type].DroneCapacity)}";
         return armed.Count == 0 ? text : text + $"   ammo {armed.Average(i => _sim.AmmoShare(_sim.State.Units[i])) * 100:0}%";
     }
 

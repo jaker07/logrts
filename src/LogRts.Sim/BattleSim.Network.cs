@@ -87,6 +87,12 @@ public sealed partial class BattleSim
                 float sight = Stats.Units[u.Type].Sight + half;
                 b.Seen = Vector2.DistanceSquared(u.Pos, b.Center) <= sight * sight;
             }
+            foreach (var d in State.Drones)
+            {
+                if (b.Seen) break;
+                float sight = Data.Units[d.Launcher].Drones!.Sight + half;
+                b.Seen = d.Owner != b.Owner && Vector2.DistanceSquared(d.Pos, b.Center) <= sight * sight;
+            }
         }
     }
 
@@ -99,6 +105,14 @@ public sealed partial class BattleSim
             u.Spotted = true;
             // The enemy's buildings are always linked; the player's only inside coverage.
             if (b.Owner != Owners.Player || InCoverage(b.Center)) { u.Shared = true; return; }
+        }
+        // Drones carry cameras, so they spot for their side too.
+        foreach (var d in State.Drones)
+        {
+            float sight = Data.Units[d.Launcher].Drones!.Sight;
+            if (d.Owner == u.Owner || Vector2.DistanceSquared(d.Pos, u.Pos) > sight * sight) continue;
+            u.Spotted = true;
+            if (d.Linked) { u.Shared = true; return; }
         }
         int hx = (int)(u.Pos.X / TargetCell), hz = (int)(u.Pos.Y / TargetCell);
         for (int z = Math.Max(0, hz - reach); z <= Math.Min(_targetSize - 1, hz + reach); z++)
