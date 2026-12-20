@@ -45,7 +45,7 @@ Each turn:
 - Each region has:
   - **Terrain type** (plains, industrial/mixed, hills, forest, desert, urban, coast, etc.),
     which also selects the battle-map biome.
-  - **Natural resources:** deposits of crude oil, iron ore, copper, and others, each with a size.
+  - **Natural resources:** deposits of crude oil, iron ore, copper, rare earths, and others, each with a size.
   - **Infrastructure:** road, rail, port, and airfield levels. These set how much supply can
     move through and into the region.
   - **Industry:** installed facilities (mines, refineries, steel mills, factories) with
@@ -124,8 +124,9 @@ parts.
 
 - **One tree per playable nation**, sharing most structure but with faction-specific units
   and strengths.
-- **Branches (Draft):** Armor; Infantry and Support; Artillery and Air Defense; Aviation;
-  Logistics; Industry and Extraction; Electronics and Command.
+- **Branches (Draft):** Armor; Artillery and Air Defense; Aviation; Autonomy and Drones;
+  Networks and Electronic Warfare; Cyber; Logistics; Industry and Extraction. See
+  [UNITS.md](UNITS.md), section 8.
 - **Research points** come mainly from the home economy, plus some from trade and events, and
   are spent on technologies over several turns.
 - **What technology does:**
@@ -142,11 +143,14 @@ parts.
 
 ## 6. Air and naval power
 
-- **In battles:** helicopters, **fighters, ground-attack jets, and the fight for air
-  superiority** are part of real-time battles (details in [DESIGN.md](DESIGN.md)).
+- **In battles:** cargo helicopters, **fighters, ground-attack jets, drones, and the fight
+  for air superiority** are part of real-time battles (details in [DESIGN.md](DESIGN.md) and
+  [UNITS.md](UNITS.md)).
 - **On the campaign map:** air superiority over a region carries into battles in it (for
   example, which side's jets can operate freely at the start). Strategic bombing of theater
   industry and airlift capacity are resolved on the campaign map.
+- **Cyber operations** against enemy home production, trade, or theater infrastructure are
+  also resolved on the campaign map ([UNITS.md](UNITS.md), section 4).
 - **Naval forces are campaign-map only:** sea transport, blockades, and protecting sea lanes.
   Naval support in battles (e.g. for amphibious landings) is represented abstractly, such as
   off-map fire support or supply arrival rates, not with ships on the battle map.
@@ -254,7 +258,7 @@ When the player returns to a region:
 | Campaign length | ~30–50 operations, 30–90 minute battles |
 | Battle-map persistence | Hybrid: seeded terrain, player-built structures saved exactly, the rest regenerated |
 | Battle AI | Commander AI with abstracted economy first; full-economy AI attempted later |
-| Air and naval scope | Helicopters, fighters, ground-attack jets, and air superiority in battles; navies on the campaign map only |
+| Air and naval scope | Cargo helicopters, fighters, ground-attack jets, drones, and air superiority in battles; navies on the campaign map only |
 | War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit |
 
 ## 15. Remaining open questions

@@ -1,0 +1,145 @@
+# Units and Near-Future Warfare
+
+Status: **First version.** This document defines the kinds of units in the game and the
+near-future systems they fight through: the control network, electronic warfare, cyber, and
+drones. Unit lists are **Draft** rosters to refine during development; the rules in
+sections 1–5 are decisions (see section 10).
+
+---
+
+## 1. Principles
+
+- **Near-future warfare.** Battles reflect where warfare is heading: drones in the air and on
+  the ground, sensors and data links everywhere, jamming, cyber attacks, and a premium on
+  hiding and finding transmitters.
+- **No dismounted troops.** Every unit is a vehicle, robot, drone, or aircraft. Crews are
+  implied inside vehicles.
+- **Capturing ground without infantry:**
+  - **Objectives and zones** are captured by keeping any ground unit, crewed or robotic, in
+    the zone without enemy ground units contesting it.
+  - **Taking over enemy buildings** requires an engineering vehicle or an armed ground robot.
+- **Manpower means crews.** Crewed vehicles and aircraft cost manpower (a strategic
+  resource). Drones and robots cost almost none but need a lot of electronics. People versus
+  parts is a real economic tradeoff.
+- **Three lines to build, protect, and cut:** supply (goods), power (the grid), and control
+  (the network).
+
+## 2. The control network
+
+- **Coverage:** Mobile command posts, relay mast vehicles, and drone ground stations project
+  network coverage over part of the map. Some buildings (for example a headquarters) also
+  provide it.
+- **Losing coverage (out of range or jammed):**
+  - **Drones and robots** fall back to **autonomous behavior**: they keep their last orders
+    but fight less effectively (slower reactions, worse targeting, no new orders). The
+    Autonomy tech branch makes autonomous behavior better.
+  - **Crewed units** keep fighting normally but lose shared targeting (they only see what
+    they see themselves) and can't call artillery or receive drone spotting.
+- **Network nodes are targets.** Command posts, relays, and ground stations are high-value
+  targets for artillery, strike drones, and cyber operations.
+
+## 3. Electronic warfare and detection
+
+- **Jammers** project an area that blocks network coverage and drone control for the enemy.
+- **Transmitting reveals you.** Jammers, command posts, relays, and drone ground stations
+  emit signals. Enemy **signals-detection vehicles** can locate emitters, revealing them on
+  the map and making them targets.
+- **Emission control:** Emitting units can be switched to silent mode: hidden from signals
+  detection, but not providing their function (no jamming, no coverage). Deciding when to
+  transmit is a core decision.
+- **GPS spoofing** degrades enemy precision-guided weapons (artillery, missiles, strike drones)
+  in an area, making them less accurate.
+
+## 4. Cyber operations
+
+- **In battles:** A cyber operations vehicle or center generates **cyber capacity**, a
+  recharging resource spent on timed operations against targets the player has detected:
+  - temporarily hijack or crash enemy drones;
+  - blind a radar or sensor;
+  - stall an enemy convoy;
+  - lock a depot's stock for a time;
+  - cut power to part of an enemy base;
+  - plant false contacts in the enemy's view.
+- **On the campaign map:** Cyber operations against enemy home production, trade, or theater
+  infrastructure for a turn, balanced by investment in cyber defense.
+- Cyber is visualized mostly through effects and interface (see the style guide), not models.
+
+## 5. Drones
+
+- **Small strike drones and loitering munitions are launched, not commanded.** Carrier and
+  launcher vehicles launch them at a target area; they hunt enemies within a leash range on
+  their own. The player orders the launcher, not each drone.
+- **They are goods.** Strike drones are produced in the economy (Electronics + Parts +
+  Explosives at a drone factory), carried to the front like ammunition, and used up when
+  launched.
+- **Larger drones are units.** Recon quadcopters, long-endurance drones, cargo drones,
+  loyal-wingman drones, and ground robots are normal controllable units.
+- **Network dependent.** All drones follow the control network rules in section 2.
+- **Simulation budget:** Small drones are simulated as lightweight objects with their own
+  budget (draft: up to ~300 at once) on top of the 500–1,000 unit target.
+
+## 6. Roster by role
+
+Both factions cover every role; they differ in how (section 7). Many units are variants on
+shared vehicle bodies to keep the model count manageable. Target: ~30 unit types per faction.
+
+| Role | Units (Draft) |
+|---|---|
+| **Command and network** | Mobile command post; relay mast vehicle; drone ground station |
+| **Crewed ground combat** | Main battle tank; heavy combat vehicle (autocannon + missiles); wheeled recon vehicle; missile tank destroyer |
+| **Artillery** | Self-propelled howitzer; rocket artillery; mortar carrier |
+| **Air defense and counter-drone** | Gun-based anti-drone vehicle; short-range missile system; medium-range missile system; laser anti-drone system (late tech, needs lots of power) |
+| **Ground robots** | Armed robot vehicle (scouting, holding ground, capturing; fills the role infantry would); explosive kamikaze robot; mine-clearing robot; self-driving supply vehicle |
+| **Air drones** | Small recon quadcopter (launched from vehicles); small strike drones and loitering munitions (goods, section 5); drone launch vehicle; large long-endurance recon/strike drone (flies from airfields); cargo drone; loyal-wingman drone (flies with jets) |
+| **Crewed aircraft** | Cargo helicopter; fighter; ground-attack jet |
+| **Electronic warfare** | Jammer vehicle; signals-detection vehicle; GPS spoofer |
+| **Cyber** | Cyber operations vehicle (and a fixed cyber center building) |
+| **Logistics** | Cargo truck; fuel tanker; ammunition carrier; recovery vehicle |
+| **Engineering and support** | Engineering vehicle (builds, repairs, takes over buildings); bridging vehicle; mine layer; mobile power generator |
+| **Sensors** | Air-search radar; counter-artillery radar |
+
+## 7. Faction differences
+
+| | US-inspired nation | Chinese-inspired nation |
+|---|---|---|
+| **Overall** | Fewer, expensive, highly networked units | Mass and firepower |
+| **Network and EW** | Largest network coverage; strongest jamming and signals detection | Standard network; tougher, more numerous relays |
+| **Cyber** | Strongest cyber capacity and operations | Basic cyber |
+| **Drones** | Large long-endurance strike drones; loyal-wingman drones; fewer, smarter small drones | Mass swarms of cheap strike drones; swarm launcher trucks; many cheap ground robots |
+| **Ground forces** | Heavy tank with active protection; high-quality crewed vehicles | Large wheeled vehicle family on shared bodies |
+| **Fires and defense** | Precision artillery | Heavy, long-range rocket artillery; layered air defense (gun-missile combo vehicles) |
+| **Economy feel** | Electronics- and rare-earth-hungry | Parts-, explosives-, and volume-hungry |
+
+## 8. Tech tree branches
+
+The removal of infantry and the near-future focus change the draft branches (see
+[CAMPAIGN.md](CAMPAIGN.md), section 5):
+
+- Armor
+- Artillery and Air Defense (including directed energy, late tier)
+- Aviation (crewed aircraft and loyal wingmen)
+- **Autonomy and Drones** (drone types, swarm size, autonomous behavior when out of network)
+- **Networks and Electronic Warfare** (coverage, jamming, detection, emission control, spoofing)
+- **Cyber** (battle operations, campaign operations, cyber defense)
+- Logistics
+- Industry and Extraction
+
+## 9. Open questions
+
+1. Final unit names and the exact roster per faction.
+2. Whether unmanned naval vessels appear on the campaign map.
+3. Counter-drone balance: how much jamming, guns, missiles, and lasers each contribute.
+4. How strong cyber operations are and how often they can be used.
+
+## 10. Decisions log
+
+| Question | Decision |
+|---|---|
+| Dismounted troops | None; all units are vehicles, robots, drones, or aircraft |
+| Losing the network | Mainly affects drones (autonomous fallback); crewed units lose shared targeting and spotting |
+| Small strike drones | Launched from vehicles and auto-target within a leash range |
+| Cyber | In both battles and the campaign |
+| Drone goods and rare earths | Strike drones are produced, transported goods; rare earths added as a raw resource feeding electronics |
+| Crewed aircraft | Cargo helicopter, fighter, ground-attack jet (no attack helicopter) |
+| Directed energy | Late-tier tech; needs lots of power |
+| Faction split | US-inspired: networked quality, cyber, large drones. Chinese-inspired: mass drones, rocket artillery, air defense |

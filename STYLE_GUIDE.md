@@ -32,7 +32,8 @@ icons) are starting points to refine once they're seen in-game.
 
 | Category | Scale vs. real life |
 |---|---|
-| Infantry | ~1.5× |
+| Small drones | ~3–4× (must read at default zoom) |
+| Ground robots and large drones | ~1.25× |
 | Vehicles | ~1.25× |
 | Aircraft | ~1.0–1.2× |
 | Buildings | ~0.75× |
@@ -51,7 +52,7 @@ designs, not real vehicles and not copies of any existing game's roster.
   bevels; boxy modular add-on armor.
 - **Fleet character:** Heavy tracked armor alongside many wheeled vehicles (8×8 armored
   carriers, blast-resistant patrol trucks) and a large, prominent logistics fleet (heavy
-  cargo trucks, fuel tankers, recovery vehicles). Helicopters and support aircraft later.
+  cargo trucks, fuel tankers, recovery vehicles). Aircraft and large drones later.
 - **Details:** Visible stowage (crates, jerry cans, tarps), antennas, remote weapon
   stations, smoke launchers. Few, larger details, not many small ones.
 - **Base paint:** Flat matte, single neutral tone (see palette). **No camouflage**, baked
@@ -112,9 +113,11 @@ appear on cargo crates and containers in the world and in the UI.
 | Steel | Cool gray `#9FB3C8` | I-beam |
 | Parts | Bronze `#B08D57` | Gear |
 | Copper | Copper `#C97B4A` | Coil |
+| Rare earths | Dusty pink `#D4A5A5` | Crystal |
 | Electronics | Teal `#22B8B0` | Chip |
 | Explosives | Orange `#E86A33` | Burst |
 | Ammunition | Olive with brass `#7A7A3A` | Shell |
+| Strike drones | Graphite `#4A5560` | Quadcopter |
 | Power (grid, not cargo) | Electric yellow `#F5E050` | Lightning bolt |
 
 ## 5. Materials and the shared unit shader
@@ -136,10 +139,11 @@ final look.
 
 | Category | Full detail (LOD0) | LOD1 | LOD2 | Texture size |
 |---|---|---|---|---|
-| Infantry | 1,500–3,000 | ~40% | ~15% or impostor | 512–1024 |
+| Small drone | 300–800 | ~40% | icon/impostor | 256 |
+| Ground robot | 1,500–3,000 | ~40% | ~15% | 512–1024 |
 | Light vehicle / truck | 4,000–8,000 | ~40% | ~15% | 1024 |
 | Tank / heavy vehicle | 6,000–12,000 | ~40% | ~15% | 1024 |
-| Aircraft | 5,000–10,000 | ~40% | ~15% | 1024 |
+| Aircraft and large drones | 5,000–10,000 | ~40% | ~15% | 1024 |
 | Building | 10,000–30,000 | ~40% | ~15% | 2048 |
 | Small prop | 200–1,500 | — | — | 256–512 (prefer shared atlas) |
 
@@ -157,7 +161,7 @@ final look.
 ### 6.3 File naming
 
 `<category>_<name>[_<part>]_lod<N>.glb`, lowercase with underscores.
-Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod0.glb`.
+Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_lod0.glb`.
 
 ## 7. Buildings
 
@@ -183,7 +187,23 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - **Logistics overlay** (toggle): dims the world and shows supply flows as animated
   lines, depot ranges, convoy routes, and shortages as pulsing icons.
 
-## 9. Terrain and environment
+## 9. Near-future systems readability
+
+- **Drones:** Small drones are scaled up (section 2), carry a team-colored light or marker,
+  and are always shown with a clear icon at strategic zoom. Swarms read as a group with a
+  count, not as hundreds of specks.
+- **Control network:** In the network overlay, coverage is a soft team-tinted area with thin
+  animated links between nodes. Units outside coverage show a small "no link" icon.
+- **Jamming:** Visible in the world as a subtle distortion/static bubble at its edge;
+  strongly highlighted in the network overlay.
+- **Emitters:** Units that are transmitting show a faint pulsing ring; silent units don't.
+  Detected enemy emitters are marked with a distinct triangulation icon.
+- **Cyber:** Shown as glitch effects on affected units and buildings (flicker, scan lines,
+  corrupted icons) and in the interface, not as physical models.
+- **Lasers:** Thin, bright, brief beams with a heat shimmer at the target; never a
+  continuous sci-fi beam.
+
+## 10. Terrain and environment
 
 - **Materials:** CC0 PBR sets (Poly Haven, ambientCG), tinted toward a shared palette.
 - **First biome: industrial / mixed.** Open plains and fields broken up by small towns,
@@ -202,7 +222,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - **Vegetation and props** are sparse enough not to hide units; trees thin out or fade near
   the cursor if they block the view.
 
-## 10. Lighting and post-processing
+## 11. Lighting and post-processing
 
 - **Sun:** Warm, mid-afternoon key light (~45° elevation) with soft shadows; cool sky fill.
 - **Tonemapping:** AgX (or ACES if it reads better), modest contrast.
@@ -211,18 +231,20 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
   aberration, no film grain.
 - **Time of day and weather:** Later. The first build uses one fixed lighting setup.
 
-## 11. Visual effects
+## 12. Visual effects
 
 - **Style:** Stylized-real: punchy, fast, readable, slightly oversized.
 - **Explosions:** Bright flash → fireball → dark smoke column, size scaled to the weapon.
 - **Muzzle flashes and tracers:** Clearly visible at default zoom; tracers in a neutral
   warm white, not team-colored.
-- **Persistent effects:** Scorch decals, tread marks, and smoke from damaged buildings, all
-  fading over time.
+- **Drone strikes:** Small, sharp explosions with a distinct high-pitched dive cue, so they
+  are readable apart from artillery.
+- **Persistent effects:** Scorch decals, tread marks, wrecked drones, and smoke from damaged
+  buildings, all fading over time.
 - **Budget:** Effects must stay cheap at 500–1,000 units: pooled particles, short lifetimes,
   low-detail versions at distance.
 
-## 12. User interface
+## 13. User interface
 
 - **Look:** Flat, modern, dark translucent panels (charcoal at ~85% opacity), thin borders,
   one accent color (the player team blue), generous spacing.
@@ -235,7 +257,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - **Information density:** Economy information is always one click away; the default HUD
   shows top-level stockpiles, power, and alerts only.
 
-## 13. Generation prompts
+## 14. Generation prompts
 
 ### 13.1 Concept image template (units)
 
@@ -273,7 +295,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - [ ] Team mask reads clearly from above
 - [ ] Looks right in-game next to existing assets (screenshot comparison)
 
-## 14. Audio direction
+## 15. Audio direction
 
 - **Overall:** Punchy and clear, mid-heavy, nothing shrill. Gameplay sounds must cut
   through during big battles; the economy should sound busy but calm.
@@ -286,12 +308,16 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - **Voices:** Original synthetic voices only, processed through a radio filter (band-pass,
   light distortion, squelch at start/end). Short, functional unit acknowledgments; a calm,
   clear base announcer for alerts such as "Convoy under attack" or "Low on ammunition."
+- **Drones:** The buzz of small drones is the signature sound of the battlefield, with
+  distinct tones for recon, strike, and swarm drones.
+- **Jamming and cyber:** Radio voices audibly break up (static, dropouts) when a unit is
+  jammed or out of network. Cyber operations have short digital glitch sounds.
 - **UI:** Soft, short, tonal clicks and confirmations; distinct alert sounds for shortages
   versus attacks.
 - **Music:** Modern hybrid orchestral/electronic, low intensity during building, rising
   in combat (adaptive music later). Music sits well below effects in the mix.
 
-## 15. Strategic map and 2D art
+## 16. Strategic map and 2D art
 
 - **Look:** A clean, modern "command table" map: a muted, slightly stylized relief map
   (terrain shading, coastlines, rivers, major cities, rail lines), never photographic
@@ -311,7 +337,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - **Portraits and event images (if used):** One consistent painted style, desaturated, with
   original faces only (no likenesses of real people).
 
-## 16. Decisions log
+## 17. Decisions log
 
 | Question | Decision |
 |---|---|
@@ -320,3 +346,4 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 | Team colors | Blue (player) vs. red (enemy) |
 | Camouflage | None: flat matte paint plus team-color panels |
 | Second faction's inspiration | Modern Chinese military (invented nation, original designs) |
+| Dismounted troops | None; no infantry models or animation needed |
