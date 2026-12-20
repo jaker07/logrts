@@ -1,4 +1,5 @@
 using System.Numerics;
+using LogRts.Sim.Ai;
 
 namespace LogRts.Sim;
 
@@ -26,6 +27,9 @@ public sealed partial class BattleSim
     readonly float[] _roadCost;
     readonly (Building Entry, int Good, float PerTick)[] _supply;
 
+    /// <summary>The sides played by the AI, if any.</summary>
+    public IReadOnlyList<Commander> Commanders { get; }
+
     static readonly int[] Sides = { Owners.Player, Owners.Enemy };
 
     /// <summary>A side that follows every rule of supply and money: the player, and the enemy when the sides are
@@ -51,10 +55,13 @@ public sealed partial class BattleSim
         BuildCoverage();
         foreach (var b in state.Buildings)
             if (b.Complete) _lookouts.Add(b);
-        LookAround();
+        foreach (int owner in Sides)
+            if (FullSide(owner)) LookAround(owner);
+        ShowBridges();
         _supply = state.Setup.StrategicSupply.Select(s => (
             state.Buildings.Find(b => b.EntryPoint == s.EntryPoint) ?? throw new InvalidDataException($"Strategic supply: unknown entry point '{s.EntryPoint}'"),
             data.Good(s.Good), s.PerMinute / 60 * TickSeconds)).ToArray();
+        Commanders = state.Commanders.Select((c, i) => new Commander(this, c, i)).ToList();
     }
 
     /// <summary>Starts a battle from a battle setup.</summary>
@@ -63,6 +70,8 @@ public sealed partial class BattleSim
         RollSupply(data, setup);
         var map = MapGenerator.Generate(setup.Region, data);
         var state = new BattleState { Setup = setup, Map = map, Rng = new Rng((ulong)setup.Region.Seed) };
+        if (setup.Commanders.Select(c => c.Owner).Distinct().Count(Sides.Contains) != setup.Commanders.Count) throw new InvalidDataException("Each commander needs a side of its own");
+        state.Commanders = setup.Commanders.Select(c => CommanderState.New(c, data, setup.Region.Seed)).ToList();
 
         int AddStarting(string type, int cx, int cz, string? entry, int owner = Owners.Player)
         {
@@ -190,6 +199,7 @@ public sealed partial class BattleSim
         TickEconomy();
         TickConvoys();
         TickRaids();
+        foreach (var commander in Commanders) commander.Think();
         TickMovement();
         TickFuel();
         TickTenders();
@@ -241,7 +251,7 @@ public sealed partial class BattleSim
         _unitIndex[State.Units[i].Id] = i;
         State.Units[i].Drones = Stats.Units[type].DroneCapacity;
         State.Units[i].Store = Data.Units[type].Tender?.Capacity ?? 0;
-        State.Units[i].Linked = owner != Owners.Player || InCoverage(pos);
+        State.Units[i].Linked = InCoverage(pos, owner);
         return i;
     }
 
@@ -256,7 +266,8 @@ public sealed partial class BattleSim
     // ---- Building and road orders ----
 
     /// <summary>Why a building can't go here, or null if it can. X and Z are the footprint's lowest corner.</summary>
-    public string? CheckPlacement(int type, int x0, int z0, int owner)
+    /// <param name="paid">Leave out whether the side can pay for it.</param>
+    public string? CheckPlacement(int type, int x0, int z0, int owner, bool paid = false)
     {
         var def = Data.Buildings[type];
         if (!def.Buildable) return $"{def.Name} can't be built";
@@ -291,7 +302,7 @@ public sealed partial class BattleSim
         }
         else if (!IsExtractor(type) && HubCovering(center, owner) == null) return "Must be near a headquarters or depot";
         string? lack = null;
-        if (FullSide(owner)) Payer(type, center, owner, out lack);
+        if (FullSide(owner) && !paid) Payer(type, center, owner, out lack);
         return lack;
     }
 
@@ -408,26 +419,28 @@ public sealed partial class BattleSim
         RefreshNetworks();
     }
 
-    float RoadPlanCost(int i)
+    float RoadPlanCost(int i, int owner)
     {
         if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0) return -1;
-        if (Map.RoadCells[i] != 0) return 0.4f;
+        if (KnownRoad(i, owner)) return 0.4f;
         int x = i % Map.Size, z = i / Map.Size;
         if (x < 1 || z < 1 || x >= Map.Size - 1 || z >= Map.Size - 1) return -1;
         if (Map.DepositGood[i] != 0) return 4;
         return Map.GroundAt(i) switch { Ground.Rock => -1, Ground.Water => 4, Ground.Forest => 1.4f, _ => 1 };
     }
 
-    /// <summary>The route a road between two cells would take, or null if there is none.</summary>
-    public int[]? PlanRoad(int from, int to)
+    /// <summary>The route a road between two cells would take, or null if there is none. It makes use of the roads
+    /// that the side knows of.</summary>
+    public int[]? PlanRoad(int from, int to, int owner = Owners.Player)
     {
-        if (RoadPlanCost(from) < 0 || RoadPlanCost(to) < 0) return null;
+        float Cost(int c) => RoadPlanCost(c, owner);
+        if (Cost(from) < 0 || Cost(to) < 0) return null;
         bool Open(int c) => Map.Occupant[c] == 0 && Map.Blocked[c] == 0;
-        var path = _search.Find(Map.Size, new[] { from }, new[] { to }, RoadPlanCost, diagonals: true, corner: Open);
+        var path = _search.Find(Map.Size, new[] { from }, new[] { to }, Cost, diagonals: true, corner: Open);
         // A straight run at whatever angle, unless going round is clearly cheaper.
         var line = Line(from, to);
-        return path != null && line.All(c => RoadPlanCost(c) >= 0) && Enumerable.Range(1, line.Length - 1).All(i =>
-            Open(Map.Index(line[i] % Map.Size, line[i - 1] / Map.Size)) && Open(Map.Index(line[i - 1] % Map.Size, line[i] / Map.Size))) && PathCost(line) <= PathCost(path) * 1.15f ? line : path;
+        return path != null && line.All(c => Cost(c) >= 0) && Enumerable.Range(1, line.Length - 1).All(i =>
+            Open(Map.Index(line[i] % Map.Size, line[i - 1] / Map.Size)) && Open(Map.Index(line[i - 1] % Map.Size, line[i] / Map.Size))) && PathCost(line, owner) <= PathCost(path, owner) * 1.15f ? line : path;
     }
 
     /// <summary>The cells a straight line crosses, one step along its longer axis at a time.</summary>
@@ -447,10 +460,10 @@ public sealed partial class BattleSim
     /// <summary>1 for a step to the side, more for a step corner to corner.</summary>
     float StepLength(int a, int b) => a % Map.Size != b % Map.Size && a / Map.Size != b / Map.Size ? 1.41421f : 1;
 
-    float PathCost(int[] cells)
+    float PathCost(int[] cells, int owner)
     {
         float cost = 0;
-        for (int i = 1; i < cells.Length; i++) cost += RoadPlanCost(cells[i]) * StepLength(cells[i - 1], cells[i]);
+        for (int i = 1; i < cells.Length; i++) cost += RoadPlanCost(cells[i], owner) * StepLength(cells[i - 1], cells[i]);
         return cost;
     }
 
@@ -468,21 +481,21 @@ public sealed partial class BattleSim
 
     float RoadCellCostFactor(int cell) => Map.GroundAt(cell) == Ground.Water ? Data.Rules.Road.BridgeCostMultiplier : 1;
 
-    /// <summary>Goods needed for the cells of a planned road that aren't road yet.</summary>
-    public float[] RoadCost(int[] cells)
+    /// <summary>Goods needed for the cells of a planned road that aren't road yet, as far as the side knows.</summary>
+    public float[] RoadCost(int[] cells, int owner = Owners.Player)
     {
         float factor = 0;
         for (int i = 0; i < cells.Length; i++)
-            if (Map.RoadCells[cells[i]] == 0) factor += RoadCellCostFactor(cells[i]) * (i == 0 ? 1 : StepLength(cells[i - 1], cells[i]));
+            if (!KnownRoad(cells[i], owner)) factor += RoadCellCostFactor(cells[i]) * (i == 0 ? 1 : StepLength(cells[i - 1], cells[i]));
         return _roadCost.Select(a => a * factor).ToArray();
     }
 
     public string? BuildRoad(int from, int to, int owner)
     {
-        if (PlanRoad(from, to) is not { } path) return "No way to build a road there";
+        if (PlanRoad(from, to, owner) is not { } path) return "No way to build a road there";
         var roads = Roads(owner);
         var queued = roads.Queue.ToHashSet();
-        roads.Queue.AddRange(path.Where(c => Map.RoadCells[c] == 0 && !queued.Contains(c)));
+        roads.Queue.AddRange(path.Where(c => !KnownRoad(c, owner) && !queued.Contains(c)));
         roads.Order = State.NextId++;
         RoadQueueVersion++;
         return null;
@@ -508,6 +521,27 @@ public sealed partial class BattleSim
         return false;
     }
 
+    /// <summary>The next cells of a queue have been built on, which the other side does without knowing of the plan:
+    /// they come out, and a way round joins what is on either side of them.</summary>
+    void GoRound(RoadWork roads, int at)
+    {
+        var queue = roads.Queue;
+        int end = at;
+        while (end < queue.Count && Map.RoadCells[queue[end]] == 0 && Map.Occupant[queue[end]] != 0
+            && (end == at || Touching(queue[end - 1], queue[end]))) end++;
+        int first = queue[at], last = queue[end - 1];
+        // Either side of them is more of the plan, or a road it was to join.
+        int before = at > 0 && Touching(queue[at - 1], first) ? queue[at - 1] : Beside(first, -1);
+        int after = end < queue.Count && Touching(last, queue[end]) ? queue[end] : Beside(last, before);
+        queue.RemoveRange(at, end - at);
+        RoadQueueVersion++;
+        if (before < 0 || after < 0 || PlanRoad(before, after, roads.Owner) is not { } round) return;
+        queue.InsertRange(at, round.Where(c => !KnownRoad(c, roads.Owner) && !queue.Contains(c)).ToList());
+
+        bool Touching(int a, int b) => Math.Abs(a % Map.Size - b % Map.Size) <= 1 && Math.Abs(a / Map.Size - b / Map.Size) <= 1;
+        int Beside(int cell, int not) => Map.Nearest(cell, 1, c => c != not && KnownRoad(c, roads.Owner));
+    }
+
     void TickRoads()
     {
         foreach (int owner in Sides)
@@ -524,15 +558,18 @@ public sealed partial class BattleSim
         roads.Stalled = false;
         while (roads.Progress >= 1 && done < queue.Count)
         {
+            if (Map.RoadCells[queue[done]] == 0 && Map.Occupant[queue[done]] != 0) GoRound(roads, done);
+            if (done >= queue.Count) break;
             int cell = queue[done];
-            // Already road (the other side may have laid it), or something was built on it since: nothing to do.
-            if (Map.RoadCells[cell] == 0 && Map.Occupant[cell] == 0)
+            // Already road (the other side may have laid it): nothing to do.
+            if (Map.RoadCells[cell] == 0)
             {
                 // Someone has to be there to lay it.
                 if (!Workers(cell, roads.Owner)) break;
                 float factor = RoadCellCostFactor(cell) * RoadStretch(cell);
                 if (!PayFromNearestHub(Map.Center(cell), roads.Owner, _roadCost, factor)) { roads.Stalled = true; roads.Progress = 1; break; }
                 Map.SetRoad(cell, RoadKind.Built);
+                LearnRoad(cell, roads.Owner);
                 if (roads.Owner == Owners.Player) State.RoadsBuilt++;
             }
             roads.Progress -= 1;

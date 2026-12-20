@@ -23,11 +23,11 @@ Tick a task when its tests pass and the user has seen the result.
 - [x] 1.5 Fuel, ammunition and company lines
 - [x] 1.6 Even maps
 - [x] 1.7 The base-against-base battle
-- [ ] 2.1 Fog and memory for each side
-- [ ] 2.2 Network and targeting for each side
-- [ ] 2.3 Roads nobody has seen
-- [ ] 2.4 Commander skeleton
-- [ ] 2.5 Quartermaster
+- [x] 2.1 Fog and memory for each side
+- [x] 2.2 Network and targeting for each side
+- [x] 2.3 Roads nobody has seen
+- [x] 2.4 Commander skeleton
+- [x] 2.5 Quartermaster
 - [ ] 3.1 Debug view
 - [ ] 3.2 Duel runner
 - [ ] 3.3 Map analysis

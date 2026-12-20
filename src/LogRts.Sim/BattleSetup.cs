@@ -17,6 +17,8 @@ public sealed class BattleSetup
     public List<string> Tech { get; set; } = new();
     /// <summary>The enemy follows the same rules as the player: it pays, hauls, builds and needs supply.</summary>
     public bool EqualSides { get; set; }
+    /// <summary>The sides an AI commander plays. They need equal sides.</summary>
+    public List<CommanderSpec> Commanders { get; set; } = new();
     /// <summary>Buildings already standing, besides the headquarters and entry points.</summary>
     public List<BuildingSpec> Buildings { get; set; } = new();
 
@@ -98,6 +100,17 @@ public sealed class BuildingSpec
     public string Type { get; set; } = "";
     public float At { get; set; } = 1;
     public float Side { get; set; }
+}
+
+public sealed class CommanderSpec
+{
+    public int Owner { get; set; } = 2;
+    /// <summary>One of the difficulties in ai.json.</summary>
+    public string Difficulty { get; set; } = "normal";
+    /// <summary>One of the openings in ai.json. Unset: drawn.</summary>
+    public string? Opening { get; set; }
+    /// <summary>Unset: from the map's seed.</summary>
+    public int? Seed { get; set; }
 }
 
 public sealed class EconomySpec

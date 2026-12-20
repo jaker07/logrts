@@ -4,7 +4,7 @@ namespace LogRts.Sim;
 
 // Sight and the control network (UNITS.md, section 2). A unit always sees what is within its own sight.
 // Inside network coverage it also gets what other covered units and buildings see. Robots outside coverage keep
-// their last orders, take no new ones, react slower and aim worse. The enemy is always linked.
+// their last orders, take no new ones, react slower and aim worse. Scripted enemies are always linked.
 public sealed partial class BattleSim
 {
     const int SightTicks = 5;
@@ -12,22 +12,25 @@ public sealed partial class BattleSim
     /// <summary>For the benchmark: every unit counts as covered, so orders reach all of them.</summary>
     public bool FullCoverage { get; set; }
 
-    readonly List<(Vector2 At, float Radius)> _coverage = new();
+    /// <summary>By owner: a circle for each live provider of that side's.</summary>
+    readonly List<(Vector2 At, float Radius)>[] _coverage = { new(), new(), new() };
     readonly List<Building> _lookouts = new();
 
     /// <summary>The player's network: a circle for each live provider.</summary>
-    public IReadOnlyList<(Vector2 At, float Radius)> Coverage => _coverage;
+    public IReadOnlyList<(Vector2 At, float Radius)> Coverage => _coverage[Owners.Player];
 
-    /// <summary>Whether the player can see it: their own, or an enemy that something of theirs sees.</summary>
-    public bool IsVisible(in Unit u) => u.Owner == Owners.Player || u.Spotted;
-    /// <summary>Enemy buildings stay on the map once found: they don't move.</summary>
-    public bool IsVisible(Building b) => b.Owner == Owners.Player || b.Seen;
+    /// <summary>Whether a side can see it: its own, or a hostile that something of its own sees.</summary>
+    public bool IsVisible(in Unit u, int owner = Owners.Player) => u.Owner == owner || u.Spotted;
+    /// <summary>The other side's buildings stay on the map once found: they don't move.</summary>
+    public bool IsVisible(Building b, int owner = Owners.Player) => b.Owner == owner || b.Seen;
     /// <summary>A robot or drone that has lost the network.</summary>
     public bool IsOutOfNetwork(in Unit u) => Stats.Units[u.Type].Autonomous && !u.Linked && !FullCoverage;
 
-    public bool InCoverage(Vector2 p)
+    /// <summary>Inside a side's network. A scripted enemy's reaches everywhere.</summary>
+    public bool InCoverage(Vector2 p, int owner)
     {
-        foreach (var (at, radius) in _coverage)
+        if (!FullSide(owner)) return true;
+        foreach (var (at, radius) in _coverage[owner])
             if (Vector2.DistanceSquared(at, p) <= radius * radius) return true;
         return false;
     }
@@ -75,19 +78,19 @@ public sealed partial class BattleSim
 
     void BuildCoverage()
     {
-        _coverage.Clear();
+        foreach (var circles in _coverage) circles.Clear();
         _lookouts.Clear();
         foreach (var b in State.Buildings)
         {
             if (!b.Complete) continue;
             _lookouts.Add(b);
-            if (b.Owner == Owners.Player && Stats.Buildings[b.Type].Network > 0) _coverage.Add((b.Center, Stats.Buildings[b.Type].Network));
+            if (Stats.Buildings[b.Type].Network > 0) _coverage[b.Owner].Add((b.Center, Stats.Buildings[b.Type].Network));
         }
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Owner == Owners.Player && u.Mode != UnitMode.Docked && Stats.Units[u.Type].Network > 0)
-                _coverage.Add((u.Pos, Stats.Units[u.Type].Network));
+            if (u.Mode != UnitMode.Docked && Stats.Units[u.Type].Network > 0)
+                _coverage[u.Owner].Add((u.Pos, Stats.Units[u.Type].Network));
         }
     }
 
@@ -102,7 +105,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            u.Linked = u.Owner != Owners.Player || u.Mode == UnitMode.Docked || InCoverage(u.Pos);
+            u.Linked = u.Mode == UnitMode.Docked || InCoverage(u.Pos, u.Owner);
         }
         for (int i = 0; i < State.UnitCount; i++)
         {
@@ -112,7 +115,8 @@ public sealed partial class BattleSim
         }
         foreach (var b in State.Buildings)
         {
-            if (b.Seen || b.Owner != Owners.Player) continue;
+            // A full side finds buildings by having them in sight (see Remember); a scripted one, by coming near.
+            if (b.Seen || FullSide(Owners.Other(b.Owner))) continue;
             float half = Math.Max(b.W, b.H) * MapState.CellSize * 0.5f;
             for (int i = 0; i < State.UnitCount && !b.Seen; i++)
             {
@@ -128,7 +132,8 @@ public sealed partial class BattleSim
                 b.Seen = d.Owner != b.Owner && Vector2.DistanceSquared(d.Pos, b.Center) <= sight * sight;
             }
         }
-        UpdateFog();
+        foreach (int owner in Sides)
+            if (FullSide(owner)) UpdateFog(owner);
     }
 
     void Look(ref Unit u, int reach)
@@ -137,8 +142,8 @@ public sealed partial class BattleSim
         {
             if (b.Owner == u.Owner || !Notices(b.Center, Stats.Buildings[b.Type].Sight, -1, u)) continue;
             u.Spotted = true;
-            // The enemy's buildings are always linked; the player's only inside coverage.
-            if (b.Owner != Owners.Player || InCoverage(b.Center)) { u.Shared = true; return; }
+            // Buildings share what they see only inside their side's coverage.
+            if (InCoverage(b.Center, b.Owner)) { u.Shared = true; return; }
         }
         // Drones carry cameras, so they spot for their side too.
         foreach (var d in State.Drones)

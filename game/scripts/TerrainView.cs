@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using LogRts.Sim;
@@ -31,7 +32,9 @@ public partial class TerrainView : Node3D
     int[] _tuftsCleared = Array.Empty<int>();
     const int TuftCells = 24;
     BridgesView _bridges = null!;
-    int _roadVersion = -1, _queueVersion = -1, _buildingsVersion = -1;
+    int _roadVersion = -1, _queueVersion = -1, _buildingsVersion = -1, _ringsVersion = -1;
+    /// <summary>Cells under a building, as far as the player knows.</summary>
+    bool[] _built = Array.Empty<bool>();
 
     public TerrainView() { }
 
@@ -80,8 +83,9 @@ public partial class TerrainView : Node3D
     public void Refresh()
     {
         _bridges.Refresh();
-        if (_roadVersion != _map.RoadVersion || _buildingsVersion != _sim.BuildingsVersion)
+        if (_roadVersion != _sim.KnownVersion || _buildingsVersion != _sim.BuildingsVersion)
         {
+            MarkBuilt();
             PlantTrees();
             PlantGrass();
         }
@@ -92,16 +96,17 @@ public partial class TerrainView : Node3D
             _groundTex.Update(GroundImage());
             _typeTex.Update(TypeImage());
         }
-        if (_roadVersion != _map.RoadVersion || _queueVersion != _sim.RoadQueueVersion)
+        if (_roadVersion != _sim.KnownVersion || _queueVersion != _sim.RoadQueueVersion)
         {
-            _roadVersion = _map.RoadVersion;
+            _roadVersion = _sim.KnownVersion;
             _queueVersion = _sim.RoadQueueVersion;
             _roadTex.Update(RoadImage());
         }
-        if (_buildingsVersion != _sim.BuildingsVersion)
+        if (_buildingsVersion != _sim.BuildingsVersion || _ringsVersion != _sim.KnownVersion)
         {
+            _ringsVersion = _sim.KnownVersion;
             _buildingsVersion = _sim.BuildingsVersion;
-            var rings = _sim.Hubs.Where(h => _sim.Stats.Buildings[h.Type].HubRadius > 0).Take(64)
+            var rings = KnownBuildings.Where(h => h.Complete && _sim.Stats.Buildings[h.Type].HubRadius > 0).Take(64)
                 .Select(h => new Vector4(h.Center.X, h.Center.Y, _sim.Stats.Buildings[h.Type].HubRadius, 0)).ToArray();
             _material.SetShaderParameter("hub_count", rings.Length);
             _material.SetShaderParameter("hubs", rings.Concat(Enumerable.Repeat(Vector4.Zero, 64 - rings.Length)).ToArray());
@@ -228,9 +233,9 @@ public partial class TerrainView : Node3D
                     if (v > bytes[i]) bytes[i] = v;
                 }
         }
-        int Kind(int cell) => _map.RoadCells[cell] == 0 ? 2 : _map.RoadCells[cell] == (byte)RoadKind.Built ? 1 : 0;
+        int Kind(int cell) => _sim.KnownRoadKind(cell) switch { RoadKind.None => 2, RoadKind.Built => 1, _ => 0 };
 
-        foreach (var run in RoadGeometry.Runs(_map.Size, i => _map.RoadCells[i] != 0 || queued.Contains(i)))
+        foreach (var run in RoadGeometry.Runs(_map.Size, i => _sim.KnownRoad(i) || queued.Contains(i)))
         {
             var line = RoadGeometry.Smooth(run.ConvertAll(_map.Center));
             if (line.Length == 1) Stamp(line[0], line[0], Kind(run[0]));
@@ -276,6 +281,20 @@ public partial class TerrainView : Node3D
         foreach (var b in new[] { houses, factories, rails }.Concat(_trees)) b.End();
     }
 
+    /// <summary>The player's own buildings, and the enemy's as last seen.</summary>
+    IEnumerable<Building> KnownBuildings => _sim.State.Buildings.Where(b => b.Owner == Owners.Player).Concat(_sim.State.Memories);
+
+    void MarkBuilt()
+    {
+        _built = new bool[_map.Size * _map.Size];
+        foreach (var b in KnownBuildings)
+            for (int z = b.Z; z < b.Z + b.H; z++)
+                for (int x = b.X; x < b.X + b.W; x++) _built[_map.Index(x, z)] = true;
+    }
+
+    /// <summary>Built or driven over, as far as the player knows: a clearing would give an unseen base away.</summary>
+    bool Cleared(int cell) => _built[cell] || _sim.KnownRoad(cell);
+
     /// <summary>Long grass in drifts across open ground, gone where it has been built or driven over.</summary>
     void PlantGrass()
     {
@@ -294,7 +313,6 @@ public partial class TerrainView : Node3D
                 });
         }
         bool Open(int i) => _map.GroundAt(i) is Ground.Grass or Ground.DryGrass;
-        bool Cleared(int i) => _map.RoadCells[i] != 0 || _map.Occupant[i] != 0;
         for (int c = 0; c < _tufts.Length; c++)
         {
             int x0 = c % side * TuftCells, z0 = c / side * TuftCells;
@@ -328,7 +346,6 @@ public partial class TerrainView : Node3D
     /// <summary>Trees on every wooded cell that hasn't been built over. Only replanted when that set changes.</summary>
     void PlantTrees()
     {
-        bool Cleared(int i) => _map.RoadCells[i] != 0 || _map.Occupant[i] != 0;
         int cleared = 0;
         for (int i = 0; i < _map.GroundCells.Length; i++)
             if (_map.GroundAt(i) == Ground.Forest && Cleared(i)) cleared++;

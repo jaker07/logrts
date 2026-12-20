@@ -2,11 +2,13 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-// Fog of war: which ground the player can see now, which they have seen before, and what they last saw of the
-// enemy there. Refreshed with sight, twice a second. The enemy keeps no such memory.
+// Fog of war: which ground each full side can see now, which it has seen before, and what it last saw of the other
+// side there. Refreshed with sight, twice a second. Scripted enemies keep no such memory. Members that take no
+// owner mean the player's fog, which is the one that is drawn.
 public sealed partial class BattleSim
 {
-    byte[] _inSight = Array.Empty<byte>();
+    /// <summary>By owner: 1 for each map cell in that side's sight. Empty for a side without fog.</summary>
+    readonly byte[][] _inSight = { Array.Empty<byte>(), Array.Empty<byte>(), Array.Empty<byte>() };
     readonly HashSet<(int Block, int Eyes)> _looked = new();
     // Lookouts alike in sight and standing close together share one view, taken from the middle of their block
     // of cells. What can be seen from there never changes (woods aren't cleared), so it is only worked out once.
@@ -16,62 +18,100 @@ public sealed partial class BattleSim
     readonly List<int> _lit = new();
     const int MostViews = 12000;
 
-    /// <summary>Goes up every time the fog is worked out afresh.</summary>
+    /// <summary>Goes up every time the player's fog is worked out afresh.</summary>
     public int FogVersion { get; private set; }
+    /// <summary>Goes up when the player learns of a road, or of a building's coming or going.</summary>
+    public int KnownVersion { get; private set; }
 
-    public bool CellInSight(int cell) => _inSight[cell] != 0;
-    public bool CellExplored(int cell) => State.Explored[cell] != 0;
-    public bool InSight(Vector2 p) => CellInSight(Map.CellAt(p));
+    public bool CellInSight(int cell) => CellInSight(cell, Owners.Player);
+    public bool CellInSight(int cell, int owner) => _inSight[owner] is { Length: > 0 } lit && lit[cell] != 0;
+    public bool CellExplored(int cell) => CellExplored(cell, Owners.Player);
+    public bool CellExplored(int cell, int owner) => FullSide(owner) && State.Memory(owner).Explored is { Length: > 0 } seen && seen[cell] != 0;
+    public bool InSight(Vector2 p) => InSight(p, Owners.Player);
+    public bool InSight(Vector2 p, int owner) => CellInSight(Map.CellAt(p), owner);
+    public bool InSight(Building b) => InSight(b, Owners.Player);
 
-    /// <summary>The player's own, or one they have eyes on right now.</summary>
-    public bool InSight(Building b)
+    /// <summary>The side's own, or one it has eyes on right now.</summary>
+    public bool InSight(Building b, int owner)
     {
-        if (b.Owner == Owners.Player) return true;
+        if (b.Owner == owner) return true;
         for (int z = b.Z; z < b.Z + b.H; z++)
             for (int x = b.X; x < b.X + b.W; x++)
-                if (CellInSight(Map.Index(x, z))) return true;
+                if (CellInSight(Map.Index(x, z), owner)) return true;
         return false;
     }
 
-    void UpdateFog()
+    /// <summary>A road a side knows of: one that stood at the start, its own, or one it has seen since.</summary>
+    public bool KnownRoad(int cell, int owner = Owners.Player) => KnownRoadKind(cell, owner) != RoadKind.None;
+
+    public RoadKind KnownRoadKind(int cell, int owner = Owners.Player) =>
+        Map.RoadCells[cell] == 0 ? RoadKind.None
+        : !FullSide(owner) || State.Memory(owner).Roads is not { Length: > 0 } known ? (RoadKind)Map.RoadCells[cell] : (RoadKind)known[cell];
+
+    void LearnRoad(int cell, int owner)
     {
-        LookAround();
-        for (int i = 0; i < _inSight.Length; i++) State.Explored[i] |= _inSight[i];
-        Remember();
+        var known = State.Memory(owner).Roads;
+        if (known.Length == 0 || known[cell] == Map.RoadCells[cell]) return;
+        known[cell] = Map.RoadCells[cell];
+        if (owner == Owners.Player) KnownVersion++;
+    }
+
+    void UpdateFog(int owner)
+    {
+        LookAround(owner);
+        var memory = State.Memory(owner);
+        byte[] lit = _inSight[owner], explored = memory.Explored, roads = memory.Roads, laid = Map.RoadCells;
+        bool learned = false;
+        for (int i = 0; i < lit.Length; i++)
+        {
+            if (lit[i] == 0) continue;
+            explored[i] = 1;
+            if (roads[i] == laid[i]) continue;
+            roads[i] = laid[i];
+            learned = true;
+        }
+        memory.LookedAt = State.Tick;
+        Remember(memory);
+        if (owner != Owners.Player) return;
+        if (learned) KnownVersion++;
         FogVersion++;
     }
 
-    /// <summary>Works out what is in sight from where everything stands. Changes nothing that gets saved.</summary>
-    void LookAround()
+    /// <summary>Works out what a side has in sight from where everything stands, with room in its memory for it.</summary>
+    void LookAround(int owner)
     {
         int cells = Map.Size * Map.Size;
-        if (_inSight.Length != cells) _inSight = new byte[cells];
-        if (State.Explored.Length != cells) State.Explored = new byte[cells];
-        Array.Clear(_inSight);
+        var memory = State.Memory(owner);
+        if (_inSight[owner].Length != cells) _inSight[owner] = new byte[cells];
+        if (memory.Explored.Length != cells) memory.Explored = new byte[cells];
+        // Everyone knows the roads that are there when a battle begins.
+        if (memory.Roads.Length != cells) memory.Roads = (byte[])Map.RoadCells.Clone();
+        var lit = _inSight[owner];
+        Array.Clear(lit);
         _looked.Clear();
         if (_views.Count > MostViews) _views.Clear();
 
         foreach (var b in _lookouts)
-            if (b.Owner == Owners.Player) LookOut(b.Center, Stats.Buildings[b.Type].Sight, 1, false);
+            if (b.Owner == owner) LookOut(lit, b.Center, Stats.Buildings[b.Type].Sight, 1, false);
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Owner == Owners.Player && u.Mode != UnitMode.Docked) LookOut(u.Pos, Stats.Units[u.Type].Sight, Stats.Units[u.Type].Scouting, false);
+            if (u.Owner == owner && u.Mode != UnitMode.Docked) LookOut(lit, u.Pos, Stats.Units[u.Type].Sight, Stats.Units[u.Type].Scouting, false);
         }
         foreach (var d in State.Drones)
-            if (d.Owner == Owners.Player) LookOut(d.Pos, Data.Units[d.Launcher].Drones!.Sight, 1, true);
+            if (d.Owner == owner) LookOut(lit, d.Pos, Data.Units[d.Launcher].Drones!.Sight, 1, true);
     }
 
     /// <summary>Lights the ground seen from where a lookout is.</summary>
-    void LookOut(Vector2 at, float sight, float scouting, bool fromAbove)
+    void LookOut(byte[] inSight, Vector2 at, float sight, float scouting, bool fromAbove)
     {
         int cell = Map.CellAt(at), x = cell % Map.Size / BlockCells, z = cell / Map.Size / BlockCells;
         var key = (z * Map.Size + x, HashCode.Combine(sight, scouting, fromAbove));
         if (!_looked.Add(key)) return;
         if (!_views.TryGetValue(key, out var view))
             _views[key] = view = ViewFrom((new Vector2(x, z) + new Vector2(0.5f)) * (BlockCells * MapState.CellSize), sight, scouting, fromAbove);
-        foreach (int lit in view) _inSight[lit] = 1;
-        _inSight[cell] = 1; // always the ground underfoot
+        foreach (int lit in view) inSight[lit] = 1;
+        inSight[cell] = 1; // always the ground underfoot
     }
 
     /// <summary>The cells one lookout can see, trees hiding them as they hide vehicles (see <see cref="CoverFactor"/>).</summary>
@@ -83,7 +123,7 @@ public sealed partial class BattleSim
         float size = Map.WorldSize;
         from = Vector2.Clamp(from, Vector2.Zero, new Vector2(size - 1));
         int home = Map.CellAt(from);
-        if (_marked.Length != _inSight.Length) _marked = new byte[_inSight.Length];
+        if (_marked.Length != Map.Size * Map.Size) _marked = new byte[Map.Size * Map.Size];
         _lit.Clear();
         _lit.Add(home);
         _marked[home] = 1;
@@ -112,38 +152,55 @@ public sealed partial class BattleSim
         return _lit.ToArray();
     }
 
-    /// <summary>Keeps what is in sight up to date; what isn't stays as it was last seen.</summary>
-    void Remember()
+    /// <summary>Keeps what a side has in sight up to date; what isn't stays as it was last seen.</summary>
+    void Remember(SideMemory memory)
     {
+        int owner = memory.Owner;
+        bool changed = false;
         foreach (var b in State.Buildings)
         {
-            if (b.Owner == Owners.Player || !InSight(b)) continue;
+            if (b.Owner == owner || !InSight(b, owner)) continue;
             b.Seen = true;
             var copy = new Building
             {
-                Id = b.Id, Type = b.Type, Owner = b.Owner, X = b.X, Z = b.Z, W = b.W, H = b.H,
+                Id = b.Id, Type = b.Type, Owner = b.Owner, X = b.X, Z = b.Z, W = b.W, H = b.H, SeenAt = State.Tick,
                 Health = b.Health, Progress = b.Progress, Complete = b.Complete, Status = b.Status, EntryPoint = b.EntryPoint, Seen = true,
             };
-            int at = State.Memories.FindIndex(m => m.Id == b.Id);
-            if (at < 0) State.Memories.Add(copy); else State.Memories[at] = copy;
+            int at = memory.Memories.FindIndex(m => m.Id == b.Id);
+            if (at < 0) { memory.Memories.Add(copy); changed = true; } else memory.Memories[at] = copy;
         }
         // Gone, and someone has looked.
-        State.Memories.RemoveAll(m => !_buildingById.ContainsKey(m.Id) && InSight(m));
+        changed |= memory.Memories.RemoveAll(m => !_buildingById.ContainsKey(m.Id) && InSight(m, owner)) > 0;
+        if (changed && owner == Owners.Player) KnownVersion++;
 
         // A ghost goes when its ground is looked at again, or when the vehicle it stood for turns up anywhere.
-        State.Ghosts.RemoveAll(g => InSight(g.Pos) || (UnitIndex(g.Id) is >= 0 and var i && State.Units[i].Spotted));
+        memory.Ghosts.RemoveAll(g => InSight(g.Pos, owner) || (UnitIndex(g.Id) is >= 0 and var i && State.Units[i].Spotted));
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Owner == Owners.Player || !u.Spotted) continue;
-            State.Ghosts.Add(new Ghost { Id = u.Id, Type = u.Type, Pos = u.Pos, Heading = u.Heading });
+            if (u.Owner == owner || !u.Spotted) continue;
+            memory.Ghosts.Add(new Ghost { Id = u.Id, Type = u.Type, Pos = u.Pos, Heading = u.Heading, Health = u.Health, SeenAt = State.Tick });
         }
 
         foreach (var bridge in State.Bridges)
         {
-            if (!bridge.Cells.Exists(CellInSight)) continue;
-            bridge.SeenHealth = bridge.Health;
-            bridge.SeenDown = bridge.Down;
+            if (!bridge.Cells.Exists(c => CellInSight(c, owner))) continue;
+            var seen = memory.Bridges.Find(m => m.Id == bridge.Id);
+            if (seen == null) memory.Bridges.Add(seen = new BridgeMemory { Id = bridge.Id });
+            seen.Health = bridge.Health;
+            seen.Down = bridge.Down;
+        }
+        if (owner == Owners.Player) ShowBridges();
+    }
+
+    /// <summary>Puts the player's memory of each bridge where the views look for it.</summary>
+    void ShowBridges()
+    {
+        foreach (var bridge in State.Bridges)
+        {
+            var seen = State.Memory(Owners.Player).Bridges.Find(m => m.Id == bridge.Id);
+            bridge.SeenHealth = seen?.Health ?? 1;
+            bridge.SeenDown = seen?.Down ?? false;
         }
     }
 }

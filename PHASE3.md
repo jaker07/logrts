@@ -130,7 +130,9 @@ turn to aim.
   is dimmed, and shows the enemy vehicles, buildings and bridges as you last saw them; nothing there
   updates until you look again. A remembered vehicle can't be targeted; a remembered building can.
   Woods hide ground from the fog as they hide vehicles from it (see Terrain, cover).
-- The enemy is always linked, keeps no fog memory, and doesn't forget where yours are once found.
+- Scripted enemies are always linked, keep no fog memory, and don't forget where yours are once found. In base
+  against base the enemy has fog and needs a network as you do.
+- Roads and bridges the enemy builds show only once you have seen them.
 - The command post is built at the vehicle plant; the buildup operation starts with one.
 - The network view (N) also shows while a robot or command post is selected. Coverage is clear in
   the middle and colors only toward its edge. Its links between nodes don't animate yet.

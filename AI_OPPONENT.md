@@ -1,6 +1,7 @@
 # AI Opponent (real-time battles)
 
-Status: **Milestone 1 (equal rules) built; no commander yet.** This document says what the opponent does and how its code is put
+Status: **Milestones 1 and 2 built.** The enemy knows only what it has seen, and a commander works down a
+short test opening: it builds a small base and then stops. It doesn't scout, haul or fight yet. This document says what the opponent does and how its code is put
 together. [AI_TASKS.md](AI_TASKS.md) splits the work into tasks. The turn-based strategic AI is not
 covered here ([CAMPAIGN.md](CAMPAIGN.md), section 11).
 
@@ -151,7 +152,7 @@ public sealed class Operation
     public string Why { get; set; } = "";
 }
 
-public sealed class LogEntry { long Tick; string Part; string Text; Vector2? At; }
+public sealed class LogEntry { long Tick; string Part; string Text; Vector2? At; int Count; }   // repeats are counted, not listed
 public sealed class Rescue { long Tick; string Good; float Amount; string Why; }
 ```
 

@@ -1,0 +1,24 @@
+{
+  // The AI opponent's figures. AI_OPPONENT.md says what they mean; the section is named where it isn't plain.
+  "rhythm": { "strategist": 10, "quartermaster": 2, "scouts": 5, "operations": 1 },
+  "orders": { "groups": 2, "withinTicks": 10 },
+  "strength": { "loadedLauncher": 60, "contactFullSeconds": 30, "contactGoneSeconds": 300 },
+  "economy": {
+    "collectSeconds": 120, "chainSteps": 6, "powerShare": 0.9, "queueAhead": 2,
+    "reserveFromMinute": 5, "reserve": { "fuel": 100, "steel": 40 }, "reserveExempt": ["diesel_generator", "steel_mill"]
+  },
+  // Section 12
+  "difficulties": {
+    "easy":   { "reactSeconds": [20, 40], "strengthError": 0.35, "operations": 1, "firstRaidMinute": 12, "firstAssaultMinute": 30, "assaultGapMinutes": 12, "feintShare": 0,    "goodsBonus": 0 },
+    "normal": { "reactSeconds": [8, 15],  "strengthError": 0.2,  "operations": 2, "firstRaidMinute": 8,  "firstAssaultMinute": 20, "assaultGapMinutes": 8,  "feintShare": 0.33, "goodsBonus": 0 },
+    "hard":   { "reactSeconds": [3, 6],   "strengthError": 0.1,  "operations": 3, "firstRaidMinute": 7,  "firstAssaultMinute": 18, "assaultGapMinutes": 6,  "feintShare": 0.5,  "goodsBonus": 0.25 }
+  },
+  // Things to have, in order; a count is how many in all. "weight" is how likely an opening is to be drawn.
+  "openings": {
+    // Only until task 3.5 writes the real ones: then give this a weight of 0, since a test uses it by name.
+    "test": { "weight": 1, "steps": [
+      { "building": "oil_well" }, { "building": "iron_mine" }, { "building": "refinery" }, { "building": "steel_mill" }, { "building": "vehicle_plant" },
+      { "unit": "cargo_truck", "count": 9 }
+    ] }
+  }
+}

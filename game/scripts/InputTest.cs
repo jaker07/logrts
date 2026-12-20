@@ -520,11 +520,36 @@ public sealed class InputTest
     /// </summary>
     async Task Operation()
     {
+        if (Looking) await HiddenRoad();
         await Start("operation");
         await NetworkControls();
         await DroneStrike();
         await SupplyAndRaid();
         await EndBattle();
+    }
+
+    /// <summary>An enemy road and depot, only to be photographed: before and after a scout has passed.</summary>
+    async Task HiddenRoad()
+    {
+        await Start("base_vs_base");
+        var map = Sim.Map;
+        var theirs = Sim.Hubs.First(h => h.Owner == Owners.Enemy && h.EntryPoint == null);
+        int n = map.Size, from = map.Index(theirs.X + 1, theirs.Z + theirs.H + 1);
+        int to = map.Nearest(map.CellAt((theirs.Center * 3 + Sim.Hubs[0].Center) / 4), 20, i => Sim.PlanRoad(from, i, Owners.Enemy) != null);
+        foreach (int c in Sim.PlanRoad(from, to, Owners.Enemy)!) map.SetRoad(c, RoadKind.Built);
+        var middle = map.Center(Sim.PlanRoad(from, to, Owners.Enemy)![^12]);
+        _main.Rig.LookAtPoint(new Vector2(middle.X, middle.Y));
+        _main.Rig.Set(500, 0);
+        Sim.NoDeaths = true;
+        await Frames(20);
+        await Snap("enemy_road_unseen");
+        Sim.AddUnit(Sim.Data.Unit("recon_vehicle"), Owners.Player, middle, 0);
+        long start = Sim.State.Tick;
+        await Until(() => Sim.State.Tick >= start + 6);
+        int scout = Sim.State.UnitCount - 1;
+        Sim.State.Units[scout].Pos = Sim.State.Units[scout].PrevPos = Sim.State.Units[0].Pos;
+        await Until(() => Sim.State.Tick >= start + 12);
+        await Snap("enemy_road_seen");
     }
 
     async Task NetworkControls()

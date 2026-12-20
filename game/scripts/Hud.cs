@@ -381,12 +381,12 @@ public partial class Hud : CanvasLayer
         Add("WarnFuel", "good_fuel", w =>
         {
             // Low, with nowhere to fill up where they are.
-            int empty = Gather(w, (in Unit u) => _sim.IsLowOnFuel(u) && !_sim.CanRefuel(u), (in Unit u) => _sim.IsOutOfFuel(u));
+            int empty = Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.IsLowOnFuel(u) && !_sim.CanRefuel(u), (in Unit u) => _sim.IsOutOfFuel(u));
             return (w.Units.Count, empty > 0, $"Low fuel: {w.Units.Count} vehicle{S(w.Units.Count)}" + (empty == 0 ? "" : $", {empty} out and crawling"));
         });
         Add("WarnAmmo", "good_ammunition", w =>
         {
-            int silent = Gather(w, (in Unit u) => _sim.IsLowOnAmmo(u) && !_sim.CanRearm(u), (in Unit u) => !_sim.CanFire(u));
+            int silent = Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.IsLowOnAmmo(u) && !_sim.CanRearm(u), (in Unit u) => !_sim.CanFire(u));
             return (w.Units.Count, silent > 0, $"Low ammunition: {w.Units.Count} vehicle{S(w.Units.Count)}" + (silent == 0 ? "" : $", {silent} can't fire"));
         });
         Add("WarnNetwork", "overlay_network", w =>

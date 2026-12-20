@@ -2,7 +2,7 @@
 
 A single-player, modern-military strategy game for Windows: real-time battles inside a turn-based strategic campaign, focused on supply, production, and logistics. Built with Godot 4.8 (C#).
 
-Status: Phase 3, building the sandbox slice (see [PHASE3.md](PHASE3.md)): vehicles now burn fuel and refuel near the headquarters and depots. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [AI_OPPONENT.md](AI_OPPONENT.md) for the planned AI opponent, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
+Status: Phase 3, building the sandbox slice (see [PHASE3.md](PHASE3.md)): vehicles now burn fuel and refuel near the headquarters and depots. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [AI_OPPONENT.md](AI_OPPONENT.md) for the AI opponent being built, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
 
 ## Running it
 
@@ -40,7 +40,8 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Esc | Cancel the current tool, or open the menu |
 
 **Base against base** (in the menu) gives the enemy a headquarters, forces, goods and supplies like yours on an
-even map. Destroy theirs without losing yours. The enemy doesn't act on its own yet.
+even map. Destroy theirs without losing yours. So far the enemy only builds a small base;
+it doesn't scout or attack yet.
 
 The **Buildup operation** (in the menu) is a whole session: destroy the three enemy depots without
 losing your headquarters, or end it early from the menu. Each finished battle writes a result file

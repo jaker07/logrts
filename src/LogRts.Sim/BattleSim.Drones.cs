@@ -82,7 +82,7 @@ public sealed partial class BattleSim
         State.Drones.Add(new Drone
         {
             Id = State.NextId++, Launcher = launcherType, Owner = owner, Pos = from, PrevPos = from, Area = area,
-            Linked = owner != Owners.Player || InCoverage(from),
+            Linked = InCoverage(from, owner),
         });
 
     /// <summary>Moves one drone on by a tick; false once it has struck or run out.</summary>
@@ -92,7 +92,7 @@ public sealed partial class BattleSim
         d.PrevPos = d.Pos;
         d.Age += TickSeconds;
         if (d.Age > rack.Endurance) return false;
-        d.Linked = d.Owner != Owners.Player || FullCoverage || InCoverage(d.Pos);
+        d.Linked = FullCoverage || InCoverage(d.Pos, d.Owner);
 
         Vector2 aim = default;
         bool hunting = d.Target != 0 && TargetPosition(d.Target, out aim) && Vector2.Distance(aim, d.Area) <= rack.Leash + 30;
@@ -145,7 +145,7 @@ public sealed partial class BattleSim
         {
             if (b.Owner == d.Owner || !CanBeAttacked(b) || b.Health <= 0 || Vector2.DistanceSquared(b.Center, d.Area) > rack.Leash * rack.Leash) continue;
             float dist = Vector2.DistanceSquared(b.Center, d.Pos);
-            if (dist >= bestD || (dist > rack.Sight * rack.Sight && d.Owner == Owners.Player && !b.Seen)) continue;
+            if (dist >= bestD || (dist > rack.Sight * rack.Sight && FullSide(d.Owner) && !b.Seen)) continue;
             best = b.Id;
             bestD = dist;
         }

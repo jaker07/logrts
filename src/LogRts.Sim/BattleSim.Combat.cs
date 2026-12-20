@@ -42,7 +42,7 @@ public sealed partial class BattleSim
         {
             if (t >= 0 ? State.Units[t].Owner == owner : building == null || building.Owner == owner || !CanBeAttacked(building))
                 return "That can't be attacked";
-            if (owner == Owners.Player && (t >= 0 ? !IsVisible(State.Units[t]) : !IsVisible(building!))) return "Nothing of yours can see that";
+            if (FullSide(owner) && (t >= 0 ? !IsVisible(State.Units[t], owner) : !IsVisible(building!, owner))) return "Nothing of yours can see that";
         }
         bool any = false, deaf = false;
         float pace = Pace(unitIds.Select(UnitIndex).Where(i => i >= 0 && State.Units[i].Owner == owner && CanFire(State.Units[i])));
@@ -113,8 +113,8 @@ public sealed partial class BattleSim
         if (best != 0) return best;
         foreach (var b in State.Buildings)
         {
-            // The enemy knows where the player's buildings are; the player has to find theirs.
-            if (b.Owner == u.Owner || !CanBeAttacked(b) || b.Health <= 0 || (u.Owner == Owners.Player && !b.Seen)) continue;
+            // Scripted enemies know where the player's buildings are; a full side has to find them.
+            if (b.Owner == u.Owner || !CanBeAttacked(b) || b.Health <= 0 || (FullSide(u.Owner) && !b.Seen)) continue;
             float d = Vector2.DistanceSquared(u.Pos, b.Center);
             if (d <= bestD) { best = b.Id; bestD = d; }
         }

@@ -3,6 +3,7 @@
   "name": "Base against base",
   "operation": "buildup",
   "equalSides": true,
+  "commanders": [{ "owner": 2, "difficulty": "normal" }],
   "region": {
     "seed": 4207, "size": 256, "terrain": "industrial_mixed", "urbanization": 0.5, "hilliness": 0.5, "water": 0.5, "layout": "even",
     "deposits": [
