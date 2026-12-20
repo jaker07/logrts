@@ -183,7 +183,8 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 - **Depots** show stockpile levels physically (stacks grow and shrink).
 - **Roads** are clean and clearly distinct from terrain.
 - **Supply state on units:** Small ammo and fuel bars under the health bar, shown when
-  low, when selected, or in the logistics overlay.
+  low, when selected, or in the logistics overlay. Electric vehicles show a charge bar in
+  the power color (electric yellow) instead of a fuel bar.
 - **Logistics overlay** (toggle): dims the world and shows supply flows as animated
   lines, depot ranges, convoy routes, and shortages as pulsing icons.
 
@@ -202,6 +203,21 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
   corrupted icons) and in the interface, not as physical models.
 - **Lasers:** Thin, bright, brief beams with a heat shimmer at the target; never a
   continuous sci-fi beam.
+
+### 9.1 Energy
+
+- **Drive variants read at a glance:** Diesel vehicles have exhaust stacks and a faint
+  exhaust haze when moving. Electric variants of the same models have no exhaust, visible
+  battery pods, and a small charging port light. Hybrids keep a smaller exhaust.
+- **Diesel generators:** Compact, boxy, with visible exhaust smoke and heat shimmer.
+- **Tactical solar:** Neat rows of dark blue-black panels on low frames, with team-colored
+  frame edges and a battery storage container. They should look clean and fragile.
+- **Small modular reactors:** Containerized modules with cooling fins and a compact
+  containment unit; clean, industrial, high-tech. No cartoon radiation symbols; a small,
+  sober hazard marking at most.
+- **Charging stations:** Simple bays with cables and a lit status panel in the power color.
+- **Power overlay:** Shows generation and consumption per source and highlights fuel-burning
+  buildings, so the player can see their fuel dependence.
 
 ## 10. Terrain and environment
 
@@ -303,6 +319,9 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
   variations with slight pitch and volume randomization. Distance and occlusion filtering
   in-engine.
 - **Vehicles:** Engine loops that change with speed; distinct tones per vehicle class.
+  Diesel vehicles rumble; electric variants have a quieter motor whine and tire and track
+  noise, which makes an electrified force audibly different. Diesel generators have a
+  steady, heavy drone; reactors a low, clean hum.
 - **Industry:** Quiet ambient loops per building type (furnace roar, pumps, conveyor
   clatter) that layer into a recognizable "base hum."
 - **Voices:** Original synthetic voices only, processed through a radio filter (band-pass,

@@ -80,7 +80,10 @@ sections 1–5 are decisions (see section 10).
 
 ## 6. Roster by role
 
-Both factions cover every role; they differ in how (section 7). Many units are variants on
+Both factions cover every role; they differ in how (section 7). Through the Energy tech
+branch, vehicles gain hybrid and battery-electric variants of the same models (visual
+differences: no exhaust stacks, battery pods, charging ports); see [DESIGN.md](DESIGN.md),
+section 8.5. Many units are variants on
 shared vehicle bodies to keep the model count manageable. Target: ~30 unit types per faction.
 
 | Role | Units (Draft) |
@@ -94,8 +97,9 @@ shared vehicle bodies to keep the model count manageable. Target: ~30 unit types
 | **Crewed aircraft** | Cargo helicopter; fighter; ground-attack jet |
 | **Electronic warfare** | Jammer vehicle; signals-detection vehicle; GPS spoofer |
 | **Cyber** | Cyber operations vehicle (and a fixed cyber center building) |
-| **Logistics** | Cargo truck; fuel tanker; ammunition carrier; recovery vehicle |
-| **Engineering and support** | Engineering vehicle (builds, repairs, takes over buildings); bridging vehicle; mine layer; mobile power generator |
+| **Logistics** | Cargo truck; fuel tanker; ammunition carrier; battery carrier truck (charge, later with battery swapping); recovery vehicle |
+| **Engineering and support** | Engineering vehicle (builds, repairs, takes over buildings); bridging vehicle; mine layer; mobile diesel generator |
+| **Energy** | Tactical solar array kit (deployed into a solar field with battery storage); reactor module transporter (delivers and sets up a small modular reactor, late tech) |
 | **Sensors** | Air-search radar; counter-artillery radar |
 
 ## 7. Faction differences
@@ -109,6 +113,7 @@ shared vehicle bodies to keep the model count manageable. Target: ~30 unit types
 | **Ground forces** | Heavy tank with active protection; high-quality crewed vehicles | Large wheeled vehicle family on shared bodies |
 | **Fires and defense** | Precision artillery | Heavy, long-range rocket artillery; layered air defense (gun-missile combo vehicles) |
 | **Economy feel** | Electronics- and rare-earth-hungry | Parts-, explosives-, and volume-hungry |
+| **Energy (Draft)** | Hybrid drives and transportable reactors come earlier | Cheaper batteries and solar; electrifies earlier and more cheaply |
 
 ## 8. Tech tree branches
 
@@ -122,6 +127,8 @@ The removal of infantry and the near-future focus change the draft branches (see
 - **Networks and Electronic Warfare** (coverage, jamming, detection, emission control, spoofing)
 - **Cyber** (battle operations, campaign operations, cyber defense)
 - Logistics
+- **Energy** (hybrid and electric drives, charging and battery swapping, tactical solar,
+  small modular reactors)
 - Industry and Extraction
 
 ## 9. Open questions
@@ -142,4 +149,5 @@ The removal of infantry and the near-future focus change the draft branches (see
 | Drone goods and rare earths | Strike drones are produced, transported goods; rare earths added as a raw resource feeding electronics |
 | Crewed aircraft | Cargo helicopter, fighter, ground-attack jet (no attack helicopter) |
 | Directed energy | Late-tier tech; needs lots of power |
+| Energy transition | Start on diesel; tech adds hybrid and electric vehicle variants, tactical solar, and small modular reactors; aircraft stay on fuel |
 | Faction split | US-inspired: networked quality, cyber, large drones. Chinese-inspired: mass drones, rocket artillery, air defense |

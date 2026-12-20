@@ -108,7 +108,8 @@ parts.
 - **One shared goods list.** Both parts use the **same goods and recipes** as the battle
   layer (crude oil → fuel, iron ore → steel → parts, and so on), abstracted to per-turn
   throughput. The player learns one economy, not two.
-- **Strategic-only resources:** Money, Manpower, and Research points.
+- **Strategic-only resources:** Money, Manpower, Research points, and Reactor fuel (made
+  only in home economies or bought through trade; needed for small modular reactors).
 - **Production lines:** The player assigns factory capacity (home and theater) to equipment
   types (tanks, trucks, aircraft, ammunition). Output goes to the national stockpile and
   equipment pool.
@@ -120,12 +121,30 @@ parts.
 - **Hurting the enemy economy:** Capturing resource regions and entry regions, destroying
   theater industry in raids, and cutting supply links weaken the enemy's future battles.
 
+### 4.4 The energy transition
+
+Battles start on diesel and can move toward electric vehicles, solar, and reactors through
+the Energy tech branch ([DESIGN.md](DESIGN.md), section 8.5). On the strategic layer:
+
+- **Fuel dependence:** Early in a campaign, fuel is the largest share of what must be shipped
+  into the theater. Oil regions and refineries are top targets, and fuel shortages cripple
+  operations.
+- **Shifting value:** As forces electrify, demand moves from crude oil and fuel to copper,
+  rare earths, and electronics. Which regions are worth fighting for changes over the course
+  of a campaign.
+- **Freed-up throughput:** Less fuel to ship means entry ports, airfields, and roads can carry
+  more of everything else.
+- **Lasting power:** Solar fields and reactors built in a theater region persist with the
+  player's other structures, so a developed region can power and recharge forces without
+  fuel imports.
+- **Reactor fuel** becomes a small but strategic import, and a trade and blockade target.
+
 ## 5. Tech tree
 
 - **One tree per playable nation**, sharing most structure but with faction-specific units
   and strengths.
 - **Branches (Draft):** Armor; Artillery and Air Defense; Aviation; Autonomy and Drones;
-  Networks and Electronic Warfare; Cyber; Logistics; Industry and Extraction. See
+  Networks and Electronic Warfare; Cyber; Logistics; Energy; Industry and Extraction. See
   [UNITS.md](UNITS.md), section 8.
 - **Research points** come mainly from the home economy, plus some from trade and events, and
   are spent on technologies over several turns.
