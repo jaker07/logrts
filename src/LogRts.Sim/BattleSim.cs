@@ -33,6 +33,7 @@ public sealed partial class BattleSim
         State = state;
         Stats = new ResolvedStats(data, state.Setup.Tech);
         _roadCost = data.Amounts(data.Rules.Road.Cost);
+        _fuel = data.Good("fuel");
         Map.RebuildCosts();
         foreach (var b in state.Buildings) _buildingById[b.Id] = b;
         for (int i = 0; i < state.UnitCount; i++) _unitIndex[state.Units[i].Id] = i;
@@ -96,6 +97,7 @@ public sealed partial class BattleSim
         TickEconomy();
         TickConvoys();
         TickMovement();
+        TickFuel();
         State.Tick++;
     }
 
@@ -134,16 +136,20 @@ public sealed partial class BattleSim
         State.Units[i] = new Unit
         {
             Id = State.NextId++, Type = type, Owner = owner, Pos = pos, PrevPos = pos, Heading = heading, PrevHeading = heading, CargoGood = -1,
+            // Forces arrive with full tanks.
+            Fuel = Stats.Units[type].FuelCapacity,
+            Health = 1,
         };
         _unitIndex[State.Units[i].Id] = i;
         return i;
     }
 
-    void AddDockedTruck(int type, int owner, Building hub)
+    int AddDockedTruck(int type, int owner, Building hub)
     {
         int i = AddUnit(type, owner, hub.Center, 0);
         State.Units[i].Mode = UnitMode.Docked;
         State.Units[i].Dock = hub.Id;
+        return i;
     }
 
     // ---- Building and road orders ----

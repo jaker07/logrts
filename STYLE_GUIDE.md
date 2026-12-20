@@ -182,9 +182,11 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
   good they carry. Empty trucks look empty.
 - **Depots** show stockpile levels physically (stacks grow and shrink).
 - **Roads** are clean and clearly distinct from terrain.
-- **Supply state on units:** Small ammo and fuel bars under the health bar, shown when
-  low, when selected, or in the logistics overlay. Electric vehicles show a charge bar in
-  the power color (electric yellow) instead of a fuel bar.
+- **Unit status:** Every vehicle on the map has a bordered health bar (green, then yellow
+  at half, red at a quarter) with a thinner, borderless fuel bar directly under it. Below
+  25% fuel the fuel bar turns red and a gas pump symbol sits above the bars until the
+  vehicle is refueled. Ammunition joins these in Phase 3, Milestone 2. Electric vehicles
+  show a charge bar in the power color (electric yellow) instead of a fuel bar.
 - **Logistics overlay** (toggle): dims the world and shows supply flows as animated
   lines, depot ranges, convoy routes, and shortages as pulsing icons.
 

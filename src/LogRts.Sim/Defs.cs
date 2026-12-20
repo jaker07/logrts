@@ -65,6 +65,8 @@ public sealed class DriveDef
     public string Supply { get; set; } = "fuel";
     public float Capacity { get; set; }
     public float PerKm { get; set; }
+    /// <summary>Burned while standing still with the engine running.</summary>
+    public float IdlePerMinute { get; set; }
 }
 
 public sealed class UnitDef
@@ -107,9 +109,19 @@ public sealed class RoadRules
     public float CellsPerSecond { get; set; } = 3;
 }
 
+public sealed class FuelRules
+{
+    /// <summary>Share of normal speed an empty vehicle still manages.</summary>
+    public float EmptySpeedFactor { get; set; } = 0.2f;
+    /// <summary>A tank below this share is "low": the fuel bar shows and the player is warned.</summary>
+    public float LowShare { get; set; } = 0.25f;
+    public float RefuelPerSecond { get; set; } = 3;
+}
+
 public sealed class RulesDef
 {
     public RoadRules Road { get; set; } = new();
+    public FuelRules Fuel { get; set; } = new();
     public float BufferCycles { get; set; } = 3;
     public float TruckLoadPerSecond { get; set; } = 5;
     public float ConvoyMaxWaitSeconds { get; set; } = 45;
@@ -212,6 +224,8 @@ public sealed class ResolvedStats
     public struct UnitStats
     {
         public float Speed, OffRoadFactor, Accel, TurnRate, Radius, Cargo;
+        /// <summary>Zero for vehicles that don't burn fuel.</summary>
+        public float FuelCapacity, FuelPerKm, FuelIdle; // FuelIdle is per second
         public bool IsTruck;
     }
 
@@ -253,6 +267,9 @@ public sealed class ResolvedStats
                 Accel = Apply("unit", d.Id, "accel", d.Accel),
                 TurnRate = Apply("unit", d.Id, "turnRate", d.TurnRate),
                 Cargo = Apply("unit", d.Id, "cargo", d.Cargo),
+                FuelCapacity = d.Drive.Supply == "fuel" ? Apply("unit", d.Id, "fuelCapacity", d.Drive.Capacity) : 0,
+                FuelPerKm = Apply("unit", d.Id, "fuelPerKm", d.Drive.PerKm),
+                FuelIdle = Apply("unit", d.Id, "fuelIdle", d.Drive.IdlePerMinute / 60),
                 Radius = (d.Size[0] + d.Size[2]) * 0.25f,
                 IsTruck = d.Cargo > 0,
             };

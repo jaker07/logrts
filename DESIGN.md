@@ -138,7 +138,9 @@ The campaign requires an enemy that can fight in battles. The first version is a
 
 - Combat units carry limited **ammunition** and **fuel**, or **charge** for battery-electric vehicles (section 8.5).
 - Out of ammo: the unit cannot fire (or fires at reduced effect; to be tuned).
-- Out of fuel or charge: the unit moves slowly or stops (to be tuned).
+- Out of fuel or charge: the unit crawls, so a mistake is recoverable (the share of normal speed is in `rules.json`).
+- Vehicles within a headquarters' or depot's base radius refuel from its stock; docked trucks refuel
+  where they are docked. Until the enemy has an economy, its vehicles don't use fuel.
 - Units resupply at depots or from supply trucks, or recharge at charging stations or from battery carrier trucks.
 - Cutting enemy supply lines, and protecting your own, is a core part of play.
 
@@ -305,6 +307,8 @@ the rest are placeholders for recorded ones. The go/no-go on AI art quality is n
 still be added or removed. The five test models stay in use. Everything else, including anything added
 in later phases, is drawn with gray-box models. When generation resumes, start from the notes in
 [STYLE_GUIDE.md](STYLE_GUIDE.md), section 13.5.
+
+The Phase 3 build plan is in [PHASE3.md](PHASE3.md).
 
 | Phase | Goal | Done when |
 |---|---|---|

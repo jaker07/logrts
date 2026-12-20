@@ -221,7 +221,7 @@ public sealed partial class BattleSim
             var wanted = dir + steer;
             if (wanted.LengthSquared() > 0.01f) dir = Vector2.Normalize(wanted);
             int cell = Map.CellAt(u.Pos);
-            float speed = s.Speed * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
+            float speed = s.Speed * SpeedFactor(u) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
             float toSlot = Vector2.Distance(u.Pos, u.Slot);
             speed = MathF.Min(speed, 1 + toSlot * 0.8f);
             var before = u.Pos;
@@ -274,7 +274,7 @@ public sealed partial class BattleSim
         }
 
         var forward = Direction(u.Heading);
-        float speed = s.Speed;
+        float speed = s.Speed * SpeedFactor(u);
         int hx = (int)(u.Pos.X / HashCell), hz = (int)(u.Pos.Y / HashCell);
         for (int z = Math.Max(0, hz - 1); z <= Math.Min(_hashSize - 1, hz + 1); z++)
             for (int x = Math.Max(0, hx - 1); x <= Math.Min(_hashSize - 1, hx + 1); x++)

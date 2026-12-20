@@ -34,6 +34,10 @@ public struct Unit
     public int GoalCell;
     public float Stuck;
 
+    public float Fuel;
+    /// <summary>1 is undamaged, 0 destroyed. Nothing does damage until combat arrives.</summary>
+    public float Health;
+
     // Trucks
     public TruckJob Job;
     public int Route, Dock, CargoGood;

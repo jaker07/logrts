@@ -328,6 +328,141 @@ public static class Tests
         Check(sim.Map.PassableAt(sim.State.Units[moving].Pos), "the moving tank is stuck in the building");
     }
 
+    // ---- Fuel ----
+
+    /// <summary>A tank on open ground well away from every base.</summary>
+    static int FarTank(BattleSim sim)
+    {
+        var far = sim.Map.Center(sim.Map.Nearest(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ), 5, sim.Map.Passable));
+        Check(sim.Hubs.All(h => Vector2.Distance(h.Center, far) > 250), "the far spot is near a base");
+        return sim.AddUnit(Data.Unit("main_battle_tank"), Owners.Player, far, 0);
+    }
+
+    static float Capacity(BattleSim sim, int unit) => sim.Stats.Units[sim.State.Units[unit].Type].FuelCapacity;
+
+    public static void DrivingBurnsFuel()
+    {
+        var sim = Sandbox();
+        int i = FarTank(sim), id = sim.State.Units[i].Id;
+        var target = sim.Map.Center(sim.Map.Nearest(sim.Map.CellAt(Hq(sim).Center + new Vector2(0, 200)), 10, sim.Map.Passable));
+        sim.MoveUnits(new[] { id }, target, Owners.Player);
+        float driven = 0;
+        for (int t = 0; t < 300; t++)
+        {
+            sim.Tick();
+            driven += sim.State.Units[i].Speed * BattleSim.TickSeconds;
+        }
+        Check(driven > 150, $"drove only {driven} m");
+        float used = Capacity(sim, i) - sim.State.Units[i].Fuel;
+        float expected = sim.Stats.Units[sim.State.Units[i].Type].FuelPerKm * driven / 1000;
+        Near(used, expected, expected * 0.1f + 0.05f, "fuel used over the drive");
+    }
+
+    public static void IdlingBurnsALittle()
+    {
+        var sim = Sandbox();
+        int i = FarTank(sim);
+        Run(sim, 120);
+        Near(Capacity(sim, i) - sim.State.Units[i].Fuel, 1, 0.02f, "fuel used idling for two minutes");
+    }
+
+    public static void EmptyVehiclesCrawl()
+    {
+        float Driven(float fuelShare)
+        {
+            var sim = Sandbox();
+            int i = FarTank(sim);
+            sim.State.Units[i].Fuel = Capacity(sim, i) * fuelShare;
+            var start = sim.State.Units[i].Pos;
+            sim.MoveUnits(new[] { sim.State.Units[i].Id }, Hq(sim).Center, Owners.Player);
+            Run(sim, 30);
+            return Vector2.Distance(start, sim.State.Units[i].Pos);
+        }
+        float full = Driven(1), empty = Driven(0);
+        Check(empty > 20, $"an empty tank stopped: {empty} m in 30 s");
+        Check(empty < full * 0.35f, $"{empty} m empty, {full} m full");
+    }
+
+    public static void VehiclesRefuelFromNearbyStock()
+    {
+        var sim = Sandbox();
+        int fuel = Data.Good("fuel");
+        var spot = sim.Map.Center(sim.Map.Nearest(HqCell(sim) + 5 * sim.Map.Size, 10, sim.Map.Passable));
+        int i = sim.AddUnit(Data.Unit("main_battle_tank"), Owners.Player, spot, 0);
+        sim.State.Units[i].Fuel = 0;
+        Hq(sim).Stock[fuel] = 0;
+        Run(sim, 5);
+        Check(sim.State.Units[i].Fuel == 0 && !sim.CanRefuel(sim.State.Units[i]), "refueled from an empty store");
+        float InTanks() => Enumerable.Range(0, sim.State.UnitCount).Sum(k => sim.State.Units[k].Fuel);
+        float before = InTanks();
+        Hq(sim).Stock[fuel] = 100;
+        Run(sim, 20);
+        Near(sim.State.Units[i].Fuel, Capacity(sim, i), 0.01f, "tank after refueling");
+        // Every parked vehicle also idles fuel away and tops up, a couple of units over this time.
+        float gone = 100 - Hq(sim).Stock[fuel], gained = InTanks() - before;
+        Check(gone >= gained - 0.01f && gone <= gained + 3, $"{gone} fuel left the store, tanks gained {gained}");
+    }
+
+    /// <summary>The Milestone 1 finish line: drive far and you run dry; a supplied forward depot fixes it.</summary>
+    public static void ForwardDepotFixesRunningDry()
+    {
+        var sim = Sandbox();
+        int fuel = Data.Good("fuel");
+        var tanks = Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.Data.Units[sim.State.Units[i].Type].Id == "main_battle_tank").ToList();
+        var ids = tanks.Select(i => sim.State.Units[i].Id).ToList();
+        var far = sim.Map.Center(sim.Map.Nearest(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ), 5, sim.Map.Passable));
+        sim.MoveUnits(ids, far, Owners.Player);
+        Run(sim, 300);
+        sim.MoveUnits(ids, Hq(sim).Center + new Vector2(0, 40), Owners.Player);
+        Run(sim, 200);
+        Check(tanks.All(i => sim.IsOutOfFuel(sim.State.Units[i])), "a trip there and back didn't empty the tanks: "
+            + string.Join(", ", tanks.Select(i => $"{sim.State.Units[i].Fuel:0.0}")));
+
+        // A depot built where they are stranded, supplied over a road.
+        Fill(sim);
+        var depot = Place(sim, "depot", sim.Map.CellAt(sim.State.Units[tanks[0]].Pos), 60);
+        sim.StopUnits(ids, Owners.Player);
+        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(depot.X + 1, depot.Z + depot.H));
+        sim.CreateRoute(Hq(sim).Id, depot.Id, fuel, 4, Owners.Player);
+        Run(sim, 400);
+        Check(sim.State.Routes[0].Delivered > 30, $"delivered {sim.State.Routes[0].Delivered}, route is {sim.State.Routes[0].Status}");
+        var near = tanks.Where(i => Vector2.Distance(sim.State.Units[i].Pos, depot.Center) <= 72).ToList();
+        Check(near.Count > 0, "no tank is in reach of the depot");
+        Check(near.All(i => sim.FuelShare(sim.State.Units[i]) > 0.9f), "tanks at the depot didn't refuel: "
+            + string.Join(", ", near.Select(i => $"{sim.State.Units[i].Fuel:0.0}")));
+    }
+
+    public static void ConvoyTrucksStayFueled()
+    {
+        var sim = Sandbox();
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        entry.Stock[Data.Good("steel")] = 400;
+        Hq(sim).Stock[Data.Good("steel")] = 0;
+        sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 5, Owners.Player);
+        for (int t = 0; t < 9000; t++)
+        {
+            sim.Tick();
+            Check(sim.CountTrucks(Owners.Player, u => sim.IsLowOnFuel(u)) == 0, $"a truck ran low at tick {t}");
+        }
+        Check(sim.State.Routes[0].Delivered >= 200, $"delivered {sim.State.Routes[0].Delivered}");
+    }
+
+    public static void NewVehiclesTakeFuelFromStock()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var plant = Place(sim, "vehicle_plant", HqCell(sim));
+        Run(sim, 51);
+        int fuel = Data.Good("fuel"), before = sim.State.UnitCount;
+        sim.QueueUnit(plant.Id, Data.Unit("main_battle_tank"), Owners.Player);
+        Run(sim, 34);
+        float stock = Hq(sim).Stock[fuel];
+        Run(sim, 2);
+        Check(sim.State.UnitCount == before + 1, "not built");
+        Near(sim.State.Units[before].Fuel, Capacity(sim, before), 0.01f, "new tank's fuel");
+        Check(stock - Hq(sim).Stock[fuel] >= Capacity(sim, before) - 0.5f, $"the base only lost {stock - Hq(sim).Stock[fuel]} fuel");
+    }
+
     // ---- Save and load ----
 
     public static void SaveAndLoadContinueIdentically()

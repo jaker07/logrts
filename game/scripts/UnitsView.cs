@@ -11,7 +11,7 @@ public partial class UnitsView : Node3D
 {
     BattleSim _sim = null!;
     TypeView[] _types = null!;
-    InstanceBatch _cargo = null!, _rings = null!;
+    InstanceBatch _cargo = null!, _rings = null!, _status = null!;
     Color[] _goodColors = null!;
     readonly Color _player = Palette.Player.SrgbToLinear(), _enemy = Palette.Enemy.SrgbToLinear();
 
@@ -35,6 +35,7 @@ public partial class UnitsView : Node3D
         // The crate takes its color from the instance, through the same channel as team colors.
         _cargo = Batch(new MeshBuilder().Box(0, 1.65f, 1.5f, 2.9f, 1.9f, 3.2f, "#808080", 1).Box(0, 1.65f, 4.0f, 2.9f, 1.4f, 1.5f, "#808080", 1).Build(Models.Instanced), true);
         _rings = Batch(RingMesh(), false);
+        _status = Batch(StatusMesh(), false);
     }
 
     /// <summary>Where the gray-box cargo crate is modeled: the middle of its underside.</summary>
@@ -76,6 +77,12 @@ public partial class UnitsView : Node3D
         return mesh;
     }
 
+    static QuadMesh StatusMesh() => new()
+    {
+        Size = Vector2.One,
+        Material = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/bar.gdshader"), RenderPriority = 1 },
+    };
+
     public static Vector3 Ground(MapState map, System.Numerics.Vector2 p) => new(p.X, map.HeightAt(p), p.Y);
 
     public System.Numerics.Vector2 DrawnPosition(int index, float blend) =>
@@ -86,6 +93,7 @@ public partial class UnitsView : Node3D
         foreach (var t in _types) foreach (var (_, lods) in t.Parts) foreach (var batch in lods) batch.Begin();
         _cargo.Begin();
         _rings.Begin();
+        _status.Begin();
         var map = _sim.Map;
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
@@ -109,9 +117,12 @@ public partial class UnitsView : Node3D
                 lods[Math.Min(detail, lods.Length - 1)].Add(basis * place.Basis, at + basis * place.Origin, u.Owner == Owners.Enemy ? _enemy : _player);
             if (u.Cargo > 0) _cargo.Add(basis, at + basis * type.CargoOffset, _goodColors[u.CargoGood]);
             if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
+            var status = new Color(u.Health, _sim.BurnsFuel(u) ? _sim.FuelShare(u) : -1, _sim.IsLowOnFuel(u) ? 1 : 0);
+            _status.Add(Basis.Identity, at + Vector3.Up * (_sim.Data.Units[u.Type].Size[1] + 2.5f), status);
         }
         foreach (var t in _types) foreach (var (_, lods) in t.Parts) foreach (var batch in lods) batch.End();
         _cargo.End();
         _rings.End();
+        _status.End();
     }
 }

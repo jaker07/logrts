@@ -1,0 +1,122 @@
+# Phase 3: sandbox slice
+
+Status: **Milestone 1 built**, waiting for playtesting. Milestones 2–6 are still the plan. The goal and the finish line come from
+[DESIGN.md](DESIGN.md), section 12: a buildup operation that is satisfying to play from start to finish.
+
+## Where we start
+
+| Already works | Missing |
+|---|---|
+| All production buildings and recipes, including ammunition and strike drones | Anything that consumes ammunition, strike drones, or vehicle fuel |
+| Diesel generators burning fuel | Weapons, damage, destroyed units and buildings |
+| Headquarters, forward depots, convoys over roads | An enemy that does anything: only the stress test places enemy units, and only the player owns buildings |
+| Supply arriving at entry points | Control network, seeing and losing sight of the enemy |
+| Vehicle plant build queue, save and load, headless tests | An end to the battle and a battle result |
+
+New units and buildings are gray boxes.
+
+## Milestones
+
+Each one is a branch and a pull request, playable on its own, with headless tests. You play it and
+say what feels wrong before the next one starts.
+
+### 1. Fuel and resupply
+
+- Vehicles burn fuel as they move, and a little while idling.
+- Units near the headquarters or a depot refuel from its stock.
+- Out of fuel: the unit crawls (a value in `rules.json`, so it can be tuned).
+- Fuel bars shown when low or selected ([STYLE_GUIDE.md](STYLE_GUIDE.md), section 8), and a warning.
+- **Retune the fuel figures.** A tank now carries 80 fuel and burns 4 per km, so it goes 20 km
+  on a map 2 km wide: it would almost never run dry, yet filling six tanks takes one refinery about
+  27 minutes. It needs a smaller tank and a higher burn.
+
+**Done when:** an army that drives far from its bases runs out, and a forward depot fixes it.
+
+**Built** with these figures (`units.json`, `rules.json`), all open to tuning:
+
+| Vehicle | Tank | Burn per km | Range | Idle per minute |
+|---|---|---|---|---|
+| Main battle tank | 24 (was 80) | 8 (was 4) | 3 km | 0.5 |
+| Recon vehicle | 12 | 2.5 | 4.8 km | 0.2 |
+| Armed robot | 6 | 2 | 3 km | 0.1 |
+| Cargo truck | 16 | 1 | 16 km | 0.2 |
+
+An empty vehicle moves at 20% speed, "low" is under 25%, and a pump gives 3 fuel a second. Filling
+all six tanks now takes a refinery 8 minutes, and moving the starting combat force 1 km costs 70 fuel.
+New vehicles take their first tank from the base's stock. Enemy vehicles burn nothing.
+
+### 2. Combat and ammunition
+
+- Weapons as data: range, damage, rate of fire, ammunition per shot.
+- Health and ammunition bars, destruction of units and buildings, and wrecks that fade.
+- Units pick targets in range on their own; attack and attack-move orders.
+- Depots resupply ammunition. Out of ammunition: the unit can't fire.
+- Direct fire hits instantly, with a tracer drawn for show. It is much cheaper than simulating shells.
+- Cannon and explosion sounds, which exist but play only in the showroom today.
+- Rerun the 1,000-unit benchmark with everyone fighting.
+
+**Done when:** two groups fight it out readably, and the benchmark still holds 60 fps.
+
+### 3. Outposts and raids
+
+- Enemy buildings and guard units, placed by the battle setup file. The enemy has no economy.
+- Raids enter from the map edge on a schedule and go for convoys and depots.
+- Alerts when something of yours is under attack, with a key to jump there.
+- A logistics overlay showing depot ranges, convoy routes, and shortages.
+- Losing a depot or a truck loses what was in it.
+
+**Done when:** unguarded supply lines get hurt, and escorting or patrolling them helps.
+
+### 4. Control network and sight
+
+- Units have a sight range. Enemies nobody sees are hidden.
+- The headquarters and a new **mobile command post** project network coverage, shown as an overlay.
+- Units in coverage share what they see. Robots and drones outside it keep their last orders,
+  react slower, aim worse, and take no new orders.
+
+**Done when:** pushing past coverage is a real risk, and bringing a command post removes it.
+
+### 5. Strike drones
+
+- A new **drone launch vehicle** that loads strike drones at a depot.
+- Order it to launch at an area; drones hunt enemies within a leash range on their own.
+- Drones are lightweight objects with their own limit, apart from the unit count.
+
+**Done when:** the chain from drone factory to launch vehicle is worth building and supplying.
+
+### 6. A whole session
+
+- Win and lose conditions, and ending early from the menu.
+- A battle result file: region control, surviving units and their damage, leftover goods,
+  buildings built and lost, casualties ([CAMPAIGN.md](CAMPAIGN.md), section 9).
+- A result screen, then a balance pass over a full session: costs, raid timing, supply rates.
+
+**Done when:** you play start to finish and want to play again.
+
+## Not in this phase
+
+Jamming, signals detection and electric vehicles (Phase 5). Aircraft, air defense and cyber
+(Phase 6). Capturing buildings, repairs, and a full-economy enemy.
+
+## Decisions needed
+
+Each has a proposed answer. Say which to change.
+
+| Question | Proposal |
+|---|---|
+| What ends a session? | Win by clearing every outpost; lose if the headquarters is destroyed; no time limit |
+| Out of fuel | Crawl slowly, not stop, so a mistake is recoverable |
+| New units | Only the mobile command post and the drone launch vehicle |
+| Supply trucks to the front | Later: units resupply at depots first. DESIGN.md has both |
+| Hiding unseen enemies | Hide the units; no dark shroud over the terrain |
+| Enemy drones | None this phase, so no counter-drone units are needed yet |
+| Raid behavior | Plain C# in the simulation. DESIGN.md lists LimboAI for this, but it is a Godot add-on and the simulation runs without Godot |
+
+## Technical notes
+
+- Destroyed units need removal from the unit array and its id lookup; nothing removes units today.
+- Health, fuel, ammunition and targets join the `Unit` struct, and the save version goes up.
+  Old saves will not load.
+- Target searches use the existing spatial hash. A tick averages 1.8 ms with 1,000 units now.
+- Owner checks that assume the player (`TickTruck`, road payment, starting buildings) need to
+  handle enemy property.

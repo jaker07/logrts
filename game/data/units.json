@@ -1,10 +1,10 @@
 [
   { "id": "cargo_truck", "name": "Cargo truck", "role": "logistics", "size": [3.4, 3.6, 10.5], "speed": 16, "offRoadFactor": 0.6, "accel": 5, "turnRate": 2.6, "cargo": 20,
-    "drive": { "type": "diesel", "supply": "fuel", "capacity": 40, "perKm": 1.0 }, "buildSeconds": 12, "cost": { "steel": 8, "parts": 8 } },
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 1.0, "idlePerMinute": 0.2 }, "buildSeconds": 12, "cost": { "steel": 8, "parts": 8 } },
   { "id": "recon_vehicle", "name": "Recon vehicle", "role": "combat", "size": [3.6, 3.2, 8.5], "speed": 17, "offRoadFactor": 0.75, "accel": 6, "turnRate": 2.6,
-    "drive": { "type": "diesel", "supply": "fuel", "capacity": 40, "perKm": 1.2 }, "buildSeconds": 15, "cost": { "steel": 10, "parts": 10, "electronics": 3 } },
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 12, "perKm": 2.5, "idlePerMinute": 0.2 }, "buildSeconds": 15, "cost": { "steel": 10, "parts": 10, "electronics": 3 } },
   { "id": "armed_robot", "name": "Armed robot", "role": "combat", "size": [2.4, 1.9, 4.2], "speed": 9, "offRoadFactor": 0.9, "accel": 6, "turnRate": 3.5,
-    "drive": { "type": "diesel", "supply": "fuel", "capacity": 15, "perKm": 0.4 }, "buildSeconds": 12, "cost": { "steel": 5, "parts": 6, "electronics": 8 } },
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 6, "perKm": 2.0, "idlePerMinute": 0.1 }, "buildSeconds": 12, "cost": { "steel": 5, "parts": 6, "electronics": 8 } },
   { "id": "main_battle_tank", "name": "Main battle tank", "role": "combat", "size": [4.8, 3.2, 10.0], "speed": 11, "offRoadFactor": 0.85, "accel": 3.5, "turnRate": 1.6,
-    "drive": { "type": "diesel", "supply": "fuel", "capacity": 80, "perKm": 4.0 }, "buildSeconds": 35, "cost": { "steel": 40, "parts": 20, "electronics": 8 } }
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 24, "perKm": 8.0, "idlePerMinute": 0.5 }, "buildSeconds": 35, "cost": { "steel": 40, "parts": 20, "electronics": 8 } }
 ]

@@ -31,6 +31,14 @@ public partial class PlayerInput : Node3D
     readonly MeshInstance3D _ghost = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D _ghostMaterial = new() { Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
     InstanceBatch _roadPreview = null!;
+    // The outline of a hub's reach: who it serves, and where vehicles refuel.
+    readonly MeshInstance3D _range = new() { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    readonly StandardMaterial3D _rangeMaterial = new()
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        AlbedoColor = new Color(0.65f, 0.85f, 1, 0.55f), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+    };
+    (Vec2 Center, float Radius) _rangeShown;
 
     public PlayerInput() { }
 
@@ -39,6 +47,7 @@ public partial class PlayerInput : Node3D
         _main = main; _sim = sim; _rig = rig;
         _ghost.MaterialOverride = _ghostMaterial;
         AddChild(_ghost);
+        AddChild(_range);
         _roadPreview = new InstanceBatch(new MeshBuilder().Box(0, 0.2f, 0, 7, 0.3f, 7, Palette.Hazard).Build(Models.Instanced), sim.Map.WorldSize, shadows: false);
         AddChild(_roadPreview);
     }
@@ -212,6 +221,7 @@ public partial class PlayerInput : Node3D
     {
         var mouse = GetViewport().GetMousePosition();
         DragBox = _pressed && Tool == Tool.None && IsDrag(mouse) ? BoxTo(mouse) : null;
+        UpdateRange(mouse);
 
         if (Tool == Tool.None || _rig.MapPoint(mouse) is not { } p) return;
         switch (Tool)
@@ -229,6 +239,45 @@ public partial class PlayerInput : Node3D
             case Tool.RouteTo: Hint = "Convoy route: click where the goods go"; break;
             case Tool.Demolish: Hint = "Click a building to demolish it"; break;
         }
+    }
+
+    /// <summary>Shows the reach of the hub being placed, or else of the selected one.</summary>
+    void UpdateRange(Vector2 mouse)
+    {
+        (Vec2 Center, float Radius) wanted = default;
+        if (Tool == Tool.Build && _sim.Data.Buildings[BuildType].Hub != null && _rig.MapPoint(mouse) is { } p)
+        {
+            var (x, z) = Footprint(p);
+            var size = _sim.Data.Buildings[BuildType].Size;
+            wanted = (new Vec2(x + size[0] * 0.5f, z + size[1] * 0.5f) * MapState.CellSize, _sim.Stats.Buildings[BuildType].HubRadius);
+        }
+        else if (SelectedBuilding is { } b && _sim.Def(b).Hub != null) wanted = (b.Center, _sim.Stats.Buildings[b.Type].HubRadius);
+
+        _range.Visible = wanted.Radius > 0;
+        if (!_range.Visible || wanted == _rangeShown) return;
+        _rangeShown = wanted;
+        _range.Mesh = RangeMesh(wanted.Center, wanted.Radius);
+    }
+
+    /// <summary>A thin band following the ground.</summary>
+    ArrayMesh RangeMesh(Vec2 center, float radius)
+    {
+        const int sides = 160;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        Vector3 At(int k, float r)
+        {
+            float a = Mathf.Tau * k / sides;
+            var at = UnitsView.Ground(_sim.Map, center + new Vec2(Mathf.Cos(a), Mathf.Sin(a)) * r);
+            at.Y = Mathf.Max(at.Y, MapState.WaterLevel) + 0.8f;
+            return at;
+        }
+        for (int i = 0; i < sides; i++)
+            foreach (var v in new[] { At(i, radius - 1.5f), At(i, radius), At(i + 1, radius), At(i, radius - 1.5f), At(i + 1, radius), At(i + 1, radius - 1.5f) })
+                st.AddVertex(v);
+        var mesh = st.Commit();
+        mesh.SurfaceSetMaterial(0, _rangeMaterial);
+        return mesh;
     }
 
     void PreviewRoad(int cell)

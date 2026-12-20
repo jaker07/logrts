@@ -43,6 +43,13 @@ public sealed class StressDriver
         var hq = _sim.Hubs.First(h => _sim.Def(h).Id == "headquarters");
         for (int g = 0; g < hq.Stock.Length; g++) hq.Stock[g] = MathF.Min(hq.Stock[g], hq.Capacity * 0.5f);
 
+        // Tanks are kept full: a crawling army would be an easier load than a fighting one.
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            u.Fuel = _sim.Stats.Units[u.Type].FuelCapacity;
+        }
+
         // Orders are staggered so groups don't all ask for a path at once, as with real play.
         for (int i = 0; i < _groups.Count; i++)
         {
