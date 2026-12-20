@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework Condition="'$(SimTfm)' != ''">$(SimTfm)</TargetFramework>
+    <TargetFramework Condition="'$(SimTfm)' == ''">net10.0</TargetFramework>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LogRts.Sim/LogRts.Sim.csproj" />
+  </ItemGroup>
+</Project>

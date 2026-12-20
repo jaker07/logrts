@@ -1,0 +1,89 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using LogRts.Sim;
+
+namespace LogRts.Game;
+
+/// <summary>Draws all units, blending between the last two simulation ticks.</summary>
+public partial class UnitsView : Node3D
+{
+    BattleSim _sim = null!;
+    InstanceBatch[] _types = null!;
+    InstanceBatch _cargo = null!, _rings = null!;
+    Color[] _goodColors = null!;
+    readonly Color _player = Palette.Player.SrgbToLinear(), _enemy = Palette.Enemy.SrgbToLinear();
+
+    public UnitsView() { }
+
+    public UnitsView(BattleSim sim)
+    {
+        _sim = sim;
+        _types = sim.Data.Units.Select(d => Batch(Models.Unit(d), true)).ToArray();
+        _goodColors = sim.Data.Goods.Select(g => Palette.Linear(g.Color)).ToArray();
+        // The crate takes its color from the instance, through the same channel as team colors.
+        _cargo = Batch(new MeshBuilder().Box(0, 1.65f, 1.5f, 2.9f, 1.9f, 3.2f, "#808080", 1).Box(0, 1.65f, 4.0f, 2.9f, 1.4f, 1.5f, "#808080", 1).Build(Models.Instanced), true);
+        _rings = Batch(RingMesh(), false);
+    }
+
+    InstanceBatch Batch(Mesh mesh, bool shadows)
+    {
+        var b = new InstanceBatch(mesh, _sim.Map.WorldSize, shadows);
+        AddChild(b);
+        return b;
+    }
+
+    static ArrayMesh RingMesh()
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        const int sides = 28;
+        for (int i = 0; i < sides; i++)
+        {
+            Vector3 At(int k, float r) => new(Mathf.Cos(Mathf.Tau * k / sides) * r, 0, Mathf.Sin(Mathf.Tau * k / sides) * r);
+            foreach (var v in new[] { At(i, 0.86f), At(i, 1), At(i + 1, 1), At(i, 0.86f), At(i + 1, 1), At(i + 1, 0.86f) }) st.AddVertex(v);
+        }
+        var mesh = st.Commit();
+        mesh.SurfaceSetMaterial(0, new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.85f, 0.95f, 1), CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        });
+        return mesh;
+    }
+
+    public static Vector3 Ground(MapState map, System.Numerics.Vector2 p) => new(p.X, map.HeightAt(p), p.Y);
+
+    public System.Numerics.Vector2 DrawnPosition(int index, float blend) =>
+        System.Numerics.Vector2.Lerp(_sim.State.Units[index].PrevPos, _sim.State.Units[index].Pos, blend);
+
+    public void Draw(float blend, HashSet<int> selected)
+    {
+        foreach (var t in _types) t.Begin();
+        _cargo.Begin();
+        _rings.Begin();
+        var map = _sim.Map;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (u.Mode == UnitMode.Docked) continue;
+            var p = System.Numerics.Vector2.Lerp(u.PrevPos, u.Pos, blend);
+            float turn = u.Heading - u.PrevHeading;
+            if (turn > MathF.PI) turn -= MathF.Tau; else if (turn < -MathF.PI) turn += MathF.Tau;
+            float heading = u.PrevHeading + turn * blend;
+            var at = Ground(map, p);
+            // Tilt with the ground.
+            float hx = map.HeightAt(p + new System.Numerics.Vector2(3, 0)), hz = map.HeightAt(p + new System.Numerics.Vector2(0, 3));
+            var up = new Vector3(at.Y - hx, 3, at.Y - hz).Normalized();
+            var forward = new Vector3(-Mathf.Sin(heading), 0, -Mathf.Cos(heading));
+            var right = forward.Cross(up).Normalized();
+            var basis = new Basis(right, up, right.Cross(up));
+            _types[u.Type].Add(basis, at, u.Owner == Owners.Enemy ? _enemy : _player);
+            if (u.Cargo > 0) _cargo.Add(basis, at, _goodColors[u.CargoGood]);
+            if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
+        }
+        foreach (var t in _types) t.End();
+        _cargo.End();
+        _rings.End();
+    }
+}

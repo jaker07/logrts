@@ -1,0 +1,14 @@
+[
+  { "id": "crude_oil",     "name": "Crude oil",     "color": "#3B2F2A" },
+  { "id": "fuel",          "name": "Fuel",          "color": "#F2A93B" },
+  { "id": "chemicals",     "name": "Chemicals",     "color": "#9ACD32" },
+  { "id": "iron_ore",      "name": "Iron ore",      "color": "#9C5B3C" },
+  { "id": "steel",         "name": "Steel",         "color": "#9FB3C8" },
+  { "id": "parts",         "name": "Parts",         "color": "#B08D57" },
+  { "id": "copper",        "name": "Copper",        "color": "#C97B4A" },
+  { "id": "rare_earths",   "name": "Rare earths",   "color": "#D4A5A5" },
+  { "id": "electronics",   "name": "Electronics",   "color": "#22B8B0" },
+  { "id": "explosives",    "name": "Explosives",    "color": "#E86A33" },
+  { "id": "ammunition",    "name": "Ammunition",    "color": "#7A7A3A" },
+  { "id": "strike_drones", "name": "Strike drones", "color": "#4A5560" }
+]

@@ -1,0 +1,301 @@
+using System.Numerics;
+
+namespace LogRts.Sim;
+
+/// <summary>
+/// The real-time battle simulation. Runs at a fixed tick, knows nothing about Godot, and is the source of truth:
+/// the view only reads <see cref="State"/> and calls the order methods, which return an error text or null.
+/// </summary>
+public sealed partial class BattleSim
+{
+    public const float TickSeconds = 0.1f;
+
+    public readonly GameData Data;
+    public readonly ResolvedStats Stats;
+    public readonly BattleState State;
+    public MapState Map => State.Map;
+
+    /// <summary>Bumped when buildings are added, removed or finished.</summary>
+    public int BuildingsVersion { get; private set; }
+    public int RoadQueueVersion { get; private set; }
+
+    readonly Dictionary<int, Building> _buildingById = new();
+    readonly Dictionary<int, int> _unitIndex = new();
+    readonly List<Building> _hubs = new();
+    readonly GridSearch _search = new();
+    readonly float[] _roadCost;
+    readonly (Building Entry, int Good, float PerTick)[] _supply;
+
+    /// <summary>Wraps an existing state (a loaded save, or one just made by <see cref="New"/>).</summary>
+    public BattleSim(GameData data, BattleState state)
+    {
+        Data = data;
+        State = state;
+        Stats = new ResolvedStats(data, state.Setup.Tech);
+        _roadCost = data.Amounts(data.Rules.Road.Cost);
+        Map.RebuildCosts();
+        foreach (var b in state.Buildings) _buildingById[b.Id] = b;
+        for (int i = 0; i < state.UnitCount; i++) _unitIndex[state.Units[i].Id] = i;
+        InitMovement();
+        RefreshNetworks();
+        _supply = state.Setup.StrategicSupply.Select(s => (
+            state.Buildings.Find(b => b.EntryPoint == s.EntryPoint) ?? throw new InvalidDataException($"Strategic supply: unknown entry point '{s.EntryPoint}'"),
+            data.Good(s.Good), s.PerMinute / 60 * TickSeconds)).ToArray();
+    }
+
+    /// <summary>Starts a battle from a battle setup.</summary>
+    public static BattleSim New(GameData data, BattleSetup setup)
+    {
+        var map = MapGenerator.Generate(setup.Region, data);
+        var state = new BattleState { Setup = setup, Map = map, Rng = new Rng((ulong)setup.Region.Seed) };
+
+        int AddStarting(string type, int cx, int cz, string? entry)
+        {
+            var def = data.Buildings[data.Building(type)];
+            var b = new Building
+            {
+                Id = state.NextId++, Type = data.Building(type), Owner = Owners.Player,
+                X = cx - def.Size[0] / 2, Z = cz - def.Size[1] / 2, W = def.Size[0], H = def.Size[1],
+                Paid = true, Complete = true, Progress = 1, Stock = new float[data.Goods.Count], EntryPoint = entry,
+            };
+            map.Level(b.X, b.Z, b.W, b.H);
+            for (int z = b.Z; z < b.Z + b.H; z++)
+                for (int x = b.X; x < b.X + b.W; x++) map.Occupant[map.Index(x, z)] = b.Id;
+            state.Buildings.Add(b);
+            return b.Id;
+        }
+
+        int hq = AddStarting("headquarters", map.StartX, map.StartZ, null);
+        state.Buildings[^1].Stock = data.Amounts(setup.StartingGoods);
+        foreach (var e in map.EntryPoints) AddStarting("entry_point", e.X, e.Z, e.Id);
+
+        var sim = new BattleSim(data, state);
+        foreach (int owner in setup.Forces.Select(f => f.Owner).Distinct())
+        {
+            var center = map.Center(owner == Owners.Player ? map.Index(map.StartX, map.StartZ) : map.Index(map.EnemyX, map.EnemyZ));
+            var spots = sim.SpawnSpots(center, 48, 11).GetEnumerator();
+            foreach (var f in setup.Forces.Where(f => f.Owner == owner))
+            {
+                int type = data.Unit(f.Unit);
+                for (int i = 0; i < f.Count; i++)
+                {
+                    if (sim.Stats.Units[type].IsTruck && owner == Owners.Player) { sim.AddDockedTruck(type, owner, sim._buildingById[hq]); continue; }
+                    if (!spots.MoveNext()) throw new InvalidDataException("No room on the map for all starting forces");
+                    sim.AddUnit(type, owner, spots.Current, 0);
+                }
+            }
+        }
+        return sim;
+    }
+
+    public void Tick()
+    {
+        TickSupply();
+        TickConstruction();
+        TickRoads();
+        TickEconomy();
+        TickConvoys();
+        TickMovement();
+        State.Tick++;
+    }
+
+    // ---- Lookup ----
+
+    public Building? FindBuilding(int id) => _buildingById.GetValueOrDefault(id);
+    public int UnitIndex(int id) => _unitIndex.TryGetValue(id, out int i) ? i : -1;
+    public BuildingDef Def(Building b) => Data.Buildings[b.Type];
+    public IReadOnlyList<Building> Hubs => _hubs;
+
+    // ---- Units ----
+
+    /// <summary>Open spots around a point, nearest first, at least <paramref name="clear"/> meters away from it.</summary>
+    IEnumerable<Vector2> SpawnSpots(Vector2 center, float clear, float spacing)
+    {
+        const int reach = 60;
+        return from z in Enumerable.Range(-reach, 2 * reach + 1)
+               from x in Enumerable.Range(-reach, 2 * reach + 1)
+               let offset = new Vector2(x, z) * spacing
+               where offset.Length() >= clear
+               orderby offset.LengthSquared()
+               let p = center + offset
+               where Map.PassableAt(p) && Map.RoadCells[Map.CellAt(p)] == 0
+               select p;
+    }
+
+    public int AddUnit(int type, int owner, Vector2 pos, float heading)
+    {
+        if (State.UnitCount == State.Units.Length)
+        {
+            var bigger = new Unit[Math.Max(64, State.Units.Length * 2)];
+            Array.Copy(State.Units, bigger, State.UnitCount);
+            State.Units = bigger;
+        }
+        int i = State.UnitCount++;
+        State.Units[i] = new Unit
+        {
+            Id = State.NextId++, Type = type, Owner = owner, Pos = pos, PrevPos = pos, Heading = heading, PrevHeading = heading, CargoGood = -1,
+        };
+        _unitIndex[State.Units[i].Id] = i;
+        return i;
+    }
+
+    void AddDockedTruck(int type, int owner, Building hub)
+    {
+        int i = AddUnit(type, owner, hub.Center, 0);
+        State.Units[i].Mode = UnitMode.Docked;
+        State.Units[i].Dock = hub.Id;
+    }
+
+    // ---- Building and road orders ----
+
+    /// <summary>Why a building can't go here, or null if it can. X and Z are the footprint's lowest corner.</summary>
+    public string? CheckPlacement(int type, int x0, int z0, int owner)
+    {
+        var def = Data.Buildings[type];
+        if (!def.Buildable) return $"{def.Name} can't be built";
+        int w = def.Size[0], h = def.Size[1];
+        if (x0 < 1 || z0 < 1 || x0 + w >= Map.Size || z0 + h >= Map.Size) return "Outside the map";
+
+        string? depositId = def.Recipe == null ? null : Data.Recipe(def.Recipe).Deposit;
+        int wanted = depositId == null ? 0 : Data.Good(depositId) + 1;
+        bool onDeposit = false;
+        float low = float.MaxValue, high = float.MinValue;
+        for (int z = z0; z < z0 + h; z++)
+            for (int x = x0; x < x0 + w; x++)
+            {
+                int i = Map.Index(x, z);
+                if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0) return "Something is in the way";
+                if (Map.RoadCells[i] != 0 || State.RoadQueue.Contains(i)) return "A road is in the way";
+                if (Map.GroundAt(i) is Ground.Water or Ground.Rock) return "Can't build on water or steep ground";
+                if (Map.DepositGood[i] != 0 && Map.DepositGood[i] != wanted) return $"This would cover a {Data.Goods[Map.DepositGood[i] - 1].Name.ToLowerInvariant()} deposit";
+                if (wanted != 0 && Map.DepositGood[i] == wanted && Map.DepositAmount[i] > 0) onDeposit = true;
+                float height = Map.HeightAt(Map.Center(i));
+                low = MathF.Min(low, height); high = MathF.Max(high, height);
+            }
+        if (high - low > 5) return "The ground is too uneven";
+        if (wanted != 0 && !onDeposit) return $"Must be placed on a {Data.Goods[wanted - 1].Name.ToLowerInvariant()} deposit";
+
+        var center = new Vector2((x0 + w * 0.5f) * MapState.CellSize, (z0 + h * 0.5f) * MapState.CellSize);
+        if (def.Hub != null)
+        {
+            foreach (var hub in _hubs)
+                if (hub.Owner == owner && Vector2.Distance(hub.Center, center) < Stats.Buildings[hub.Type].HubRadius + Stats.Buildings[type].HubRadius)
+                    return "Too close to another base or depot";
+        }
+        else if (HubCovering(center, owner) == null) return "Must be near a headquarters or depot";
+        return null;
+    }
+
+    public string? PlaceBuilding(int type, int x0, int z0, int owner)
+    {
+        if (CheckPlacement(type, x0, z0, owner) is { } error) return error;
+        var def = Data.Buildings[type];
+        var b = new Building
+        {
+            Id = State.NextId++, Type = type, Owner = owner, X = x0, Z = z0, W = def.Size[0], H = def.Size[1],
+            Stock = new float[Data.Goods.Count], Status = BuildingStatus.WaitingForMaterials,
+        };
+        State.Buildings.Add(b);
+        _buildingById[b.Id] = b;
+        Map.Level(x0, z0, b.W, b.H);
+        for (int z = z0; z < z0 + b.H; z++)
+            for (int x = x0; x < x0 + b.W; x++)
+            {
+                Map.Occupant[Map.Index(x, z)] = b.Id;
+                Map.RefreshCost(Map.Index(x, z));
+            }
+        RefreshNetworks();
+        return null;
+    }
+
+    public string? Demolish(int id, int owner)
+    {
+        if (FindBuilding(id) is not { } b || b.Owner != owner) return "No such building";
+        if (!Def(b).Buildable) return $"{Def(b).Name} can't be demolished";
+        for (int z = b.Z; z < b.Z + b.H; z++)
+            for (int x = b.X; x < b.X + b.W; x++)
+            {
+                Map.Occupant[Map.Index(x, z)] = 0;
+                Map.RefreshCost(Map.Index(x, z));
+            }
+        State.Buildings.Remove(b);
+        _buildingById.Remove(id);
+        foreach (var r in State.Routes.Where(r => r.From == id || r.To == id).ToList()) DeleteRoute(r.Id, owner);
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Dock != id) continue;
+            // Left standing where the hub was; it will look for another hub by itself.
+            if (u.Mode == UnitMode.Docked) { u.Mode = UnitMode.Idle; u.PrevPos = u.Pos; }
+            u.Dock = 0;
+            u.Path = null;
+            u.Job = TruckJob.None;
+        }
+        RefreshNetworks();
+        return null;
+    }
+
+    float RoadPlanCost(int i)
+    {
+        if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0) return -1;
+        if (Map.RoadCells[i] != 0) return 0.4f;
+        int x = i % Map.Size, z = i / Map.Size;
+        if (x < 1 || z < 1 || x >= Map.Size - 1 || z >= Map.Size - 1) return -1;
+        if (Map.DepositGood[i] != 0) return 4;
+        return Map.GroundAt(i) switch { Ground.Rock => -1, Ground.Water => 4, Ground.Forest => 1.4f, _ => 1 };
+    }
+
+    /// <summary>The route a road between two cells would take, or null if there is none.</summary>
+    public int[]? PlanRoad(int from, int to) =>
+        RoadPlanCost(from) < 0 || RoadPlanCost(to) < 0 ? null : _search.Find(Map.Size, new[] { from }, new[] { to }, RoadPlanCost, diagonals: false);
+
+    float RoadCellCostFactor(int cell) => Map.GroundAt(cell) == Ground.Water ? Data.Rules.Road.BridgeCostMultiplier : 1;
+
+    /// <summary>Goods needed for the cells of a planned road that aren't road yet.</summary>
+    public float[] RoadCost(int[] cells)
+    {
+        float factor = cells.Where(c => Map.RoadCells[c] == 0).Sum(RoadCellCostFactor);
+        return _roadCost.Select(a => a * factor).ToArray();
+    }
+
+    public string? BuildRoad(int from, int to)
+    {
+        if (PlanRoad(from, to) is not { } path) return "No way to build a road there";
+        var queued = State.RoadQueue.ToHashSet();
+        State.RoadQueue.AddRange(path.Where(c => Map.RoadCells[c] == 0 && !queued.Contains(c)));
+        RoadQueueVersion++;
+        return null;
+    }
+
+    public void CancelRoads()
+    {
+        State.RoadQueue.Clear();
+        State.RoadProgress = 0;
+        RoadQueueVersion++;
+    }
+
+    void TickRoads()
+    {
+        var queue = State.RoadQueue;
+        if (queue.Count == 0) { State.RoadProgress = 0; State.RoadStalled = false; return; }
+        State.RoadProgress += Data.Rules.Road.CellsPerSecond * TickSeconds;
+        int done = 0;
+        State.RoadStalled = false;
+        while (State.RoadProgress >= 1 && done < queue.Count)
+        {
+            int cell = queue[done];
+            // Already road, or something was built on it since: nothing to do.
+            if (Map.RoadCells[cell] == 0 && Map.Occupant[cell] == 0)
+            {
+                float factor = RoadCellCostFactor(cell);
+                if (!PayFromNearestHub(Map.Center(cell), Owners.Player, _roadCost, factor)) { State.RoadStalled = true; State.RoadProgress = 1; break; }
+                Map.SetRoad(cell, RoadKind.Built);
+            }
+            State.RoadProgress -= 1;
+            done++;
+        }
+        if (done == 0) return;
+        queue.RemoveRange(0, done);
+        RoadQueueVersion++;
+    }
+}

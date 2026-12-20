@@ -1,0 +1,392 @@
+namespace LogRts.Sim;
+
+/// <summary>Builds a battle map from region data. The same region and seed always give the same map.</summary>
+public static class MapGenerator
+{
+    public static MapState Generate(RegionSpec region, GameData data)
+    {
+        if (region.Terrain != "industrial_mixed") throw new InvalidDataException($"Unknown terrain type '{region.Terrain}'");
+        if (region.Size < 128 || region.Size % 32 != 0) throw new InvalidDataException("Map size must be a multiple of 32, at least 128");
+        return new Builder(region, data).Run();
+    }
+
+    sealed class Builder
+    {
+        readonly RegionSpec _r;
+        readonly GameData _data;
+        readonly MapState _m;
+        readonly Rng _rng;
+        readonly int _n, _w;
+        readonly bool[] _reserved; // flattened sites, kept free of forest
+        readonly List<(int X, int Z, int R)> _towns = new();
+        readonly List<(int X, int Z)> _deposits = new();
+        readonly GridSearch _search = new();
+
+        public Builder(RegionSpec r, GameData data)
+        {
+            _r = r; _data = data;
+            _n = r.Size; _w = _n + 1;
+            _m = new MapState(_n);
+            _rng = new Rng((ulong)r.Seed * 7919 + 13);
+            _reserved = new bool[_n * _n];
+        }
+
+        public MapState Run()
+        {
+            ShapeTerrain();
+            CarveRiver();
+            PickStarts();
+            PlaceEntryPoints();
+            PlaceTowns();
+            PlaceDeposits();
+            ClassifyGround();
+            BuildTownsAndIndustry();
+            _m.RebuildCosts();
+            ConnectRoads();
+            EnsureReachable();
+            _m.RebuildCosts();
+            return _m;
+        }
+
+        // ---- Terrain ----
+
+        void ShapeTerrain()
+        {
+            for (int z = 0; z < _w; z++)
+                for (int x = 0; x < _w; x++)
+                {
+                    float plain = 3 + Noise.Fbm(x / 40f, z / 40f, _r.Seed, 4) * 7;
+                    float hillMask = Noise.Fbm(x / 70f, z / 70f, _r.Seed + 500, 3);
+                    float hill = Smooth(0.62f - 0.12f * _r.Hilliness, 0.80f, hillMask) * (18 + 30 * _r.Hilliness)
+                        * (0.6f + 0.8f * Noise.Fbm(x / 14f, z / 14f, _r.Seed + 900, 3));
+                    float lake = Smooth(0.30f + 0.06f * _r.Water, 0.22f, Noise.Fbm(x / 55f, z / 55f, _r.Seed + 1300, 2));
+                    _m.Heights[z * _w + x] = (plain + hill) * (1 - lake) - 4 * lake;
+                }
+        }
+
+        void CarveRiver()
+        {
+            if (_r.Water < 0.2f) return;
+            bool vertical = _rng.Chance(0.5f);
+            float middle = _n * _rng.Range(0.42f, 0.58f), width = 2.2f + 2.5f * _r.Water;
+            int phase = _rng.Int(0, 1000);
+            for (int t = 0; t < _w; t++)
+            {
+                float c = middle + (Noise.Fbm(t / 45f, phase, _r.Seed + 77, 3) - 0.5f) * _n * 0.4f;
+                for (int s = Math.Max(0, (int)c - 18); s <= Math.Min(_n, (int)c + 18); s++)
+                {
+                    float d = MathF.Abs(s - c);
+                    int v = vertical ? t * _w + s : s * _w + t;
+                    // Banks slope down over several cells so shores stay drivable.
+                    float bed = d < width ? -3 : -3 + (d - width) * 1.6f;
+                    _m.Heights[v] = MathF.Min(_m.Heights[v], bed);
+                }
+            }
+        }
+
+        /// <summary>Smoothstep from 0 at <paramref name="a"/> to 1 at <paramref name="b"/> (b may be below a).</summary>
+        static float Smooth(float a, float b, float v)
+        {
+            float t = Math.Clamp((v - a) / (b - a), 0, 1);
+            return t * t * (3 - 2 * t);
+        }
+
+        // ---- Sites ----
+
+        /// <summary>Height range around a cell plus a penalty for water; lower is a better site.</summary>
+        float SiteScore(int cx, int cz, int radius)
+        {
+            float min = float.MaxValue, max = float.MinValue;
+            int wet = 0, count = 0;
+            for (int z = cz - radius; z <= cz + radius; z += 2)
+                for (int x = cx - radius; x <= cx + radius; x += 2)
+                {
+                    if (x < 0 || z < 0 || x > _n || z > _n) return float.MaxValue;
+                    float h = _m.Heights[z * _w + x];
+                    min = MathF.Min(min, h); max = MathF.Max(max, h);
+                    if (h < 1) wet++;
+                    count++;
+                }
+            return max - min + 60f * wet / count;
+        }
+
+        (int X, int Z)? BestSite(int x0, int z0, int x1, int z1, int radius, Func<int, int, bool>? allowed = null, int tries = 60)
+        {
+            (int, int)? best = null;
+            float bestScore = float.MaxValue;
+            for (int i = 0; i < tries; i++)
+            {
+                int x = _rng.Int(x0, x1), z = _rng.Int(z0, z1);
+                if (allowed != null && !allowed(x, z)) continue;
+                float s = SiteScore(x, z, radius);
+                if (s < bestScore) { bestScore = s; best = (x, z); }
+            }
+            return best;
+        }
+
+        void Flatten(int cx, int cz, int radius, float strength = 1)
+        {
+            float sum = 0; int count = 0;
+            for (int z = Math.Max(0, cz - radius); z <= Math.Min(_n, cz + radius); z++)
+                for (int x = Math.Max(0, cx - radius); x <= Math.Min(_n, cx + radius); x++) { sum += _m.Heights[z * _w + x]; count++; }
+            float level = MathF.Max(sum / count, 3);
+            int outer = radius + 8;
+            for (int z = Math.Max(0, cz - outer); z <= Math.Min(_n, cz + outer); z++)
+                for (int x = Math.Max(0, cx - outer); x <= Math.Min(_n, cx + outer); x++)
+                {
+                    float d = MathF.Sqrt((x - cx) * (x - cx) + (z - cz) * (z - cz));
+                    float t = (1 - Smooth(radius, outer, d)) * strength;
+                    ref float h = ref _m.Heights[z * _w + x];
+                    h += (level - h) * t;
+                }
+            for (int z = Math.Max(0, cz - radius); z < Math.Min(_n, cz + radius); z++)
+                for (int x = Math.Max(0, cx - radius); x < Math.Min(_n, cx + radius); x++)
+                    if (!Far(x, z, cx, cz, radius)) _reserved[_m.Index(x, z)] = true;
+        }
+
+        void PickStarts()
+        {
+            int a = _n / 6, b = _n / 3;
+            (_m.StartX, _m.StartZ) = BestSite(a, _n - b, b, _n - a, 16)!.Value;
+            Flatten(_m.StartX, _m.StartZ, 18);
+            (_m.EnemyX, _m.EnemyZ) = BestSite(_n - b, a, _n - a, b, 14)!.Value;
+            Flatten(_m.EnemyX, _m.EnemyZ, 14);
+        }
+
+        void PlaceEntryPoints()
+        {
+            foreach (var e in _r.EntryPoints)
+            {
+                const int margin = 6;
+                int lo = _n / 8, hi = _n - _n / 8;
+                var (x, z) = (e.Edge switch
+                {
+                    "west" => BestSite(margin, lo, margin + 4, hi, 5),
+                    "east" => BestSite(_n - margin - 4, lo, _n - margin, hi, 5),
+                    "north" => BestSite(lo, margin, hi, margin + 4, 5),
+                    "south" => BestSite(lo, _n - margin - 4, hi, _n - margin, 5),
+                    _ => throw new InvalidDataException($"Entry point '{e.Id}': unknown edge '{e.Edge}'"),
+                })!.Value;
+                Flatten(x, z, 5);
+                _m.EntryPoints.Add(new EntryPointState { Id = e.Id, Kind = e.Kind, X = x, Z = z });
+            }
+        }
+
+        static bool Far(int x, int z, int x2, int z2, int d) => (x - x2) * (x - x2) + (z - z2) * (z - z2) >= d * d;
+
+        void PlaceTowns()
+        {
+            int count = 2 + (int)MathF.Round(_r.Urbanization * 4);
+            for (int i = 0; i < count; i++)
+            {
+                int radius = _rng.Int(8, 11 + (int)(_r.Urbanization * 6));
+                var site = BestSite(24, 24, _n - 24, _n - 24, radius, (x, z) =>
+                    Far(x, z, _m.StartX, _m.StartZ, 40) && Far(x, z, _m.EnemyX, _m.EnemyZ, 34)
+                    && _m.EntryPoints.All(e => Far(x, z, e.X, e.Z, 26)) && _towns.All(t => Far(x, z, t.X, t.Z, 44)));
+                if (site is not { } s) continue;
+                Flatten(s.X, s.Z, radius, 0.85f);
+                _towns.Add((s.X, s.Z, radius));
+            }
+        }
+
+        void PlaceDeposits()
+        {
+            for (int i = 0; i < _r.Deposits.Count; i++)
+            {
+                var spec = _r.Deposits[i];
+                int good = _data.Good(spec.Good);
+                // The first two are inside the headquarters' reach so the economy can begin; the rest need depots and convoys.
+                bool near = i < 2;
+                int min = near ? 8 : 26, max = near ? 13 : i < 4 ? 80 : _n;
+                var site = BestSite(Math.Max(10, _m.StartX - max), Math.Max(10, _m.StartZ - max),
+                    Math.Min(_n - 10, _m.StartX + max), Math.Min(_n - 10, _m.StartZ + max), 4, (x, z) =>
+                        Far(x, z, _m.StartX, _m.StartZ, min) && !Far(x, z, _m.StartX, _m.StartZ, max)
+                        && Far(x, z, _m.EnemyX, _m.EnemyZ, 22)
+                        && _m.EntryPoints.All(e => Far(x, z, e.X, e.Z, 12))
+                        && _towns.All(t => Far(x, z, t.X, t.Z, t.R + 7))
+                        && _deposits.All(d => Far(x, z, d.X, d.Z, near ? 12 : 22)), 600);
+                if (site is not { } s) throw new InvalidDataException($"Seed {_r.Seed}: no room for deposit {i} ({spec.Good})");
+                if (!near) Flatten(s.X, s.Z, 4);
+                _deposits.Add((s.X, s.Z));
+                var cells = new List<int>();
+                for (int z = s.Z - 4; z <= s.Z + 4; z++)
+                    for (int x = s.X - 4; x <= s.X + 4; x++)
+                    {
+                        float d = MathF.Sqrt((x - s.X) * (x - s.X) + (z - s.Z) * (z - s.Z));
+                        if (d <= 2.6f + 1.4f * Noise.Fbm(x / 2f, z / 2f, _r.Seed + i, 1)) cells.Add(_m.Index(x, z));
+                    }
+                foreach (int c in cells)
+                {
+                    _m.DepositGood[c] = (byte)(good + 1);
+                    _m.DepositAmount[c] = spec.Amount / cells.Count;
+                }
+            }
+        }
+
+        // ---- Ground and structures ----
+
+        void ClassifyGround()
+        {
+            for (int z = 0; z < _n; z++)
+                for (int x = 0; x < _n; x++)
+                {
+                    int i = _m.Index(x, z);
+                    float h = _m.HeightAt(_m.Center(i));
+                    float dry = Noise.Fbm(x / 22f, z / 22f, _r.Seed + 2100, 3);
+                    float wood = Noise.Fbm(x / 16f, z / 16f, _r.Seed + 2500, 3);
+                    Ground g;
+                    if (h < MapState.WaterLevel - 0.2f) g = Ground.Water;
+                    else if (_m.Steepness(x, z) > 5.5f) g = Ground.Rock;
+                    else if (_m.DepositGood[i] != 0) g = Ground.Dirt;
+                    else if (wood > 0.63f && !_reserved[i] && h > 1.5f) g = Ground.Forest;
+                    else if (h < 1.2f) g = Ground.Dirt;
+                    else g = dry > 0.52f ? Ground.DryGrass : Ground.Grass;
+                    _m.GroundCells[i] = (byte)g;
+                }
+        }
+
+        void AddNeutral(string kind, int x0, int z0, int w, int h, float height, bool blocks = true)
+        {
+            for (int z = z0; z < z0 + h; z++)
+                for (int x = x0; x < x0 + w; x++)
+                {
+                    if (!_m.InBounds(x, z)) return;
+                    int i = _m.Index(x, z);
+                    if (_m.Blocked[i] != 0 || _m.RoadCells[i] != 0 || _m.DepositGood[i] != 0 || _m.GroundAt(i) is Ground.Water or Ground.Rock) return;
+                }
+            if (blocks)
+                for (int z = z0; z < z0 + h; z++)
+                    for (int x = x0; x < x0 + w; x++) _m.Blocked[_m.Index(x, z)] = 1;
+            _m.Neutrals.Add(new NeutralStructure { Kind = kind, X = x0, Z = z0, W = w, H = h, Height = height });
+        }
+
+        void BuildTownsAndIndustry()
+        {
+            const int block = 5;
+            for (int t = 0; t < _towns.Count; t++)
+            {
+                var (cx, cz, r) = _towns[t];
+                bool industrial = t == 0;
+                for (int z = cz - r; z <= cz + r; z++)
+                    for (int x = cx - r; x <= cx + r; x++)
+                    {
+                        if (!_m.InBounds(x, z) || Far(x, z, cx, cz, r)) continue;
+                        int i = _m.Index(x, z);
+                        if (_m.GroundAt(i) is Ground.Water or Ground.Rock || _m.DepositGood[i] != 0) continue;
+                        _m.GroundCells[i] = (byte)Ground.Urban;
+                        if ((x - cx) % block == 0 || (z - cz) % block == 0) _m.RoadCells[i] = (byte)RoadKind.Existing;
+                    }
+                // One block at a time, between the streets.
+                int reach = r / block + 1;
+                for (int bz = -reach; bz < reach; bz++)
+                    for (int bx = -reach; bx < reach; bx++)
+                    {
+                        int x0 = cx + bx * block + 1, z0 = cz + bz * block + 1;
+                        if (Far(x0 + 2, z0 + 2, cx, cz, r - 1)) continue;
+                        if (industrial || _rng.Chance(0.15f))
+                        {
+                            if (_rng.Chance(0.75f)) AddNeutral("factory", x0, z0, 4, 3, _rng.Range(9, 15));
+                            continue;
+                        }
+                        for (int hz = 0; hz < 4; hz += 2)
+                            for (int hx = 0; hx < 4; hx += 2)
+                                if (_rng.Chance(0.65f)) AddNeutral("house", x0 + hx, z0 + hz, 1, _rng.Chance(0.3f) ? 2 : 1, _rng.Range(5, 12));
+                    }
+                // Rail yard scenery beside the industrial town: parallel tracks, drivable.
+                if (industrial)
+                    for (int k = 0; k < 4; k++)
+                        for (int x = cx - r; x < cx + r; x++) AddNeutral("rail", x, cz + r + 2 + k, 1, 1, 0.4f, blocks: false);
+            }
+        }
+
+        // ---- Roads ----
+
+        float RoadCost(int i)
+        {
+            if (_m.Blocked[i] != 0) return -1;
+            if (_m.RoadCells[i] != 0) return 0.25f;
+            int x = i % _n, z = i / _n;
+            if (x < 2 || z < 2 || x >= _n - 2 || z >= _n - 2) return -1;
+            // Keep the headquarters and entry point sites clear.
+            if (Math.Abs(x - _m.StartX) <= 2 && z >= _m.StartZ - 2 && z < _m.StartZ + 2) return -1;
+            foreach (var e in _m.EntryPoints)
+                if (Math.Abs(x - e.X) <= 1 && Math.Abs(z - e.Z) <= 1) return -1;
+            if (_m.DepositGood[i] != 0) return 12;
+            return _m.GroundAt(i) switch
+            {
+                Ground.Water => 7,
+                Ground.Rock => 14,
+                Ground.Forest => 1.6f,
+                _ => 1 + _m.Steepness(x, z) * 0.25f,
+            };
+        }
+
+        void LayRoad(int from, ICollection<int> goals)
+        {
+            var path = _search.Find(_n, new[] { from }, goals, RoadCost, diagonals: false);
+            if (path == null) return;
+            foreach (int c in path)
+                if (_m.RoadCells[c] == 0) _m.SetRoad(c, RoadKind.Existing);
+            GradeRoad(path);
+        }
+
+        /// <summary>Smooths heights along a new road so it doesn't roll over every bump.</summary>
+        void GradeRoad(int[] path)
+        {
+            for (int pass = 0; pass < 3; pass++)
+                foreach (int c in path)
+                {
+                    int x = c % _n, z = c / _n;
+                    if (x < 1 || z < 1 || x >= _n - 1 || z >= _n - 1) continue;
+                    for (int v = 0; v < 4; v++)
+                    {
+                        int i = (z + v / 2) * _w + x + v % 2;
+                        float avg = (_m.Heights[i - 1] + _m.Heights[i + 1] + _m.Heights[i - _w] + _m.Heights[i + _w]) * 0.25f;
+                        float h = _m.Heights[i] * 0.5f + avg * 0.5f;
+                        _m.Heights[i] = _m.GroundAt(c) == Ground.Water ? MathF.Max(h, MapState.WaterLevel + 1.2f) : h;
+                    }
+                }
+        }
+
+        int RoadStart => _m.Index(_m.StartX, _m.StartZ + 2); // just outside the headquarters footprint
+
+        void ConnectRoads()
+        {
+            _m.SetRoad(RoadStart, RoadKind.Existing);
+            // Always join to the part of the network that already reaches the base.
+            foreach (var e in _m.EntryPoints) LayRoad(_m.Index(e.X, e.Z + 2), Connected(RoadStart));
+            foreach (var t in _towns) LayRoad(_m.Index(t.X, t.Z), Connected(RoadStart));
+            LayRoad(_m.Index(_m.EnemyX, _m.EnemyZ), Connected(RoadStart));
+        }
+
+        HashSet<int> Connected(int start)
+        {
+            var seen = new HashSet<int> { start };
+            var queue = new Queue<int>(seen);
+            while (queue.TryDequeue(out int c))
+            {
+                int x = c % _n, z = c / _n;
+                for (int k = 0; k < 4; k++)
+                {
+                    int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                    if (!_m.InBounds(nx, nz)) continue;
+                    int i = _m.Index(nx, nz);
+                    if (_m.RoadCells[i] != 0 && seen.Add(i)) queue.Enqueue(i);
+                }
+            }
+            return seen;
+        }
+
+        /// <summary>Every deposit must be drivable from the start; lay a road to any that isn't.</summary>
+        void EnsureReachable()
+        {
+            foreach (var (x, z) in _deposits)
+            {
+                _m.RebuildCosts();
+                var field = new FlowField();
+                field.Build(_m, RoadStart);
+                if (!field.Reaches(_m.Index(x, z))) LayRoad(_m.Index(x, z + 4), Connected(RoadStart));
+            }
+        }
+    }
+}

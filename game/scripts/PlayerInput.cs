@@ -1,0 +1,234 @@
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using LogRts.Sim;
+using Vec2 = System.Numerics.Vector2;
+
+namespace LogRts.Game;
+
+public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish }
+
+/// <summary>Turns mouse and keyboard input into selection and orders, and draws the placement previews.</summary>
+public partial class PlayerInput : Node3D
+{
+    Main _main = null!;
+    BattleSim _sim = null!;
+    CameraRig _rig = null!;
+
+    public readonly HashSet<int> Units = new();
+    public int BuildingId { get; private set; }
+    public Tool Tool { get; private set; }
+    public int BuildType { get; private set; }
+    /// <summary>Why the current tool can't act here, or what it will do.</summary>
+    public string Hint { get; private set; } = "";
+    /// <summary>The selection box on screen while dragging.</summary>
+    public Rect2? DragBox { get; private set; }
+
+    Vector2 _pressedAt;
+    bool _pressed;
+    int _roadFrom = -1, _hoverCell = -1, _routeFrom;
+
+    readonly MeshInstance3D _ghost = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    readonly StandardMaterial3D _ghostMaterial = new() { Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+    InstanceBatch _roadPreview = null!;
+
+    public PlayerInput() { }
+
+    public PlayerInput(Main main, BattleSim sim, CameraRig rig)
+    {
+        _main = main; _sim = sim; _rig = rig;
+        _ghost.MaterialOverride = _ghostMaterial;
+        AddChild(_ghost);
+        _roadPreview = new InstanceBatch(new MeshBuilder().Box(0, 0.2f, 0, 7, 0.3f, 7, Palette.Hazard).Build(Models.Instanced), sim.Map.WorldSize, shadows: false);
+        AddChild(_roadPreview);
+    }
+
+    public Building? SelectedBuilding => _sim.FindBuilding(BuildingId);
+
+    public void SetTool(Tool tool, int buildType = 0)
+    {
+        Tool = tool;
+        BuildType = buildType;
+        _roadFrom = -1;
+        _hoverCell = -1;
+        if (tool == Tool.RouteFrom && SelectedBuilding is { } b && _sim.Def(b).Hub != null) { _routeFrom = b.Id; Tool = Tool.RouteTo; }
+        _ghost.Visible = tool == Tool.Build;
+        if (tool == Tool.Build) _ghost.Mesh = Models.Building(_sim.Data.Buildings[buildType], _sim.Data, Owners.Player);
+        _roadPreview.Begin();
+        _roadPreview.End();
+        Hint = "";
+        _main.Terrain.ShowGrid = tool is Tool.Build or Tool.Road;
+    }
+
+    public void Select(int building)
+    {
+        Units.Clear();
+        BuildingId = building;
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } left)
+        {
+            if (left.Pressed) { _pressed = true; _pressedAt = left.Position; }
+            else if (_pressed) { _pressed = false; Release(left.Position, left.ShiftPressed); }
+        }
+        else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } right) RightClick(right.Position);
+        else if (e is InputEventKey { Pressed: true, Echo: false } key) HandleKey(key);
+    }
+
+    void HandleKey(InputEventKey key)
+    {
+        switch (key.Keycode)
+        {
+            case Key.Escape:
+                if (Tool != Tool.None) SetTool(Tool.None);
+                else if (Units.Count > 0 || BuildingId != 0) Select(0);
+                else _main.Hud.ToggleMenu();
+                break;
+            case Key.R: SetTool(Tool.Road); break;
+            case Key.C: SetTool(Tool.RouteFrom); break;
+            case Key.X: _sim.StopUnits(Units.ToList(), Owners.Player); break;
+            case Key.Delete:
+                if (SelectedBuilding != null && Report(_sim.Demolish(BuildingId, Owners.Player))) Select(0);
+                break;
+        }
+    }
+
+    /// <summary>Shows an order's error, if any. True when the order went through.</summary>
+    bool Report(string? error)
+    {
+        if (error != null) _main.Hud.Message(error);
+        return error == null;
+    }
+
+    bool IsDrag(Vector2 to) => to.DistanceTo(_pressedAt) > 6;
+    Rect2 BoxTo(Vector2 to) => new Rect2(_pressedAt, to - _pressedAt).Abs();
+
+    void Release(Vector2 at, bool shift)
+    {
+        DragBox = null;
+        // Judge by where the button went down and up; the box on screen can lag a frame behind a quick drag.
+        if (Tool == Tool.None && IsDrag(at)) { SelectBox(BoxTo(at), shift); return; }
+        if (_rig.MapPoint(at) is not { } p) return;
+        int cell = _sim.Map.CellAt(p);
+        switch (Tool)
+        {
+            case Tool.None:
+                SelectAt(at, cell, shift);
+                break;
+            case Tool.Build:
+                var (x, z) = Footprint(p);
+                if (Report(_sim.PlaceBuilding(BuildType, x, z, Owners.Player)) && !shift) SetTool(Tool.None);
+                break;
+            case Tool.Road:
+                if (_roadFrom < 0) _roadFrom = cell;
+                else if (Report(_sim.BuildRoad(_roadFrom, cell))) _roadFrom = shift ? cell : -1;
+                _hoverCell = -1;
+                break;
+            case Tool.RouteFrom or Tool.RouteTo:
+                ClickRoute(_sim.FindBuilding(_sim.Map.Occupant[cell]));
+                break;
+            case Tool.Demolish:
+                if (_sim.Map.Occupant[cell] != 0) Report(_sim.Demolish(_sim.Map.Occupant[cell], Owners.Player));
+                break;
+        }
+    }
+
+    void ClickRoute(Building? b)
+    {
+        if (b == null || _sim.Def(b).Hub == null) { Report("Click a headquarters, depot or entry point"); return; }
+        if (Tool == Tool.RouteFrom) { _routeFrom = b.Id; Tool = Tool.RouteTo; return; }
+        if (_sim.FindBuilding(_routeFrom) is not { } from) { SetTool(Tool.None); return; }
+        if (b == from) { Report("Pick a different destination"); return; }
+        _main.Hud.AskForGood(from, good =>
+        {
+            if (Report(_sim.CreateRoute(from.Id, b.Id, good, 2, Owners.Player))) Select(from.Id);
+            SetTool(Tool.None);
+        });
+    }
+
+    /// <summary>Screen position of a unit, or null when it can't be picked.</summary>
+    Vector2? PickPoint(in Unit u)
+    {
+        if (u.Mode == UnitMode.Docked || u.Owner != Owners.Player) return null;
+        var world = UnitsView.Ground(_sim.Map, u.Pos) + Vector3.Up;
+        return _rig.Camera.IsPositionBehind(world) ? null : _rig.Camera.UnprojectPosition(world);
+    }
+
+    void SelectAt(Vector2 screen, int cell, bool add)
+    {
+        int best = -1;
+        float bestD = 26;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+            if (PickPoint(_sim.State.Units[i]) is { } p && p.DistanceTo(screen) < bestD) { best = _sim.State.Units[i].Id; bestD = p.DistanceTo(screen); }
+        if (!add) Units.Clear();
+        BuildingId = best < 0 ? _sim.Map.Occupant[cell] : 0;
+        if (best >= 0 && !Units.Add(best)) Units.Remove(best);
+    }
+
+    void SelectBox(Rect2 box, bool add)
+    {
+        if (!add) Units.Clear();
+        BuildingId = 0;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (!_sim.Stats.Units[u.Type].IsTruck && PickPoint(u) is { } p && box.HasPoint(p)) Units.Add(u.Id);
+        }
+    }
+
+    void RightClick(Vector2 at)
+    {
+        if (Tool == Tool.Road && _roadFrom >= 0) { _roadFrom = -1; _hoverCell = -1; return; }
+        if (Tool != Tool.None) { SetTool(Tool.None); return; }
+        if (Units.Count > 0 && _rig.MapPoint(at) is { } p) Report(_sim.MoveUnits(Units.ToList(), p, Owners.Player));
+    }
+
+    /// <summary>The footprint corner that centers the current building on a point.</summary>
+    (int X, int Z) Footprint(Vec2 p)
+    {
+        var size = _sim.Data.Buildings[BuildType].Size;
+        return (Mathf.RoundToInt(p.X / MapState.CellSize - size[0] * 0.5f), Mathf.RoundToInt(p.Y / MapState.CellSize - size[1] * 0.5f));
+    }
+
+    public override void _Process(double delta)
+    {
+        var mouse = GetViewport().GetMousePosition();
+        DragBox = _pressed && Tool == Tool.None && IsDrag(mouse) ? BoxTo(mouse) : null;
+
+        if (Tool == Tool.None || _rig.MapPoint(mouse) is not { } p) return;
+        switch (Tool)
+        {
+            case Tool.Build:
+                var (x, z) = Footprint(p);
+                var def = _sim.Data.Buildings[BuildType];
+                string? error = _sim.CheckPlacement(BuildType, x, z, Owners.Player);
+                _ghost.Position = UnitsView.Ground(_sim.Map, new Vec2(x + def.Size[0] * 0.5f, z + def.Size[1] * 0.5f) * MapState.CellSize);
+                _ghostMaterial.AlbedoColor = error == null ? new Color(0.45f, 0.95f, 0.55f, 0.6f) : new Color(0.95f, 0.5f, 0.3f, 0.5f);
+                Hint = error ?? $"Place {def.Name} (hold Shift to place several)";
+                break;
+            case Tool.Road: PreviewRoad(_sim.Map.CellAt(p)); break;
+            case Tool.RouteFrom: Hint = "Convoy route: click where the goods are loaded"; break;
+            case Tool.RouteTo: Hint = "Convoy route: click where the goods go"; break;
+            case Tool.Demolish: Hint = "Click a building to demolish it"; break;
+        }
+    }
+
+    void PreviewRoad(int cell)
+    {
+        if (cell == _hoverCell) return;
+        _hoverCell = cell;
+        var path = _roadFrom < 0 ? new[] { cell } : _sim.PlanRoad(_roadFrom, cell);
+        _roadPreview.Begin();
+        foreach (int c in path ?? System.Array.Empty<int>())
+        {
+            var at = UnitsView.Ground(_sim.Map, _sim.Map.Center(c));
+            at.Y = Mathf.Max(at.Y, MapState.WaterLevel);
+            _roadPreview.Add(Basis.Identity, at, default);
+        }
+        _roadPreview.End();
+        Hint = _roadFrom < 0 ? "Road: click the start, then the end" : path == null ? "No way to build a road there"
+            : $"Road: {path.Length * MapState.CellSize:0} m, costs {_main.Hud.CostText(_sim.RoadCost(path))} (hold Shift to continue)";
+    }
+}

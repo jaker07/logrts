@@ -1,0 +1,165 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using Godot;
+using LogRts.Sim;
+using FileAccess = Godot.FileAccess;
+
+namespace LogRts.Game;
+
+/// <summary>Owns the running battle: starts, saves and loads it, advances the simulation, and refreshes the views.</summary>
+public partial class Main : Node3D
+{
+    public static readonly float[] Speeds = { 0.5f, 1, 2, 3 };
+    public string SavePath { get; set; } = "user://quicksave.battle";
+
+    GameData _data = null!;
+    Node3D? _battle;
+    UnitsView _units = null!;
+    BuildingsView _buildings = null!;
+    StressDriver? _stress;
+    Automation? _automation;
+    double _accumulator;
+
+    public PlayerInput Input { get; private set; } = null!;
+    public BattleSim Sim { get; private set; } = null!;
+    public TerrainView Terrain { get; private set; } = null!;
+    public CameraRig Rig { get; private set; } = null!;
+    public Hud Hud { get; private set; } = null!;
+    public float Speed { get; set; } = 1;
+    public bool Paused { get; set; }
+
+    // Recent tick times, for the F3 display and the benchmark.
+    public readonly double[] TickMs = new double[256];
+    public int TickCount { get; private set; }
+
+    public override void _Ready()
+    {
+        _data = GameData.Load(f => ReadText("res://data/" + f));
+        AddLighting();
+        _automation = Automation.FromArguments(this);
+        StartSetup(_automation?.Setup ?? "sandbox", _automation?.Seed);
+        _automation?.Begin();
+    }
+
+    static string ReadText(string path)
+    {
+        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read) ?? throw new System.IO.FileNotFoundException($"{path}: {FileAccess.GetOpenError()}");
+        return file.GetAsText();
+    }
+
+    void AddLighting()
+    {
+        AddChild(new DirectionalLight3D
+        {
+            RotationDegrees = new Vector3(-45, 35, 0), LightColor = new Color(1, 0.95f, 0.86f), LightEnergy = 1.2f, ShadowEnabled = true,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits, DirectionalShadowMaxDistance = 1400,
+        });
+        AddChild(new WorldEnvironment
+        {
+            Environment = new Godot.Environment
+            {
+                BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.55f, 0.6f, 0.64f),
+                AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.72f, 0.8f, 0.9f), AmbientLightEnergy = 0.4f,
+                TonemapMode = Godot.Environment.ToneMapper.Agx, TonemapExposure = 1.0f, SsaoEnabled = true, SsaoRadius = 3, SsaoIntensity = 1.5f,
+            },
+        });
+    }
+
+    public void StartSetup(string id, int? seed = null)
+    {
+        var setup = BattleSetup.Parse(ReadText($"res://data/setups/{id}.json"));
+        if (seed != null) setup.Region.Seed = seed.Value;
+        try { Show(BattleSim.New(_data, setup)); }
+        catch (System.IO.InvalidDataException e) when (Sim != null)
+        {
+            // A battle is already running: keep it and say what went wrong.
+            GD.PushError(e.Message);
+            Hud.Message(e.Message);
+        }
+    }
+
+    void Show(BattleSim sim)
+    {
+        _battle?.QueueFree();
+        Sim = sim;
+        _stress = sim.State.Setup.Operation == "stress_test" ? new StressDriver(sim) : null;
+        _accumulator = 0;
+        _battle = new Node3D();
+        AddChild(_battle);
+        Terrain = new TerrainView(sim);
+        _units = new UnitsView(sim);
+        _buildings = new BuildingsView(sim);
+        var start = sim.Hubs[0].Center;
+        Rig = new CameraRig(sim.Map, new Vector2(start.X, start.Y));
+        Input = new PlayerInput(this, sim, Rig);
+        Hud = new Hud(this, sim, Input);
+        foreach (var n in new Node[] { Terrain, _units, _buildings, Rig, Input, Hud }) _battle.AddChild(n);
+        Rig.Camera.MakeCurrent();
+        if (_stress != null) Hud.ShowPerformance = true;
+    }
+
+    public void Save()
+    {
+        using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write);
+        if (file == null) { Hud.Message($"Couldn't save: {FileAccess.GetOpenError()}"); return; }
+        file.StoreBuffer(SaveGame.Write(Sim));
+        Hud.Message("Battle saved");
+    }
+
+    public void Load()
+    {
+        if (!FileAccess.FileExists(SavePath)) { Hud.Message("There is no saved battle yet"); return; }
+        try
+        {
+            Show(SaveGame.Read(FileAccess.GetFileAsBytes(SavePath), _data));
+            Hud.Message("Battle loaded");
+        }
+        catch (Exception e) when (e is System.IO.InvalidDataException or System.Text.Json.JsonException) { Hud.Message($"Couldn't load: {e.Message}"); }
+    }
+
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        switch (key.Keycode)
+        {
+            case Key.Space: Paused = !Paused; break;
+            case Key.Bracketleft: Speed = Speeds.LastOrDefault(s => s < Speed, Speeds[0]); break;
+            case Key.Bracketright: Speed = Speeds.FirstOrDefault(s => s > Speed, Speeds[^1]); break;
+            case Key.F3: Hud.ShowPerformance = !Hud.ShowPerformance; break;
+            case Key.F5: Save(); break;
+            case Key.F9: Load(); break;
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!Paused) Advance(delta * Speed);
+        Terrain.Refresh();
+        _buildings.Refresh(Input.BuildingId);
+        _units.Draw((float)(_accumulator / BattleSim.TickSeconds), Input.Units);
+        _automation?.Update();
+    }
+
+    void Advance(double seconds)
+    {
+        _accumulator += seconds;
+        for (int ticks = 0; _accumulator >= BattleSim.TickSeconds; ticks++)
+        {
+            // If the machine can't keep up, slow the battle down rather than freezing the picture.
+            if (ticks == 4) { _accumulator = 0; return; }
+            _accumulator -= BattleSim.TickSeconds;
+            long started = Stopwatch.GetTimestamp();
+            _stress?.Update();
+            Sim.Tick();
+            TickMs[TickCount++ % TickMs.Length] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        }
+    }
+
+    public string PerformanceText()
+    {
+        var ticks = TickMs.Take(Math.Min(TickCount, TickMs.Length)).DefaultIfEmpty().ToList();
+        return $"{Engine.GetFramesPerSecond():0} fps\n{Sim.State.UnitCount} units\nsimulation {ticks.Average():0.0} ms per tick (worst {ticks.Max():0.0})\n"
+            + $"{Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame):0} draw calls, {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame) / 1e6:0.0} M triangles";
+    }
+}

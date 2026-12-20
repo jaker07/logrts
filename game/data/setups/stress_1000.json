@@ -1,0 +1,26 @@
+{
+  "id": "stress_1000",
+  "name": "Stress test (1,000 units)",
+  "operation": "stress_test",
+  "region": {
+    "seed": 9001, "size": 256, "terrain": "industrial_mixed", "urbanization": 0.6, "hilliness": 0.5, "water": 0.5,
+    "deposits": [ { "good": "crude_oil", "amount": 12000 }, { "good": "iron_ore", "amount": 12000 }, { "good": "copper", "amount": 9000 }, { "good": "rare_earths", "amount": 5000 } ],
+    "entryPoints": [ { "id": "west_road", "kind": "road", "edge": "west" }, { "id": "south_rail", "kind": "rail", "edge": "south" } ]
+  },
+  "forces": [
+    { "owner": 1, "unit": "cargo_truck", "count": 120 },
+    { "owner": 1, "unit": "main_battle_tank", "count": 180 },
+    { "owner": 1, "unit": "recon_vehicle", "count": 120 },
+    { "owner": 1, "unit": "armed_robot", "count": 140 },
+    { "owner": 2, "unit": "main_battle_tank", "count": 180 },
+    { "owner": 2, "unit": "recon_vehicle", "count": 120 },
+    { "owner": 2, "unit": "armed_robot", "count": 140 }
+  ],
+  "startingGoods": { "steel": 600, "parts": 600, "fuel": 600, "electronics": 300, "ammunition": 300 },
+  "strategicSupply": [
+    { "entryPoint": "west_road", "good": "steel", "perMinute": 600 },
+    { "entryPoint": "west_road", "good": "fuel", "perMinute": 600 },
+    { "entryPoint": "south_rail", "good": "parts", "perMinute": 600 }
+  ],
+  "tech": []
+}

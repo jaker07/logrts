@@ -1,0 +1,221 @@
+using System.Numerics;
+using System.Text.Json.Serialization;
+
+namespace LogRts.Sim;
+
+public enum Ground : byte { Grass, DryGrass, Dirt, Forest, Urban, Rock, Water }
+public enum RoadKind : byte { None, Existing, Built }
+
+/// <summary>A neutral, weathered structure placed by the generator. Scenery that blocks movement (rail lines don't).</summary>
+public sealed class NeutralStructure
+{
+    public string Kind { get; set; } = "house";
+    public int X { get; set; }
+    public int Z { get; set; }
+    public int W { get; set; } = 1;
+    public int H { get; set; } = 1;
+    public float Height { get; set; } = 6;
+}
+
+public sealed class EntryPointState
+{
+    public string Id { get; set; } = "";
+    public string Kind { get; set; } = "road";
+    public int X { get; set; }
+    public int Z { get; set; }
+}
+
+/// <summary>The battle map: a square grid of 8 m cells. World X/Z run from 0 to Size * CellSize.</summary>
+public sealed class MapState
+{
+    public const float CellSize = 8f;
+    public const float WaterLevel = 0f;
+
+    public int Size { get; set; }
+    public byte[] GroundCells { get; set; } = Array.Empty<byte>();
+    public byte[] RoadCells { get; set; } = Array.Empty<byte>();
+    /// <summary>1 where a neutral structure blocks the cell.</summary>
+    public byte[] Blocked { get; set; } = Array.Empty<byte>();
+    /// <summary>Good index + 1, or 0 for none.</summary>
+    public byte[] DepositGood { get; set; } = Array.Empty<byte>();
+    public float[] DepositAmount { get; set; } = Array.Empty<float>();
+    /// <summary>Id of the building standing on the cell, or 0.</summary>
+    public int[] Occupant { get; set; } = Array.Empty<int>();
+    /// <summary>(Size + 1)² vertex heights in meters.</summary>
+    public float[] Heights { get; set; } = Array.Empty<float>();
+    public List<NeutralStructure> Neutrals { get; set; } = new();
+    public List<EntryPointState> EntryPoints { get; set; } = new();
+    public int StartX { get; set; }
+    public int StartZ { get; set; }
+    public int EnemyX { get; set; }
+    public int EnemyZ { get; set; }
+
+    /// <summary>Movement cost per cell: 0 is impassable, 10 is open ground. Derived, so not saved.</summary>
+    [JsonIgnore] public byte[] Cost = Array.Empty<byte>();
+    /// <summary>Bumped when passability or cost changes.</summary>
+    [JsonIgnore] public int NavVersion;
+    [JsonIgnore] public int RoadVersion;
+
+    public MapState() { }
+
+    public MapState(int size)
+    {
+        Size = size;
+        int n = size * size;
+        GroundCells = new byte[n]; RoadCells = new byte[n]; Blocked = new byte[n];
+        DepositGood = new byte[n]; DepositAmount = new float[n]; Occupant = new int[n];
+        Heights = new float[(size + 1) * (size + 1)];
+        Cost = new byte[n];
+    }
+
+    [JsonIgnore] public float WorldSize => Size * CellSize;
+
+    public int Index(int x, int z) => z * Size + x;
+    public bool InBounds(int x, int z) => (uint)x < (uint)Size && (uint)z < (uint)Size;
+    public int CellAt(Vector2 p) =>
+        Index(Math.Clamp((int)(p.X / CellSize), 0, Size - 1), Math.Clamp((int)(p.Y / CellSize), 0, Size - 1));
+    public Vector2 Center(int cell) => new((cell % Size + 0.5f) * CellSize, (cell / Size + 0.5f) * CellSize);
+    public Ground GroundAt(int cell) => (Ground)GroundCells[cell];
+    public bool Passable(int cell) => Cost[cell] != 0;
+    public bool PassableAt(Vector2 p) =>
+        p.X >= 0 && p.Y >= 0 && p.X < WorldSize && p.Y < WorldSize && Cost[CellAt(p)] != 0;
+
+    public float HeightAt(Vector2 p)
+    {
+        float gx = Math.Clamp(p.X / CellSize, 0, Size - 0.001f), gz = Math.Clamp(p.Y / CellSize, 0, Size - 0.001f);
+        int x = (int)gx, z = (int)gz, w = Size + 1;
+        float fx = gx - x, fz = gz - z;
+        float a = Heights[z * w + x], b = Heights[z * w + x + 1], c = Heights[(z + 1) * w + x], d = Heights[(z + 1) * w + x + 1];
+        return a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
+    }
+
+    /// <summary>Largest height difference across a cell, in meters.</summary>
+    public float Steepness(int x, int z)
+    {
+        int w = Size + 1;
+        float a = Heights[z * w + x], b = Heights[z * w + x + 1], c = Heights[(z + 1) * w + x], d = Heights[(z + 1) * w + x + 1];
+        return MathF.Max(MathF.Max(a, b), MathF.Max(c, d)) - MathF.Min(MathF.Min(a, b), MathF.Min(c, d));
+    }
+
+    byte ComputeCost(int i)
+    {
+        if (Occupant[i] != 0 || Blocked[i] != 0) return 0;
+        if (RoadCells[i] != 0) return 7;
+        return (Ground)GroundCells[i] switch
+        {
+            Ground.Water or Ground.Rock => 0,
+            Ground.Forest => 18,
+            _ => 10,
+        };
+    }
+
+    public void RefreshCost(int cell)
+    {
+        byte c = ComputeCost(cell);
+        if (c == Cost[cell]) return;
+        Cost[cell] = c;
+        NavVersion++;
+    }
+
+    public void RebuildCosts()
+    {
+        if (Cost.Length != Size * Size) Cost = new byte[Size * Size];
+        for (int i = 0; i < Cost.Length; i++) Cost[i] = ComputeCost(i);
+        NavVersion++;
+        RoadVersion++;
+    }
+
+    /// <summary>Terrain chunks (32x32 cells) whose heights or ground changed since the view last looked.</summary>
+    [JsonIgnore] public readonly HashSet<int> DirtyChunks = new();
+    public const int ChunkCells = 32;
+
+    public void MarkDirty(int x, int z)
+    {
+        int chunks = Size / ChunkCells;
+        // A cell's corners are shared with its neighbors, which may sit in another chunk.
+        for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                if (InBounds(x + dx, z + dz)) DirtyChunks.Add((z + dz) / ChunkCells * chunks + (x + dx) / ChunkCells);
+    }
+
+    public void SetRoad(int cell, RoadKind kind)
+    {
+        if (RoadCells[cell] == (byte)kind) return;
+        RoadCells[cell] = (byte)kind;
+        int x = cell % Size, z = cell / Size;
+        if ((Ground)GroundCells[cell] == Ground.Water)
+        {
+            // Causeway: fill the water around the road too, so opposing traffic has room to pass.
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (InBounds(x + dx, z + dz) && (Ground)GroundCells[Index(x + dx, z + dz)] == Ground.Water) Fill(x + dx, z + dz);
+        }
+        RefreshCost(cell);
+        RoadVersion++;
+    }
+
+    void Fill(int x, int z)
+    {
+        int w = Size + 1, i = Index(x, z);
+        GroundCells[i] = (byte)Ground.Dirt;
+        for (int v = 0; v < 4; v++)
+        {
+            ref float h = ref Heights[(z + v / 2) * w + x + v % 2];
+            h = MathF.Max(h, WaterLevel + 1.2f);
+        }
+        RefreshCost(i);
+        MarkDirty(x, z);
+    }
+
+    /// <summary>Levels a building footprint to its average height.</summary>
+    public void Level(int x0, int z0, int w, int h)
+    {
+        int stride = Size + 1;
+        float sum = 0;
+        for (int z = z0; z <= z0 + h; z++)
+            for (int x = x0; x <= x0 + w; x++) sum += Heights[z * stride + x];
+        float avg = sum / ((w + 1) * (h + 1));
+        for (int z = z0; z <= z0 + h; z++)
+            for (int x = x0; x <= x0 + w; x++) Heights[z * stride + x] = avg;
+        for (int z = z0; z < z0 + h; z++)
+            for (int x = x0; x < x0 + w; x++) MarkDirty(x, z);
+    }
+
+    /// <summary>Nearest cell to <paramref name="cell"/> that satisfies the test, searching square rings outward; -1 if none.</summary>
+    public int Nearest(int cell, int maxRing, Func<int, bool> test)
+    {
+        int cx = cell % Size, cz = cell / Size;
+        for (int r = 0; r <= maxRing; r++)
+        {
+            int best = -1, bestD = int.MaxValue;
+            for (int dz = -r; dz <= r; dz++)
+            {
+                int step = Math.Abs(dz) == r ? 1 : Math.Max(1, 2 * r);
+                for (int dx = -r; dx <= r; dx += step)
+                {
+                    int x = cx + dx, z = cz + dz;
+                    if (!InBounds(x, z)) continue;
+                    int d = dx * dx + dz * dz, i = Index(x, z);
+                    if (d < bestD && test(i)) { best = i; bestD = d; }
+                }
+            }
+            if (best >= 0) return best;
+        }
+        return -1;
+    }
+
+    /// <summary>True if a straight line between two points only crosses passable cells.</summary>
+    public bool LineClear(Vector2 a, Vector2 b)
+    {
+        var d = b - a;
+        int steps = (int)(MathF.Max(MathF.Abs(d.X), MathF.Abs(d.Y)) / (CellSize * 0.45f)) + 1;
+        // Two parallel rays keep wide vehicles from clipping corners.
+        var side = d.LengthSquared() < 0.01f ? Vector2.Zero : Vector2.Normalize(new Vector2(-d.Y, d.X)) * 2.5f;
+        for (int i = 1; i <= steps; i++)
+        {
+            var p = a + d * (i / (float)steps);
+            if (!PassableAt(p + side) || !PassableAt(p - side)) return false;
+        }
+        return true;
+    }
+}

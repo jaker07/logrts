@@ -1,0 +1,4 @@
+[
+  { "id": "improved_trucks", "name": "Improved trucks", "modifiers": [ { "target": "unit:cargo_truck", "stat": "cargo", "multiply": 1.25 } ] },
+  { "id": "efficient_refining", "name": "Efficient refining", "modifiers": [ { "target": "building:refinery", "stat": "productionSpeed", "multiply": 1.2 } ] }
+]

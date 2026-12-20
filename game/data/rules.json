@@ -1,0 +1,6 @@
+{
+  "road": { "cost": { "steel": 0.5 }, "bridgeCostMultiplier": 4, "cellsPerSecond": 3 },
+  "bufferCycles": 3,
+  "truckLoadPerSecond": 5,
+  "convoyMaxWaitSeconds": 45
+}

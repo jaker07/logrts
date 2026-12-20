@@ -1,0 +1,56 @@
+using System.Numerics;
+
+namespace LogRts.Sim;
+
+/// <summary>Keeps a stress-test battle busy: every truck on a convoy route and all combat units constantly on the move.</summary>
+public sealed class StressDriver
+{
+    const int GroupSize = 40, GroupTicks = 300;
+
+    readonly BattleSim _sim;
+    readonly Rng _rng = new(1);
+    readonly List<List<int>> _groups = new();
+
+    public StressDriver(BattleSim sim)
+    {
+        _sim = sim;
+        var hq = sim.Hubs.First(h => sim.Def(h).Id == "headquarters");
+        var entries = sim.Hubs.Where(h => h.EntryPoint != null).ToList();
+        var goods = new[] { "steel", "fuel", "parts" };
+        int trucks = sim.CountTrucks(Owners.Player, _ => true), routes = 3;
+        for (int i = 0; i < routes; i++)
+        {
+            var supply = sim.State.Setup.StrategicSupply[i];
+            int from = entries.First(e => e.EntryPoint == supply.EntryPoint).Id;
+            sim.CreateRoute(from, hq.Id, sim.Data.Good(goods[i]), trucks / routes, Owners.Player);
+        }
+        foreach (int owner in new[] { Owners.Player, Owners.Enemy })
+        {
+            var ids = new List<int>();
+            for (int i = 0; i < sim.State.UnitCount; i++)
+            {
+                ref var u = ref sim.State.Units[i];
+                if (u.Owner == owner && !sim.Stats.Units[u.Type].IsTruck) ids.Add(u.Id);
+            }
+            _groups.AddRange(ids.Chunk(GroupSize).Select(c => c.ToList()));
+        }
+    }
+
+    /// <summary>Call once before each tick.</summary>
+    public void Update()
+    {
+        // The headquarters would fill up and idle the convoys, so spend what arrives.
+        var hq = _sim.Hubs.First(h => _sim.Def(h).Id == "headquarters");
+        for (int g = 0; g < hq.Stock.Length; g++) hq.Stock[g] = MathF.Min(hq.Stock[g], hq.Capacity * 0.5f);
+
+        // Orders are staggered so groups don't all ask for a path at once, as with real play.
+        for (int i = 0; i < _groups.Count; i++)
+        {
+            if ((_sim.State.Tick + i * GroupTicks / _groups.Count) % GroupTicks != 0 && _sim.State.Tick != 0) continue;
+            var group = _groups[i];
+            int owner = _sim.State.Units[_sim.UnitIndex(group[0])].Owner;
+            float size = _sim.Map.WorldSize;
+            _sim.MoveUnits(group, new Vector2(_rng.Range(0.1f, 0.9f) * size, _rng.Range(0.1f, 0.9f) * size), owner);
+        }
+    }
+}
