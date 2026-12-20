@@ -1,6 +1,8 @@
+using System;
 using System.Linq;
 using Godot;
 using LogRts.Sim;
+using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
@@ -126,13 +128,48 @@ public partial class TerrainView : Node3D
         return Image.CreateFromData(_map.Size, _map.Size, false, Image.Format.Rgb8, bytes);
     }
 
+    /// <summary>Road texels per map cell, half the width of a road, and how far either side of its edge the texture counts.</summary>
+    const int RoadTexels = 4;
+    const float RoadHalfWidth = 3.6f, EdgeRange = 3;
+
+    /// <summary>
+    /// Distance to the road's edge, one channel per kind (existing, built, planned): 0.5 is the edge, more is inside.
+    /// The shader cuts at 0.5, so the edge stays sharp however close the camera is.
+    /// </summary>
     Image RoadImage()
     {
-        var bytes = new byte[_map.Size * _map.Size * 3];
-        for (int i = 0; i < _map.RoadCells.Length; i++)
-            if (_map.RoadCells[i] != 0) bytes[i * 3 + (_map.RoadCells[i] == (byte)RoadKind.Built ? 1 : 0)] = 255;
-        foreach (int i in _sim.State.RoadQueue) bytes[i * 3 + 2] = 255;
-        return Image.CreateFromData(_map.Size, _map.Size, false, Image.Format.Rgb8, bytes);
+        int side = _map.Size * RoadTexels;
+        var bytes = new byte[side * side * 3];
+        var queued = _sim.State.RoadQueue.ToHashSet();
+        float texel = MapState.CellSize / RoadTexels;
+        void Stamp(Vec2 a, Vec2 b, int channel)
+        {
+            float reach = RoadHalfWidth + EdgeRange;
+            int x0 = Math.Max(0, (int)((Math.Min(a.X, b.X) - reach) / texel)), x1 = Math.Min(side - 1, (int)((Math.Max(a.X, b.X) + reach) / texel));
+            int z0 = Math.Max(0, (int)((Math.Min(a.Y, b.Y) - reach) / texel)), z1 = Math.Min(side - 1, (int)((Math.Max(a.Y, b.Y) + reach) / texel));
+            var along = b - a;
+            float length2 = along.LengthSquared();
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    var p = new Vec2((x + 0.5f) * texel, (z + 0.5f) * texel);
+                    float t = length2 < 1e-6f ? 0 : Math.Clamp(Vec2.Dot(p - a, along) / length2, 0, 1);
+                    float value = 0.5f + (RoadHalfWidth - Vec2.Distance(p, a + along * t)) / (2 * EdgeRange);
+                    byte v = (byte)(Math.Clamp(value, 0, 1) * 255);
+                    int i = (z * side + x) * 3 + channel;
+                    if (v > bytes[i]) bytes[i] = v;
+                }
+        }
+        int Kind(int cell) => _map.RoadCells[cell] == 0 ? 2 : _map.RoadCells[cell] == (byte)RoadKind.Built ? 1 : 0;
+
+        foreach (var run in RoadGeometry.Runs(_map.Size, i => _map.RoadCells[i] != 0 || queued.Contains(i)))
+        {
+            var line = RoadGeometry.Smooth(run.ConvertAll(_map.Center));
+            if (line.Length == 1) Stamp(line[0], line[0], Kind(run[0]));
+            // A stretch is planned if either end is, and otherwise the player's if either end is.
+            for (int i = 1; i < line.Length; i++) Stamp(line[i - 1], line[i], Math.Max(Kind(run[i - 1]), Kind(run[i])));
+        }
+        return Image.CreateFromData(side, side, false, Image.Format.Rgb8, bytes);
     }
 
     /// <summary>Neutral buildings, rail tracks and trees: static, weathered and darker than anything the player owns.</summary>

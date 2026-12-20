@@ -323,7 +323,7 @@ public static class MapGenerator
 
         void LayRoad(int from, ICollection<int> goals)
         {
-            var path = _search.Find(_n, new[] { from }, goals, RoadCost, diagonals: false);
+            var path = _search.Find(_n, new[] { from }, goals, RoadCost, diagonals: true, corner: c => RoadCost(c) >= 0);
             if (path == null) return;
             foreach (int c in path)
                 if (_m.RoadCells[c] == 0) _m.SetRoad(c, RoadKind.Existing);
@@ -366,9 +366,9 @@ public static class MapGenerator
             while (queue.TryDequeue(out int c))
             {
                 int x = c % _n, z = c / _n;
-                for (int k = 0; k < 4; k++)
+                for (int k = 0; k < 9; k++)
                 {
-                    int nx = x + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = z + (k == 2 ? 1 : k == 3 ? -1 : 0);
+                    int nx = x + k % 3 - 1, nz = z + k / 3 - 1;
                     if (!_m.InBounds(nx, nz)) continue;
                     int i = _m.Index(nx, nz);
                     if (_m.RoadCells[i] != 0 && seen.Add(i)) queue.Enqueue(i);

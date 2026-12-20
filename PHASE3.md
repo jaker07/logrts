@@ -176,6 +176,21 @@ turn to aim.
 starting army and no production or depots, cleared at most 2 of 3 outposts before losing the
 headquarters. That needs a real playtest.
 
+## After the milestones
+
+Changes asked for in playtesting.
+
+- **Engineering vehicles** build everything. A placed building is only a site until one is beside
+  it, and roads are laid only as far as one can reach. They are built at the headquarters or a
+  vehicle plant; the sandbox, skirmish and buildup setups start with two.
+  - A free one takes the oldest job nobody is on. More can be sent by selecting them and
+    right-clicking the site or planned road; each adds its full rate, up to four (`rules.json`).
+  - A move or stop order takes one off its job, and it then only picks up work ordered later.
+  - Dragging a box over units leaves engineers out, unless there is nothing else in it.
+- **Roads** run at any angle and curve. They are still stored as map cells, which may join corner
+  to corner; views and trucks follow a smoothed line through them.
+- **Status displays** are as in [STYLE_GUIDE.md](STYLE_GUIDE.md), section 8.
+
 ## Not in this phase
 
 Jamming, signals detection and electric vehicles (Phase 5). Aircraft, air defense and cyber
@@ -189,7 +204,7 @@ Each has a proposed answer. Say which to change.
 |---|---|
 | What ends a session? | Built as proposed: win by clearing every outpost; lose if the headquarters is destroyed; no time limit |
 | Out of fuel | Crawl slowly, not stop, so a mistake is recoverable |
-| New units | Only the mobile command post and the drone launch vehicle |
+| New units | The mobile command post and the drone launch vehicle; engineering vehicles added after playtesting |
 | Supply trucks to the front | Later: units resupply at depots first. DESIGN.md has both |
 | Hiding unseen enemies | Hide the units; no dark shroud over the terrain |
 | Enemy drones | None this phase, so no counter-drone units are needed yet |

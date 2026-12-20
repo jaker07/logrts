@@ -92,6 +92,7 @@ public sealed partial class BattleSim
             u.OrderTarget = 0;
             u.Engaged = false;
             u.Salvo = 0;
+            LeaveJob(ref u);
             u.Slot = slot;
             u.GoalCell = goal;
             u.Stuck = 0;
@@ -110,6 +111,7 @@ public sealed partial class BattleSim
             u.OrderTarget = 0;
             u.Engaged = false;
             u.Salvo = 0;
+            LeaveJob(ref u);
             if (u.Mode == UnitMode.Moving) u.Mode = UnitMode.Idle;
         }
     }
@@ -168,7 +170,8 @@ public sealed partial class BattleSim
     {
         var p = u.Pos + delta;
         // A unit already inside a blocked cell (a building was placed on it) may always move, so it can get out.
-        if (Map.PassableAt(p) || !Map.PassableAt(u.Pos)) { }
+        // A truck on a road follows its lane: where a road runs corner to corner, the lane can clip the cell beside it.
+        if (u.Mode == UnitMode.Road || Map.PassableAt(p) || !Map.PassableAt(u.Pos)) { }
         else if (Map.PassableAt(new Vector2(p.X, u.Pos.Y))) p.Y = u.Pos.Y;
         else if (Map.PassableAt(new Vector2(u.Pos.X, p.Y))) p.X = u.Pos.X;
         else return;
@@ -281,13 +284,12 @@ public sealed partial class BattleSim
         TryMove(ref u, Direction(u.Heading) * u.Speed * TickSeconds);
     }
 
-    /// <summary>Center of the right-hand lane at a point of a road path.</summary>
+    /// <summary>Center of the right-hand lane at a point of a road path, following the smoothed line of the road.</summary>
     Vector2 LanePoint(int[] path, int k)
     {
-        var a = Map.Center(path[Math.Max(0, k - 1)]);
-        var b = Map.Center(path[Math.Min(path.Length - 1, k + 1)]);
-        var along = b - a;
-        return Map.Center(path[k]) + (along.LengthSquared() < 0.01f ? Vector2.Zero : RightOf(Vector2.Normalize(along)) * LaneOffset);
+        Vector2 At(int i) => RoadGeometry.SmoothedPoint(path.Length, j => Map.Center(path[j]), i);
+        var along = At(Math.Min(path.Length - 1, k + 1)) - At(Math.Max(0, k - 1));
+        return At(k) + (along.LengthSquared() < 0.01f ? Vector2.Zero : RightOf(Vector2.Normalize(along)) * LaneOffset);
     }
 
     void StepRoad(ref Unit u, int index)

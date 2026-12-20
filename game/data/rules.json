@@ -3,6 +3,7 @@
   "fuel": { "emptySpeedFactor": 0.2, "lowShare": 0.25, "refuelPerSecond": 3 },
   "ammo": { "lowShare": 0.25, "rearmPerSecond": 1.5 },
   "network": { "uncoveredAccuracy": 0.6, "uncoveredReactionSeconds": 1.5 },
+  "construction": { "range": 16, "roadRange": 20, "maxBuilders": 4 },
   "maxDrones": 300,
   "bufferCycles": 3,
   "truckLoadPerSecond": 5,

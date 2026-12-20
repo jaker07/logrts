@@ -57,6 +57,10 @@ public struct Unit
 
     // Drone launch vehicles: drones on the rack, how many of an order are still to go, and where.
     public float Drones;
+
+    // Engineering vehicles: the construction site worked on (-1 for roads, 0 for none), and the id below which
+    // work isn't picked up unasked, after the player has ordered the vehicle away.
+    public int BuildJob, HeldBefore;
     public int Salvo;
     public Vector2 StrikeAt;
 
@@ -71,6 +75,7 @@ public struct Unit
 public enum BuildingStatus : byte
 {
     Idle, WaitingForMaterials, Constructing, Working, MissingInputs, OutputFull, NoPower, DepositEmpty, NoHub, NoFuel,
+    WaitingForEngineer,
 }
 
 public sealed class Building
@@ -144,6 +149,8 @@ public sealed class BattleState
     public List<int> RoadQueue { get; set; } = new();
     public float RoadProgress { get; set; }
     public bool RoadStalled { get; set; }
+    /// <summary>The id of the latest road order.</summary>
+    public int RoadOrder { get; set; }
     public List<Raid> Raids { get; set; } = new();
     /// <summary>Strike drones in the air.</summary>
     public List<Drone> Drones { get; set; } = new();

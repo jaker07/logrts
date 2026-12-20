@@ -32,8 +32,15 @@ public static class Tests
         int spot = sim.Map.Nearest(nearCell, reach, i => sim.CheckPlacement(t, i % sim.Map.Size, i / sim.Map.Size, Owners.Player) == null);
         Check(spot >= 0, $"no legal spot for {type}");
         Check(sim.PlaceBuilding(t, spot % sim.Map.Size, spot / sim.Map.Size, Owners.Player) == null, $"placing {type} failed");
-        return sim.State.Buildings[^1];
+        var building = sim.State.Buildings[^1];
+        // An engineering vehicle right beside it, so that construction starts at once.
+        int engineer = Add(sim, "engineering_vehicle", Owners.Player, Beside(sim, building));
+        Check(sim.AssignBuild(new[] { engineer }, building.Id, Owners.Player) == null, "couldn't assign the engineer");
+        return building;
     }
+
+    static Vector2 Beside(BattleSim sim, Building b) =>
+        sim.Map.Center(sim.Map.Nearest(sim.Map.Index(b.X - 1, b.Z + b.H / 2), 6, sim.Map.Passable));
 
     static int HqCell(BattleSim sim) => sim.Map.Index(sim.Map.StartX, sim.Map.StartZ);
 
@@ -221,9 +228,12 @@ public static class Tests
         int from = HqCell(sim) + 2 * sim.Map.Size, to = sim.Map.Nearest(from + 20, 10, i => sim.Map.GroundAt(i) == Ground.Grass && sim.Map.RoadCells[i] == 0);
         Check(sim.BuildRoad(from, to) == null, "couldn't plan");
         int cells = sim.State.RoadQueue.Count;
-        Run(sim, cells / 3f + 2);
+        float price = sim.RoadCost(sim.State.RoadQueue.ToArray())[Data.Good("steel")];
+        Check(price >= cells * 0.5f && price <= cells * 0.5f * 1.42f, $"price {price} for {cells} cells");
+        Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(from));
+        Run(sim, cells * 2 + 5);
         Check(sim.Map.RoadCells[to] != 0 && sim.State.RoadQueue.Count == 0, "road not finished");
-        Near(400 - Hq(sim).Stock[Data.Good("steel")], cells * 0.5f, 0.01f, "steel spent");
+        Near(400 - Hq(sim).Stock[Data.Good("steel")], price, 1, "steel spent");
     }
 
     public static void ConvoysDeliverFromEntryPoints()
@@ -512,7 +522,8 @@ public static class Tests
         Add(sim, "cargo_truck", Owners.Player, FromHq(sim, 420, 100));
         Run(sim, 1);
         Check(sim.Attack(new[] { tank }, prey, Owners.Player) == null, "order refused");
-        Run(sim, 90);
+        // Long enough to drive there the long way if it has to.
+        Run(sim, 200);
         Check(sim.UnitIndex(prey) < 0, $"target alive, tank {Vector2.Distance(p, Get(sim, tank).Pos)} m from start");
         Check(Get(sim, tank).Order == UnitOrder.None, "order not finished");
     }
@@ -811,6 +822,96 @@ public static class Tests
         Run(sim, 30);
         Run(loaded, 30);
         Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
+    }
+
+    public static void TrucksDontSnagOnDiagonalRoads()
+    {
+        var sim = BattleSim.New(Data, Setup("stress_1000"));
+        var driver = new StressDriver(sim);
+        for (int t = 0; t < 2400; t++) { driver.Update(); sim.Tick(); }
+        var driven = Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.State.Units[i].Mode == UnitMode.Road)
+            .ToDictionary(i => sim.State.Units[i].Id, _ => 0f);
+        for (int t = 0; t < 600; t++)
+        {
+            driver.Update();
+            sim.Tick();
+            foreach (int id in driven.Keys)
+                if (sim.UnitIndex(id) is >= 0 and var i) driven[id] += Vector2.Distance(sim.State.Units[i].PrevPos, sim.State.Units[i].Pos);
+        }
+        int stuck = driven.Count(d => d.Value < 50);
+        Check(driven.Count > 20 && stuck == 0, $"{stuck} of {driven.Count} trucks barely moved in a minute");
+    }
+
+    // ---- Engineering vehicles ----
+
+    static Building Site(BattleSim sim, string type, int nearCell)
+    {
+        int t = Data.Building(type);
+        int spot = sim.Map.Nearest(nearCell, 40, i => sim.CheckPlacement(t, i % sim.Map.Size, i / sim.Map.Size, Owners.Player) == null);
+        Check(sim.PlaceBuilding(t, spot % sim.Map.Size, spot / sim.Map.Size, Owners.Player) == null, "placing failed");
+        return sim.State.Buildings[^1];
+    }
+
+    static List<int> Engineers(BattleSim sim) =>
+        Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.IsEngineer(sim.State.Units[i])).Select(i => sim.State.Units[i].Id).ToList();
+
+    public static void OneFreeEngineerDrivesToANewSiteAndBuildsIt()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var site = Site(sim, "machine_shop", HqCell(sim) - 9);
+        Run(sim, 1);
+        Check(Engineers(sim).Count(id => Get(sim, id).BuildJob == site.Id) == 1, "not exactly one engineer sent");
+        Run(sim, 90);
+        Check(site.Complete, $"not built: {site.Status} {site.Progress:0.00}");
+        Check(Engineers(sim).All(id => Get(sim, id).BuildJob == 0), "still on the job");
+    }
+
+    public static void ASiteWaitsForAnEngineer()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        sim.MoveUnits(Engineers(sim), FromHq(sim, 300, 0), Owners.Player);
+        Run(sim, 60);
+        // Ordered away, they pick up what is placed from now on, so hold them with a second order.
+        var site = Site(sim, "machine_shop", HqCell(sim) - 9);
+        var ids = Engineers(sim);
+        sim.MoveUnits(ids, FromHq(sim, 300, 0), Owners.Player);
+        Run(sim, 60);
+        Check(site.Progress == 0 && site.Status == BuildingStatus.WaitingForEngineer, $"{site.Status} {site.Progress:0.00}");
+        Check(sim.AssignBuild(ids, site.Id, Owners.Player) == null, "couldn't assign");
+        Run(sim, 90);
+        Check(site.Complete, $"not built: {site.Status} {site.Progress:0.00}");
+    }
+
+    public static void MoreEngineersBuildFaster()
+    {
+        float Progress(int engineers)
+        {
+            var sim = Sandbox();
+            Fill(sim);
+            var site = Site(sim, "vehicle_plant", HqCell(sim) - 9);
+            sim.MoveUnits(Engineers(sim), FromHq(sim, 300, 0), Owners.Player);
+            for (int i = 0; i < engineers; i++)
+            {
+                int id = Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(sim.Map.Index(site.X - 1, site.Z + i)));
+                sim.AssignBuild(new[] { id }, site.Id, Owners.Player);
+            }
+            Run(sim, 10);
+            return site.Progress;
+        }
+        float one = Progress(1), two = Progress(2);
+        Check(one > 0 && two > one * 1.8f, $"one {one}, two {two}");
+    }
+
+    public static void HeadquartersCanBuildAnEngineer()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        int before = Engineers(sim).Count;
+        Check(sim.QueueUnit(Hq(sim).Id, Data.Unit("engineering_vehicle"), Owners.Player) == null, "couldn't queue");
+        Run(sim, 30);
+        Check(Engineers(sim).Count == before + 1, "not built");
     }
 
     // ---- A whole session ----

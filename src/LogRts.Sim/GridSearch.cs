@@ -15,8 +15,9 @@ public sealed class GridSearch
     /// <summary>
     /// Finds the cheapest path from any start to any goal cell, or null.
     /// <paramref name="cost"/> returns the cost to enter a cell; negative means blocked.
+    /// A diagonal step is only taken if <paramref name="corner"/> accepts both cells it passes between.
     /// </summary>
-    public int[]? Find(int size, IEnumerable<int> starts, ICollection<int> goals, Func<int, float> cost, bool diagonals)
+    public int[]? Find(int size, IEnumerable<int> starts, ICollection<int> goals, Func<int, float> cost, bool diagonals, Func<int, bool>? corner = null)
     {
         int n = size * size;
         if (_dist.Length != n) { _dist = new float[n]; _parent = new int[n]; _stamp = new int[n]; _run = 0; }
@@ -43,6 +44,7 @@ public sealed class GridSearch
                 int nx = x + Dx[k], nz = z + Dz[k];
                 if ((uint)nx >= (uint)size || (uint)nz >= (uint)size) continue;
                 int ni = nz * size + nx;
+                if (k >= 4 && corner != null && !(corner(z * size + nx) && corner(nz * size + x))) continue;
                 float step = cost(ni);
                 if (step < 0) continue;
                 float nd = dc + (k < 4 ? step : step * 1.4142f);

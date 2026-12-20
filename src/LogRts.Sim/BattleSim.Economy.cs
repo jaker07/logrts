@@ -87,10 +87,12 @@ public sealed partial class BattleSim
                 var cost = Stats.Buildings[b.Type].Cost;
                 // A new depot isn't part of a base yet, so its materials come from the nearest hub that has them.
                 b.Paid = Def(b).Hub != null ? PayFromNearestHub(b.Center, b.Owner, cost) : b.Hub != null && Pay(b.Hub, cost);
-                b.Status = b.Paid ? BuildingStatus.Constructing : b.Hub == null ? BuildingStatus.NoHub : BuildingStatus.WaitingForMaterials;
+                b.Status = b.Paid ? BuildingStatus.WaitingForEngineer : b.Hub == null ? BuildingStatus.NoHub : BuildingStatus.WaitingForMaterials;
                 if (!b.Paid) continue;
             }
-            b.Progress += TickSeconds / Def(b).BuildSeconds;
+            int builders = Builders(b.Id);
+            b.Status = builders > 0 ? BuildingStatus.Constructing : BuildingStatus.WaitingForEngineer;
+            b.Progress += builders * TickSeconds / Def(b).BuildSeconds;
             if (b.Progress < 1) continue;
             b.Progress = 1;
             b.Complete = true;

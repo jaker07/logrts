@@ -1,6 +1,6 @@
 [
   { "id": "headquarters", "name": "Headquarters", "size": [4, 4], "height": 12, "color": "#B5AEA2", "buildable": false, "buildSeconds": 120, "health": 6000, "sight": 300, "network": 500,
-    "hub": { "radius": 128, "storagePerGood": 600, "throughput": 40 }, "power": { "source": "built_in", "output": 8 }, "produces": ["cargo_truck"] },
+    "hub": { "radius": 128, "storagePerGood": 600, "throughput": 40 }, "power": { "source": "built_in", "output": 8 }, "produces": ["cargo_truck", "engineering_vehicle"] },
   { "id": "entry_point", "name": "Entry point", "size": [3, 3], "height": 5, "color": "#9A968C", "buildable": false, "buildSeconds": 1, "health": 0,
     "hub": { "radius": 0, "storagePerGood": 400, "throughput": 40 } },
   { "id": "depot", "name": "Forward depot", "size": [3, 3], "height": 6, "color": "#B5AEA2", "buildSeconds": 25, "cost": { "steel": 40, "parts": 10 }, "health": 800, "sight": 250,
@@ -20,5 +20,5 @@
   { "id": "munitions_factory", "name": "Munitions factory", "size": [4, 3], "height": 8, "color": "#A09A82", "buildSeconds": 40, "cost": { "steel": 60, "parts": 30 }, "recipe": "make_ammunition", "throughput": 3, "power": { "use": 3 } },
   { "id": "drone_factory", "name": "Drone factory", "size": [4, 3], "height": 8, "color": "#939CA0", "buildSeconds": 45, "cost": { "steel": 60, "parts": 30, "electronics": 20 }, "recipe": "make_strike_drones", "throughput": 3, "power": { "use": 4 } },
   { "id": "vehicle_plant", "name": "Vehicle plant", "size": [5, 4], "height": 10, "color": "#A39C8C", "buildSeconds": 50, "cost": { "steel": 80, "parts": 40 }, "throughput": 5, "power": { "use": 4 },
-    "produces": ["cargo_truck", "recon_vehicle", "armed_robot", "main_battle_tank", "mobile_command_post", "drone_launcher"] }
+    "produces": ["cargo_truck", "engineering_vehicle", "recon_vehicle", "armed_robot", "main_battle_tank", "mobile_command_post", "drone_launcher"] }
 ]

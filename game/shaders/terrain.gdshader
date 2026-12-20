@@ -27,12 +27,13 @@ void fragment() {
 	color *= 0.9 + 0.12 * noise(world.xz / 11.0) + 0.08 * noise(world.xz / 2.7);
 
 	vec3 road = texture(road_tex, uv).rgb;
-	float existing = smoothstep(0.36, 0.46, road.r);
-	float built = smoothstep(0.36, 0.46, road.g);
-	float any = smoothstep(0.36, 0.46, road.r + road.g);
-	vec3 asphalt = mix(vec3(0.115, 0.11, 0.10), vec3(0.075, 0.078, 0.082), built / max(existing + built, 0.001));
+	// 0.5 is a road's edge (see TerrainView.RoadImage); soften it by about a pixel.
+	float soft = clamp(fwidth(max(road.r, max(road.g, road.b))), 0.01, 0.12);
+	float any = smoothstep(0.5 - soft, 0.5 + soft, max(road.r, road.g));
+	float built = smoothstep(0.45, 0.55, road.g - road.r + 0.5);
+	vec3 asphalt = mix(vec3(0.115, 0.11, 0.10), vec3(0.075, 0.078, 0.082), built);
 	color = mix(color, asphalt * (0.93 + 0.14 * noise(world.xz / 1.3)), any);
-	float planned = smoothstep(0.36, 0.46, road.b) * step(0.5, fract((world.x + world.z) / 5.0));
+	float planned = smoothstep(0.5 - soft, 0.5 + soft, road.b) * (1.0 - any) * step(0.5, fract((world.x + world.z) / 5.0));
 	color = mix(color, vec3(0.75, 0.62, 0.2), planned * 0.7);
 
 	if (show_grid) {

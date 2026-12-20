@@ -146,6 +146,17 @@ public static class Models
                         b.Box(col * w * 0.29f, 1.6f, l * (-0.02f + 0.19f * row), w * 0.25f, 1.5f, l * 0.16f, Palette.Paint)
                             .Box(col * w * 0.29f, 3.1f, l * (-0.02f + 0.19f * row), w * 0.19f, 0.12f, l * 0.11f, Palette.Trim);
                 break;
+            case "engineering_vehicle":
+                for (int i = 0; i < 3; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.3f - 0.28f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.3f - 0.28f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
+                b.Box(0, 0.7f, 0, w * 0.9f, 1.0f, l * 0.9f, Palette.Paint)
+                    .Box(0, 1.7f, -l * 0.26f, w * 0.8f, 1.3f, l * 0.24f, Palette.Paint)
+                    // A dozer blade in front and a folded crane on the back.
+                    .Box(0, 0.2f, -l * 0.52f, w * 1.15f, 1.4f, 0.35f, Palette.Hazard)
+                    .Box(0, 1.7f, l * 0.3f, 1.4f, 1.0f, 1.4f, Palette.Trim)
+                    .Box(0, 2.7f, l * 0.1f, 0.5f, 0.5f, l * 0.55f, Palette.Hazard)
+                    .Box(0, 1.9f, -l * 0.14f, 0.3f, 0.9f, 0.3f, Palette.Trim);
+                break;
             case "mobile_command_post":
                 for (int i = 0; i < 4; i++)
                     b.Box(-w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
