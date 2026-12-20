@@ -1,8 +1,9 @@
 # Art and Audio Style Guide
 
-Status: **Draft.** This guide is the rulebook every generated asset is checked against.
-Its job is consistency: AI tools can make any single asset look good, but only shared
-rules make sixty assets look like one game. Items marked **Open** need a decision.
+Status: **First version.** This guide is the rulebook every generated asset is checked
+against. Its job is consistency: AI tools can make any single asset look good, but only
+shared rules make sixty assets look like one game. Values marked "draft" (such as goods
+icons) are starting points to refine once they're seen in-game.
 
 ---
 
@@ -42,18 +43,22 @@ rules make sixty assets look like one game. Items marked **Open** need a decisio
 
 ## 3. Faction design language
 
-**Open:** Which real-world military the first faction is inspired by. The faction uses an
-invented nation name, flag, and insignia, and original units, not copies of any existing
-game's roster.
+**First faction:** A well-equipped, combined-arms force **inspired by the modern US
+military**. It uses an invented nation name, flag, and insignia, and original unit
+designs, not real vehicles and not copies of any existing game's roster.
 
-**Draft proposal (until decided):** a well-equipped, combined-arms "Western" style force.
-
-- **Shapes:** Angular, faceted armor; flat planes with clean bevels; boxy modular add-ons.
-- **Details:** Visible stowage (crates, jerry cans, tarps), antennas, smoke launchers.
-  Few, larger details, not many small ones.
-- **Base paint:** Flat matte, single neutral tone (see palette). **No baked-in camouflage**:
-  camo, if wanted, is applied by the shader so it stays consistent.
+- **Shapes:** Angular, faceted armor; flat slab-sided turrets; flat planes with clean
+  bevels; boxy modular add-on armor.
+- **Fleet character:** Heavy tracked armor alongside many wheeled vehicles (8×8 armored
+  carriers, blast-resistant patrol trucks) and a large, prominent logistics fleet (heavy
+  cargo trucks, fuel tankers, recovery vehicles). Helicopters and support aircraft later.
+- **Details:** Visible stowage (crates, jerry cans, tarps), antennas, remote weapon
+  stations, smoke launchers. Few, larger details, not many small ones.
+- **Base paint:** Flat matte, single neutral tone (see palette). **No camouflage**, baked
+  in or shader-applied; team-color panels carry the identity.
 - **Markings:** Added in-engine as decals (insignia, unit numbers), never generated into textures.
+- **Prompts never name real vehicles.** Describe the features wanted ("slab-sided turret,
+  long smoothbore gun, wide tracks") so the designs stay original.
 
 A second faction later should differ in shape language first (e.g. rounded, heavier,
 older), color second.
@@ -107,7 +112,7 @@ final look.
   combined occlusion/roughness/metallic map where available.
 - **The shader adds:** Team color via mask; palette tinting toward the base palette;
   edge wear (curvature-based); dust/dirt toward the bottom; damage (scorching and sparks
-  by health); optional camo pattern; "out of supply" and selection highlights.
+  by health); "out of supply" and selection highlights. (No camouflage; see section 3.)
 - **Surface rules:** Mostly matte (roughness 0.6–0.85). Metal only on worn edges, barrels,
   and machinery. No glossy plastic look. No mirror-like surfaces except glass, used sparingly.
 
@@ -167,8 +172,18 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 ## 9. Terrain and environment
 
 - **Materials:** CC0 PBR sets (Poly Haven, ambientCG), tinted toward a shared palette.
-- **First biome (Draft):** Temperate farmland and low hills: greens, tans, and earth tones
-  that contrast with both team colors and the olive-gray units.
+- **First biome: industrial / mixed.** Open plains and fields broken up by small towns,
+  rail yards, and old, disused factories. Ground tones are muted greens, dry grass, and
+  gray-brown earth; built-up areas are faded concrete, rust, and dark asphalt.
+- **Keep the busy setting readable.** This biome has a lot of man-made clutter, so:
+  - Environment structures are **more desaturated and darker** than player buildings.
+  - **Neutral structures never use** team colors, goods-color loading bays, or clean
+    concrete; they look weathered, rusted, and abandoned. Player buildings always look new
+    and maintained.
+  - Open ground stays open: clutter concentrates in towns and industrial zones, leaving
+    clear lanes for convoys and armies.
+  - Rail yards and old factories are scenery for now; their look should leave room for
+    rail logistics later.
 - **Terrain stays calmer than units:** lower contrast, lower saturation, larger-scale variation.
 - **Vegetation and props** are sparse enough not to hide units; trees thin out or fade near
   the cursor if they block the view.
@@ -232,7 +247,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - **Front, side, and back views** of the same design if the 3D tool accepts multiple images.
 - **Style anchors:** The first three approved concepts become "golden references" and are
   supplied as style references for every later generation.
-- **No text, insignia, or camo** in generated images; those come from decals and the shader.
+- **No text, insignia, or camo** in generated images; markings come from in-engine decals.
 
 ### 13.4 Review checklist (before an asset enters the game)
 
@@ -262,9 +277,11 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `inf_rifleman_lod
 - **Music:** Modern hybrid orchestral/electronic, low intensity during building, rising
   in combat (adaptive music later). Music sits well below effects in the mix.
 
-## 15. Open questions
+## 15. Decisions log
 
-1. Which real-world military inspires the first faction?
-2. First biome: temperate farmland (draft), desert, or something else?
-3. Team colors: keep blue vs. red, or something else?
-4. Camouflage: none (flat paint, draft) or shader-applied camo?
+| Question | Decision |
+|---|---|
+| First faction's inspiration | Modern US military (invented nation, original designs) |
+| First biome | Industrial / mixed: plains, towns, rail yards, old factories |
+| Team colors | Blue (player) vs. red (enemy) |
+| Camouflage | None: flat matte paint plus team-color panels |

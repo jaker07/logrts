@@ -53,7 +53,9 @@ Status: pre-production. This document records the decisions made so far. Anythin
 
 - **Setting:** Modern military, with nations inspired by real-world militaries.
 - **Names and insignia:** Invented nation names, flags, and insignia that are recognizably *inspired by* real militaries, rather than real ones. Units and factions are original, not copies of any existing game's roster.
-- **First playable version:** One faction, mirrored for the enemy. A second, asymmetric faction comes later.
+- **First playable version:** One faction, mirrored for the enemy, inspired by the modern US military. A second, asymmetric faction comes later.
+- **First map setting:** Industrial / mixed: plains with towns, rail yards, and old factories.
+- **Visual direction:** See [STYLE_GUIDE.md](STYLE_GUIDE.md).
 
 ## 5. Pacing
 
