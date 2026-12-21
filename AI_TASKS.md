@@ -46,6 +46,12 @@ of fixes by Opus. Its first playtest is still to do.
 - [ ] 5.2 Assault planner
 - [ ] 5.3 Staging and supply
 - [ ] 5.4 Withdrawal, follow-up and the danger map
+
+Milestone 5 is built and its twelve tests pass, but `duel --check=5` isn't met: the first assault left between minutes
+18 and 28 in 4 of 8 battles (best round 5), a headquarters fell by minute 120 in 2 of 8 (best round 4); both need 6.
+Stopped after four rounds of fixes to ask the user. What holds it back, from the logs: fuel-starved economies, forward
+depots that can't be paid for or stocked, and both sides calling assaults home to meet the other's. `--check=3` holds;
+`--check=4` reached 6 of 8. Not yet playtested.
 - [ ] 6.1 Feints
 - [ ] 6.2 Difficulty
 - [ ] 6.3 Pacing

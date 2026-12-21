@@ -35,7 +35,9 @@ public sealed class Expansion
         _state.Wants.RemoveAll(w => !w.Opening && w.Near != null && w.Kind is WantKind.Building or WantKind.Depot && _sites.Site(w.Type, w.Near) == null);
         Rebuild();
         ReplaceEmptied();
-        if (_state.OpeningDoneAt == 0 || _view.SecondsSince(_state.ExpandedAt) < Rules.EverySeconds) return;
+        // The strategist's Expand stance looks for sites more often.
+        float every = _state.Stance == Stance.Expand ? _view.Rules.Strategist.ExpandSeconds : Rules.EverySeconds;
+        if (_state.OpeningDoneAt == 0 || _view.SecondsSince(_state.ExpandedAt) < every) return;
         _state.ExpandedAt = _view.Tick;
         Expand();
     }

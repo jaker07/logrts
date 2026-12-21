@@ -11,7 +11,8 @@ public sealed class Strength
 
     public Strength(SideView view) => _view = view;
 
-    float Full(int type)
+    /// <summary>A vehicle of a type, undamaged and loaded.</summary>
+    public float Full(int type)
     {
         ref readonly var s = ref _view.Stats.Units[type];
         if (s.DroneCapacity > 0) return _view.Rules.Strength.LoadedLauncher;

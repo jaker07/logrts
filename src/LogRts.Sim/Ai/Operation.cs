@@ -35,4 +35,27 @@ public sealed class Operation
     public long SeenAt { get; set; }
     public float Enemy { get; set; }
     public long OrderedAt { get; set; }
+
+    // Assaults
+    /// <summary>The base it draws on, where it gathers and fills up: the headquarters or a forward depot.</summary>
+    public int Base { get; set; }
+    /// <summary>Where a forward depot is to stand, if it needs one.</summary>
+    public Vector2? DepotSite { get; set; }
+    /// <summary>What it has to be at least as strong as.</summary>
+    public float Need { get; set; }
+    /// <summary>The most it has seen of the enemy at the target.</summary>
+    public float Held { get; set; }
+    /// <summary>When it began waiting: for more groups, for its supply after a win, or its rearguard.</summary>
+    public long WaitSince { get; set; }
+    /// <summary>Vehicles gone back to the supply trucks to fill up, or for the rearguard, those that leave last.</summary>
+    public List<int> Resting { get; set; } = new();
+    /// <summary>Gone on from an assault that won, without going home first.</summary>
+    public bool FollowUp { get; set; }
+    public bool Won { get; set; }
+    /// <summary>How it went has been noted for the strategist.</summary>
+    public bool Noted { get; set; }
+    /// <summary>When it asked the scouts for a fresh look at the target from the look-out.</summary>
+    public long LookAsked { get; set; }
+    /// <summary>Why it isn't ready to set out yet, for the log and the debug view.</summary>
+    public string Waiting { get; set; } = "";
 }

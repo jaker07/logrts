@@ -59,23 +59,37 @@ public sealed class Forces
     }
 
     /// <summary>The home guard first, then the raiders, whose work begins long before an assault's, then whichever
-    /// is farthest below its plan.</summary>
-    List<AiRules.GroupDef> Neediest() => Filling()
-        .OrderBy(g => g.Purpose switch { "guard" => 0, "raid" => 1, _ => 2 })
-        .ThenBy(g => _squads.Members(g.Company).Count / (float)Math.Max(1, Size(g)))
-        .ThenBy(g => g.Company).ToList();
+    /// is farthest below its plan. Building up for an assault or recovering from losses, the main force comes before
+    /// the raiders (AI_OPPONENT.md, section 11).</summary>
+    List<AiRules.GroupDef> Neediest()
+    {
+        bool main = _state.Stance is Stance.BuildUp or Stance.Recover;
+        return Filling()
+            .OrderBy(g => g.Purpose switch { "guard" => 0, "raid" => main ? 2 : 1, _ => main ? 1 : 2 })
+            .ThenBy(g => _squads.Members(g.Company).Count / (float)Math.Max(1, Size(g)))
+            .ThenBy(g => g.Company).ToList();
+    }
 
     void Join()
     {
         int escort = Type("recon_vehicle"), held = 0;
+        // Worked out again only once someone has joined: many may find no group that wants them.
+        List<AiRules.GroupDef>? neediest = null;
+        var lacking = new Dictionary<int, AiRules.GroupDef?>();
         foreach (var u in _view.Own.OrderBy(u => u.Id).ToList())
         {
             if (u.Company != 0 || u.Route != 0 || _state.ScoutIds.Contains(u.Id)) continue;
             // Some are left for the convoys that want an escort.
             if (u.Type == escort && held < _state.EscortsWanted) { held++; continue; }
             int type = u.Type;
-            if (Neediest().Find(g => _squads.Members(g.Company).Count(m => m.Type == type) < Planned(g, type)) is not { } group) continue;
-            if (_orders.JoinCompany(u.Id, group.Company) == null) _view.Joined(u.Id, group.Company);
+            neediest ??= Neediest();
+            if (!lacking.TryGetValue(type, out var group))
+                lacking[type] = group = neediest.Find(g => _squads.Members(g.Company).Count(m => m.Type == type) < Planned(g, type));
+            if (group == null) continue;
+            if (_orders.JoinCompany(u.Id, group.Company) != null) continue;
+            _view.Joined(u.Id, group.Company);
+            neediest = null;
+            lacking.Clear();
         }
     }
 
@@ -151,10 +165,11 @@ public sealed class Forces
             var members = _squads.Members(line.Company);
             foreach (string id in new[] { "fuel_tanker", "supply_truck" })
             {
-                // One that is lost is left out until there is another: a convoy waits for all of its vehicles.
-                int type = Type(id), there = members.Any(u => u.Type == type) ? 1 : 0;
+                // One that is lost is left out until there is another: a convoy waits for all of its vehicles. An
+                // assault on a headquarters may have given a group a second supply truck.
+                int type = Type(id), there = members.Count(u => u.Type == type);
                 if (line.Design.Count(t => t == type) == there) continue;
-                if (there == 1 || line.Design.Exists(t => t != type)) _orders.SetDesign(line.Id, type, there);
+                if (there >= 1 || line.Design.Exists(t => t != type)) _orders.SetDesign(line.Id, type, there);
             }
             if (line.Design.Count > 0 && line.Convoys.Count == 0 && _view.ConvoyShortfall(line) == null) _orders.AddConvoy(line.Id);
         }

@@ -15,6 +15,9 @@ public sealed class AiRules
     public ForceRules Forces { get; set; } = new();
     public DefenseRules Defense { get; set; } = new();
     public RaidRules Raids { get; set; } = new();
+    public StrategistRules Strategist { get; set; } = new();
+    public AssaultRules Assaults { get; set; } = new();
+    public DangerRules Danger { get; set; } = new();
     /// <summary>"easy", "normal" and "hard".</summary>
     public Dictionary<string, DifficultyDef> Difficulties { get; set; } = new();
     public Dictionary<string, OpeningDef> Openings { get; set; } = new();
@@ -96,6 +99,8 @@ public sealed class AiRules
         /// <summary>What is carried out to depots, and what the headquarters keeps of it first.</summary>
         public List<string> DepotGoods { get; set; } = new();
         public float DepotKeep { get; set; } = 80;
+        /// <summary>Trucks on each route to a depot that an assault waits to fill up at.</summary>
+        public int ForwardTrucks { get; set; } = 3;
         /// <summary>Carried also to a depot with buildings round it, which pay from its stock.</summary>
         public List<string> BuildGoods { get; set; } = new();
         /// <summary>Anything else collecting in a depot above this is brought home.</summary>
@@ -252,6 +257,149 @@ public sealed class AiRules
         public float HomeSeconds { get; set; } = 90;
     }
 
+    /// <summary>Which stance it takes and what each stance asks of the other parts (section 11).</summary>
+    public sealed class StrategistRules
+    {
+        /// <summary>Each stance's score when what it is for is the case; the highest is taken. Every stance needs one.</summary>
+        public Dictionary<string, float> Scores { get; set; } = new();
+        /// <summary>A stance is kept at least this long, Defend apart, which comes and goes when it must.</summary>
+        public float HoldSeconds { get; set; } = 90;
+        /// <summary>Open lasts until the opening is done or this minute.</summary>
+        public float OpenMinutes { get; set; } = 12;
+        /// <summary>Defend is for an enemy force near one of its bases: at least this strong, about a tank.</summary>
+        public float DefendLeast { get; set; } = 100;
+        /// <summary>Recover after losing this share of its fighting vehicles within so many minutes, if at least so
+        /// many; and for so long after an assault failed.</summary>
+        public float LossShare { get; set; } = 0.4f;
+        public float LossMinutes { get; set; } = 5;
+        public int LossFewest { get; set; } = 3;
+        public float FailedMinutes { get; set; } = 5;
+        /// <summary>Expand while one of these comes in at less than so much a minute and is short in store, unless its
+        /// army is weaker than this share of the enemy's as far as it knows it.</summary>
+        public List<string> NeededGoods { get; set; } = new();
+        public float LowIncome { get; set; } = 6;
+        public float Weaker { get; set; } = 0.8f;
+        /// <summary>While expanding, it looks for new sites this often instead of the expansion's usual.</summary>
+        public float ExpandSeconds { get; set; } = 30;
+        /// <summary>While harassing, the gap between raids.</summary>
+        public float[] HarassGapMinutes { get; set; } = { 2, 3 };
+        /// <summary>While building up, it wants more of what makes ammunition, and fuel, below these in store.</summary>
+        public float BuildUpAmmunition { get; set; } = 200;
+        public float BuildUpFuel { get; set; } = 300;
+        /// <summary>After an assault that never got going, how long before it tries again.</summary>
+        public float RetryMinutes { get; set; } = 2;
+        /// <summary>How many past assaults it keeps in mind.</summary>
+        public int Remember { get; set; } = 12;
+    }
+
+    /// <summary>Assaults (section 9 and 11): what to go for, how to get there and when to give up.</summary>
+    public sealed class AssaultRules
+    {
+        /// <summary>It goes with this many times the defense, and pulls back below this share of the enemy near it or
+        /// of its own strength at the start.</summary>
+        public float Odds { get; set; } = 1.3f;
+        public float PullBack { get; set; } = 0.6f;
+        public float FewLeft { get; set; } = 0.4f;
+        public float LowAmmo { get; set; } = 0.25f;
+        /// <summary>What a target is worth, less so much for each meter away and each point of strength guarding it,
+        /// for not having been looked at lately, and for having beaten it off before.</summary>
+        public float HeadquartersValue { get; set; } = 150;
+        public float DepotValue { get; set; } = 100;
+        public float MineValue { get; set; } = 80;
+        public float BuildingValue { get; set; } = 60;
+        public float PerMeter { get; set; } = 0.03f;
+        public float PerStrength { get; set; } = 0.05f;
+        public float StaleValue { get; set; } = 20;
+        public float FailedValue { get; set; } = 40;
+        public float FarValue { get; set; } = 30;
+        /// <summary>Enemies this close to a target count as its defense; their headquarters is taken to have at least so much.</summary>
+        public float DefenseReach { get; set; } = 300;
+        public float HomeGuard { get; set; } = 300;
+        /// <summary>A defense not looked at for this long is guessed so much stronger.</summary>
+        public float LookSeconds { get; set; } = 180;
+        public float Unseen { get; set; } = 0.3f;
+        /// <summary>The least strength that sets out at all.</summary>
+        public float Fewest { get; set; } = 200;
+        // The way there
+        public float WaypointMeters { get; set; } = 250;
+        /// <summary>It stops this far short to look again before going in.</summary>
+        public float LookMeters { get; set; } = 320;
+        /// <summary>How long it waits there for a scout to look, when it can't see the place itself.</summary>
+        public float LookWaitSeconds { get; set; } = 90;
+        public float Reached { get; set; } = 80;
+        /// <summary>Share of the force at a waypoint before it goes on: the slowest set the pace.</summary>
+        public float Arrived { get; set; } = 0.85f;
+        public float WaypointSeconds { get; set; } = 150;
+        /// <summary>Ground within this of the way a failed assault took costs so much more to cross next time.</summary>
+        public float FailedWayMeters { get; set; } = 150;
+        public float FailedWayCost { get; set; } = 3;
+        /// <summary>How long it waits at the look-out for more groups when the defense has grown.</summary>
+        public float WaitForMoreSeconds { get; set; } = 120;
+        // Gathering and supply (section 9, supply check)
+        public float GatherShare { get; set; } = 0.8f;
+        public float LateShare { get; set; } = 0.6f;
+        public float GatherMeters { get; set; } = 120;
+        public float GatherSeconds { get; set; } = 90;
+        /// <summary>It gives up getting ready after this long, or this long with a forward depot to build first.</summary>
+        public float ReadySeconds { get; set; } = 300;
+        public float DepotSeconds { get; set; } = 720;
+        /// <summary>It gives up on a forward depot that hasn't been begun this long after asking.</summary>
+        public float DepotBeginSeconds { get; set; } = 90;
+        public float FullShare { get; set; } = 0.9f;
+        public float BaseFuel { get; set; } = 150;
+        public float BaseAmmunition { get; set; } = 60;
+        /// <summary>The same for a forward depot, which only tops the force up after a short drive.</summary>
+        public float DepotFuel { get; set; } = 60;
+        public float DepotAmmunition { get; set; } = 40;
+        public int HeadquartersSupplyTrucks { get; set; } = 2;
+        /// <summary>A target farther than this by the way it goes from the base it draws on needs a forward depot first,
+        /// which stands about so far short of the target and at least so far from anything of the enemy's.</summary>
+        public float ForwardMeters { get; set; } = 1200;
+        public float DepotShort { get; set; } = 550;
+        public float DepotSafe { get; set; } = 300;
+        /// <summary>The ammunition it carries must do this many times the damage the target and its defenders take.</summary>
+        public float AmmoMargin { get; set; } = 1.2f;
+        // At the target
+        public float StrikeReach { get; set; } = 350;
+        /// <summary>The command post and launchers keep this far behind the front.</summary>
+        public float BehindMeters { get; set; } = 200;
+        /// <summary>Below this share of ammunition a vehicle goes back to the supply truck, and returns above the other.</summary>
+        public float RestShare { get; set; } = 0.2f;
+        public float BackShare { get; set; } = 0.7f;
+        /// <summary>A fight with nothing of the target's left to shoot at goes on so long before it counts as over.</summary>
+        public float StrikeSeconds { get; set; } = 600;
+        // Withdrawing and following up (section 9)
+        public float RearguardSeconds { get; set; } = 12;
+        public float HomeSeconds { get; set; } = 300;
+        /// <summary>It withdraws to the nearest base with at least so much fuel and ammunition.</summary>
+        public float WithdrawFuel { get; set; } = 60;
+        public float WithdrawAmmunition { get; set; } = 20;
+        /// <summary>After a win it goes on with at least this share of its ammunition, or holds so long for its supply.</summary>
+        public float FollowAmmo { get; set; } = 0.5f;
+        public float HoldSeconds { get; set; } = 120;
+        /// <summary>How much farther than straight it drives, for the fuel to get somewhere.</summary>
+        public float Detour { get; set; } = 1.4f;
+    }
+
+    /// <summary>Where it has lost vehicles (section 9, danger map): a figure for each square that halves as time goes by.</summary>
+    public sealed class DangerRules
+    {
+        public float Square { get; set; } = 64;
+        public float HalfLifeSeconds { get; set; } = 300;
+        /// <summary>A loss counts for the vehicle's strength, at least this much; the squares round it for this share.</summary>
+        public float LeastLoss { get; set; } = 30;
+        public float Around { get; set; } = 0.5f;
+        /// <summary>A loss older than this is forgotten.</summary>
+        public float ForgetMinutes { get; set; } = 40;
+        /// <summary>How much dearer a way is for each point of danger on it.</summary>
+        public float WayCost { get; set; } = 0.03f;
+        /// <summary>From so much danger scouts keep away, and a convoy road gets an escort.</summary>
+        public float ScoutsAvoid { get; set; } = 80;
+        public float Escort { get; set; } = 80;
+        /// <summary>What a raid target loses for each point of danger there.</summary>
+        public float RaidPerPoint { get; set; } = 0.2f;
+    }
+
     /// <summary>How well it plays (AI_OPPONENT.md, section 12). Read from milestone 4 on.</summary>
     public sealed class DifficultyDef
     {
@@ -316,6 +464,12 @@ public sealed class AiRules
             foreach (string id in group.Plan.Keys) data.Unit(id);
         }
         Need(Raids.GapMinutes.Length == 2 && Raids.GapMinutes[0] <= Raids.GapMinutes[1], "raids need gapMinutes [shortest, longest]");
+        foreach (var stance in Enum.GetValues<Stance>())
+            Need(Strategist.Scores.ContainsKey(stance.ToString().ToLowerInvariant()), $"strategist needs a score for {stance}");
+        Need(Strategist.HarassGapMinutes.Length == 2 && Strategist.HarassGapMinutes[0] <= Strategist.HarassGapMinutes[1], "harassGapMinutes needs [shortest, longest]");
+        foreach (string id in Strategist.NeededGoods) data.Good(id);
+        Need(Assaults.Odds > 1 && Assaults.PullBack is > 0 and < 1 && Assaults.WaypointMeters > Assaults.Reached, "assaults need odds above 1, pullBack under 1 and waypoints farther apart than reached");
+        Need(Danger.Square > 0 && Danger.HalfLifeSeconds > 0, "the danger map needs squares and a half-life");
         foreach (string level in new[] { "easy", "normal", "hard" })
         {
             Need(Difficulties.TryGetValue(level, out var d), $"no difficulty '{level}'");

@@ -17,9 +17,12 @@ public sealed class RaidHandler : IOperationHandler
     readonly Scouts _scouts;
     readonly Func<MapAnalysis> _map;
     readonly OperationRunner _runner;
+    readonly DangerMap _danger;
 
-    public RaidHandler(CommanderState state, SideView view, Orders orders, Squads squads, Strength strength, Scouts scouts, Func<MapAnalysis> map, OperationRunner runner)
+    public RaidHandler(CommanderState state, SideView view, Orders orders, Squads squads, Strength strength, Scouts scouts, Func<MapAnalysis> map, OperationRunner runner,
+        DangerMap danger)
     {
+        _danger = danger;
         _state = state;
         _view = view;
         _orders = orders;
@@ -68,6 +71,14 @@ public sealed class RaidHandler : IOperationHandler
             for (int i = step / 2; i < road.Count; i += step) yield return new Target(road[i], 0, Rules.GuessValue, "their supply road");
     }
 
+    /// <summary>Whether it knows of enemy convoys or remote mines and depots to go after, and which.</summary>
+    public bool KnowsConvoys(out string what)
+    {
+        int remote = Targets().Count(t => t.Building != 0);
+        what = _state.Trucks.Count > 0 ? $"enemy trucks were seen in {_state.Trucks.Count} place(s)" : $"{remote} of their depots or remote mines are known";
+        return _state.Trucks.Count > 0 || remote > 0;
+    }
+
     /// <summary>Whether it can drive so far on what it has: a tank's full load lasts 3 km, a recon vehicle's nearly 5.</summary>
     bool Reaches(in Unit u, float meters) => _view.Stats.Units[u.Type] is not { FuelCapacity: > 0, FuelPerKm: > 0 } s || u.Fuel / s.FuelPerKm * 1000 >= meters;
 
@@ -83,7 +94,7 @@ public sealed class RaidHandler : IOperationHandler
     List<Unit> Fit(int company) => _squads.Free(company).Where(u => _squads.Armed(u) && _squads.FuelShare(u) >= Rules.FuelToGo).ToList();
 
     /// <summary>A raider group that is up to strength and has nothing to do, or 0.</summary>
-    int ReadyGroup()
+    public int ReadyGroup()
     {
         foreach (var group in _view.Rules.Forces.Groups.Where(g => g.Purpose == "raid"))
         {
@@ -114,7 +125,9 @@ public sealed class RaidHandler : IOperationHandler
             if (able.Count < Rules.FewestVehicles || guards * Rules.Odds > _strength.Of(able)) continue;
             var visit = _state.Raided.FindLast(r => Vector2.Distance(r.At, target.At) < Rules.Same * 2);
             float since = visit == null ? Rules.StaleSeconds : MathF.Min(Rules.StaleSeconds, _view.SecondsSince(visit.Tick));
+            // Where it has lost vehicles lately is worth less; where it raided and lost nothing stays as it was.
             float score = target.Value + since * Rules.PerSecondUnvisited - Vector2.Distance(from, target.At) * Rules.PerMeter - guards * 0.5f
+                - _danger.At(target.At) * _view.Rules.Danger.RaidPerPoint
                 - MathF.Max(0, Rules.OutsideMeters - Vector2.Distance(target.At, _view.EnemyHome)) * Rules.PerMeterInside;
             if (score > bestScore) { bestScore = score; best = target; going = able; }
         }
@@ -166,7 +179,8 @@ public sealed class RaidHandler : IOperationHandler
         op.Waypoints.Add(wait);
     }
 
-    /// <summary>How much to avoid a place: for their headquarters, the depots it knows of and the guns it has seen lately.</summary>
+    /// <summary>How much to avoid a place: for their headquarters, the depots it knows of, the guns it has seen lately,
+    /// and where it has lost vehicles.</summary>
     Func<Vector2, float> Danger()
     {
         var places = new List<Vector2> { _view.EnemyHome };
@@ -176,7 +190,7 @@ public sealed class RaidHandler : IOperationHandler
         {
             float nearest = float.MaxValue;
             foreach (var p in places) nearest = MathF.Min(nearest, Vector2.DistanceSquared(p, at));
-            return Rules.KeepClear * MathF.Max(0, 1 - MathF.Sqrt(nearest) / Rules.KeepClearMeters);
+            return Rules.KeepClear * MathF.Max(0, 1 - MathF.Sqrt(nearest) / Rules.KeepClearMeters) + _danger.Cost(at);
         };
     }
 

@@ -1040,6 +1040,10 @@ public static partial class Tests
         Destroy(sim, sim.State.Units.Take(sim.State.UnitCount)
             .Where(u => u.Owner == Owners.Enemy && !sim.Stats.Units[u.Type].IsTruck && sim.Data.Units[u.Type].Role != "engineer").Select(u => u.Id).ToList());
         Run(sim, 0.1f);
+        // Exactly a second more, for the strategist to note them gone, and then it never had them. A whole second
+        // keeps the tests that time a probe against its once-a-second watch where they were.
+        for (int i = 0; i < 10; i++) sim.Tick();
+        CommanderOf(sim).Losses.Clear();
         return sim;
     }
 
@@ -1157,7 +1161,9 @@ public static partial class Tests
         var (sim, _) = Guarded();
         Several(sim, "main_battle_tank", 2, Before(sim, Owners.Enemy, 90));
         Run(sim, 10);
-        Add(sim, "recon_vehicle", Owners.Player, Before(sim, Owners.Enemy, 190));
+        // From behind the headquarters, which sees it, so that it lives long enough to be noticed: in front, the
+        // guard shoots it in less than the second between two looks for threats.
+        Add(sim, "recon_vehicle", Owners.Player, Before(sim, Owners.Enemy, -220));
         Run(sim, 8);
         var op = CommanderOf(sim).Operations.First(o => o.Kind == OperationKind.Defend);
         Check(op.Companies.SequenceEqual(new[] { 1 }), $"called groups {string.Join(",", op.Companies)} for one scout car");
@@ -1269,5 +1275,366 @@ public static partial class Tests
         int cell = sim.Map.CellAt(op.Target);
         Check(sim.Map.RoadCells[cell] != 0, "the target is off the road");
         Check(Vector2.Distance(op.Target, HomeOf(sim, Owners.Player)) >= Data.AiRules.Raids.OutsideMeters, "the target is under their headquarters' guns");
+    }
+
+    // ---- The strategist ----
+
+    /// <summary>Runs until the commander takes a stance, or fails with its last reasons.</summary>
+    static void UntilStance(BattleSim sim, Stance stance, float seconds)
+    {
+        Until(sim, seconds, () => CommanderOf(sim).Stance == stance,
+            $"still {CommanderOf(sim).Stance}: {string.Join("; ", sim.Commanders[0].Strategist.Last.Select(r => $"{r.Stance} {r.Why}"))}");
+    }
+
+    public static void AStrongThreatAtHomeTurnsItToDefense()
+    {
+        var (sim, _) = Guarded();
+        // Past the time it must keep its first stance, so that only the threat decides.
+        Run(sim, Data.AiRules.Strategist.HoldSeconds);
+        Check(CommanderOf(sim).Stance != Stance.Defend, "defends with nobody there");
+        Several(sim, "main_battle_tank", 8, Before(sim, Owners.Enemy, 200), Owners.Player);
+        UntilStance(sim, Stance.Defend, 25);
+        Check(LogText(sim).Contains("-> Defend: enemies of strength"), "the change wasn't written down with its reason");
+    }
+
+    public static void HeavyLossesMakeItRecover()
+    {
+        var sim = Mustering();
+        var tanks = Several(sim, "main_battle_tank", 8, Before(sim, Owners.Enemy, 70));
+        Run(sim, Data.AiRules.Strategist.HoldSeconds + 5);
+        Check(CommanderOf(sim).Stance != Stance.Recover, "recovers from nothing");
+        Destroy(sim, tanks.Take(4));
+        UntilStance(sim, Stance.Recover, 25);
+        Check(LogText(sim).Contains("lost 4 of its"), "the reason doesn't say what was lost: " + LogText(sim));
+    }
+
+    public static void StancesDontFlicker()
+    {
+        var sim = BaseAgainstBase();
+        var changes = new List<(float Seconds, Stance From, Stance To)>();
+        var now = CommanderOf(sim).Stance;
+        for (int second = 0; second < 20 * 60; second++)
+        {
+            // Something happens now and then: enemies at its door, losses, a probe.
+            if (second == 9 * 60) Several(sim, "main_battle_tank", 6, Before(sim, Owners.Enemy, 280), Owners.Player);
+            if (second == 13 * 60) Destroy(sim, sim.State.Units.Take(sim.State.UnitCount).Where(u => u.Owner == Owners.Player && sim.IsArmed(u)).Select(u => u.Id).ToList());
+            if (second == 15 * 60) Destroy(sim, CommanderOf(sim).ScoutIds.Concat(GroupOf(sim, 1).Select(u => u.Id)).ToList());
+            if (second % 50 == 0) Add(sim, "recon_vehicle", Owners.Player, Before(sim, Owners.Enemy, 300 + second % 7 * 20));
+            Run(sim, 1);
+            var stance = CommanderOf(sim).Stance;
+            if (stance != now) changes.Add((second, now, stance));
+            now = stance;
+        }
+        var counted = changes.Where(c => c.From != Stance.Defend && c.To != Stance.Defend).ToList();
+        string all = string.Join(", ", changes.Select(c => $"{c.Seconds:0} s {c.To}"));
+        Check(changes.Count >= 3, $"too little happened to tell: {all}");
+        for (int i = 1; i < counted.Count; i++)
+            Check(counted[i].Seconds - counted[i - 1].Seconds >= Data.AiRules.Strategist.HoldSeconds - 1, $"changed twice within {Data.AiRules.Strategist.HoldSeconds:0} s: {all}");
+    }
+}
+
+public static partial class Tests
+{
+    // ---- Assaults ----
+
+    /// <summary>The fighting part of a main force group: tanks, and whatever else a test gives it.</summary>
+    static List<int> Fighting(BattleSim sim, int company, Vector2 at, int tanks, params string[] more)
+    {
+        var units = Several(sim, "main_battle_tank", tanks, at)
+            .Concat(more.Select((type, i) => Add(sim, type, Owners.Enemy, Open(sim, at + new Vector2(i % 4 * 9, 20 + i / 4 * 9))))).ToList();
+        Enlist(sim, company, units);
+        return units;
+    }
+
+    /// <summary>A group's tanker and supply truck.</summary>
+    static void Tenders(BattleSim sim, int company, Vector2 at) =>
+        Enlist(sim, company, new[] { Add(sim, "fuel_tanker", Owners.Enemy, Open(sim, at + new Vector2(-25, 0))), Add(sim, "supply_truck", Owners.Enemy, Open(sim, at + new Vector2(-25, 20))) });
+
+    /// <summary>A main force group with its tanker and supply truck.</summary>
+    static List<int> MainGroup(BattleSim sim, int company, Vector2 at, int tanks, params string[] more)
+    {
+        var units = Fighting(sim, company, at, tanks, more);
+        Tenders(sim, company, at);
+        return units;
+    }
+
+    /// <summary>Lets the enemy see a player building, as if a scout had passed it.</summary>
+    static void Show(BattleSim sim, Building building)
+    {
+        int scout = Add(sim, "recon_vehicle", Owners.Enemy, Open(sim, building.Center + new Vector2(0, 40)));
+        Run(sim, 1);
+        Destroy(sim, new[] { scout });
+        Run(sim, 2);
+        CommanderOf(sim).Losses.Clear();
+        Check(sim.Commanders[0].View.EnemyBuildings.Any(b => b.Id == building.Id), $"the enemy never saw the {sim.Def(building).Id}");
+    }
+
+    /// <summary>A player depot so far out in front of the enemy, which the enemy has seen.</summary>
+    static Building ShownDepot(BattleSim sim, float meters)
+    {
+        var depot = PlayerDepot(sim, Before(sim, Owners.Enemy, meters));
+        Show(sim, depot);
+        return depot;
+    }
+
+    static Operation AssaultOn(BattleSim sim, Building building, params int[] companies)
+    {
+        var c = sim.Commanders[0];
+        var target = c.Targets.All(c.View.Home).Single(t => t.Building == building.Id);
+        c.Assaults.Start(new AssaultPlan(target, companies.ToList(), 0, 200, "a test"));
+        return CommanderOf(sim).Operations.Last(o => o.Kind == OperationKind.Assault);
+    }
+
+    static string OpText(BattleSim sim, Operation op) => $"{op.Phase} ({op.Waiting}): {LogText(sim)}";
+
+    public static void GroupsStrikeTogether()
+    {
+        var sim = Mustering();
+        var home = HomeOf(sim, Owners.Enemy);
+        var depot = ShownDepot(sim, 750);
+        var side = Vector2.Normalize(new Vector2(-(depot.Center - home).Y, (depot.Center - home).X));
+        // One group slower than the other, and from somewhere else.
+        var slow = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "armed_robot", "mobile_command_post");
+        var fast = MainGroup(sim, 5, Open(sim, home + side * 250), 3, "recon_vehicle", "recon_vehicle");
+        Run(sim, 20);
+        var op = AssaultOn(sim, depot, 4, 5);
+        float? Reached(List<int> group)
+        {
+            var front = group.Where(id => sim.UnitIndex(id) >= 0 && Data.Units[Get(sim, id).Type].Id != "mobile_command_post").ToList();
+            return front.Count(id => Vector2.Distance(Get(sim, id).Pos, depot.Center) <= 250) * 2 >= front.Count ? sim.State.Tick * BattleSim.TickSeconds : null;
+        }
+        float? slowAt = null, fastAt = null;
+        Until(sim, 900, () => (slowAt ??= Reached(slow)) != null & (fastAt ??= Reached(fast)) != null, $"never both got there: {OpText(sim, op)}");
+        Check(op.Units.Intersect(slow).Any() && op.Units.Intersect(fast).Any(), "one group stayed behind");
+        Check(MathF.Abs(slowAt!.Value - fastAt!.Value) <= 20, $"got there {MathF.Abs(slowAt.Value - fastAt.Value):0} s apart");
+    }
+
+    public static void AnAssaultIsCalledOffWhenTheDefenseHasGrown()
+    {
+        var sim = Mustering();
+        var home = HomeOf(sim, Owners.Enemy);
+        var depot = ShownDepot(sim, 750);
+        var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 20);
+        var op = AssaultOn(sim, depot, 4);
+        Until(sim, 300, () => op.Phase == OperationPhase.Approach, $"never set out: {OpText(sim, op)}");
+        // While it is on its way, the depot gets a guard twice its strength, in sight of where it will look from.
+        Several(sim, "main_battle_tank", 8, Toward(sim, depot.Center, home, 120), Owners.Player);
+        Until(sim, 300, () => op.Phase >= OperationPhase.Strike, $"never got there: {OpText(sim, op)}");
+        Check(op.Phase == OperationPhase.Withdraw && CommanderOf(sim).Assaults[^1].Outcome == AssaultOutcome.CalledOff, $"went in: {OpText(sim, op)}");
+        Check(LogText(sim).Contains("called off"), "the reason wasn't written down");
+        Check(group.All(id => sim.UnitIndex(id) >= 0), "lost some before it turned back");
+    }
+
+    public static void LaunchersStayBehindTheLine()
+    {
+        var sim = Mustering();
+        var home = HomeOf(sim, Owners.Enemy);
+        var depot = ShownDepot(sim, 750);
+        var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4, "drone_launcher", "recon_vehicle", "mobile_command_post");
+        Run(sim, 20);
+        // A guard it is strong enough for, behind the depot, which it sees from where it looks.
+        Several(sim, "main_battle_tank", 2, Toward(sim, depot.Center, home, -40), Owners.Player);
+        Several(sim, "armed_robot", 2, Toward(sim, depot.Center, home, -60), Owners.Player);
+        Run(sim, 5);
+        var op = AssaultOn(sim, depot, 4);
+        Until(sim, 400, () => op.Phase >= OperationPhase.Strike, $"never went in: {OpText(sim, op)}");
+        int launcher = group.Single(id => Data.Units[Get(sim, id).Type].Id == "drone_launcher");
+        int post = group.Single(id => Data.Units[Get(sim, id).Type].Id == "mobile_command_post");
+        var tanks = group.Where(id => Data.Units[Get(sim, id).Type].Id == "main_battle_tank").ToList();
+        int fired = 0, seconds = 0;
+        var gaps = new List<float>();
+        for (; seconds < 120 && op.Phase == OperationPhase.Strike; seconds++)
+        {
+            Run(sim, 1);
+            var line = tanks.Where(id => sim.UnitIndex(id) >= 0).Select(id => Get(sim, id).Pos).ToList();
+            if (line.Count == 0 || sim.UnitIndex(launcher) < 0 || sim.UnitIndex(post) < 0) break;
+            float front = line.Min(p => Vector2.Distance(p, depot.Center));
+            Check(Vector2.Distance(Get(sim, launcher).Pos, depot.Center) > front, $"the launcher is ahead of the line after {seconds} s");
+            if (Get(sim, launcher).Drones < Data.Units[Get(sim, launcher).Type].Drones!.Capacity) fired++;
+            var centre = line.Aggregate(Vector2.Zero, (a, p) => a + p) / line.Count;
+            gaps.Add(Vector2.Distance(Get(sim, post).Pos, centre));
+        }
+        Check(fired > 0, $"the launcher never fired in {seconds} s of fighting: {OpText(sim, op)}");
+        // Once it has had time to fall back: the command post is behind, but within reach of the line.
+        var settled = gaps.Skip(20).ToList();
+        Check(settled.Count > 0, $"the fight was over too soon: {seconds} s");
+        float within = settled.Count(g => g >= 100 && g <= 300) / (float)settled.Count;
+        Check(within >= 0.7f, $"the command post was 100-300 m behind only {within:P0} of the time: {string.Join(" ", settled.Select(g => g.ToString("0")))}");
+    }
+
+    public static void NoAssaultLeavesWithoutSupply()
+    {
+        var sim = Mustering();
+        var depot = ShownDepot(sim, 750);
+        var hq = HqOf(sim, Owners.Enemy);
+        var at = Before(sim, Owners.Enemy, 70);
+        var group = Fighting(sim, 4, at, 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        foreach (int id in group) sim.State.Units[sim.UnitIndex(id)].Fuel /= 2;
+        Run(sim, 10);
+        var op = AssaultOn(sim, depot, 4);
+        // No tanker or supply truck in the group: it asks for them, and waits.
+        Until(sim, 60, () => op.Waiting.Contains("has no"), $"didn't miss its tanker: {OpText(sim, op)}");
+        Check(CommanderOf(sim).Wants.Exists(w => w.Kind == WantKind.Unit && w.Reason == "for group 4"), "didn't ask for what it misses");
+        Tenders(sim, 4, at);
+        // Then a headquarters with too little ammunition to spare.
+        int ammunition = Data.Good("ammunition");
+        for (int i = 0; i < 60; i++)
+        {
+            hq.Stock[ammunition] = 10;
+            Run(sim, 1);
+            Check(op.Phase == OperationPhase.Gather, $"set out with nothing at home: {OpText(sim, op)}");
+        }
+        Check(op.Waiting.Contains("its base would have"), $"waits for {op.Waiting}");
+        hq.Stock[ammunition] = 300;
+        Until(sim, 240, () => op.Phase != OperationPhase.Gather, $"never set out: {OpText(sim, op)}");
+        Check(op.Phase == OperationPhase.Approach, $"gave up: {OpText(sim, op)}");
+        Check(sim.State.Routes.Exists(r => r.Owner == Owners.Enemy && r.Company == 4 && r.Convoys.Count > 0), "set out without its supply line running");
+        foreach (int id in op.Units)
+        {
+            var u = Get(sim, id);
+            ref readonly var s = ref sim.Stats.Units[u.Type];
+            Check(u.Fuel >= s.FuelCapacity * Data.AiRules.Assaults.FullShare - 0.01f && u.Ammo >= s.AmmoCapacity * Data.AiRules.Assaults.FullShare - 0.01f,
+                $"a {Data.Units[u.Type].Id} set out with {u.Fuel:0} fuel and {u.Ammo:0} ammunition");
+        }
+    }
+
+    public static void ADistantTargetGetsAForwardDepotFirst()
+    {
+        var sim = Mustering();
+        var home = HomeOf(sim, Owners.Enemy);
+        var depot = ShownDepot(sim, 1300);
+        MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 10);
+        var op = AssaultOn(sim, depot, 4);
+        Check(op.DepotSite is { } site && Vector2.Distance(site, depot.Center) < Data.AiRules.Assaults.DepotShort * 1.5f, $"no forward depot for a target this far: {OpText(sim, op)}");
+        Run(sim, 5);
+        Check(LogText(sim).Contains($"a forward depot for assault {op.Id}"), "didn't ask for the depot");
+        Building? Forward() => sim.State.Buildings.Find(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "depot" && b.Complete && Vector2.Distance(b.Center, op.DepotSite!.Value) < 150);
+        Until(sim, Data.AiRules.Assaults.DepotSeconds, () => op.Phase != OperationPhase.Gather || Forward() != null, $"no depot: {OpText(sim, op)}");
+        Check(op.Phase == OperationPhase.Gather, $"left before the depot stood: {OpText(sim, op)}");
+        var forward = Forward()!;
+        Until(sim, Data.AiRules.Assaults.DepotSeconds, () => op.Phase != OperationPhase.Gather, $"never set out from the depot: {OpText(sim, op)}");
+        Check(op.Phase == OperationPhase.Approach && op.Base == forward.Id, $"{op.Phase} from base {op.Base}: {OpText(sim, op)}");
+        Check(op.Units.All(id => Vector2.Distance(Get(sim, id).Pos, forward.Center) < 250), "set out from somewhere else");
+    }
+
+    public static void AnAssaultCanActuallyDestroyAHeadquarters()
+    {
+        var sim = Mustering();
+        // Nothing of theirs is left to guard it.
+        Destroy(sim, sim.State.Units.Take(sim.State.UnitCount).Where(u => u.Owner == Owners.Player && sim.IsArmed(u)).Select(u => u.Id).ToList());
+        var theirs = HqOf(sim, Owners.Player);
+        var depot = EnemyDepot(sim, sim.Map.CellAt(Toward(sim, theirs.Center, HomeOf(sim, Owners.Enemy), 700)), 400);
+        var at = Toward(sim, depot.Center, HomeOf(sim, Owners.Enemy), 60);
+        MainGroup(sim, 4, at, 4, "armed_robot", "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        MainGroup(sim, 5, at + new Vector2(0, 50), 4, "armed_robot", "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 5);
+        Show(sim, theirs);
+        var op = AssaultOn(sim, theirs, 4, 5);
+        Until(sim, 1200, () => sim.State.Buildings.Find(b => b.Id == theirs.Id) is not { Health: > 0 }, $"their headquarters still stands: {OpText(sim, op)}");
+        Check(!LogText(sim).Contains($"Assault {op.Id}, withdraw"), $"pulled back before it was done: {OpText(sim, op)}");
+    }
+
+    public static void ALosingAssaultWithdrawsWithSomethingLeft()
+    {
+        var sim = Mustering();
+        var home = HomeOf(sim, Owners.Enemy);
+        var depot = ShownDepot(sim, 750);
+        var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4, "armed_robot", "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 20);
+        var op = AssaultOn(sim, depot, 4);
+        Until(sim, 400, () => op.Phase >= OperationPhase.Strike, $"never went in: {OpText(sim, op)}");
+        // Far more than it bargained for turns up in front of it.
+        var front = op.Units.Where(id => sim.UnitIndex(id) >= 0).Select(id => Get(sim, id).Pos).Aggregate(Vector2.Zero, (a, p) => a + p) / op.Units.Count;
+        Several(sim, "main_battle_tank", 12, Toward(sim, front, depot.Center, 150), Owners.Player);
+        Until(sim, 90, () => op.Phase >= OperationPhase.Withdraw, $"stayed to be destroyed: {OpText(sim, op)}");
+        Check(CommanderOf(sim).Assaults[^1].Outcome == AssaultOutcome.Failed, $"noted as {CommanderOf(sim).Assaults[^1].Outcome}");
+        // Tanks that can still fire cover the others.
+        Check(op.Resting.Count > 0 && op.Resting.All(id => Data.Units[Get(sim, id).Type].Id == "main_battle_tank"), "no rearguard of tanks");
+        Check(group.Count(id => sim.UnitIndex(id) >= 0) > 1, "nothing was left to withdraw");
+        Until(sim, Data.AiRules.Assaults.HomeSeconds * 2, () => op.Phase == OperationPhase.Done, $"never got back: {OpText(sim, op)}");
+        var left = group.Where(id => sim.UnitIndex(id) >= 0).ToList();
+        Check(left.Count > 0, "all were lost on the way back");
+        Check(left.Count(id => sim.Commanders[0].View.BaseCovering(Get(sim, id).Pos) != null) * 2 >= left.Count, "most of those left aren't at a base");
+    }
+
+    public static void ItAvoidsTheRoadWhereItWasAmbushed()
+    {
+        var sim = Mustering();
+        var c = sim.Commanders[0];
+        var depot = ShownDepot(sim, 800);
+        MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 20);
+        var first = AssaultOn(sim, depot, 4);
+        Until(sim, 300, () => first.Phase == OperationPhase.Approach && first.NextWaypoint >= 1, $"never got going: {OpText(sim, first)}");
+        // Ambushed on the way: most of the group is lost where it is.
+        var hit = first.Units.Where(id => Data.Units[Get(sim, id).Type].Id != "mobile_command_post").Take(5).ToList();
+        var ambush = hit.Select(id => Get(sim, id).Pos).Aggregate(Vector2.Zero, (a, p) => a + p) / hit.Count;
+        Destroy(sim, hit);
+        Run(sim, 2);
+        float danger = c.Danger.At(ambush);
+        Check(danger >= Data.AiRules.Danger.ScoutsAvoid, $"only {danger:0} of danger where five were lost");
+        Until(sim, 600, () => first.Phase == OperationPhase.Done, $"the first never ended: {OpText(sim, first)}");
+        // The next goes round, and the place cools off by half every five minutes.
+        MainGroup(sim, 5, Before(sim, Owners.Enemy, 70), 4, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 20);
+        var second = AssaultOn(sim, depot, 5);
+        var way = second.Waypoints.Prepend(second.Staging).Append(depot.Center).ToList();
+        float nearest = float.MaxValue;
+        for (int i = 1; i < way.Count; i++)
+            for (float t = 0; t <= 1; t += 0.05f) nearest = MathF.Min(nearest, Vector2.Distance(Vector2.Lerp(way[i - 1], way[i], t), ambush));
+        Check(nearest >= Data.AiRules.Danger.Square, $"goes within {nearest:0} m of where it was ambushed");
+        float now = c.Danger.At(ambush);
+        Run(sim, Data.AiRules.Danger.HalfLifeSeconds);
+        float later = c.Danger.At(ambush);
+        Check(MathF.Abs(later - now / 2) <= now * 0.1f, $"the danger went from {now:0} to {later:0} in one half-life");
+    }
+
+    /// <summary>A group that has just gone in against a weak depot, with another one near it to go on to.</summary>
+    static (BattleSim Sim, Operation Op, List<int> Group) Winning()
+    {
+        var sim = Mustering();
+        var home = HomeOf(sim, Owners.Enemy);
+        var depot = ShownDepot(sim, 750);
+        var side = Vector2.Normalize(new Vector2(-(depot.Center - home).Y, (depot.Center - home).X));
+        // Beyond the place it strikes, so that going there is a follow-up.
+        Show(sim, PlayerDepot(sim, depot.Center + side * (Data.AiRules.Assaults.StrikeReach + 100)));
+        var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 20);
+        var op = AssaultOn(sim, depot, 4);
+        Until(sim, 400, () => op.Phase >= OperationPhase.Strike, $"never went in: {OpText(sim, op)}");
+        depot.Health = 0.1f;
+        return (sim, op, group);
+    }
+
+    static float AmmoOf(BattleSim sim, IEnumerable<int> units)
+    {
+        var tanks = units.Where(id => sim.UnitIndex(id) >= 0 && Data.Units[Get(sim, id).Type].Id == "main_battle_tank").ToList();
+        return tanks.Average(id => Get(sim, id).Ammo / sim.Stats.Units[Get(sim, id).Type].AmmoCapacity);
+    }
+
+    static Operation? NextOf(BattleSim sim, Operation op) => CommanderOf(sim).Operations.Find(o => o.Kind == OperationKind.Assault && o.Id > op.Id && o.FollowUp);
+
+    public static void AWinIsFollowedUpOnlyWithSupplies()
+    {
+        // Well supplied: it goes straight on.
+        var (sim, op, _) = Winning();
+        Until(sim, 60, () => NextOf(sim, op) != null, $"didn't go on: {OpText(sim, op)}");
+        Check(op.Won && CommanderOf(sim).Assaults.Exists(a => a.Outcome == AssaultOutcome.Won), "the win wasn't noted");
+
+        // Nearly out of ammunition: it holds for its supply, and goes on only once it has enough.
+        (sim, op, var group) = Winning();
+        foreach (int id in group) sim.State.Units[sim.UnitIndex(id)].Ammo *= 0.3f;
+        Until(sim, 60, () => op.Won, $"didn't win: {OpText(sim, op)}");
+        Run(sim, 3);
+        Check(NextOf(sim, op) == null, $"went on with ammunition at {AmmoOf(sim, group):P0}");
+        Check(LogText(sim).Contains("won and holds for its supply") || op.Phase == OperationPhase.Withdraw, $"neither held nor went back: {OpText(sim, op)}");
+        for (int i = 0; i < (Data.AiRules.Assaults.HoldSeconds + 10) / BattleSim.TickSeconds && NextOf(sim, op) == null; i++)
+        {
+            float ammo = AmmoOf(sim, group);
+            sim.Tick();
+            if (NextOf(sim, op) != null) Check(ammo >= Data.AiRules.Assaults.FollowAmmo - 0.1f, $"went on with its tanks' ammunition at {ammo:P0}");
+        }
     }
 }

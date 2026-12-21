@@ -14,9 +14,11 @@ public sealed class Logistics
     readonly Orders _orders;
     readonly CommanderLog _log;
     readonly Quartermaster _quartermaster;
+    readonly DangerMap _danger;
 
-    public Logistics(CommanderState state, SideView view, Orders orders, CommanderLog log, Quartermaster quartermaster)
+    public Logistics(CommanderState state, SideView view, Orders orders, CommanderLog log, Quartermaster quartermaster, DangerMap danger)
     {
+        _danger = danger;
         _state = state;
         _view = view;
         _orders = orders;
@@ -157,11 +159,12 @@ public sealed class Logistics
     /// once the headquarters has some to spare. What collects in a depot comes back.</summary>
     void DepotRoutes(Building hq)
     {
-        // Nothing goes out while the headquarters is itself running short of it.
+        // Nothing goes out while the headquarters is itself running short of it; more to a depot an assault waits at.
         foreach (var route in _view.OwnRoutes.ToList())
         {
             if (route.Company > 0 || route.From != hq.Id || Note(route.Id).Paused) continue;
-            int trucks = hq.Stock[route.Good] < Rules.DepotKeep ? 0 : 1;
+            bool stocking = _state.Operations.Exists(o => o.Kind == OperationKind.Assault && o.Phase == OperationPhase.Gather && o.Base == route.To);
+            int trucks = hq.Stock[route.Good] < Rules.DepotKeep ? 0 : stocking ? Rules.ForwardTrucks : 1;
             if (route.Trucks != trucks) _orders.SetRouteTrucks(route.Id, trucks);
         }
         foreach (var depot in _view.Bases.Where(b => b != hq).ToList())
@@ -253,7 +256,11 @@ public sealed class Logistics
         return null;
     }
 
-    /// <summary>A raided route goes over to convoys with an escort, and back to plain trucks once it has been quiet.</summary>
+    /// <summary>Whether its road goes through a place where the side has been hurt lately.</summary>
+    bool Dangerous(ConvoyRoute route) => _view.RouteCells(route) is { } cells && cells.Any(c => _danger.At(_view.Center(c)) >= _view.Rules.Danger.Escort);
+
+    /// <summary>A raided route, or one whose road is dangerous, goes over to convoys with an escort, and back to plain
+    /// trucks once it has been quiet.</summary>
     void Escorts(Building hq)
     {
         int wanted = 0;
@@ -263,9 +270,10 @@ public sealed class Logistics
         {
             if (route.Company > 0 || route.Auto) continue;
             var note = Note(route.Id);
+            bool raided = Raided(note) || Dangerous(route);
             if (route.Design.Count > 0)
             {
-                if (!Raided(note))
+                if (!raided)
                 {
                     // Escorts first: a convoy of escorts alone isn't allowed.
                     foreach (int type in route.Design.Distinct().Reverse().ToList()) _orders.SetDesign(route.Id, type, 0);
@@ -278,14 +286,14 @@ public sealed class Logistics
                 }
                 continue;
             }
-            if (!Raided(note) || _view.Data.Goods[route.Good].Carrier != null) continue;
+            if (!raided || _view.Data.Goods[route.Good].Carrier != null) continue;
             wanted += Rules.Escorts;
             if (_view.Own.Count(u => u.Type == escort && IdleAtBase(u)) < Rules.Escorts) continue;
             // A convoy only as big as can be filled: one waiting for trucks that don't exist would carry nothing.
             int trucks = Math.Min(Rules.ConvoyTrucks, _view.Own.Count(u => u.Type == truck && (u.Route == route.Id || IdleAtBase(u))));
             if (trucks == 0 || _orders.SetDesign(route.Id, truck, trucks) != null) continue;
             _orders.SetDesign(route.Id, escort, Rules.Escorts);
-            _log.Write($"Escorts for the route for {Good(route.Good)}: it was raided", Own(route.From)?.Center);
+            _log.Write($"Escorts for the route for {Good(route.Good)}: {(Raided(note) ? "it was raided" : "its road is dangerous")}", Own(route.From)?.Center);
         }
         _state.EscortsWanted = wanted;
         if (wanted > _view.Own.Count(u => u.Type == escort && u.Company == 0 && !_state.ScoutIds.Contains(u.Id)) && wanted > 0)

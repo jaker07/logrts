@@ -30,6 +30,15 @@
     { "company": 6, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1 } }
   ] },
   "raids": { "gapMinutes": [3, 5], "fewestVehicles": 3, "guessValue": 80 },
+  // Section 11: the stance with the highest score whose reason holds is taken, and kept at least holdSeconds
+  "strategist": {
+    "scores": { "defend": 100, "recover": 90, "open": 80, "assault": 70, "harass": 40, "expand": 30, "buildup": 20 },
+    "holdSeconds": 90, "openMinutes": 12, "lossShare": 0.4, "lossMinutes": 5, "lossFewest": 3, "failedMinutes": 5,
+    "neededGoods": ["steel", "fuel", "electronics"], "lowIncome": 6, "weaker": 0.8, "harassGapMinutes": [2, 3]
+  },
+  // Sections 9 and 11: assaults, their supply check, withdrawal and follow-up
+  "assaults": { "odds": 1.3, "pullBack": 0.6, "homeGuard": 300, "forwardMeters": 1200, "fullShare": 0.9, "baseFuel": 150, "baseAmmunition": 60 },
+  "danger": { "square": 64, "halfLifeSeconds": 300 },
   // Section 12
   "difficulties": {
     "easy":   { "reactSeconds": [20, 40], "strengthError": 0.35, "operations": 1, "firstRaidMinute": 12, "firstAssaultMinute": 30, "assaultGapMinutes": 12, "feintShare": 0,    "goodsBonus": 0 },

@@ -1,7 +1,8 @@
 # AI Opponent (real-time battles)
 
-Status: **Milestones 1 and 2 built.** The enemy knows only what it has seen, and a commander works down a
-short test opening: it builds a small base and then stops. It doesn't scout, haul or fight yet. This document says what the opponent does and how its code is put
+Status: **Milestones 1 to 4 built; milestone 5 built, its duel check not yet met.** The enemy knows only what it
+has seen. It builds and runs an economy, scouts, defends, raids convoys, and plans supplied assaults that withdraw
+when losing. [AI_TASKS.md](AI_TASKS.md) says what is still open. This document says what the opponent does and how its code is put
 together. [AI_TASKS.md](AI_TASKS.md) splits the work into tasks. The turn-based strategic AI is not
 covered here ([CAMPAIGN.md](CAMPAIGN.md), section 11).
 
@@ -395,7 +396,7 @@ that Defend can come at any time.
 | **Harass** | Enemy convoys or remote mines are known and raiders are ready | More raiders |
 | **BuildUp** | Economy is steady and the army is below what the next assault needs | Tanks, tankers and ammunition first |
 | **Assault** | Estimated strength is at least 1.3 times the defense, and the time allows it | Starts an assault |
-| **Defend** | An enemy force near a base is stronger than the home guard | All groups come home |
+| **Defend** | An enemy force near a base (a tank's strength or more) is stronger than what it has there: the home guard and groups waiting by it, or an assault gathering at a forward depot | All groups come home |
 | **Recover** | It has lost 40% of its army in five minutes, or the last assault failed | Fills up groups before anything else |
 
 Every assault needs more strength than the last: what the last target turned out to hold, times 1.3.
@@ -403,6 +404,22 @@ After a failed assault it prefers another route or target.
 
 **Pacing.** At least eight minutes between assaults on Normal. From minute 60 the gap shrinks to four, the
 home guard shrinks to two vehicles, and the goal is always the headquarters.
+
+**As built (milestone 5).** Where the code differs from sections 9 to 11:
+- `Strategist` replaced `Schedule`, which is gone. While building up or recovering, new vehicles fill the main
+  force before the raiders.
+- An assault gathers and fills up inside the reach of a base, so that everyone can refuel and rearm there: the base
+  nearest the target that can fill the force, else the headquarters. The map's staging points serve as forward
+  depot sites.
+- A forward depot only has to keep a reserve (60 fuel, 40 ammunition) before the force moves up: the groups'
+  tankers and supply trucks fill them. The force waits at home until the depot has been begun, then guards it, and
+  gives up if it isn't begun within 90 seconds. Targets that would need one are worth 30 less, so nearer ones come
+  first.
+- At the look-out it waits up to 90 seconds for a scout to look, when it can't see the target itself, and calls the
+  nearest scout off its rounds for it.
+- On the last leg, a defense that has grown too strong is weighed at the look-out (wait, turn elsewhere, or call off)
+  unless the force is already under fire.
+- Ammunition shares for following up and pulling back are weighted by each vehicle's strength.
 
 ## 12. Difficulty
 

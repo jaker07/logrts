@@ -122,11 +122,13 @@ static class Duel
             for (int s = 0; s < 2; s++)
                 if (battle.Sides[s].OpeningAt == 0 && Stands(sim, sim.State.Commanders[s])) battle.Sides[s].OpeningAt = now;
             for (int s = 0; s < 2; s++)
+            {
                 foreach (var op in sim.State.Commanders[s].Operations)
-                {
                     if (op.Kind == OperationKind.Raid && battle.Sides[s].FirstRaid == 0) battle.Sides[s].FirstRaid = now;
-                    if (op.Kind == OperationKind.Assault && battle.Sides[s].FirstAssault == 0) battle.Sides[s].FirstAssault = now;
-                }
+                // When the first assault set out from where it gathered, not when it began getting ready.
+                if (battle.Sides[s].FirstAssault == 0 && sim.State.Commanders[s].AssaultAt > 0)
+                    battle.Sides[s].FirstAssault = sim.State.Commanders[s].AssaultAt * BattleSim.TickSeconds / 60;
+            }
         }
 
         battle.Outcome = sim.State.Outcome;

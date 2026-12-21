@@ -97,9 +97,12 @@ public sealed class DefendHandler : IOperationHandler
         if (Strong(op.Companies) >= need) return;
         var taken = _state.Operations.Where(o => o.Kind == OperationKind.Defend).SelectMany(o => o.Companies).ToHashSet();
         var raiding = _state.Operations.Where(o => o.Kind == OperationKind.Raid).Select(o => o.Company).ToHashSet();
+        // Groups on an assault are left to it, unless the strategist has called everyone home.
+        var assaulting = _state.Stance == Stance.Defend ? new HashSet<int>()
+            : _state.Operations.Where(o => o.Kind == OperationKind.Assault).SelectMany(o => o.Companies).ToHashSet();
         var guard = _view.Rules.Forces.Groups.Where(g => g.Purpose == "guard").Select(g => g.Company).ToHashSet();
         foreach (int company in _view.Rules.Forces.Groups.Select(g => g.Company)
-            .Where(c => !taken.Contains(c) && _squads.Free(c).Any(u => _squads.Armed(u)))
+            .Where(c => !taken.Contains(c) && !assaulting.Contains(c) && _squads.Free(c).Any(u => _squads.Armed(u)))
             .OrderBy(c => !guard.Contains(c)).ThenBy(c => raiding.Contains(c))
             .ThenBy(c => Vector2.DistanceSquared(Squads.Centre(_squads.Free(c)), op.Target)).ToList())
         {

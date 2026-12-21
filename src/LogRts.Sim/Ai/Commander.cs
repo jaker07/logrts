@@ -29,20 +29,25 @@ public sealed class Commander
         Strength = new Strength(View);
         var sites = new BasePlanner(View, () => Map, Log);
         Quartermaster = new Quartermaster(state, View, Orders, Log, sites);
-        Logistics = new Logistics(state, View, Orders, Log, Quartermaster);
+        Danger = new DangerMap(state, View);
+        Logistics = new Logistics(state, View, Orders, Log, Quartermaster, Danger);
         Expansion = new Expansion(state, View, Quartermaster, () => Map, sites);
         Rescues = new RescueRule(state, View, Orders, Log, Quartermaster);
         Operations = new OperationRunner(state, View, Log);
         var squads = new Squads(View);
-        Scouts = new Scouts(state, View, Orders, Log, squads, () => Map, Operations);
+        Scouts = new Scouts(state, View, Orders, Log, squads, () => Map, Operations, Danger);
         Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts);
         Defense = new DefendHandler(state, View, Orders, Log, squads, Strength, Logistics, Operations);
-        Raids = new RaidHandler(state, View, Orders, squads, Strength, Scouts, () => Map, Operations);
-        Schedule = new Schedule(state, View, Raids);
-        // 5.1 to 6.1 add their handlers too.
+        Raids = new RaidHandler(state, View, Orders, squads, Strength, Scouts, () => Map, Operations, Danger);
+        Targets = new Targets(state, View, Strength, squads);
+        Staging = new Staging(state, View, Orders, squads, Quartermaster, () => Map);
+        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, () => Map, Operations);
+        Strategist = new Strategist(state, View, Log, squads, Strength, Raids, Assaults, Quartermaster, Operations);
+        // 6.1 adds its handler too.
         Operations.Add(Scouts);
         Operations.Add(Defense);
         Operations.Add(Raids);
+        Operations.Add(Assaults);
     }
 
     // For the debug view, the tests and the parts that later milestones add.
@@ -60,7 +65,11 @@ public sealed class Commander
     public Forces Forces { get; }
     public DefendHandler Defense { get; }
     public RaidHandler Raids { get; }
-    public Schedule Schedule { get; }
+    public DangerMap Danger { get; }
+    public Targets Targets { get; }
+    public Staging Staging { get; }
+    public AssaultHandler Assaults { get; }
+    public Strategist Strategist { get; }
     /// <summary>Worked out the first time it is wanted.</summary>
     public MapAnalysis Map => _map ??= new MapAnalysis(View);
 
@@ -72,11 +81,11 @@ public sealed class Commander
         Orders.SendWaiting();
         if (Due(rhythm.Operations, OperationsTick))
         {
-            Turn("Defense", Defense.Watch);
-            Turn("Raids", Schedule.Think);
+            // Losses and trucks are only noted: they need no look of their own.
+            Turn("Defense", () => { Strategist.Watch(); Defense.Watch(); Raids.Watch(); });
             Turn("Operations", Operations.Tick);
         }
-        // 5.1: if (Due(rhythm.Strategist, StrategistTick)) Turn("Strategist", Strategist.Think);
+        if (Due(rhythm.Strategist, StrategistTick)) Turn("Strategist", Strategist.Think);
         if (Due(rhythm.Quartermaster, QuartermasterTick))
         {
             Turn("Forces", Forces.Think);

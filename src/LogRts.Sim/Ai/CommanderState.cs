@@ -72,6 +72,14 @@ public sealed class CommanderState
     public List<TargetSeen> Raided { get; set; } = new();
     public long NextRaidAt { get; set; }
 
+    // Strategist: its vehicles as last looked at, those it has lost lately (the danger map is drawn from them too),
+    // how its assaults went, newest last, and when the last one set out
+    public List<Vehicle> Army { get; set; } = new();
+    public List<Loss> Losses { get; set; } = new();
+    public List<AssaultNote> Assaults { get; set; } = new();
+    public long AssaultAt { get; set; }
+    public long NextAssaultAt { get; set; }
+
     /// <summary>The state a commander begins a battle with.</summary>
     public static CommanderState New(CommanderSpec spec, GameData data, int mapSeed)
     {
