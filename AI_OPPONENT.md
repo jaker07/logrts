@@ -1,6 +1,6 @@
 # AI Opponent (real-time battles)
 
-Status: **Milestones 1 to 4 built; milestones 5 and 6 built, their duel checks not yet met.** The enemy knows only what it
+Status: **Milestones 1 to 6 built (6.6, removing the old raids, waits for the user's word); the duel checks for milestones 4 to 6 are not yet met.** The enemy knows only what it
 has seen. It builds and runs an economy, scouts, defends, raids convoys, and plans supplied assaults that withdraw
 when losing. [AI_TASKS.md](AI_TASKS.md) says what is still open. This document says what the opponent does and how its code is put
 together. [AI_TASKS.md](AI_TASKS.md) splits the work into tasks. The turn-based strategic AI is not
@@ -396,7 +396,7 @@ that Defend can come at any time.
 | **Harass** | Enemy convoys or remote mines are known and raiders are ready | More raiders |
 | **BuildUp** | Economy is steady and the army is below what the next assault needs | Tanks, tankers and ammunition first |
 | **Assault** | Estimated strength is at least 1.3 times the defense, and the time allows it | Starts an assault |
-| **Defend** | An enemy force near a base (a tank's strength or more) is stronger than what it has there: the home guard and groups waiting by it, or an assault gathering at a forward depot | All groups come home |
+| **Defend** | An enemy force near a base that matters (a tank's strength or more) is stronger than what it has there: the home guard and groups waiting by it, or an assault gathering at a forward depot. A base matters if it is the headquarters, has plants or factories within 350 m (`defense.matters`: materials and arms), or is a forward depot an assault waits at or gathers by; a depot out on its own doesn't, and base defense meets enemies there without calling everyone home | All groups come home |
 | **Recover** | It has lost 40% of its army in five minutes, or the last assault failed | Fills up groups before anything else |
 
 Every assault needs more strength than the last: what the last target turned out to hold, times 1.3.
@@ -411,10 +411,19 @@ home guard shrinks to two vehicles, and the goal is always the headquarters.
 - An assault gathers and fills up inside the reach of a base, so that everyone can refuel and rearm there: the base
   nearest the target that can fill the force, else the headquarters. The map's staging points serve as forward
   depot sites.
-- A forward depot only has to keep a reserve (60 fuel, 40 ammunition) before the force moves up: the groups'
-  tankers and supply trucks fill them. The force waits at home until the depot has been begun, then guards it, and
-  gives up if it isn't begun within 90 seconds. Targets that would need one are worth 30 less, so nearer ones come
-  first.
+- A forward depot (changed 2026-12-21, after the duels showed forces emptying their own depots): the force fills up
+  at home, tankers and supply trucks loaded, while the depot is begun and built. Then it guards the depot from
+  1.5 times its reach out, toward home, so that it doesn't fill up from it, while the convoys stock it. It moves up
+  only once the depot has a road home and holds what the whole force will take there (what it burns on the way,
+  what anyone lacks, and what its tankers and supply trucks give out) and its reserve (60 fuel, 40 ammunition), at
+  most 90% of what the depot can store. While an assault waits for a depot, that depot's routes get three trucks and
+  its road comes first, and routes to other depots stand down so that their trucks are free. The site is about
+  800 m short of the target (`depotShort`). It is chosen only where the base planner finds room for a depot, and
+  armed enemies seen there count only if the force couldn't clear them at 1.3 to 1. A site that couldn't be begun
+  within 90 seconds isn't chosen again within 150 m for ten minutes (`CommanderState.FailedSites`). Targets that
+  would need a forward depot are worth 30 less, so nearer ones come first.
+- An assault still filling up at a base, not yet moved up to its forward depot, isn't called off when the stance
+  turns to Defend: base defense takes the groups it needs from it, and the rest stay ready.
 - At the look-out it waits up to 90 seconds for a scout to look, when it can't see the target itself, and calls the
   nearest scout off its rounds for it.
 - On the last leg, a defense that has grown too strong is weighed at the look-out (wait, turn elsewhere, or call off)

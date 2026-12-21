@@ -53,16 +53,18 @@ Stopped after four rounds of fixes to ask the user. What holds it back, from the
 depots that can't be paid for or stocked, and both sides calling assaults home to meet the other's. `--check=3` holds;
 `--check=4` reached 6 of 8. The user chose to commit and playtest instead of tuning further; first playtest on
 2026-12-21 went very well (see Playtest notes), so the tasks are ticked while the duel check stays open.
-Milestone 6 is built and tested but not ticked: the user hasn't played it yet (6.1 to 6.4 tick after a playtest at each
-level, as for milestone 5). Its tests pass and so do all in-game sections. `duel --a=hard --b=easy --check=6` is not met:
-A won 1 to 2 of 8 and 7 to 8 battles ran to the 90 minutes (needs A winning 7 and 4 lasting 55 to 95). The same
-duels at level `exact` give `--check=5` 4 and 2 of 8, as in milestone 5, so the holdup is the assault machinery, not the
-levels: see 6.5. 6.6 waits for the user's word.
-- [ ] 6.1 Feints
-- [ ] 6.2 Difficulty
-- [ ] 6.3 Pacing
-- [ ] 6.4 Battle timeline
-- [ ] 6.5 Tuning
+Milestone 6 is built, tested and, on the user's word of 2026-12-21, considered complete: 6.1 to 6.5 are ticked. Its tests
+pass and so do all in-game sections. The duel checks stay open: `duel --a=hard --b=easy --check=6` is not met (before the
+supply rounds A won 1 to 2 of 8 and 7 to 8 battles ran to the 90 minutes; needs A winning 7 and 4 lasting 55 to 95), and
+`--check=5` isn't either. The holdup is the assault machinery, not the levels: see 6.5. After the supply and depot rounds
+of 2026-12-21, over 16 seeds: check 5 at 9 and 2 of 16, check 6 at 3 and 3 of 16; after the defense round kept (round 8),
+9 and 2, and 3 and 2. What is left is how assaults fight once they arrive. 6.6 waits for the user's word that the new
+opponent replaces the old raids.
+- [x] 6.1 Feints
+- [x] 6.2 Difficulty
+- [x] 6.3 Pacing
+- [x] 6.4 Battle timeline
+- [x] 6.5 Tuning
 - [ ] 6.6 Removing the old raids
 
 ## How to run a task
@@ -769,6 +771,48 @@ assaults that Hard began, 7 gave up because "the forward depot couldn't be begun
 forward depot" 70 to 100 times first), 7 because the base would be left with 0 fuel and 0 ammunition after filling
 everyone, and 7 were called home to meet the enemy's raids. Those are placement and supply rules in `BasePlanner`,
 `Staging` and `AssaultHandler`, not figures. Stopped after two rounds to ask the user.
+
+**Supply and depot rounds (2026-12-21, Opus).** The logs showed that the stock was short at a forward depot, not at
+home: 34 of 35 waits, often with the headquarters full. The force drained its own depot as it moved up. The depot
+site was refused for armed contacts seen near it, mostly passing scouts (about three quarters of refusals), or had
+no room. Rules changed in `AssaultHandler`, `Staging`, `BasePlanner` and `Logistics`, described in AI_OPPONENT.md
+section 11 (as built, milestone 5). Each round below was measured on its own. Check 5 is `--a=exact --b=exact`;
+check 6 is `--a=hard --b=easy`; 90 minutes. Rounds 0 and 3 to 7 used 16 seeds, rounds 1 to 2 used 8.
+
+| Round | Change | Check 5: first assault 18–28 / HQ destroyed | Check 6: A wins / 55–95 min |
+|---|---|---|---|
+| 0 | none (16 seeds) | 6 / 4 of 16 | 3 / 2 of 16 |
+| 1 | fill at home, depot stocked before moving up, depot road and trucks first, `WaitSince` cleared on setting out | 4 / 1 of 8 | 0 / 0 of 8 |
+| 1b | an assault still at home isn't called off by Defend | 4 / 1 of 8 | 0 / 0 of 8 |
+| 2 | depot sites the planner can build, contacts weighed against the force, failed sites remembered | 4 / 1 of 8 | 0 / 0 of 8 |
+| 3 | 1b for any base, not only the headquarters (16 seeds) | 6 / 2 of 16 | 1 / 0 of 16 |
+| 4 | the force guards the depot from outside its reach while it is stocked | 6 / 2 of 16 | 2 / 1 of 16 |
+| 5 | routes to other depots stand down while one is awaited | 6 / 2 of 16 | 1 / 0 of 16 |
+| 6 | `assaults.depotShort` 550 to 800 | 9 / 2 of 16 | 3 / 3 of 16 |
+| 7 | `logistics.mostTankers` 4 to 15 (the user's call; taken out again) | 9 / 2 of 16 | 3 / 3 of 16 |
+| 8 | Defend stance only for bases that matter: the headquarters, one with plants, an assault's depot | 9 / 2 of 16 | 3 / 2 of 16 |
+| 9 | outlying threats met only if they stay 20 s or do damage; groups meet before going out (taken out again) | 9 / 1 of 16 | 0 / 0 of 16 |
+
+The supply machinery now works as meant. For the Hard side, assaults that never got ready fell from 53 to about
+35, and targets taken rose from 2 to 11–20. But headquarters still rarely fall. Most assaults on a headquarters
+still time out (12 minutes) while their depot is built or stocked, or lose their groups to base defense, which
+the Hard side enters about twice as often as before. Raising `mostTankers` left more fuel in tankers and less at
+the headquarters (under 80 in 28% of snapshots, against 16%), and below 80 no fuel goes out to depots, so it went
+back to 4: the figures stand as in round 6. What remains
+is the defense and fighting side: what triggers Defend, and attrition (about 75 of 100 vehicles built are lost).
+Run to the 120 minutes that check 5 allows (16 seeds), headquarters destroyed: 3 of 16 with round 7, 5 of 16 before
+any of these changes. The first assault left on time in 9 of 16 battles, against 6.
+
+**Defense rounds (2026-12-21).** Logs with the loss of every vehicle showed that about a third of all losses came in
+base defense, mostly 400 to 1200 m from home, chasing enemies past outlying depots, mines and roads (452 defenses
+begun by the Hard side in 16 battles, 23 of them won, 419 ended with nothing seen), against 4% in assaults. And 52 of
+the Hard side's 53 turns to Defend were for a depot, 35 of them depots nobody waited at, each calling every assault
+home. Round 8 halved the turns to Defend (53 to 27) and lets more assaults set out (24 to 27); the checks barely
+moved. Round 9 cut the Hard side's defense sorties from 413 to 260 and its losses from 73 to 67 a battle, but both
+sides play by it and the Easy side gained more (71 to 58), so the Hard side won none. Round 9 also brought
+`--check=4` to 6 of 8 (5 of 8 without it), which passes. The user had round 9 taken out: the figures stand as in
+round 8, and `--check=4` is at 5 of 8 again. What is left for checks 5 and 6 is how assaults fight once they arrive:
+most still end beaten or never get ready.
 
 **Then** a playtest at each level. The user's impressions count for more than the table.
 
