@@ -33,11 +33,13 @@ public sealed class Logistics
         WatchRoutes();
         SupplyRoutes(hq);
         RemoteRoutes();
+        YieldToGroups();
         DepotRoutes(hq);
         Roads(hq);
         Bridges(hq);
         Escorts(hq);
         Upkeep();
+        Strays();
     }
 
     Building? Headquarters() => _view.Bases.MaxBy(b => _view.Stats.Buildings[b.Type].HubRadius);
@@ -110,20 +112,44 @@ public sealed class Logistics
             if (!adjust || route.Design.Count > 0 || Note(route.Id).Paused) continue;
             // A truck with nothing to fetch, or nowhere to put it, is wanted elsewhere.
             if (route.Status is RouteStatus.DestinationFull or RouteStatus.OriginEmpty && route.Trucks > 1) _orders.SetRouteTrucks(route.Id, route.Trucks - 1);
+            else if (GroupsWaitFor(Hauler(route))) continue;
             else if (line.Entry.Stock[line.Good] > Rules.PileUp && route.Status != RouteStatus.DestinationFull && route.Trucks < Rules.MostTrucksPerRoute)
                 _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
             else if (route.Trucks < Rules.TrucksPerRoute && line.Entry.Stock[line.Good] > Rules.PileUp / 2) _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
         }
     }
 
-    /// <summary>A remote mine or well has its route set up by itself, with one truck: more if ore piles up there.</summary>
+    /// <summary>A remote mine or well has its route set up by itself, with one truck: more if ore piles up there, fewer
+    /// again once there is nowhere to put it.</summary>
     void RemoteRoutes()
     {
+        if (_view.SecondsSince(_state.RoutesAdjustedAt) != 0) return;
         foreach (var route in _view.OwnRoutes.ToList())
         {
             if (!route.Auto || Note(route.Id).Paused || Own(route.From) is not { } site) continue;
-            if (site.Stock[route.Good] >= Rules.RemotePileUp && route.Trucks < Rules.MostTrucksPerRoute && _view.SecondsSince(_state.RoutesAdjustedAt) == 0)
+            if (route.Status is RouteStatus.DestinationFull or RouteStatus.OriginEmpty && route.Trucks > 1) _orders.SetRouteTrucks(route.Id, route.Trucks - 1);
+            else if (site.Stock[route.Good] >= Rules.RemotePileUp && route.Trucks < Rules.MostTrucksPerRoute && !GroupsWaitFor(Hauler(route)))
                 _orders.SetRouteTrucks(route.Id, route.Trucks + 1);
+        }
+    }
+
+    /// <summary>The kind of vehicle that hauls a route's good.</summary>
+    int Hauler(ConvoyRoute route) => _view.Data.Unit(_view.Data.Goods[route.Good].Carrier != null ? "fuel_tanker" : "cargo_truck");
+
+    /// <summary>Whether a group has asked for one of these and is still waiting.</summary>
+    bool GroupsWaitFor(int type) => _state.Wants.Exists(w => w.Kind == WantKind.Unit && w.Type == type && w.Reason.StartsWith("for group"));
+
+    /// <summary>
+    /// A route takes any idle hauler of its kind at a base, and does so sooner than the groups take on the vehicles
+    /// made for them. So while a group waits for one, routes that are short of their number are held to what they have.
+    /// </summary>
+    void YieldToGroups()
+    {
+        foreach (var route in _view.OwnRoutes.ToList())
+        {
+            if (route.Company > 0 || route.Design.Count > 0 || route.Good < 0 || Note(route.Id).Paused || !GroupsWaitFor(Hauler(route))) continue;
+            int there = _view.Own.Count(u => u.Route == route.Id);
+            if (route.Trucks > there) _orders.SetRouteTrucks(route.Id, there);
         }
     }
 
@@ -189,7 +215,7 @@ public sealed class Logistics
                 }
             if (beside < 0 || _view.PlanRoad(from, beside) is not { } path) continue;
             var cost = _view.RoadCost(path);
-            if (cost.Where((need, g) => need > _quartermaster.Spare(hq, g)).Any())
+            if (cost.Where((need, g) => need > _quartermaster.Unreserved(hq, g)).Any())
             {
                 _log.Again($"The road to the {_view.Data.Buildings[b.Type].Name.ToLowerInvariant()} waits for steel", b.Center);
                 continue;
@@ -206,7 +232,7 @@ public sealed class Logistics
         int steel = _view.Data.Good("steel");
         foreach (var (id, center) in _view.FallenBridges.OrderBy(b => Vector2.DistanceSquared(b.Center, _view.Home)).ToList())
         {
-            if (_view.RepairCost(id) > _quartermaster.Spare(hq, steel)) continue;
+            if (_view.RepairCost(id) > _quartermaster.Unreserved(hq, steel)) continue;
             var free = _view.Own.Where(u => _view.Data.Units[u.Type].Role == "engineer" && u.BuildJob == 0 && u.Company == 0)
                 .OrderBy(u => Vector2.DistanceSquared(u.Pos, center)).Select(u => u.Id).Take(1).ToList();
             if (free.Count == 0) return;
@@ -274,6 +300,19 @@ public sealed class Logistics
     {
         int type = _view.Data.Unit(unit);
         if (Have(type) < count) _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = why });
+    }
+
+    /// <summary>A hauler that a route let go of out in the open waits there, where no route can take it on again:
+    /// it drives back to the nearest base.</summary>
+    void Strays()
+    {
+        foreach (var u in _view.Own)
+        {
+            if (u.Company != 0 || u.Route != 0 || u.Mode != UnitMode.Idle || u.Resupplying || _view.Data.Units[u.Type].Haul <= 0) continue;
+            if (_view.BaseCovering(u.Pos) != null || _view.BaseNear(u.Pos) is not { } hub) continue;
+            _orders.Move(new List<int> { u.Id }, hub.Center);
+            return; // one a turn: each is a group order
+        }
     }
 
     void Upkeep()

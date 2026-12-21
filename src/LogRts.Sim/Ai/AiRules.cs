@@ -158,6 +158,8 @@ public sealed class AiRules
     {
         public float Below { get; set; }
         public int Most { get; set; } = 1;
+        /// <summary>Working mines or wells of each kind its makers draw on; unset for the usual number of a kind.</summary>
+        public int? Mines { get; set; }
     }
 
     /// <summary>The groups and where they wait (section 9).</summary>

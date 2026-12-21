@@ -51,7 +51,7 @@ public sealed partial class BattleSim
     /// <summary>Moves fuel from a hub's stock into a tank, up to <paramref name="amount"/>.</summary>
     void Refuel(ref Unit u, Building hub, float amount)
     {
-        float take = MathF.Min(MathF.Min(amount, Stats.Units[u.Type].FuelCapacity - u.Fuel), hub.Stock[_fuel]);
+        float take = MathF.Min(MathF.Min(amount, Stats.Units[u.Type].FuelCapacity - u.Fuel), Spare(hub, _fuel));
         if (take <= 0) return;
         u.Fuel += take;
         hub.Stock[_fuel] -= take;

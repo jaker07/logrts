@@ -901,6 +901,19 @@ public static partial class Tests
         Check(Escorted(), $"the raided route has no escorted convoy after {sim.State.Tick}: {string.Join(",", r.Design)} convoys {r.Convoys.Count} {r.Status} {sim.ConvoyShortfall(r)}; {LogText(sim)}");
     }
 
+    public static void ARouteLeavesAGroupTheVehicleMadeForIt()
+    {
+        // A route takes idle haulers at a base sooner than a group takes on the one made for it.
+        var sim = Hauling();
+        Run(sim, 20);
+        var route = RoutesOf(sim).First(r => r.Good == Data.Good("steel"));
+        int On() => Enumerable.Range(0, sim.State.UnitCount).Count(i => sim.State.Units[i].Route == route.Id);
+        CommanderOf(sim).Wants.Add(new Want { Kind = WantKind.Unit, Type = Data.Unit("cargo_truck"), Count = 99, Reason = "for group 4" });
+        sim.SetRouteTrucks(route.Id, On() + 2, Owners.Enemy);
+        Run(sim, 3);
+        Check(route.Trucks == On(), $"the route still wants {route.Trucks} with {On()}, so it would take the group's; {LogText(sim)}");
+    }
+
     public static void ADepotItBuildsGetsARoadAndSupplies()
     {
         var sim = Hauling();

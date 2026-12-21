@@ -352,6 +352,8 @@ public sealed partial class BattleSim
 
         var forward = Direction(u.Heading);
         float speed = s.Speed * SpeedFactor(u);
+        // At the limit the destination was given, a loaded vehicle waits outside it; the ones behind queue up as usual.
+        if (HoldsOutside(u)) speed = 0;
         // A convoy drives together, until its carriers have to get away.
         if (u.Pace > 0 && !u.Retreating && !(u.Convoy != 0 && ConvoyThreatened(u.Route, u.Convoy))) speed = MathF.Min(speed, u.Pace);
         int hx = (int)(u.Pos.X / HashCell), hz = (int)(u.Pos.Y / HashCell);

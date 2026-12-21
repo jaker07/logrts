@@ -246,6 +246,28 @@ public sealed class InputTest
         await Frames(15);
         Check(_main.Hud.OpenGood == Sim.Data.Good("steel") && Named($"Store{hq.Id}") != null, "clicking a material lists the buildings that hold it");
         await Snap("stores");
+        int steel = Sim.Data.Good("steel");
+        Check(BattleSim.Minimum(hq, steel) == 0, "a minimum starts at zero");
+        await ClickNamed($"MinUp{hq.Id}");
+        Check(BattleSim.Minimum(hq, steel) == 10 && Named($"Store{hq.Id}") != null, "plus raises the minimum and keeps the list open");
+        await ClickNamed($"MinDown{hq.Id}");
+        await ClickNamed($"MinDown{hq.Id}");
+        Check(BattleSim.Minimum(hq, steel) == 0, "minus doesn't go below zero");
+        await Frames(15);
+        var edit = _main.Hud.FindChild($"MinEdit{hq.Id}", true, false) as LineEdit;
+        Check(edit != null && edit.IsVisibleInTree(), "there is a number to type the minimum in");
+        if (edit != null) await Click(edit.GetGlobalRect().GetCenter());
+        // The test's key events carry no characters, so the digits are put in directly; Enter is a real press.
+        if (edit != null) { Check(edit.HasFocus(), "clicking the number gives it the keys"); edit.Text = "42"; }
+        int seen = 0;
+        if (edit != null) edit.GuiInput += _ => seen++;
+        foreach (bool down in new[] { true, false })
+        {
+            Godot.Input.ParseInputEvent(new InputEventKey { Device = Device, Keycode = Key.Enter, PhysicalKeycode = Key.Enter, KeyLabel = Key.Enter, Unicode = 13, Pressed = down });
+            await Frames(2);
+        }
+        Check(BattleSim.Minimum(hq, steel) == 42 && _main.Hud.OpenGood == steel, $"a typed minimum is kept, and the list stays open (seen {seen}, min {BattleSim.Minimum(hq, steel)}, open {_main.Hud.OpenGood}, text {edit?.Text})");
+        Sim.SetMinimum(hq.Id, steel, 0, Owners.Player);
         _main.Rig.LookAtPoint(new Vector2(300, 300));
         await ClickNamed($"Store{hq.Id}");
         Check(new Vector2(_main.Rig.Focus.X, _main.Rig.Focus.Z).DistanceTo(new Vector2(hq.Center.X, hq.Center.Y)) < 5 && _main.Hud.OpenGood < 0, "choosing one goes there and closes the list");
@@ -318,6 +340,10 @@ public sealed class InputTest
         await ClickNamed("Order_engineering_vehicle");
         await Frames(15);
         Check(hq.Queue.Count == 1 && hq.Stock[steel] < held, "ordering a vehicle queues it and takes its steel");
+        await ClickNamed("PauseProduction");
+        Check(hq.Paused, "the pause button stops production");
+        await ClickNamed("PauseProduction");
+        Check(!hq.Paused, "pressing it again resumes");
         await Snap("queue");
         await ClickNamed("Queued0");
         await Frames(15);
@@ -392,6 +418,11 @@ public sealed class InputTest
         await Click(OnScreen(_main.Lines.Middle(line.Id) ?? default));
         await Frames(15);
         Check(_main.Input.RouteId == line.Id, "clicking a supply line selects it");
+        Check(line.Max == 0, "a supply line has no maximum at first");
+        await ClickNamed($"MaxUp{line.Id}");
+        Check(line.Max == 10, "plus sets a maximum for the destination");
+        await ClickNamed($"MaxDown{line.Id}");
+        Check(line.Max == 0 && _main.Input.RouteId == line.Id, "minus takes it off again");
         await ClickNamed("Morecargo_truck");
         await ClickNamed("Moremain_battle_tank");
         await ClickNamed("MoreConvoys");
@@ -502,6 +533,13 @@ public sealed class InputTest
     async Task Combat()
     {
         await Start("skirmish");
+        // The score: calm before any contact, urgent once the player is hit again and again.
+        var music = MusicDirector.Current;
+        Check(music != null && music.Weights[0] > 0.99f, $"before any contact only the calm music plays ({string.Join(", ", music?.Weights ?? Array.Empty<float>())})");
+        var hit = new List<BattleEvent> { new(BattleEventKind.UnitHit, 0, Owners.Player, default) };
+        for (int s = 0; s < 40; s++) { for (int k = 0; k < 6; k++) _main.Mood.Take(hit); _main.Mood.Advance(1); }
+        await Frames(3);
+        Check(music != null && music.Weights[0] < 0.01f && music.Weights[2] > 0.5f, $"under sustained attack the urgent music takes over ({string.Join(", ", music?.Weights ?? Array.Empty<float>())})");
         // The army could flatten the enemy depot and win before the checks are done, so make it last.
         foreach (var b in Sim.State.Buildings.Where(b => b.Owner == Owners.Enemy)) b.Health = 1000;
         var screen = _main.GetViewport().GetVisibleRect().Size;
@@ -530,16 +568,10 @@ public sealed class InputTest
         await Frames(5);
         await Click(OnScreen(Sim.State.Units[foe].Pos), MouseButton.Right);
         Check(Enumerable.Range(0, Sim.State.UnitCount).Any(i => Sim.State.Units[i].Order == UnitOrder.Attack), "right-clicking an enemy orders an attack");
+        Check(AudioDirector.Current?.LastLine.EndsWith("_attack") == true, $"and one of them answers it ('{AudioDirector.Current?.LastLine}')");
         await Press(Key.Space);
 
         if (Looking)
-        // The score: calm before any contact, urgent once the player is hit again and again.
-        var music = MusicDirector.Current;
-        Check(music != null && music.Weights[0] > 0.99f, $"before any contact only the calm music plays ({string.Join(", ", music?.Weights ?? Array.Empty<float>())})");
-        var hit = new List<BattleEvent> { new(BattleEventKind.UnitHit, 0, Owners.Player, default) };
-        for (int s = 0; s < 40; s++) { for (int k = 0; k < 6; k++) _main.Mood.Take(hit); _main.Mood.Advance(1); }
-        await Frames(3);
-        Check(music != null && music.Weights[0] < 0.01f && music.Weights[2] > 0.5f, $"under sustained attack the urgent music takes over ({string.Join(", ", music?.Weights ?? Array.Empty<float>())})");
         {
             // Picture the thick of it: once the enemy has taken a few losses' worth of damage.
             float EnemyHealth() => Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.State.Units[i].Owner == Owners.Enemy).Sum(i => Sim.State.Units[i].Health);
@@ -568,7 +600,6 @@ public sealed class InputTest
         await EndBattle();
     }
 
-        Check(AudioDirector.Current?.LastLine.EndsWith("_attack") == true, $"and one of them answers it ('{AudioDirector.Current?.LastLine}')");
     /// <summary>An enemy road and depot, only to be photographed: before and after a scout has passed.</summary>
     async Task HiddenRoad()
     {

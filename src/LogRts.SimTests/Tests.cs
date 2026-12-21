@@ -433,6 +433,49 @@ public static partial class Tests
         Near(steelMade, (oreUsed - pending) * 0.6f, 0.05f, "steel made from the ore used");
     }
 
+    public static void MinimumKeepsGoodsFromProduction()
+    {
+        var sim = Sandbox();
+        Fill(sim, 100);
+        var mill = Place(sim, "steel_mill", HqCell(sim));
+        Run(sim, 45);
+        var hq = Hq(sim);
+        int ore = Data.Good("iron_ore"), steel = Data.Good("steel");
+        Check(BattleSim.Minimum(hq, ore) == 0 && BattleSim.Minimum(mill, ore) == 0, "a minimum isn't zero by default");
+        Check(sim.SetMinimum(hq.Id, ore, -5, Owners.Player) == null && BattleSim.Minimum(hq, ore) == 0, "a negative minimum isn't held at zero");
+        Check(sim.SetMinimum(hq.Id, ore, 100, Owners.Enemy) != null, "the other side set a minimum");
+        void Reset(float stock) { Array.Clear(mill.Stock); mill.Working = false; mill.RecipeProgress = 0; hq.Stock[ore] = stock; hq.Stock[steel] = 0; }
+
+        // At the minimum nothing is taken, so the mill makes nothing.
+        Reset(100);
+        sim.SetMinimum(hq.Id, ore, 100, Owners.Player);
+        Run(sim, 120);
+        Check(hq.Stock[ore] == 100 && hq.Stock[steel] == 0 && mill.Stock[steel] == 0, $"made steel at the minimum: ore {hq.Stock[ore]}");
+
+        // A little above it isn't enough for a batch (10), so it still waits, and the ore stays above the minimum.
+        Reset(105);
+        Run(sim, 120);
+        Check(hq.Stock[ore] >= 100 && hq.Stock[steel] + mill.Stock[steel] == 0, $"ran below the minimum: ore {hq.Stock[ore]}");
+
+        // Back above it by enough, production resumes, and stops again at the minimum.
+        hq.Stock[ore] = 130;
+        Run(sim, 200);
+        Check(hq.Stock[steel] + mill.Stock[steel] > 0, "production didn't resume above the minimum");
+        Check(hq.Stock[ore] >= 100 - 1e-3f, $"took ore below the minimum: {hq.Stock[ore]}");
+
+        // The building's own minimum holds back what it already has in its buffer.
+        Reset(0);
+        mill.Stock[ore] = 50;
+        sim.SetMinimum(mill.Id, ore, 45, Owners.Player);
+        Run(sim, 120);
+        Check(mill.Stock[ore] >= 45 - 1e-3f, $"the mill used ore below its own minimum: {mill.Stock[ore]}");
+
+        // Building still takes what is kept: the minimum is for that.
+        Fill(sim, 300);
+        for (int g = 0; g < Data.Goods.Count; g++) sim.SetMinimum(hq.Id, g, 300, Owners.Player);
+        Check(sim.BuildingShortfall(Data.Building("steel_mill")) == null, "construction was blocked by a minimum");
+    }
+
     public static void PowerShortageSlowsProduction()
     {
         float Made(int generators)
@@ -448,6 +491,27 @@ public static partial class Tests
         }
         float low = Made(0), full = Made(1);
         Check(low < full * 0.75f, $"ore used: {low} without enough power, {full} with");
+    }
+
+    public static void GeneratorsGetTheirFuelBeforeVehicles()
+    {
+        var sim = Bare(); // no tankers about
+        Fill(sim, 400);
+        var generator = Place(sim, "diesel_generator", HqCell(sim));
+        Run(sim, 40);
+        Check(generator.Complete, "the generator wasn't built");
+        var hq = Hq(sim);
+        int fuel = Data.Good("fuel");
+        float kept = sim.Stats.Buildings[generator.Type].FuelPerSecond * Data.Rules.Fuel.GeneratorReserveSeconds;
+        int tank = Add(sim, "main_battle_tank", Owners.Player, FromHq(sim, 60, 0));
+        sim.State.Units[sim.UnitIndex(tank)].Fuel = 0;
+        hq.Stock[fuel] = kept;
+        Run(sim, 5);
+        Check(Get(sim, tank).Fuel < 0.01f, $"the tank took {Get(sim, tank).Fuel:0.0} of the generator's fuel");
+        // What is over the reserve is anyone's.
+        hq.Stock[fuel] = kept + 10;
+        Run(sim, 10);
+        Near(Get(sim, tank).Fuel, 10, 0.5f, "fuel the tank took from what was spare");
     }
 
     public static void FullByproductDoesNotStopFuel()
@@ -469,6 +533,7 @@ public static partial class Tests
         var sim = Sandbox();
         Fill(sim, 200);
         var mine = Place(sim, "iron_mine", HqCell(sim));
+        Run(sim, 60);
         for (int i = 0; i < sim.Map.DepositAmount.Length; i++) sim.Map.DepositAmount[i] = MathF.Min(sim.Map.DepositAmount[i], 1);
         Run(sim, 300);
         Check(mine.Status == BuildingStatus.DepositEmpty, $"status is {mine.Status}");
@@ -557,6 +622,59 @@ public static partial class Tests
         }
         Run(sim, 300);
         Check(depot.Stock[Data.Good("ammunition")] >= 60, $"depot has {depot.Stock[Data.Good("ammunition")]} ammunition, route is {sim.State.Routes[0].Status}");
+    }
+
+    public static void SupplyLineMaximumHoldsLoadsOutsideAndResumes()
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var depot = Place(sim, "depot", HqCell(sim) + 30, 60);
+        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(depot.X + 1, depot.Z + depot.H), Owners.Player);
+        int steel = Data.Good("steel");
+        Check(sim.CreateRoute(Hq(sim).Id, depot.Id, steel, 4, Owners.Player) == null, "no route");
+        var route = sim.State.Routes[0];
+        Check(route.Max == 0, "a maximum isn't zero by default");
+        sim.SetRouteMax(route.Id, 30, Owners.Player);
+        depot.Stock[steel] = 0;
+        Run(sim, 400);
+        Check(depot.Stock[steel] >= 29 && depot.Stock[steel] <= 30 + 1e-3f, $"the depot holds {depot.Stock[steel]} steel with a maximum of 30");
+        Check(route.Status == RouteStatus.AtMaximum, $"status is {route.Status}");
+        // Loads are carried and wait on the road, not inside the depot (one that was part-unloaded when the limit came may stay docked).
+        var held = Enumerable.Range(0, sim.State.UnitCount).Select(i => sim.State.Units[i]).Where(u => u.Route == route.Id && u.Cargo > 0).ToList();
+        Check(held.Count >= 1 && held.Count(u => u.Mode == UnitMode.Road && u.Job == TruckJob.ToDestination) >= held.Count - 1, $"{held.Count} loaded trucks, not all waiting on the road: " + string.Join(", ", held.Select(u => $"{u.Mode}/{u.Job}/{u.Cargo:0}")));
+        Check(held.Where(u => u.Mode == UnitMode.Road).All(u => u.Speed < 0.1f), "loaded trucks keep driving");
+
+        // Once the depot falls below the maximum the waiting loads go in at once.
+        depot.Stock[steel] = 0;
+        Run(sim, 20);
+        Check(depot.Stock[steel] > 5 && depot.Stock[steel] <= 30 + 1e-3f, $"after it fell, the depot has {depot.Stock[steel]} steel");
+        sim.SetRouteMax(route.Id, 0, Owners.Player);
+        Run(sim, 200);
+        Check(depot.Stock[steel] > 40, "no limit didn't let deliveries go past the old maximum");
+    }
+
+    public static void PausedExtractorsAndFactoriesMakeNothing()
+    {
+        var sim = Sandbox();
+        Fill(sim, 100);
+        var mill = Place(sim, "steel_mill", HqCell(sim));
+        Run(sim, 45);
+        var hq = Hq(sim);
+        int ore = Data.Good("iron_ore"), steel = Data.Good("steel");
+        Check(!mill.Paused, "a building starts paused");
+        Check(sim.SetPaused(hq.Id, true, Owners.Enemy) != null, "the other side paused a building");
+        Check(sim.SetPaused(mill.Id, true, Owners.Player) == null, "couldn't pause a mill");
+        Array.Clear(mill.Stock);
+        hq.Stock[ore] = 100; hq.Stock[steel] = 0;
+        Run(sim, 120);
+        Check(mill.Status == BuildingStatus.Paused, $"status is {mill.Status}");
+        Check(hq.Stock[steel] + mill.Stock[steel] == 0 && hq.Stock[ore] == 100 && mill.Stock[ore] == 0, "a paused mill took ore or made steel");
+        sim.SetPaused(mill.Id, false, Owners.Player);
+        Run(sim, 120);
+        Check(hq.Stock[steel] + mill.Stock[steel] > 0, "it didn't start again");
+        var mine = Place(sim, "iron_mine", HqCell(sim));
+        Run(sim, 60);
+        Check(sim.SetPaused(mine.Id, true, Owners.Player) == null, "couldn't pause a mine");
     }
 
     public static void DeletingRoutesAndDepotsFreesTrucks()
@@ -1354,6 +1472,22 @@ public static partial class Tests
         var u = Get(sim, tanker);
         Check(!u.Resupplying && u.Store > 140, $"resupplying {u.Resupplying}, store {u.Store:0}");
         Check(Vector2.Distance(u.Pos, Get(sim, tank).Pos) < 45, $"{Vector2.Distance(u.Pos, Get(sim, tank).Pos):0} m from its company");
+    }
+
+    public static void AnEmptyTankerNeverRefillsAtAnEntryPoint()
+    {
+        // The entry point is nearer and has fuel, but nothing is handed out there: the headquarters is where it goes.
+        var sim = Bare();
+        Fill(sim);
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        Array.Fill(entry.Stock, 300);
+        int tanker = Put(sim, "fuel_tanker", Open(sim, entry.Center + Vector2.Normalize(Hq(sim).Center - entry.Center) * 60));
+        sim.State.Units[sim.UnitIndex(tanker)].Store = 0;
+        Run(sim, 1);
+        Check(Get(sim, tanker).Resupplying, "didn't set off");
+        float before = Vector2.Distance(Get(sim, tanker).Pos, Hq(sim).Center);
+        Run(sim, 30);
+        Check(Vector2.Distance(Get(sim, tanker).Pos, Hq(sim).Center) < before - 100, "went for the entry point, not the headquarters");
     }
 
     public static void CompaniesLimitSupportVehicles()

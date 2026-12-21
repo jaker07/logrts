@@ -198,7 +198,7 @@ From `units.json`, `buildings.json` and `recipes.json`. When those change, check
 | Iron mine | | 30 iron ore |
 | Copper mine | | 24 copper |
 | Rare earth mine | | 8 rare earths |
-| Refinery | 30 crude oil | 18 fuel, 6 chemicals |
+| Refinery | 30 crude oil | 24 fuel, 6 chemicals |
 | Steel mill | 30 iron ore | 18 steel |
 | Machine shop | 16 steel | 12 parts |
 | Electronics plant | 12 copper, 4 rare earths | 8 electronics |
@@ -261,9 +261,12 @@ and supply trucks come from the same list, so they compete fairly with tanks.
   gate and the nearest road
 - depots beside contested deposits or along the approach to the enemy, on ground that isn't seen
 
-**Roads and convoys.** Connect every depot and remote mine with the shortest road it can afford. Create
-one route for each good an entry point offers, one good at a time, most needed first. Add escorts to
-routes that have been raided.
+**Roads and convoys.** Connect every depot and remote mine with the shortest road it can afford. Such a
+road, and the repair of a bridge on a route, may use what the first want is saving for: a mine without its
+road wastes all it cost. Only the reserve is kept. Create one route for each good an entry point offers,
+one good at a time, most needed first. Add escorts to routes that have been raided. While a group waits for
+a tanker or truck, routes take on no more of that kind (they would take it first), and a remote route gives
+haulers back when its destination is full. Haulers let go in the open drive back to a base.
 
 **Expansion.** When the opening is done, take the best next site: the good it needs most, near home, and
 not near known enemies. A mine or well with less than 60% of its ground left to dig is replaced while its
@@ -271,8 +274,8 @@ good is under 150 in store: one that covers four cells digs at three quarters, t
 20% would wait for an empty one.
 
 **Goods that are made.** Below 300 fuel or 100 ammunition in store, it wants whatever brings more: another
-refinery (up to three) or munitions factory (one), or, if the ones it has stand idle for want of
-something, what makes that, down to the mine or well (at most three working ones of a kind). A building
+refinery (up to five) or munitions factory (one), or, if the ones it has stand idle for want of
+something, what makes that, down to the mine or well (at most five working oil wells, three of other kinds). A building
 waiting to be rebuilt is left to the rebuilding rule.
 
 **Rebuilding.** A destroyed building that was part of the opening becomes a want again after 60 seconds,

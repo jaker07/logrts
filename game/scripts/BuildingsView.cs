@@ -26,11 +26,12 @@ public partial class BuildingsView : Node3D
         BuildingStatus.NoHub => "not connected to a base",
         BuildingStatus.NoFuel => "out of fuel",
         BuildingStatus.Working => "working",
+        BuildingStatus.Paused => "paused",
         BuildingStatus.WaitingForEngineer => "waiting for an engineer",
         _ => "idle",
     };
 
-    static bool IsProblem(BuildingStatus s) => s is not (BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing);
+    static bool IsProblem(BuildingStatus s) => s is not (BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing or BuildingStatus.Paused);
 
     public void Refresh(int selected)
     {

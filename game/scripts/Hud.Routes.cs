@@ -61,11 +61,23 @@ public partial class Hud
                     RouteStatus.NoRoad => "No road",
                     RouteStatus.OriginEmpty => "Nothing to load",
                     RouteStatus.DestinationFull => "Destination full",
+                    RouteStatus.AtMaximum => "Destination at its maximum: loads wait outside",
                     _ => $"{r.Delivered:0} delivered",
                 };
             if (r.Convoys.Any(c => c.Threatened)) status.Text += ". Under attack!";
             status.Modulate = r.Short || r.Convoys.Any(c => c.Threatened) ? Ui.Alarm : Ui.Dim;
         });
+        if (!company)
+        {
+            var limit = Ui.Spaced(new HBoxContainer(), 4);
+            limit.Alignment = BoxContainer.AlignmentMode.Center;
+            main.AddChild(limit);
+            var label = Ui.Text("Max", 14, Ui.Dim);
+            limit.AddChild(label);
+            var edit = AmountControls(limit, "Max{0}" + r.Id, $"Deliveries stop while {PlaceName(r.To).ToLowerInvariant()} holds this much {_sim.Data.Goods[r.Good].Name.ToLowerInvariant()}. Loaded vehicles wait outside and deliver as soon as it falls below. 0 means no limit",
+                () => r.Max, v => _sim.SetRouteMax(r.Id, v, Owners.Player));
+            updates.Add(() => { if (!edit.HasFocus()) edit.Text = $"{r.Max:0}"; });
+        }
         // A collection line stands as long as its site does.
         if (!r.Auto && !company)
         {

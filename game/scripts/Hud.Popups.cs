@@ -12,11 +12,11 @@ public partial class Hud
     // ---- Where a good is ----
 
     PanelContainer _stores = null!;
-    Label _storesTotal = null!;
+    Label _storesTotal = null!, _storesMinHead = null!;
     TextureRect _storesIcon = null!;
     ScrollContainer _storesScroll = null!;
     VBoxContainer _storesList = null!;
-    readonly List<(int Building, Label Amount, Meter Share)> _storeRows = new();
+    readonly List<(int Building, Label Amount, Meter Share, LineEdit Min)> _storeRows = new();
     string _storesKey = "";
 
     /// <summary>The good whose stores are listed below the top bar, or -1.</summary>
@@ -28,14 +28,19 @@ public partial class Hud
         _stores.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Back with { A = 0.9f }, 10, 8));
         root.AddChild(_stores);
         var column = Ui.Spaced(new VBoxContainer(), 6);
-        column.CustomMinimumSize = new Vector2(250, 0);
+        column.CustomMinimumSize = new Vector2(360, 0);
         _stores.AddChild(column);
         var head = Ui.Spaced(new HBoxContainer(), 8);
         column.AddChild(head);
         _storesIcon = Ui.Picture("good_steel", 20);
         head.AddChild(_storesIcon);
         _storesTotal = Ui.Text("", 17);
+        _storesTotal.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         head.AddChild(_storesTotal);
+        _storesMinHead = Ui.Text("Keep", 14, Ui.Dim);
+        _storesMinHead.TooltipText = "The least each place keeps of this good. Factories and processors leave it alone, so it stays for building and vehicles.";
+        _storesMinHead.MouseFilter = Control.MouseFilterEnum.Stop;
+        head.AddChild(_storesMinHead);
         _storesScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         column.AddChild(_storesScroll);
         _storesList = Ui.Spaced(new VBoxContainer(), 0);
@@ -64,6 +69,8 @@ public partial class Hud
     {
         if (OpenGood < 0 || e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } press) return;
         if (!_stores.GetGlobalRect().HasPoint(press.Position) && !_stock.Any(s => s.Cell.GetGlobalRect().HasPoint(press.Position))) CloseStores();
+        // A press outside the number being typed ends the typing.
+        else if (GetViewport().GuiGetFocusOwner() is LineEdit typing && !typing.GetGlobalRect().HasPoint(press.Position)) typing.ReleaseFocus();
     }
 
     void UpdateStores()
@@ -73,7 +80,7 @@ public partial class Hud
         var color = Ui.GoodColor(_sim.Data.Goods[good]);
         // Most first when it opens; after that the rows keep their places, so that none moves from under the mouse.
         var known = _storeRows.Select(r => r.Building).ToList();
-        var rows = _sim.State.Buildings.Where(b => b.Owner == Owners.Player && b.Stock[good] >= 0.5f)
+        var rows = _sim.State.Buildings.Where(b => b.Owner == Owners.Player && (b.Stock[good] >= 0.5f || BattleSim.Minimum(b, good) > 0))
             .OrderBy(b => known.IndexOf(b.Id) is >= 0 and var at ? at : int.MaxValue).ThenByDescending(b => b.Stock[good]).ToList();
         string key = $"{good}: {string.Join(",", rows.Select(b => b.Id))}";
         if (key != _storesKey)
@@ -87,11 +94,12 @@ public partial class Hud
             _storesScroll.Visible = rows.Count > 0;
             _storesScroll.CustomMinimumSize = new Vector2(0, Math.Min(rows.Count, 12) * 30);
         }
-        foreach (var (id, amount, share) in _storeRows)
+        foreach (var (id, amount, share, min) in _storeRows)
         {
             var b = _sim.FindBuilding(id)!;
             amount.Text = $"{b.Stock[good]:0}";
             if (b.Capacity > 0) share.Set(b.Stock[good] / b.Capacity);
+            if (!min.HasFocus()) min.Text = $"{BattleSim.Minimum(b, good):0}";
         }
         _storesTotal.Text = _sim.Data.Goods[good].Name + (rows.Count == 0 ? ": none in any building" : $"   {rows.Sum(b => b.Stock[good]):0}");
         _stores.ResetSize();
@@ -102,6 +110,8 @@ public partial class Hud
     void StoreRow(Building b, Color color)
     {
         var center = b.Center;
+        var line = Ui.Spaced(new HBoxContainer(), 4);
+        _storesList.AddChild(line);
         var go = Ui.Button("", () =>
         {
             _main.Rig.LookAtPoint(new Vector2(center.X, center.Y));
@@ -110,7 +120,8 @@ public partial class Hud
         go.Name = $"Store{b.Id}";
         go.ThemeTypeVariation = "Glyph";
         go.CustomMinimumSize = new Vector2(0, 30);
-        _storesList.AddChild(go);
+        go.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        line.AddChild(go);
         var row = Ui.Spaced(new HBoxContainer(), 8);
         go.AddChild(row);
         row.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect, Control.LayoutPresetMode.Minsize, 5);
@@ -127,7 +138,48 @@ public partial class Hud
         amount.HorizontalAlignment = HorizontalAlignment.Right;
         amount.CustomMinimumSize = new Vector2(36, 0);
         row.AddChild(amount);
-        _storeRows.Add((b.Id, amount, share));
+        _storeRows.Add((b.Id, amount, share, MinimumControls(line, b)));
+    }
+
+    const int AmountStep = 10;
+
+    /// <summary>The "keep at least" figure of one place: minus, a number to type, plus. Nothing is set by default.</summary>
+    LineEdit MinimumControls(HBoxContainer line, Building b)
+    {
+        int good = OpenGood, id = b.Id;
+        string what = $"Least {_sim.Data.Goods[good].Name.ToLowerInvariant()} kept here, for building and vehicles; production leaves it alone, and starts again once there is more";
+        return AmountControls(line, $"Min{{0}}{id}", what, () => BattleSim.Minimum(b, good), v => _sim.SetMinimum(id, good, v, Owners.Player));
+    }
+
+    /// <summary>Minus, a number to type, and plus, named MinDown5, MinEdit5, MinUp5 and so on (the format's {0} is Down, Edit or Up).
+    /// Typing takes the keys until Enter or a click elsewhere gives them back to the camera and orders.</summary>
+    LineEdit AmountControls(Container line, string names, string tooltip, Func<float> get, Action<float> set)
+    {
+        var down = Ui.Glyph(string.Format(names, "Down"), "minus", 16, () => set(get() - AmountStep), $"{AmountStep} less");
+        var edit = new LineEdit
+        {
+            Name = string.Format(names, "Edit"), Text = "0", Alignment = HorizontalAlignment.Center, CustomMinimumSize = new Vector2(52, 28), MaxLength = 5,
+            SelectAllOnFocus = true, TooltipText = tooltip, FocusMode = Control.FocusModeEnum.Click, SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+        };
+        edit.AddThemeFontSizeOverride("font_size", 15);
+        edit.AddThemeStyleboxOverride("normal", Ui.Box(new Color(1, 1, 1, 0.06f), 4, 3));
+        edit.AddThemeStyleboxOverride("focus", Ui.Box(Ui.Accent with { A = 0.28f }, 4, 3, Ui.Accent));
+        void Commit()
+        {
+            set(float.TryParse(edit.Text, out float typed) ? typed : 0);
+            edit.Text = $"{get():0}";
+        }
+        edit.FocusExited += Commit;
+        edit.GuiInput += e =>
+        {
+            if (e is InputEventKey { Pressed: true, Keycode: Key.Enter or Key.KpEnter }) { Commit(); edit.ReleaseFocus(); edit.AcceptEvent(); }
+            else if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { edit.Text = $"{get():0}"; edit.ReleaseFocus(); edit.AcceptEvent(); }
+        };
+        var up = Ui.Glyph(string.Format(names, "Up"), "plus", 16, () => set(get() + AmountStep), $"{AmountStep} more");
+        line.AddChild(down);
+        line.AddChild(edit);
+        line.AddChild(up);
+        return edit;
     }
 
     // ---- Demolition ----

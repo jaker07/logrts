@@ -236,6 +236,8 @@ public sealed class FuelRules
     /// <summary>A tank below this share is "low": the fuel bar shows and the player is warned.</summary>
     public float LowShare { get; set; } = 0.25f;
     public float RefuelPerSecond { get; set; } = 3;
+    /// <summary>A base keeps this long of its generators' fuel for them alone.</summary>
+    public float GeneratorReserveSeconds { get; set; } = 120;
 }
 
 public sealed class AmmoRules

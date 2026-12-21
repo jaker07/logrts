@@ -144,7 +144,7 @@ public sealed partial class BattleSim
                 if (tender != null && Vector2.Distance(u.Pos, from.Center) <= yard + 30)
                 {
                     int good = TenderGood(tender);
-                    float take = MathF.Min(MathF.Min(tender.LoadPerSecond * TickSeconds, tender.Capacity - u.Store), from.Stock[good]);
+                    float take = MathF.Min(MathF.Min(tender.LoadPerSecond * TickSeconds, tender.Capacity - u.Store), Spare(from, good));
                     if (take > 0) { u.Store += take; from.Stock[good] -= take; }
                 }
                 if (Vector2.Distance(u.Pos, from.Center) <= yard) Halt(ref u);

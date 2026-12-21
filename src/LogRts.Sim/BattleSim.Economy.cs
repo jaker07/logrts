@@ -29,7 +29,7 @@ public sealed partial class BattleSim
         foreach (var b in State.Buildings)
             if (Def(b).Hub != null) _hubs.Add(b);
         _members = _hubs.Select(_ => new List<Building>()).ToArray();
-        foreach (var hub in _hubs) hub.Capacity = Stats.Buildings[hub.Type].Storage;
+        foreach (var hub in _hubs) { hub.Capacity = Stats.Buildings[hub.Type].Storage; hub.FuelKept = 0; }
         foreach (var b in State.Buildings)
         {
             if (Def(b).Hub != null) { b.Hub = b; continue; }
@@ -37,11 +37,40 @@ public sealed partial class BattleSim
             if (b.Hub == null) continue;
             _members[_hubs.IndexOf(b.Hub)].Add(b);
             if (b.Complete) b.Hub.Capacity += Stats.Buildings[b.Type].Storage;
+            if (b.Complete && IsGenerator(b) && Stats.Buildings[b.Type].PowerFuel == _fuel)
+                b.Hub.FuelKept += Stats.Buildings[b.Type].FuelPerSecond * Data.Rules.Fuel.GeneratorReserveSeconds;
         }
         BuildingsVersion++;
     }
 
     bool IsGenerator(Building b) => Stats.Buildings[b.Type].PowerFuel >= 0;
+
+    /// <summary>What vehicles, tankers and trucks may take of a hub's good. Fuel kept for its generators isn't theirs:
+    /// otherwise vehicles refuelling at a base drink every drop a refinery makes, the power fails, the refinery slows,
+    /// and the base never gets out of it.</summary>
+    float Spare(Building hub, int good) => good == _fuel ? MathF.Max(0, hub.Stock[good] - hub.FuelKept) : hub.Stock[good];
+
+    /// <summary>What the player wants kept of a good in a building, 0 if nothing was set.</summary>
+    public static float Minimum(Building b, int good) => good < b.Min.Length ? b.Min[good] : 0;
+
+    /// <summary>Sets how much of a good a building keeps back from processing. Zero is no minimum.</summary>
+    public string? SetMinimum(int id, int good, float amount, int owner)
+    {
+        if (FindBuilding(id) is not { } b || b.Owner != owner) return "No such building";
+        if (good < 0 || good >= Data.Goods.Count) return "No such good";
+        if (b.Min.Length != Data.Goods.Count) b.Min = new float[Data.Goods.Count];
+        b.Min[good] = MathF.Max(0, MathF.Floor(amount));
+        return null;
+    }
+
+    /// <summary>Stops or restarts an extractor or factory. Anything that makes things can be paused.</summary>
+    public string? SetPaused(int id, bool paused, int owner)
+    {
+        if (FindBuilding(id) is not { } b || b.Owner != owner) return "No such building";
+        if (!b.Complete || (Stats.Buildings[b.Type].Recipe == null && Def(b).Produces.Count == 0)) return $"{Def(b).Name} makes nothing to pause";
+        b.Paused = paused;
+        return null;
+    }
 
     static bool CanPay(Building hub, float[] cost, float factor)
     {
@@ -141,12 +170,13 @@ public sealed partial class BattleSim
                         if (move <= 0) continue;
                         b.Stock[g] -= move; hub.Stock[g] += move; budget -= move; hubBudget -= move;
                     }
-                    else if (s.Inputs[g] > 0) Pull(g, s.Inputs[g] * cycles);
+                    else if (s.Inputs[g] > 0 && !b.Paused) Pull(g, s.Inputs[g] * cycles, Minimum(hub, g));
                 }
 
-                void Pull(int g, float target)
+                // What the hub keeps back stays there: only a generator's fuel is exempt, since the power must not fail.
+                void Pull(int g, float target, float keep = 0)
                 {
-                    float move = MathF.Min(MathF.Min(target - b.Stock[g], hub.Stock[g]), MathF.Min(budget, hubBudget));
+                    float move = MathF.Min(MathF.Min(target - b.Stock[g], hub.Stock[g] - keep), MathF.Min(budget, hubBudget));
                     if (move <= 0) return;
                     b.Stock[g] += move; hub.Stock[g] -= move; budget -= move; hubBudget -= move;
                 }
@@ -161,7 +191,7 @@ public sealed partial class BattleSim
         {
             if (!b.Complete) continue;
             ref readonly var s = ref Stats.Buildings[b.Type];
-            if (b.Working) demand += s.PowerUse;
+            if (b.Working && !b.Paused) demand += s.PowerUse;
             if (s.PowerOutput <= 0) continue;
             if (s.PowerFuel < 0) builtIn += s.PowerOutput;
             else if (b.Stock[s.PowerFuel] > 0) generated += s.PowerOutput;
@@ -190,6 +220,7 @@ public sealed partial class BattleSim
     void RunRecipe(Building b, in ResolvedStats.BuildingStats s, float power)
     {
         var recipe = s.Recipe!;
+        if (b.Paused) { b.Status = BuildingStatus.Paused; return; }
         float efficiency = 1;
         if (recipe.Deposit != null)
         {
@@ -202,6 +233,8 @@ public sealed partial class BattleSim
             for (int g = 0; g < b.Stock.Length; g++)
             {
                 if (s.Inputs[g] > b.Stock[g] + 1e-4f) inputs = false;
+                // Its own minimum too: a cycle may not start if it would take the good below it.
+                if (s.Inputs[g] > 0 && b.Stock[g] - s.Inputs[g] < Minimum(b, g) - 1e-4f) inputs = false;
                 // One output with room is enough: a full chemicals tank must not stop fuel production.
                 if (s.Outputs[g] > 0 && b.Stock[g] + s.Outputs[g] <= OutputRoom(b, s.Outputs[g]) + 1e-3f) room = true;
             }
@@ -270,6 +303,7 @@ public sealed partial class BattleSim
 
     void RunUnitQueue(Building b, Building hub, in ResolvedStats.BuildingStats s, float power)
     {
+        if (b.Paused) { b.Status = BuildingStatus.Paused; return; }
         if (b.Queue.Count == 0) { b.Working = false; b.Status = BuildingStatus.Idle; return; }
         int type = b.Queue[0];
         b.Working = true;

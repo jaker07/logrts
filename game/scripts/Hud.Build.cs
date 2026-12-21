@@ -267,7 +267,7 @@ public partial class Hud
         updates.Add(() =>
         {
             status.Text = StatusLine(b);
-            status.Modulate = b.Status is BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing ? Ui.Dim : Ui.Warn;
+            status.Modulate = b.Status is BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing or BuildingStatus.Paused ? Ui.Dim : Ui.Warn;
             work.Visible = !b.Complete || b.Working;
             work.Set(b.Complete ? b.RecipeProgress : b.Progress);
         });
@@ -289,6 +289,17 @@ public partial class Hud
                     + (def.Hub.Radius > 0 ? $"\nVehicles within {_sim.Stats.Buildings[b.Type].HubRadius:0} m refuel from this stock" : "");
             });
             tools.AddChild(Ui.Glyph("NewRoute", "route", 24, () => _input.SetTool(Tool.RouteFrom), "New convoy route from here (C)"));
+        }
+        if (b.Complete && (def.Recipe != null || def.Produces.Count > 0))
+        {
+            Button pause = null!;
+            pause = Ui.Glyph("PauseProduction", "pause", 24, () => { _sim.SetPaused(b.Id, pause.ButtonPressed, Owners.Player); _nextUpdate = 0; }, "Pause production", toggle: true);
+            updates.Add(() =>
+            {
+                pause.SetPressedNoSignal(b.Paused);
+                pause.TooltipText = b.Paused ? "Production is paused. Press to resume" : "Pause production";
+            });
+            tools.AddChild(pause);
         }
         if (def.Buildable)
             tools.AddChild(Ui.Glyph("Demolish", "bulldozer", 24, () => _input.AskDemolish(b.Id), "Demolish (Delete)"));
@@ -425,6 +436,7 @@ public partial class Hud
                 RouteStatus.NoRoad => "no road",
                 RouteStatus.OriginEmpty => "nothing to load",
                 RouteStatus.DestinationFull => "destination full",
+                RouteStatus.AtMaximum => "destination at its maximum",
                 _ => $"{r.Delivered:0} delivered",
             };
             count.Text = r.Design.Count == 0 ? $"{working}/{r.Trucks}" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count}";

@@ -97,7 +97,7 @@ public sealed class Expansion
         // One that was destroyed is put back once it is safe, not in a hurry somewhere else.
         var awaited = _state.Standing.Where(s => s.LostAt > 0).Select(s => s.Type).ToHashSet();
         foreach (var (id, rule) in Rules.Made)
-            if (_view.Stock(_view.Data.Good(id)) < rule.Below) _quartermaster.AskForMore(_view.Data.Good(id), rule.Most, Rules.MinesPerGood, awaited);
+            if (_view.Stock(_view.Data.Good(id)) < rule.Below) _quartermaster.AskForMore(_view.Data.Good(id), rule.Most, rule.Mines ?? Rules.MinesPerGood, awaited);
         // Nothing new while the last is still to be built.
         if (_state.Wants.Exists(w => w.Kind != WantKind.Unit && w.Kind != WantKind.Route && Digs(w.Type) >= 0)
             || _view.OwnBuildings.Any(b => !b.Complete && Digs(b.Type) >= 0)) return;

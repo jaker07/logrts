@@ -173,6 +173,9 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 - Each headquarters or depot is the hub of one base network, with one shared stock. Buildings inside its radius join it automatically.
 - Hubs can't overlap, so two bases never merge; goods only move between them by convoy, over connected roads.
 - A hub has a storage limit per good, raised by warehouses. Hubs and buildings each have a throughput limit.
+- **Minimums:** the player can set, per good and per place, how much to keep (default 0, set from the top bar's list of places). Processors and factories take nothing from a hub at or below its minimum, and a recipe won't start if it would take its own building below it, so production waits until there is more. Building, vehicle orders and generator fuel ignore minimums; convoys and vehicles resupplying aren't held back either.
+- **Pausing:** any extractor or factory (including a base's own vehicle building) can be paused from its panel. A paused building keeps its place in a cycle, draws no power and pulls no goods; what it holds can still be collected.
+- **Maximums on supply lines:** a line can be given a maximum (0 means none). While the destination holds that much of the good, deliveries stop: loaded vehicles still load at the origin, drive to just outside the destination and wait there, and unload as soon as the stock falls below the maximum. A vehicle already unloading when the limit is reached waits where it is. Lines to a company have none.
 - A convoy route carries one good from one hub to another. Its trucks load, leave, and travel together.
 - A route may be given a **convoy design** of up to 7 vehicles: at least one that carries the good, the rest armed escorts. The player then puts whole convoys of that design on the route. See PHASE3.md, "Convoys and escorts".
 - If one product of a recipe has no storage left, the building keeps running and the excess is lost, so a full chemicals store can't stop fuel production.
@@ -201,7 +204,9 @@ the site, its goods move as for any building.
 
 **Starting point: everything runs on diesel.** Vehicles burn Fuel, and base power comes from
 diesel generators that also burn Fuel. Fuel demand comes from both, so tankers, depots, and
-the roads between them are critical, vulnerable lines.
+the roads between them are critical, vulnerable lines. A base keeps two minutes of its generators' fuel
+for them alone: vehicles, tankers and trucks take only what is above that, so a fuel shortage never
+switches off the power that the refineries need to end it.
 
 **The Energy tech branch lets the player move away from fuel**, vehicle type by vehicle type
 and power source by power source, so how much fuel an operation needs depends on the force

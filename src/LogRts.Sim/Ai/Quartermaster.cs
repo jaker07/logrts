@@ -10,8 +10,8 @@ namespace LogRts.Sim.Ai;
 /// For the tasks of milestone 3, what plugs in where:
 /// - 3.4: BasePlanner takes the place of NearestSites, as an IBuildSites. Where things go is its business alone.
 /// - 3.5: openings are data, in ai.json. They need no change here.
-/// - 3.6: Logistics asks for trucks and tankers with <see cref="Ask"/>, and spends on roads only what
-///   <see cref="Spare"/> leaves. Wants of the kind Route are passed over here: they are for Logistics to carry out
+/// - 3.6: Logistics asks for trucks and tankers with <see cref="Ask"/>, and spends on roads to what it has built
+///   only what <see cref="Unreserved"/> leaves. Wants of the kind Route are passed over here: they are for Logistics to carry out
 ///   and to remove. <see cref="Income"/> counts what home sends once a route has trucks on it.
 /// - 3.7: expansion and rebuilding use <see cref="Ask"/> as well. The rescue looks at the first want and at
 ///   <see cref="Missing"/>.
@@ -81,6 +81,10 @@ public sealed class Quartermaster
         if (_state.Wants.Count > 0 && Cost(_state.Wants[0]) is { } cost && Payer(_state.Wants[0]) == hub) spare -= cost[good];
         return MathF.Max(0, spare);
     }
+
+    /// <summary>What a base has of a good beyond the reserve alone, for finishing what is already built: the road to a
+    /// mine that stands unconnected wastes everything it cost, so it comes before what the first want is saving for.</summary>
+    public float Unreserved(Building hub, int good) => MathF.Max(0, hub.Stock[good] - Kept(good, -1));
 
     /// <summary>What the first want still lacks, per good, at the base that comes closest to paying for it.</summary>
     public float[] Missing() => _state.Wants.Count == 0 ? new float[_view.Data.Goods.Count] : Missing(_state.Wants[0]);

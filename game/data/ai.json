@@ -16,7 +16,7 @@
   },
   "expansion": {
     "emptyShare": 0.6, "everySeconds": 60, "minesPerGood": 3, "plenty": 150, "rebuildSeconds": 60, "rebuildSafeMeters": 200,
-    "made": { "fuel": { "below": 300, "most": 3 }, "ammunition": { "below": 100, "most": 1 } }
+    "made": { "fuel": { "below": 300, "most": 5, "mines": 5 }, "ammunition": { "below": 100, "most": 1 } }
   },
   "rescue": { "stuckSeconds": 180, "perGood": 60, "gapSeconds": 300, "most": 4 },
   // Sections 8 and 9: scouting, the groups, defense and raids

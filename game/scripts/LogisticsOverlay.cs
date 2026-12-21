@@ -83,6 +83,7 @@ public partial class LogisticsOverlay : Node3D
                 RouteStatus.NoTrucks => ", no idle trucks",
                 RouteStatus.OriginEmpty => ", nothing to load",
                 RouteStatus.DestinationFull => ", destination full",
+                RouteStatus.AtMaximum => ", destination at its maximum",
                 _ => "",
             };
             string count = r.Design.Count == 0 ? $"{working}/{r.Trucks} trucks" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count} convoys";

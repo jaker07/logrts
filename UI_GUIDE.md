@@ -131,7 +131,10 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **An empty place** that can be filled is a slot with a plus, dim icon of what belongs there.
 - **Lists of places** (where a good is stored) open as a dropdown under what was clicked: icon, name,
   bar, amount, largest first, rows keeping their places while open. Choosing a row goes there and
-  closes the list.
+  closes the list. Each row ends with a **Keep** figure (minus, number to type, plus; 0 by default): the
+  least of that good the place holds back from production. Enter or a click elsewhere ends typing.
+- **Pause** is a toggle glyph (pause icon, amber while on) beside a producing building's other tools. A
+  supply line's panel has a **Max** figure (minus, number, plus; 0 means no limit) under its status.
 - **Corner mark:** an object's product or role as a small icon at its top right.
 
 ## 8. States and feedback

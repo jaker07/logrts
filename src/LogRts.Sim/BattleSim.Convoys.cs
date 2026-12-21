@@ -23,6 +23,30 @@ public sealed partial class BattleSim
         if (State.Routes.Find(r => r.Id == id && r.Owner == owner) is { } route) route.Trucks = Math.Max(0, trucks);
     }
 
+    /// <summary>Sets how much of its good the destination may hold before the line stops delivering. Zero is no limit.</summary>
+    public void SetRouteMax(int id, float max, int owner)
+    {
+        if (State.Routes.Find(r => r.Id == id && r.Owner == owner && r.Company == 0) is { } route) route.Max = MathF.Max(0, MathF.Floor(max));
+    }
+
+    /// <summary>The destination holds as much as the line was told to deliver.</summary>
+    public bool AtMaximum(ConvoyRoute route) =>
+        route is { Max: > 0, Company: 0 } && _buildingById.TryGetValue(route.To, out var to) && to.Stock[route.Good] >= route.Max;
+
+    /// <summary>A loaded vehicle waits this far from the destination's center while it is at its maximum.</summary>
+    bool HoldsOutside(in Unit u)
+    {
+        if (u.Job != TruckJob.ToDestination || u.Route == 0) return false;
+        int id = u.Route;
+        var route = State.Routes.Find(r => r.Id == id);
+        if (route == null || !AtMaximum(route)) return false;
+        var to = _buildingById[route.To];
+        float reach = MathF.Max(to.W, to.H) * MapState.CellSize * 0.5f + HoldMargin;
+        return Vector2.DistanceSquared(u.Pos, to.Center) < reach * reach;
+    }
+
+    const float HoldMargin = 22;
+
     public void DeleteRoute(int id, int owner)
     {
         if (State.Routes.Find(r => r.Id == id && r.Owner == owner) is not { } route) return;
@@ -182,7 +206,7 @@ public sealed partial class BattleSim
                 if (u.Cargo > 0 && u.CargoGood != route.Good) { Unload(ref u, from, load); break; }
                 u.CargoGood = route.Good;
                 float space = CarryCapacity(u) - u.Cargo;
-                float take = MathF.Min(MathF.Min(space, load), from.Stock[route.Good]);
+                float take = MathF.Min(MathF.Min(space, load), Spare(from, route.Good));
                 from.Stock[route.Good] -= take;
                 u.Cargo += take;
                 u.Timer = take > 0 ? 0 : u.Timer + TickSeconds;
@@ -201,6 +225,8 @@ public sealed partial class BattleSim
 
             case TruckJob.ToDestination:
                 if (Drive(ref u, index, _buildingById[route!.To], route)) { u.Job = TruckJob.Unloading; u.Timer = 0; }
+                else if (u.Mode == UnitMode.Road && HoldsOutside(u)) route.Status = RouteStatus.AtMaximum;
+                else if (route.Status == RouteStatus.AtMaximum && !AtMaximum(route)) route.Status = RouteStatus.Ok;
                 break;
 
             case TruckJob.Unloading:
@@ -210,18 +236,20 @@ public sealed partial class BattleSim
                     if (!CarriersStillDelivering(route!, u.Convoy)) u.Job = TruckJob.ToOrigin;
                     break;
                 }
-                float moved = Unload(ref u, _buildingById[route!.To], load);
+                float moved = Unload(ref u, _buildingById[route!.To], load, route.Max);
                 route.Delivered += moved;
                 u.Timer = moved > 0 ? 0 : u.Timer + TickSeconds;
                 if (u.Cargo <= 0) { u.Job = TruckJob.ToOrigin; u.Timer = 0; route.Status = RouteStatus.Ok; }
-                else if (u.Timer > 3) route.Status = RouteStatus.DestinationFull;
+                else if (u.Timer > 3) route.Status = AtMaximum(route) ? RouteStatus.AtMaximum : RouteStatus.DestinationFull;
                 break;
         }
     }
 
-    static float Unload(ref Unit u, Building hub, float amount)
+    static float Unload(ref Unit u, Building hub, float amount, float max = 0)
     {
-        float move = MathF.Max(0, MathF.Min(MathF.Min(u.Cargo, amount), hub.Capacity - hub.Stock[u.CargoGood]));
+        float room = hub.Capacity - hub.Stock[u.CargoGood];
+        if (max > 0) room = MathF.Min(room, max - hub.Stock[u.CargoGood]);
+        float move = MathF.Max(0, MathF.Min(MathF.Min(u.Cargo, amount), room));
         hub.Stock[u.CargoGood] += move;
         u.Cargo -= move;
         if (u.Cargo <= 1e-3f) u.Cargo = 0;

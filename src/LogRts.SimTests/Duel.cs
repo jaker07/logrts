@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using LogRts.Sim;
 using LogRts.Sim.Ai;
 
@@ -26,6 +27,8 @@ static class Duel
         public float Minutes;
         public string? Failed;
         public RaidReport[] Raids = Array.Empty<RaidReport>();
+        /// <summary>For --log: each side's groups and wants every five minutes, with the tick they were taken at.</summary>
+        public List<(long Tick, string Text)>[] Snapshots = { new(), new() };
     }
 
     public static int Run(string[] args)
@@ -113,6 +116,8 @@ static class Duel
                 if (sim.State.Tick % 10 == s * 5 + 1) battle.Raids[s].Look();
             if (sim.State.Tick % 10 != 0) continue;
             Count();
+            if (logs != null && sim.State.Tick % 3000 == 0)
+                for (int s = 0; s < 2; s++) battle.Snapshots[s].AddRange(Snapshot(sim, sim.State.Commanders[s]).Select(t => (sim.State.Tick, t)));
             float now = sim.State.Tick * BattleSim.TickSeconds / 60;
             for (int s = 0; s < 2; s++)
                 if (battle.Sides[s].OpeningAt == 0 && Stands(sim, sim.State.Commanders[s])) battle.Sides[s].OpeningAt = now;
@@ -139,7 +144,9 @@ static class Duel
             side.Rescues = state.Rescues.Select(r => r.Tick).Distinct().Count();
             if (state.Log.Where(e => e.Refused).MaxBy(e => e.Count) is { } worst) (side.Refused, side.Refusal) = (worst.Count, worst.Text);
             if (logs == null) continue;
-            var lines = battle.Raids[s].Log.Select(e => $"{e.Tick / 600f,6:0.0} {e.Part,-13} {e.Text}{(e.Count > 1 ? $" (x{e.Count}, last {e.LastTick / 600f:0.0})" : "")}").ToList();
+            var lines = battle.Raids[s].Log.Select(e => (e.Tick, Text: $"{e.Tick / 600f,6:0.0} {e.Part,-13} {e.Text}{(e.Count > 1 ? $" (x{e.Count}, last {e.LastTick / 600f:0.0})" : "")}"))
+                .Concat(battle.Snapshots[s].Select(t => (t.Tick, Text: $"{t.Tick / 600f,6:0.0} {"==",-13} {t.Text}")))
+                .OrderBy(l => l.Tick).Select(l => l.Text).ToList();
             lines.Add("wants: " + string.Join("; ", state.Wants.Select(w => $"{w.Kind} {(w.Kind == WantKind.Unit ? Tests.Data.Units[w.Type].Id : w.Kind == WantKind.Route ? "" : Tests.Data.Buildings[w.Type].Id)} x{w.Count} ({w.Reason})")));
             var hq = sim.State.Buildings.Find(b => b.Owner == state.Owner && sim.Def(b).Id == "headquarters");
             if (hq != null) lines.Add("stock: " + string.Join(", ", Tests.Data.Goods.Select((g, k) => $"{g.Id} {hq.Stock[k]:0}")));
@@ -151,6 +158,48 @@ static class Duel
                 .Select(r => r.Company > 0 ? $"company {r.Company}: {r.Convoys.Count} convoys" : $"{Tests.Data.Goods[r.Good].Id} {r.Trucks} trucks {r.Status} delivered {r.Delivered:0}")));
             File.WriteAllLines(Path.Combine(logs, $"seed{battle.Seed}-{(s == 0 ? "A" : "B")}.log"), lines);
         }
+    }
+
+    /// <summary>For the logs: each group's vehicles, how full they are, how far from home, whether its supply line runs,
+    /// and the first wants.</summary>
+    static IEnumerable<string> Snapshot(BattleSim sim, CommanderState state)
+    {
+        var units = Enumerable.Range(0, sim.State.UnitCount).Select(i => sim.State.Units[i]).Where(u => u.Owner == state.Owner).ToList();
+        var hq = sim.State.Buildings.Find(b => b.Owner == state.Owner && sim.Def(b).Id == "headquarters");
+        var home = hq?.Center ?? Vector2.Zero;
+        foreach (var group in Tests.Data.AiRules.Forces.Groups)
+        {
+            var members = units.Where(u => u.Company == group.Company).ToList();
+            if (members.Count == 0) { yield return $"group {group.Company}: empty"; continue; }
+            float Share(Func<Unit, float> have, Func<int, float> cap)
+            {
+                var some = members.Where(u => cap(u.Type) > 0).ToList();
+                return some.Count == 0 ? 1 : some.Average(u => have(u) / cap(u.Type));
+            }
+            float fuel = Share(u => u.Fuel, t => sim.Stats.Units[t].FuelCapacity), ammo = Share(u => u.Ammo, t => sim.Stats.Units[t].AmmoCapacity);
+            var centre = members.Aggregate(Vector2.Zero, (a, u) => a + u.Pos) / members.Count;
+            var line = sim.State.Routes.Find(r => r.Owner == state.Owner && r.Company == group.Company);
+            string kinds = string.Join(" ", members.GroupBy(u => u.Type).OrderBy(g => g.Key).Select(g => $"{g.Count()} {Tests.Data.Units[g.Key].Id}"));
+            int moving = members.Count(u => u.Mode == UnitMode.Moving), stuck = members.Count(u => u.Stuck > 0);
+            string ops = string.Join(",", state.Operations.Where(o => o.Company == group.Company || o.Companies.Contains(group.Company)).Select(o => $"{o.Kind}/{o.Phase}"));
+            yield return $"group {group.Company}: {kinds}; fuel {fuel:P0} ammo {ammo:P0}; {Vector2.Distance(centre, home):0} m from home; "
+                + $"{moving} moving {stuck} stuck; line {(line == null ? "none" : $"{line.Design.Count} in design, {line.Convoys.Count} convoys")}; {(ops == "" ? "idle" : ops)}";
+        }
+        var loose = units.Where(u => u.Company == 0 && u.Route == 0 && (sim.Stats.Units[u.Type].Range > 0)).GroupBy(u => u.Type).Select(g => $"{g.Count()} {Tests.Data.Units[g.Key].Id}");
+        yield return "not in groups: " + string.Join(", ", loose);
+        int tanker = Tests.Data.Unit("fuel_tanker");
+        yield return "tankers outside groups: " + string.Join("; ", units.Where(u => u.Type == tanker && u.Company == 0).Select(u =>
+            $"route {(sim.State.Routes.Find(r => r.Id == u.Route) is { } r ? Tests.Data.Goods[Math.Max(0, r.Good)].Id : "-")} {u.Mode} {u.Job} cargo {u.Cargo:0} {(u.Cargo > 0 ? Tests.Data.Goods[u.CargoGood].Id : "")} store {u.Store:0} fuel {u.Fuel:0} at {u.Pos.X:0},{u.Pos.Y:0} home {u.Home.X:0},{u.Home.Y:0} stuck {u.Stuck:0.0} speed {u.Speed:0.0} hub {(sim.Hubs.Any(h => h.Owner == u.Owner && Vector2.Distance(h.Center, u.Pos) <= sim.Stats.Buildings[h.Type].HubRadius) ? "yes" : "no")}{(u.Resupplying ? " resupplying" : "")}{(u.Resupplying && sim.Hubs.Where(h => h.Owner == u.Owner && h.Complete && h.Stock[Tests.Data.Good("fuel")] > 0.5f).MinBy(h => Vector2.Distance(h.Center, u.Pos)) is { } to ? $" to {sim.Def(to).Id} {to.Center.X:0},{to.Center.Y:0} r {sim.Stats.Buildings[to.Type].HubRadius:0} fuel {to.Stock[Tests.Data.Good("fuel")]:0.0}" : "")}{(u.Serving ? " serving" : "")}"));
+        yield return "crude routes: " + string.Join("; ", sim.State.Routes.Where(r => r.Owner == state.Owner && r.Good == Tests.Data.Good("crude_oil")).Select(r => $"{r.Trucks} set {r.Status} auto {r.Auto}"));
+        yield return "wants: " + string.Join("; ", state.Wants.Take(4).Select(w => $"{w.Kind} {(w.Kind == WantKind.Unit ? Tests.Data.Units[w.Type].Id : w.Kind == WantKind.Route ? "" : Tests.Data.Buildings[w.Type].Id)} x{w.Count} ({w.Reason})"));
+        yield return "buildings: " + string.Join(", ", sim.State.Buildings.Where(b => b.Owner == state.Owner && sim.Def(b).Buildable)
+            .GroupBy(b => $"{sim.Def(b).Id} {(b.Complete ? b.Status.ToString() : "building")}").Select(g => $"{g.Count()} {g.Key}"));
+        int driving = units.Count(u => u.Mode != UnitMode.Docked && sim.Stats.Units[u.Type].FuelCapacity > 0 && u.Speed > 0.5f);
+        int running = units.Count(u => u.Mode != UnitMode.Docked && sim.Stats.Units[u.Type].FuelCapacity > 0);
+        float burn = units.Where(u => u.Mode != UnitMode.Docked && sim.Stats.Units[u.Type].FuelCapacity > 0)
+            .Sum(u => MathF.Max(sim.Stats.Units[u.Type].FuelPerKm * u.Speed / 1000, sim.Stats.Units[u.Type].FuelIdle)) * 60;
+        yield return $"engines running {running}, moving {driving}, burning {burn:0} fuel a minute just now";
+        if (hq != null) yield return "stock: " + string.Join(", ", new[] { "fuel", "ammunition", "steel", "parts", "electronics" }.Select(g => $"{g} {hq.Stock[Tests.Data.Good(g)]:0}"));
     }
 
     /// <summary>Everything its opening asks for is built and there, not merely ordered.</summary>

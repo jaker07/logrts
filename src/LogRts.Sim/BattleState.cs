@@ -98,7 +98,7 @@ public struct Unit
 public enum BuildingStatus : byte
 {
     Idle, WaitingForMaterials, Constructing, Working, MissingInputs, OutputFull, NoPower, DepositEmpty, NoHub, NoFuel,
-    WaitingForEngineer,
+    WaitingForEngineer, Paused,
 }
 
 public sealed class Bridge
@@ -176,6 +176,11 @@ public sealed class Building
     public float Progress { get; set; }
     /// <summary>Hubs: the base network's shared stock. Other buildings: their input and output buffers.</summary>
     public float[] Stock { get; set; } = Array.Empty<float>();
+    /// <summary>The player's minimum per good (empty means zero everywhere): processors and factories leave this much
+    /// of it alone, so that it stays for building and vehicles. Hubs: nothing is pulled out of the stock at or below it.</summary>
+    public float[] Min { get; set; } = Array.Empty<float>();
+    /// <summary>The player stopped this extractor or factory; it keeps its place in a cycle and takes no power or goods.</summary>
+    public bool Paused { get; set; }
     public bool Working { get; set; }
     public float RecipeProgress { get; set; }
     public List<int> Queue { get; set; } = new();
@@ -192,11 +197,13 @@ public sealed class Building
     [JsonIgnore] public Building? Hub;
     /// <summary>Hubs: storage limit per good including warehouses. Derived.</summary>
     [JsonIgnore] public float Capacity;
+    /// <summary>Hubs: fuel held back for the generators it serves, which nothing else may take. Derived.</summary>
+    [JsonIgnore] public float FuelKept;
 
     [JsonIgnore] public Vector2 Center => new((X + W * 0.5f) * MapState.CellSize, (Z + H * 0.5f) * MapState.CellSize);
 }
 
-public enum RouteStatus : byte { Ok, NoTrucks, NoRoad, OriginEmpty, DestinationFull }
+public enum RouteStatus : byte { Ok, NoTrucks, NoRoad, OriginEmpty, DestinationFull, AtMaximum }
 
 /// <summary>A standing convoy order: carry one good from one hub to another, over roads.</summary>
 public sealed class ConvoyRoute
@@ -206,6 +213,8 @@ public sealed class ConvoyRoute
     public int From { get; set; }
     public int To { get; set; }
     public int Good { get; set; }
+    /// <summary>Delivery stops while the destination holds this much of the good, 0 for no limit. Loaded vehicles wait outside.</summary>
+    public float Max { get; set; }
     public int Trucks { get; set; }
     public float Delivered { get; set; }
     public RouteStatus Status { get; set; }

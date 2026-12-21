@@ -25,7 +25,7 @@ public sealed partial class BattleSim
 
             if (SupplySource(u, good) is { } source)
             {
-                float take = MathF.Min(MathF.Min(t.LoadPerSecond * TickSeconds, t.Capacity - u.Store), source.Stock[good]);
+                float take = MathF.Min(MathF.Min(t.LoadPerSecond * TickSeconds, t.Capacity - u.Store), Spare(source, good));
                 if (take > 0) { u.Store += take; source.Stock[good] -= take; }
             }
 
@@ -55,14 +55,15 @@ public sealed partial class BattleSim
         }
     }
 
-    /// <summary>The closest base with any of the good, however far away.</summary>
+    /// <summary>The closest base with any of the good, however far away. Not an entry point: what waits there is only
+    /// loaded onto trucks, and a tanker that drove there would circle it for ever.</summary>
     Building? SupplyPoint(in Unit u, int good)
     {
         Building? best = null;
         float bestD = float.MaxValue;
         foreach (var hub in _hubs)
         {
-            if (hub.Owner != u.Owner || !hub.Complete || hub.Stock[good] <= 0.5f) continue;
+            if (hub.Owner != u.Owner || !hub.Complete || Spare(hub, good) <= 0.5f || Stats.Buildings[hub.Type].HubRadius <= 0) continue;
             float d = Vector2.DistanceSquared(hub.Center, u.Pos);
             if (d < bestD) { best = hub; bestD = d; }
         }
