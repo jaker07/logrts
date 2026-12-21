@@ -34,7 +34,7 @@ change them there and here together, never in one panel only.
 | Bottom center | **The bar:** modes, the selection, and its actions | Build mode and fight mode |
 | Bottom right | Minimap with the overlay switches on its left | Supply, network, deposits |
 | Above the bar | Hints for the tool in hand, and short messages | "Click a building to demolish it" |
-| Center | Windows and questions, over a dimmed world | Company details, demolition, menu, result |
+| Center | Windows and questions, over a dimmed world | Company details, demolition, menu, sound, result |
 | Left side | Kept free for the world | |
 
 - Everything has to fit **1920×1080** without overlap, and stay readable at 2560×1440. Sizes are in
@@ -161,6 +161,8 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   supply line is removed too"). The figures come from the simulation, not from the interface.
 - Buttons are Cancel, then the action by its name ("Demolish", not "Yes") in red with its icon. Enter
   accepts, Esc cancels. Anything that can be undone for free is not asked about.
+- **Sound** is a window opened from the menu: a slider (amber fill, white at 22% track, number at the end) each for master,
+  music, voices and effects; releasing one plays a sample. Done or Esc goes back to the menu.
 - **Windows** are for details that need more room than the bar, one at a time, over a dimmed world.
   The battle goes on behind them, so what they show stays current.
 

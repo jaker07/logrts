@@ -38,7 +38,10 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Right-click a damaged bridge | With engineering vehicles selected: repair it (costs steel) |
 | F5, F9, F3 | Save, load, performance display |
 | F4 | Look into the computer opponent: what it wants and why, what it has seen (again: the next one, then off) |
-| Esc | Cancel the current tool, or open the menu |
+| Esc | Cancel the current tool, or open the menu; closes the Sound window back to the menu |
+
+**Sound** (in the menu) sets master, music, voices and effects volume separately. Releasing a slider plays a sample, and
+the settings are kept between runs. The music is turned down by 9 dB while a voice speaks.
 
 **Base against base** (in the menu) gives the enemy a headquarters, forces, goods and supplies like yours on an
 even map. Destroy theirs without losing yours. So far the enemy builds its base, hauls its goods and expands, scouts, keeps its vehicles in groups,

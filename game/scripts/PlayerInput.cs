@@ -157,6 +157,12 @@ public partial class PlayerInput : Node3D
             else if (key.Keycode is Key.Enter or Key.KpEnter) _main.Hud.ConfirmDemolish();
             return;
         }
+        // The sound window takes Esc and nothing else.
+        if (_main.Hud.SoundOpen)
+        {
+            if (key.Keycode == Key.Escape) _main.Hud.CloseSound();
+            return;
+        }
         // The company panel takes the battlefield's keys while it is open.
         if (_main.Hud.OpenCompany != 0)
         {

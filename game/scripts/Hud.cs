@@ -121,6 +121,7 @@ public partial class Hud : CanvasLayer
         BuildCompanyPanel(root);
         BuildDemolishDialog(root);
         BuildMenu(root);
+        BuildSoundWindow(root);
     }
 
     void BuildTopBar(Control root)
@@ -314,6 +315,9 @@ public partial class Hud : CanvasLayer
         Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
         Item("End battle and see the result", () => _sim.Withdraw());
+        var sound = Ui.Button("Sound", () => { _menu.Visible = false; OpenSound(); }, "Volume of music, voices and effects");
+        sound.Name = "MenuSound";
+        column.AddChild(sound);
         Item("Quit", () => GetTree().Quit());
     }
 

@@ -22,6 +22,10 @@ public partial class MusicDirector : Node
     Main _main = null!;
     readonly AudioStreamPlayer[] _players = new AudioStreamPlayer[Tiers.Length];
     readonly double[] _inaudible = new double[Tiers.Length];
+    /// <summary>How far the music is turned down for a voice, in decibels, and how quickly (seconds) it goes down and comes back.</summary>
+    public const float DuckDb = -9, DuckFall = 0.12f, DuckRise = 0.9f;
+    /// <summary>The music's current ducking in decibels (0 when nobody is speaking), for tests.</summary>
+    public float Ducked { get; private set; }
 
     /// <summary>How much of each layer is heard, 0 to 1, for tests.</summary>
     public float[] Weights { get; } = new float[Tiers.Length];
@@ -37,9 +41,10 @@ public partial class MusicDirector : Node
     public override void _Ready()
     {
         Current = this;
+        SoundSettings.Ensure();
         for (int i = 0; i < Tiers.Length; i++)
         {
-            var player = new AudioStreamPlayer { VolumeDb = Silent };
+            var player = new AudioStreamPlayer { VolumeDb = Silent, Bus = SoundSettings.Music };
             AddChild(player);
             _players[i] = player;
             Choose(i);
@@ -73,6 +78,11 @@ public partial class MusicDirector : Node
         double mood = _main?.Mood.Level ?? 0;
         var share = LayerShares(mood);
         float master = Mathf.Lerp(QuietDb, LoudDb, (float)mood);
+        // Make room for a voice: down quickly when one starts, back up slowly after it ends.
+        float want = AudioDirector.Current?.Speaking == true ? DuckDb : 0;
+        float seconds = want < Ducked ? DuckFall : DuckRise;
+        Ducked = delta <= 0 ? want : Mathf.Lerp(Ducked, want, 1 - Mathf.Exp(-(float)delta / seconds));
+        master += Ducked;
         for (int i = 0; i < Tiers.Length; i++)
         {
             Weights[i] = share[i];

@@ -46,9 +46,10 @@ public partial class AudioDirector : Node3D
     public override void _Ready()
     {
         Current = this;
+        SoundSettings.Ensure();
         AddChild(_listener);
         _listener.MakeCurrent();
-        for (int i = 0; i < UiVoices; i++) { var p = new AudioStreamPlayer(); AddChild(p); _ui.Add(p); }
+        for (int i = 0; i < UiVoices; i++) { var p = new AudioStreamPlayer { Bus = SoundSettings.Effects }; AddChild(p); _ui.Add(p); }
         for (int i = 0; i < WorldVoices; i++) _world.Add(WorldPlayer());
         foreach (var (id, def) in SoundBank.Defs.Where(d => d.Value.Loop && d.Value.Emitters.Count > 0))
         {
@@ -64,7 +65,7 @@ public partial class AudioDirector : Node3D
         }
         if (SoundBank.Any("amb_wind") is { } wind)
         {
-            _wind = new AudioStreamPlayer { Stream = wind, VolumeDb = SoundBank.Defs["amb_wind"].Volume, Autoplay = true };
+            _wind = new AudioStreamPlayer { Bus = SoundSettings.Effects, Stream = wind, VolumeDb = SoundBank.Defs["amb_wind"].Volume, Autoplay = true };
             AddChild(_wind);
         }
         // What is already there when the battle opens or loads is not news.
@@ -78,7 +79,7 @@ public partial class AudioDirector : Node3D
 
     AudioStreamPlayer3D WorldPlayer()
     {
-        var player = new AudioStreamPlayer3D { MaxPolyphony = 1 };
+        var player = new AudioStreamPlayer3D { MaxPolyphony = 1, Bus = SoundSettings.Effects };
         AddChild(player);
         return player;
     }
@@ -113,6 +114,8 @@ public partial class AudioDirector : Node3D
 
     AudioStreamPlayer? _voice;
     bool _announcing;
+    /// <summary>True while a voice line is playing, so that the music can make room for it.</summary>
+    public bool Speaking => _voice is { Playing: true, StreamPaused: false };
     /// <summary>The sound id of the line spoken last, for tests.</summary>
     public string LastLine { get; private set; } = "";
     readonly Queue<string> _announcements = new();
@@ -156,7 +159,7 @@ public partial class AudioDirector : Node3D
 
     AudioStreamPlayer AddVoice()
     {
-        var player = new AudioStreamPlayer();
+        var player = new AudioStreamPlayer { Bus = SoundSettings.Voices };
         AddChild(player);
         player.Finished += () =>
         {
@@ -164,6 +167,13 @@ public partial class AudioDirector : Node3D
             if (_announcements.Count > 0) Speak(_announcements.Dequeue(), true);
         };
         return player;
+    }
+
+    /// <summary>A sample of what a volume controls, for the sound window. Music is already playing.</summary>
+    public void Preview(string bus)
+    {
+        if (bus == SoundSettings.Voices) Say("main_battle_tank", "select");
+        else if (bus != SoundSettings.Music) Play("ui_confirm");
     }
 
     public void PlayAt(string id, Vector3 at, float pitch = 1)

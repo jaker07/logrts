@@ -139,6 +139,30 @@ public sealed class InputTest
         await Frames(15);
         Check(_main.Hud.FuelWarning == "", "the warning clears once they are fueled");
 
+        // Sound: the window from the menu sets each volume, and the music makes room for a voice.
+        var kept = SoundSettings.Names.ToDictionary(n => n, SoundSettings.Get);
+        _main.Hud.ToggleMenu();
+        await ClickNamed("MenuSound");
+        Check(_main.Hud.SoundOpen, "the menu's Sound button opens the sound window");
+        async Task SetVolume(string bus, float at)
+        {
+            var slider = (Control)_main.Hud.FindChild($"Volume{bus}", true, false);
+            var rect = slider.GetGlobalRect();
+            await Click(new Vector2(rect.Position.X + rect.Size.X * at, rect.GetCenter().Y));
+        }
+        await Snap("sound");
+        await SetVolume(SoundSettings.Music, 0.25f);
+        Check(Mathf.Abs(SoundSettings.Get(SoundSettings.Music) - 0.25f) < 0.1f, $"clicking the music slider sets the music volume ({SoundSettings.Get(SoundSettings.Music):0.00})");
+        Check(SoundSettings.Get(SoundSettings.Voices) == kept[SoundSettings.Voices], "and leaves the others alone");
+        await SetVolume(SoundSettings.Master, 0.02f);
+        Check(SoundSettings.Get(SoundSettings.Master) < 0.1f, "the master volume turns everything down");
+        await Press(Key.Escape);
+        Check(!_main.Hud.SoundOpen, "Esc closes the window");
+        foreach (var (bus, share) in kept) SoundSettings.Set(bus, share);
+        _main.Hud.ToggleMenu();
+        AudioDirector.Current?.Say("main_battle_tank", "select");
+        await Frames(30);
+        Check(MusicDirector.Current != null && MusicDirector.Current.Ducked < -4, $"the music is turned down while a voice speaks ({MusicDirector.Current?.Ducked:0.0} dB)");
         // Active pause
         await Press(Key.Space);
         long tick = Sim.State.Tick;
