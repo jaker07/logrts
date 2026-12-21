@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/LogRts.Sim/LogRts.Sim.csproj" />
+    <ProjectReference Include="../src/LogRts.Campaign/LogRts.Campaign.csproj" />
   </ItemGroup>
 </Project>

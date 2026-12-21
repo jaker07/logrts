@@ -330,6 +330,7 @@ buildings, and anything new, are drawn with gray-box models. Start from the note
 [STYLE_GUIDE.md](STYLE_GUIDE.md), section 13.5.
 
 The Phase 3 build plan is in [PHASE3.md](PHASE3.md).
+The Phase 4 build plan is in [PHASE4.md](PHASE4.md).
 
 | Phase | Goal | Done when |
 |---|---|---|

@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../LogRts.Sim/LogRts.Sim.csproj" />
+    <ProjectReference Include="../LogRts.Campaign/LogRts.Campaign.csproj" />
   </ItemGroup>
 </Project>

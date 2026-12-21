@@ -11,6 +11,7 @@ Built for one player on one PC; no multiplayer, no Mac/Linux.
 - `UNITS.md`: units, control network, electronic warfare, cyber, drones
 - `AI_OPPONENT.md`: the AI opponent in real-time battles: rules, code structure, figures
 - `AI_TASKS.md`: its build tasks, one per session, with the rules for doing them
+- `PHASE4.md`: the build plan for the strategic layer: its tasks, the rules for doing them, and progress
 - `STYLE_GUIDE.md`: art and audio rules, asset specs, generation prompts
 - `UI_GUIDE.md`: interface rules for battles and the strategic layer: layout, colors, icons, components.
   Follow it for any interface change, and go through its checklist (section 12) before reporting

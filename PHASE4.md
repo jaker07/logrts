@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status: **Plan, nothing built.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status: **In progress: 4A.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -40,7 +40,7 @@ Sonnet for specified systems, Opus for planning behavior and tuning.
 
 Tick a task when its tests pass and the user has seen the result.
 
-- [ ] A1 Project, campaign data and docs
+- [x] A1 Project, campaign data and docs
 - [ ] A2 The theater
 - [ ] A3 Campaign state, orders and the turn
 - [ ] A4 Save, load and the campaign runner

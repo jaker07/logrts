@@ -1,0 +1,31 @@
+// The nations of the campaign. Ids never show, so names can change. Figures are starting points for Phase 4F.
+[
+  {
+    "id": "west", "name": "Columba", "major": true, "color": "#7F8A5C",
+    "goods": { "fuel": 3000, "steel": 2000, "parts": 1000, "chemicals": 200, "electronics": 400, "explosives": 200, "ammunition": 2000, "strike_drones": 100 },
+    "deposits": { "crude_oil": 2, "iron_ore": 2, "copper": 1, "rare_earths": 1 },
+    "facilities": {
+      "oil_well": 2, "iron_mine": 2, "copper_mine": 1, "rare_earth_mine": 1,
+      "refinery": 2, "steel_mill": 2, "machine_shop": 1, "electronics_plant": 1, "chemical_plant": 1,
+      "munitions_factory": 1, "drone_factory": 1, "vehicle_plant": 1
+    },
+    "relations": { "east": -100, "local_a": 30, "local_b": -10, "local_c": 0 },
+    "traits": []
+  },
+  {
+    "id": "east", "name": "People's Asiatic Union", "major": true, "color": "#A8834F",
+    "goods": { "fuel": 3000, "steel": 2000, "parts": 1000, "chemicals": 200, "electronics": 400, "explosives": 200, "ammunition": 2000, "strike_drones": 100 },
+    "deposits": { "crude_oil": 2, "iron_ore": 2, "copper": 1, "rare_earths": 1 },
+    "facilities": {
+      "oil_well": 2, "iron_mine": 2, "copper_mine": 1, "rare_earth_mine": 1,
+      "refinery": 2, "steel_mill": 2, "machine_shop": 1, "electronics_plant": 1, "chemical_plant": 1,
+      "munitions_factory": 1, "drone_factory": 1, "vehicle_plant": 1
+    },
+    "relations": { "local_a": -10, "local_b": 30, "local_c": 0 },
+    "traits": []
+  },
+  // Local nations have no home economy: what they make is in their regions (theater.json).
+  { "id": "local_a", "name": "Ursa Federation", "major": false, "color": "#8C7A9E", "goods": { "fuel": 300, "steel": 200 }, "traits": [] },
+  { "id": "local_b", "name": "Fuji Federation", "major": false, "color": "#6F9488", "goods": { "fuel": 300, "steel": 200 }, "traits": [] },
+  { "id": "local_c", "name": "Kingdom of Leon", "major": false, "color": "#9E8F7A", "goods": { "fuel": 300, "steel": 200 }, "traits": [] }
+]

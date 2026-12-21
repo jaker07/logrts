@@ -58,9 +58,10 @@ from the menu. Each finished battle writes a result file to `%APPDATA%\Godot\app
 | Path | Contents |
 |---|---|
 | `src/LogRts.Sim` | The battle simulation: plain C#, no Godot, runs headless |
+| `src/LogRts.Campaign` | The strategic simulation: plain C#, no Godot ([PHASE4.md](PHASE4.md)). The battle simulation knows nothing of it |
 | `src/LogRts.SimTests` | Simulation tests and the headless benchmark |
 | `game` | The Godot project: views, input, and interface |
-| `game/data` | Goods, recipes, buildings, units, tech, rules, battle setups, art and sound lists |
+| `game/data` | Goods, recipes, buildings, units, tech, rules, battle setups, art and sound lists; `campaign/` for the strategic layer |
 | `tools/assets` | [Asset pipeline](tools/assets/README.md): Tripo generation and Blender cleanup |
 
 ## Testing

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework Condition="'$(SimTfm)' != ''">$(SimTfm)</TargetFramework>
+    <TargetFramework Condition="'$(SimTfm)' == ''">net10.0</TargetFramework>
+    <RootNamespace>LogRts.Campaign</RootNamespace>
+    <Optimize>true</Optimize>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LogRts.Sim/LogRts.Sim.csproj" />
+  </ItemGroup>
+</Project>
