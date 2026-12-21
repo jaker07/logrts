@@ -50,9 +50,8 @@ feint from another direction. Choosing it in the menu asks how strong the enemy 
 **Hard** (which starts with 25% more goods and gets 25% more from home). The result screen says which level it was and
 lists what the enemy did, minute by minute, under **What the enemy was doing**; **Play again** keeps the level.
 
-The **Buildup operation** (in the menu) is a whole session: destroy the three enemy depots without
-losing your headquarters, or end it early from the menu. Each finished battle writes a result file
-to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
+The **Skirmish** (in the menu) is a combat test against a few scripted enemies and an outpost. End any battle early
+from the menu. Each finished battle writes a result file to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
 
 ## Layout
 

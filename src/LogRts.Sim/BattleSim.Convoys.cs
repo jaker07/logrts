@@ -83,6 +83,10 @@ public sealed partial class BattleSim
         return goals.Count == 0 ? null : _search.Find(Map.Size, starts, goals, i => Drivable(i) ? 1 : -1, diagonals: true);
     }
 
+    /// <summary>The road cells a route's trucks drive, or null if the two ends aren't connected.</summary>
+    public int[]? RouteCells(ConvoyRoute route) =>
+        FindBuilding(route.From) is { } from && FindBuilding(route.To) is { } to ? RoadPath(RoadAccess(from), to) : null;
+
     public bool RoadConnected(Building a, Building b) => RoadPath(RoadAccess(a), b) != null;
 
     public int CountTrucks(int owner, Func<Unit, bool> test)

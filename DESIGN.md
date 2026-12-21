@@ -90,7 +90,7 @@ These apply from the first prototype, even though the campaign comes later:
 
 ## 4. Game modes
 
-1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: scripted raids on convoys and depots, enemy outposts to clear, and neutral targets. In campaign terms, this is the **buildup** operation.
+1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: raids on convoys and depots (scripted at first, now by the computer opponent in base-against-base battles), enemy outposts to clear, and neutral targets. In campaign terms, this is the **buildup** operation.
 2. **Campaign (the main mode, built later).** The turn-based strategic war with real-time operations; see [CAMPAIGN.md](CAMPAIGN.md).
 3. **Custom battle.** Any operation type played on its own from a chosen battle setup (region type, forces, supplies, tech level). Comes almost for free once the campaign's battle setup exists, and is the main way to test operation types.
 

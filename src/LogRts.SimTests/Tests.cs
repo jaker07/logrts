@@ -1070,9 +1070,8 @@ public static partial class Tests
         Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
     }
 
-    // ---- Outposts and raids ----
+    // ---- Outposts and saving ----
 
-    static BattleSim Operation() => BattleSim.New(Data, Setup("operation"));
     static int Count(BattleSim sim, Func<Unit, bool> test) => Enumerable.Range(0, sim.State.UnitCount).Count(i => test(sim.State.Units[i]));
 
     public static void OutpostsStandOnManyMaps()
@@ -1080,8 +1079,10 @@ public static partial class Tests
         var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
         Parallel.For(1, 41, seed =>
         {
-            var setup = Setup("operation");
+            var setup = Setup("skirmish");
             setup.Region.Seed = seed;
+            // Three outposts out toward the enemy, as the old operation setup had them.
+            setup.Buildings = new() { new() { Type = "depot", At = 0.6f }, new() { Type = "depot", At = 0.75f, Side = 0.32f }, new() { Type = "depot", At = 0.8f, Side = -0.3f } };
             try
             {
                 var sim = BattleSim.New(Data, setup);
@@ -1096,47 +1097,6 @@ public static partial class Tests
             catch (Exception e) { bad.Enqueue($"{seed}: {e.Message}"); }
         });
         Check(bad.Count == 0, $"{bad.Count} problems: " + string.Join("; ", bad.Take(10)));
-    }
-
-    public static void RaidsArriveOnScheduleFromTheEdge()
-    {
-        var sim = Operation();
-        Run(sim, 299);
-        Check(sim.State.Raids.Count == 0, "came early");
-        Run(sim, 1.5f);
-        Check(sim.State.Raids.Count == 1 && Count(sim, u => u.Raid != 0) == 4, "no raid on time");
-        float size = sim.Map.WorldSize;
-        for (int i = 0; i < sim.State.UnitCount; i++)
-        {
-            var u = sim.State.Units[i];
-            if (u.Raid != 0) Check(MathF.Min(MathF.Min(u.Pos.X, u.Pos.Y), MathF.Min(size - u.Pos.X, size - u.Pos.Y)) < 120, "raider arrived away from the edge");
-        }
-    }
-
-    /// <summary>The Milestone 3 finish line: an unguarded convoy gets hurt; guards on the road help.</summary>
-    public static void RaidsHurtUnguardedConvoysAndGuardsHelp()
-    {
-        (int Lost, float Delivered, int RaidersLeft) Play(bool guarded)
-        {
-            var setup = Setup("sandbox");
-            setup.Raids.Add(new RaidSpec { FirstSeconds = 30, EverySeconds = 0, Units = { new ForceSpec { Unit = "recon_vehicle", Count = 2 } } });
-            var sim = BattleSim.New(Data, setup);
-            var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
-            entry.Stock[Data.Good("steel")] = 400;
-            Hq(sim).Stock[Data.Good("steel")] = 0;
-            sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 4, Owners.Player);
-            Run(sim, 31);
-            var raid = sim.State.Raids[0];
-            if (guarded)
-                for (int i = 0; i < 5; i++) Add(sim, "main_battle_tank", Owners.Player, Open(sim, raid.Target + new Vector2(i * 14 - 28, 30)));
-            int trucks = sim.CountTrucks(Owners.Player, _ => true);
-            Run(sim, 500);
-            return (trucks - sim.CountTrucks(Owners.Player, _ => true), sim.State.Routes[0].Delivered, Count(sim, u => u.Raid != 0));
-        }
-        var open = Play(false);
-        var held = Play(true);
-        Check(open.Lost > 0, $"no truck lost unguarded; delivered {open.Delivered}");
-        Check(held.Lost < open.Lost && held.RaidersLeft == 0, $"guards: lost {held.Lost} vs {open.Lost}, {held.RaidersLeft} raiders left");
     }
 
     public static void ADestroyedDepotLosesWhatWasInIt()
@@ -1154,18 +1114,6 @@ public static partial class Tests
         Run(sim, 0.2f);
         Check(sim.FindBuilding(depot.Id) == null, "still standing");
         Check(sim.UnitIndex(id) < 0, "the truck inside survived");
-    }
-
-    public static void SaveAndLoadDuringARaid()
-    {
-        var sim = Operation();
-        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
-        sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 4, Owners.Player);
-        Run(sim, 330);
-        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
-        Run(sim, 250);
-        Run(loaded, 250);
-        Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
     }
 
     // ---- Control network and sight ----
@@ -1249,7 +1197,7 @@ public static partial class Tests
 
     public static void EnemyBuildingsStayOnceFound()
     {
-        var sim = Operation();
+        var sim = BattleSim.New(Data, Setup("skirmish"));
         var outpost = sim.State.Buildings.First(b => b.Owner == Owners.Enemy);
         Check(!sim.IsVisible(outpost), "known from the start");
         int scout = Add(sim, "recon_vehicle", Owners.Player, Open(sim, outpost.Center + new Vector2(0, -250)));
@@ -1874,17 +1822,6 @@ public static partial class Tests
         Check(result.LeftoverGoods.GetValueOrDefault("steel") > 0, "leftover goods");
         var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
         Check(loaded.State.Outcome == BattleOutcome.Withdrawn && loaded.Result().ToJson() == result.ToJson(), "lost in the save");
-    }
-
-    public static void AnAssaultGoesForTheHeadquarters()
-    {
-        var sim = Operation();
-        var spec = sim.State.Setup.Raids.FindIndex(r => r.Target == "headquarters");
-        Check(spec >= 0, "the operation has no assault");
-        sim.State.RaidDue[spec] = 0;
-        sim.Tick();
-        var raid = sim.State.Raids.Single();
-        Check(raid.Assault && raid.TargetBuilding == Hq(sim).Id, "not aimed at the headquarters");
     }
 
     public static void AUnitShovedBackAsFastAsItDrivesGivesUp()

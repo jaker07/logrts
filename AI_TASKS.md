@@ -10,7 +10,7 @@ changes between milestones.
 | 3. Working economy | Sonnet 5.5 | 7 | It builds a base, expands and recovers |
 | 4. Basic fighting | Sonnet 5.5 | 4 | It scouts, defends and raids: first playtest |
 | 5. Real attacks | **Opus 5.5** | 4 | It plans supplied assaults and withdraws when losing |
-| 6. Character and cleanup | Sonnet 5.5 | 6 | Difficulty, pacing and tuning; the old raids are gone |
+| 6. Character and cleanup | Sonnet 5.5 | 6 | Difficulty, pacing and tuning; the old raids are gone (done) |
 
 ## Progress
 
@@ -59,13 +59,13 @@ supply rounds A won 1 to 2 of 8 and 7 to 8 battles ran to the 90 minutes; needs 
 `--check=5` isn't either. The holdup is the assault machinery, not the levels: see 6.5. After the supply and depot rounds
 of 2026-12-21, over 16 seeds: check 5 at 9 and 2 of 16, check 6 at 3 and 3 of 16; after the defense round kept (round 8),
 9 and 2, and 3 and 2. What is left is how assaults fight once they arrive. 6.6 waits for the user's word that the new
-opponent replaces the old raids.
+opponent replaces the old raids: done (6.6), see below.
 - [x] 6.1 Feints
 - [x] 6.2 Difficulty
 - [x] 6.3 Pacing
 - [x] 6.4 Battle timeline
 - [x] 6.5 Tuning
-- [ ] 6.6 Removing the old raids
+- [x] 6.6 Removing the old raids
 
 ## How to run a task
 
@@ -818,6 +818,8 @@ most still end beaten or never get ready.
 
 ## 6.6 Removing the old raids
 
+**Done 2026-12-21, on the user's word.** Removed: `BattleSim.Raids.cs` (`RouteCells` moved to `BattleSim.Convoys.cs`), `operation.json`, the setup's `raids` and `maxRaiders`, `Unit.Raid`, `BattleState.Raids` and `RaidDue`, `TickRaids`, the menu item "Buildup operation". Saves are version 24. Tests removed: `RaidsArriveOnScheduleFromTheEdge`, `RaidsHurtUnguardedConvoysAndGuardsHelp`, `AnAssaultGoesForTheHeadquarters`, `SaveAndLoadDuringARaid` (`SaveAndLoadDuringAFight` already covers saving in a fight, on `skirmish`). `OutpostsStandOnManyMaps` and `EnemyBuildingsStayOnceFound` now run on `skirmish` (the first with three outposts set in the test). The in-game `operation` section plays `base_vs_base`; its raid step places enemy vehicles beside a truck. The computer opponent's own raids (`RaidHandler`) stay.
+
 **Needs:** the user's word that the new opponent replaces them. **Files:** `BattleSim.Raids.cs` (goes),
 `operation.json` (goes), `BattleSetup.cs`, `BattleState.cs`, `BattleSim.cs`, `SaveGame.cs`, `Hud.cs`,
 `InputTest.cs`, `Tests.cs`, and the documents.
@@ -834,6 +836,27 @@ most still end beaten or never get ready.
    `AI_OPPONENT.md` (status and what was built differently) and `CLAUDE.md`.
 
 **Tests:** the whole suite, all in-game sections, and `-- duel --check=6`.
+
+---
+
+# Open duel checks
+
+Not met, and not blocking anything (see `CLAUDE.md`). Run them after AI changes and report the figures; don't tune
+for them unless the user says to. Later features may move them. Figures as of 2026-12-21, after milestone 6 and the
+supply and depot rounds; `--seeds=1-16` unless noted.
+
+| Check | Command | Needs | Now | What is known |
+|---|---|---|---|---|
+| 4: both sides lost trucks | `-- duel --check=4` (normal against normal, 8 seeds) | 6 of 8 | 5 of 8 | The raid, scouting and defense rules don't make both sides lose trucks often enough. It reached 6 of 8 at milestone 5 and 2 of 8 after the milestone 6 delay and error; round 9 (taken out) brought it to 6 |
+| 5: first assault leaves between minutes 18 and 28 | `-- duel --a=exact --b=exact --check=5` | 6 of 8 (12 of 16) | 9 of 16 | Better after the depot rounds (6 before) |
+| 5: a headquarters destroyed by minute 120 | same | 6 of 8 (12 of 16) | 2 of 16 | Assaults on a headquarters time out in 12 minutes while their depot is built or stocked, or lose their groups to base defense; about 75 of 100 vehicles built are lost |
+| 6: a decisive battle of 55 to 95 minutes | `-- duel --a=hard --b=easy --check=6` | 4 of 8 (8 of 16) | 2 of 16 | Most battles run to the limit: assaults end beaten or never get ready |
+| 6: Hard beats Easy | same | 7 of 8 (14 of 16) | 3 of 16 | Same cause: how assaults fight once they arrive, and what triggers Defend |
+
+What the logs point at (details in 6.5, "Supply and depot rounds" and "Defense rounds"): the supply machinery now works,
+and what is left is how assaults fight once they arrive and how much of the army is lost in base defense and in
+assaults. Ideas for later: smarter targeting and force sizing, fewer defense sorties, repairs or reinforcements
+during an assault.
 
 ---
 

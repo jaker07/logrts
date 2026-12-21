@@ -58,15 +58,17 @@ Run what the change can break, not everything every time.
 - If the whole run gets noticeably slower (sim tests over 20 s, in-game over 1 minute without
   screenshots), find out why before adding more.
 
-## Known open failure: the milestone 4 raid check (until the user says otherwise)
+## Open duel checks (documented; they never block a task)
 
-`-- duel --check=4` fails ("both sides lost trucks": 5 of 8 battles, needs 6). The user will fix it later and
-doesn't want it to hold up other work.
+Three duel checks don't pass yet: `--check=4` (both sides lost trucks), `--check=5` (first assault on time, a
+headquarters destroyed by minute 120) and `--check=6` (hard against easy: a decisive battle of the right length). The
+figures and what is known about the causes are in `AI_TASKS.md`, section "Open duel checks". The user expects later
+features to help, and will say when to work on them.
 
-- Don't try to fix it, and don't treat it as a reason to stop, report a failure or leave a task unfinished.
-- Don't tune the raid, scouting, defense or force rules to get it to pass. Other changes that happen to
-  affect it are fine; just report what the check did.
-- Whenever a run skips it or it fails (`--check=4`, a whole-set run, a duel after AI changes), say so in
-  the chat that turn: one line with the figure it reached, e.g. "Skipped the known raid check: 5 of 8
-  (needs 6)", so the user can pick it up later. Do this every time, even if nothing changed.
+- Still run them when a change could affect them (`-- duel` after AI changes), and report the figure, in one line,
+  e.g. "Open duel checks: 4 at 5 of 8 (needs 6), 5 at 9 and 2 of 16, 6 at 3 and 2 of 16". Do this every time.
+- They never block ticking a task, finishing a milestone or merging. They are not a reason to stop, report a failure
+  or leave a task unfinished.
+- Make no effort to get them to pass, and don't tune the AI for them, unless the user explicitly says to. Changes that
+  happen to move them are fine; report what they did. A change that makes one clearly worse is still worth a line.
 - Every other failure (tests, `--check=3`, in-game sections) is still a real failure to deal with.

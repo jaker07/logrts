@@ -1,6 +1,6 @@
 # AI Opponent (real-time battles)
 
-Status: **Milestones 1 to 6 built (6.6, removing the old raids, waits for the user's word); the duel checks for milestones 4 to 6 are not yet met.** The enemy knows only what it
+Status: **Milestones 1 to 6 built, the old scripted raids removed; the duel checks for milestones 4 to 6 are open and don't block anything (see AI_TASKS.md).** The enemy knows only what it
 has seen. It builds and runs an economy, scouts, defends, raids convoys, and plans supplied assaults that withdraw
 when losing. [AI_TASKS.md](AI_TASKS.md) says what is still open. This document says what the opponent does and how its code is put
 together. [AI_TASKS.md](AI_TASKS.md) splits the work into tasks. The turn-based strategic AI is not

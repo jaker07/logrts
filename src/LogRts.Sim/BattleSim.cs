@@ -109,7 +109,6 @@ public sealed partial class BattleSim
             var p = home + line * at + new Vector2(-line.Y, line.X) * side;
             return Vector2.Clamp(p, new Vector2(64), new Vector2(map.WorldSize - 64));
         }
-        state.RaidDue = setup.Raids.Select(r => (long)(r.FirstSeconds / TickSeconds)).ToList();
         // Outposts and their guards only go where the base can get to them.
         var reach = new FlowField();
         reach.Build(map, map.Nearest(map.CellAt(map.Center(map.Index(map.StartX, map.StartZ))), 12, map.Passable));
@@ -214,7 +213,6 @@ public sealed partial class BattleSim
         TickRoads();
         TickEconomy();
         TickConvoys();
-        TickRaids();
         foreach (var commander in Commanders) commander.Think();
         TickMovement();
         TickFuel();

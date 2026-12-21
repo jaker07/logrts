@@ -314,7 +314,6 @@ public partial class Hud : CanvasLayer
         var level = Ui.Button("Base against base", () => { _menu.Visible = false; OpenLevels(); }, "Fight an enemy base. You choose how strong the enemy is.");
         level.Name = "MenuBaseAgainstBase";
         column.AddChild(level);
-        Item("Buildup operation (outposts and raids)", () => _main.StartSetup("operation"));
         Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
         Item("End battle and see the result", () => _sim.Withdraw());

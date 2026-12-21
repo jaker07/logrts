@@ -663,13 +663,13 @@ public sealed class InputTest
     }
 
     /// <summary>
-    /// One buildup battle for several things: hidden enemies and the control network, a drone strike, the supply view
-    /// and a raid alert, and finally the battle result.
+    /// One base-against-base battle for several things: hidden enemies and the control network, a drone strike, the
+    /// supply view and an attack alert, and finally the battle result.
     /// </summary>
     async Task Operation()
     {
         if (Looking) await HiddenRoad();
-        await Start("operation");
+        await Start("base_vs_base");
         await NetworkControls();
         await DroneStrike();
         await SupplyAndRaid();
@@ -740,7 +740,9 @@ public sealed class InputTest
     async Task DroneStrike()
     {
         var hq = Sim.Hubs[0];
-        int launcher = Enumerable.Range(0, Sim.State.UnitCount).First(i => Sim.IsLauncher(Sim.State.Units[i]));
+        // The setup has none; put one beside the headquarters.
+        var beside = Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(hq.Center + new System.Numerics.Vector2(70, 70)), 30, Sim.Map.Passable));
+        int launcher = Sim.AddUnit(Sim.Data.Unit("drone_launcher"), Owners.Player, beside, 0);
         int id = Sim.State.Units[launcher].Id;
         var from = Sim.State.Units[launcher].Pos;
         // A target for them, a little way off.
@@ -785,15 +787,20 @@ public sealed class InputTest
         Sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(depot.X + 1, depot.Z + depot.H), Owners.Player);
         Sim.CreateRoute(west.Id, hq.Id, Sim.Data.Good("steel"), 3, Owners.Player);
         Sim.CreateRoute(hq.Id, depot.Id, Sim.Data.Good("fuel"), 3, Owners.Player);
-        // Run ahead to just after the first raid arrives.
-        while (Sim.State.Tick < 3050) Sim.Tick();
+        // Run ahead a minute, so that the convoys are rolling.
+        while (Sim.State.Tick < 600) Sim.Tick();
         await Press(Key.L);
         await Frames(40);
         Check(_main.Overlay.Visible && _main.Overlay.Texts.Any(t => t.StartsWith("Steel")) && _main.Overlay.Texts.Any(t => t.Contains("ammunition")),
             $"L shows routes and depot stock ({string.Join(" | ", _main.Overlay.Texts)})");
+        // Enemy vehicles come up beside a truck, and shoot whatever is near.
+        var truck = Enumerable.Range(0, Sim.State.UnitCount).First(i => Sim.State.Units[i].Owner == Owners.Player && Sim.Stats.Units[Sim.State.Units[i].Type].IsTruck);
+        var beside = Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(Sim.State.Units[truck].Pos + new System.Numerics.Vector2(40, 40)), 20, Sim.Map.Passable));
+        Sim.AddUnit(Sim.Data.Unit("main_battle_tank"), Owners.Enemy, beside, 0);
+        Sim.AddUnit(Sim.Data.Unit("armed_robot"), Owners.Enemy, beside + new System.Numerics.Vector2(14, 0), 0);
         _main.Speed = 3;
         await Until(() => _main.Hud.AlertText != "");
-        Check(_main.Hud.AlertText.Contains("under attack"), $"a raid raises an alert ('{_main.Hud.AlertText}')");
+        Check(_main.Hud.AlertText.Contains("under attack"), $"an enemy attack raises an alert ('{_main.Hud.AlertText}')");
         // Let the fight develop for a few seconds before looking.
         long seen = Sim.State.Tick;
         await Until(() => Sim.State.Tick >= seen + 60);

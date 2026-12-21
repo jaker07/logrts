@@ -48,8 +48,6 @@ public struct Unit
     public int OrderTarget, Target;
     /// <summary>Has stopped to shoot.</summary>
     public bool Engaged;
-    /// <summary>The raid an enemy unit belongs to, or 0.</summary>
-    public int Raid;
 
     /// <summary>The company (1..10) the player has put this vehicle in, or 0.</summary>
     public int Company;
@@ -286,7 +284,6 @@ public sealed class BattleState
     public List<ConvoyRoute> Routes { get; set; } = new();
     /// <summary>Each side's planned roads.</summary>
     public List<RoadWork> RoadWorks { get; set; } = new();
-    public List<Raid> Raids { get; set; } = new();
     /// <summary>What each AI commander remembers. Only the commander itself reads or changes it.</summary>
     public List<CommanderState> Commanders { get; set; } = new();
     public List<RescueGrant> Rescued { get; set; } = new();
@@ -306,8 +303,6 @@ public sealed class BattleState
     /// <summary>The types of the player's destroyed buildings.</summary>
     public List<int> BuildingsLost { get; set; } = new();
     public int RoadsBuilt { get; set; }
-    /// <summary>The tick each of the setup's raids next arrives.</summary>
-    public List<long> RaidDue { get; set; } = new();
 
     /// <summary>What a side knows, started if it has nothing yet.</summary>
     public SideMemory Memory(int owner)

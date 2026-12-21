@@ -81,6 +81,8 @@ turn to aim.
 
 ### 3. Outposts and raids
 
+> **Changed after milestone 6 of the AI opponent:** the scripted raids, the `raids` setup list and the **Buildup operation** setup (`operation.json`) were removed; the computer opponent in **Base against base** raids convoys and depots itself ([AI_OPPONENT.md](AI_OPPONENT.md)). Outposts and guards remain, in the **Skirmish** setup. The description below is how it was built.
+
 - Enemy buildings and guard units, placed by the battle setup file. The enemy has no economy.
 - Raids enter from the map edge on a schedule and go for convoys and depots.
 - Alerts when something of yours is under attack, with a key to jump there.
