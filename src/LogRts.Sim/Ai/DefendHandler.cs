@@ -33,6 +33,19 @@ public sealed class DefendHandler : IOperationHandler
     AiRules.DefenseRules Rules => _view.Rules.Defense;
     public OperationKind Kind => OperationKind.Defend;
 
+    /// <summary>Whether a base is worth calling the assaults home for: the headquarters,
+    /// one with plants or factories by it, or a forward depot an assault waits at or gathers by.</summary>
+    public static bool Matters(SideView view, CommanderState state, Building hub)
+    {
+        if (view.BaseNear(view.Home) == hub) return true;
+        var rules = view.Rules.Defense;
+        if (view.OwnBuildings.Any(b => rules.Matters.Contains(view.Data.Buildings[b.Type].Category) && Vector2.Distance(b.Center, hub.Center) <= rules.Reach))
+            return true;
+        float radius = view.Stats.Buildings[hub.Type].HubRadius;
+        return state.Operations.Any(o => o.Kind == OperationKind.Assault && o.Phase < OperationPhase.Done
+            && (o.Base == hub.Id || o.DepotSite is { } site && Vector2.Distance(site, hub.Center) <= radius * 2));
+    }
+
     /// <summary>Its bases, mines and the roads its trucks drive.</summary>
     List<Vector2> Assets()
     {

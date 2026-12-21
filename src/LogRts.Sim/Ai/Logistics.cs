@@ -159,12 +159,14 @@ public sealed class Logistics
     /// once the headquarters has some to spare. What collects in a depot comes back.</summary>
     void DepotRoutes(Building hq)
     {
-        // Nothing goes out while the headquarters is itself running short of it; more to a depot an assault waits at.
+        // Nothing goes out while the headquarters is itself running short of it; more to a depot an assault waits for,
+        // and meanwhile nothing to the others, whose trucks it needs.
+        bool awaited = _view.Bases.Any(b => b != hq && Awaited(b));
         foreach (var route in _view.OwnRoutes.ToList())
         {
             if (route.Company > 0 || route.From != hq.Id || Note(route.Id).Paused) continue;
-            bool stocking = _state.Operations.Exists(o => o.Kind == OperationKind.Assault && o.Phase == OperationPhase.Gather && o.Base == route.To);
-            int trucks = hq.Stock[route.Good] < Rules.DepotKeep ? 0 : stocking ? Rules.ForwardTrucks : 1;
+            bool stocking = Own(route.To) is { } to && Awaited(to);
+            int trucks = hq.Stock[route.Good] < Rules.DepotKeep ? 0 : stocking ? Rules.ForwardTrucks : awaited ? 0 : 1;
             if (route.Trucks != trucks) _orders.SetRouteTrucks(route.Id, trucks);
         }
         foreach (var depot in _view.Bases.Where(b => b != hq).ToList())
@@ -192,15 +194,25 @@ public sealed class Logistics
         }
     }
 
+    /// <summary>A depot an assault is getting ready to fill up at: the one it draws on, or the one it waits for
+    /// before it moves up.</summary>
+    bool Awaited(Building depot)
+    {
+        float near = _view.Stats.Buildings[depot.Type].HubRadius * 2;
+        return _view.Data.Buildings[depot.Type].Hub != null && _state.Operations.Exists(o => o.Kind == OperationKind.Assault && o.Phase == OperationPhase.Gather
+            && (o.Base == depot.Id || o.DepotSite is { } site && Vector2.Distance(site, depot.Center) <= near));
+    }
+
     // ---- Roads and bridges ----
 
-    /// <summary>One road at a time: to whatever of its own has none, if the steel is there.</summary>
+    /// <summary>One road at a time: to whatever of its own has none, if the steel is there. A depot an assault waits
+    /// for comes first.</summary>
     void Roads(Building hq)
     {
         if (_view.RoadsPlanned > 0) return;
         int from = _view.Nearest(Gate(hq), 16, _view.Road);
         if (from < 0) return;
-        foreach (var b in _view.OwnBuildings)
+        foreach (var b in _view.OwnBuildings.OrderBy(b => !Awaited(b)))
         {
             bool depot = b != hq && b.EntryPoint == null && _view.Data.Buildings[b.Type].Hub != null;
             bool remote = b.Hub == null && _view.Data.Buildings[b.Type].Recipe != null && _view.BaseCovering(b.Center) == null;

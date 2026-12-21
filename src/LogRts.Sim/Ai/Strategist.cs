@@ -119,14 +119,15 @@ public sealed class Strategist
         var reasons = new List<Reason>();
         void Add(Stance stance, string why) => reasons.Add(new Reason(stance, Score(stance), why));
 
-        // A force near a base, not a scout or a raid on a mine or a road, which base defense meets on its own; and
-        // stronger than what the side has there: the home guard and the groups waiting by it, or an assault
-        // gathering at a forward depot.
+        // A force near a base that matters, not a scout or a raid on a mine, a road or a depot out on its own, which
+        // base defense meets without calling the assaults home; and stronger than what the side has there: the home
+        // guard and the groups waiting by it, or an assault gathering at a forward depot.
         float reach = _view.Rules.Defense.Reach;
         foreach (var op in _state.Operations.Where(o => o.Kind == OperationKind.Defend && o.Phase < OperationPhase.Withdraw && o.Enemy >= Rules.DefendLeast)
             .OrderByDescending(o => o.Enemy))
         {
-            if (_view.Bases.Where(b => Vector2.Distance(b.Center, op.Target) <= reach).MinBy(b => Vector2.DistanceSquared(b.Center, op.Target)) is not { } hub) continue;
+            if (_view.Bases.Where(b => Vector2.Distance(b.Center, op.Target) <= reach && DefendHandler.Matters(_view, _state, b))
+                .MinBy(b => Vector2.DistanceSquared(b.Center, op.Target)) is not { } hub) continue;
             float there = _strength.Of(_view.Own.Where(u => _squads.Armed(u) && !_state.ScoutIds.Contains(u.Id) && Vector2.Distance(u.Pos, hub.Center) <= reach));
             if (op.Enemy <= there) continue;
             Add(Stance.Defend, $"enemies of strength {op.Enemy:0} near a base, and it has {there:0} there");

@@ -79,6 +79,8 @@ public sealed class CommanderState
     public List<AssaultNote> Assaults { get; set; } = new();
     public long AssaultAt { get; set; }
     public long NextAssaultAt { get; set; }
+    /// <summary>Forward depot sites that couldn't be begun, and when: chosen again only after a while.</summary>
+    public List<FailedSite> FailedSites { get; set; } = new();
 
     // Reaction: what it has noticed, and when it will have had time to react to it; and the errors it makes in
     // judging enemy groups (section 12)

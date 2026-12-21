@@ -15,9 +15,11 @@ public sealed class Staging
     readonly Squads _squads;
     readonly Quartermaster _quartermaster;
     readonly Func<MapAnalysis> _map;
+    readonly BasePlanner _planner;
 
-    public Staging(CommanderState state, SideView view, Orders orders, Squads squads, Quartermaster quartermaster, Func<MapAnalysis> map)
+    public Staging(CommanderState state, SideView view, Orders orders, Squads squads, Quartermaster quartermaster, Func<MapAnalysis> map, BasePlanner planner)
     {
+        _planner = planner;
         _state = state;
         _view = view;
         _orders = orders;
@@ -87,6 +89,41 @@ public sealed class Staging
 
     (float Fuel, float Ammunition) Keep(Building hub) => _view.Data.Buildings[hub.Type].Id == "headquarters"
         ? (Rules.BaseFuel, Rules.BaseAmmunition) : (Rules.DepotFuel, Rules.DepotAmmunition);
+
+    /// <summary>
+    /// Whether a forward depot holds enough for a force to move up to it, or what it lacks. Everyone who gets there,
+    /// tankers and supply trucks too, fills up from it: with what they burn on the way, what they lack now and what
+    /// their tanks and trucks have given out. It keeps its reserve on top of that, but needn't hold more than nearly
+    /// all it can store: the force's own tankers carry the rest.
+    /// </summary>
+    public string? Stocked(Building depot, IEnumerable<Unit> units)
+    {
+        float fuelNeed = 0, ammoNeed = 0;
+        foreach (var u in units)
+        {
+            ref readonly var s = ref _view.Stats.Units[u.Type];
+            fuelNeed += MathF.Max(0, s.FuelCapacity - u.Fuel) + s.FuelPerKm * Vector2.Distance(u.Pos, depot.Center) / 1000;
+            ammoNeed += MathF.Max(0, s.AmmoCapacity - u.Ammo);
+            if (_view.Data.Units[u.Type].Tender is not { } tender) continue;
+            if (tender.Good == "fuel") fuelNeed += MathF.Max(0, tender.Capacity - u.Store);
+            else if (tender.Good == "ammunition") ammoNeed += MathF.Max(0, tender.Capacity - u.Store);
+        }
+        var (fuelKeep, ammoKeep) = Keep(depot);
+        float most = depot.Capacity * Rules.FullShare;
+        float fuelWant = MathF.Min(fuelNeed + fuelKeep, most), ammoWant = MathF.Min(ammoNeed + ammoKeep, most);
+        float fuel = depot.Stock[Fuel], ammunition = depot.Stock[Ammunition];
+        if (fuel >= fuelWant && ammunition >= ammoWant) return null;
+        return $"the forward depot to be stocked: it holds {fuel:0} fuel and {ammunition:0} ammunition, and the force will take {fuelWant:0} and {ammoWant:0} there";
+    }
+
+    /// <summary>Whether the tankers and supply trucks of these groups are nearly full, or which aren't.</summary>
+    public string? Loaded(IEnumerable<int> companies)
+    {
+        int loading = 0;
+        foreach (var u in companies.SelectMany(_squads.Members))
+            if (_view.Data.Units[u.Type].Tender is { } tender && u.Store < tender.Capacity * Rules.FullShare) loading++;
+        return loading == 0 ? null : $"{loading} of its tankers and supply trucks are still loading";
+    }
 
     public string? Lacks(Operation op, IReadOnlyList<Unit> going, bool headquarters)
     {
@@ -172,28 +209,36 @@ public sealed class Staging
 
     /// <summary>
     /// Where a depot goes for a target far off: on the way, or at one of the map's staging points beside it, about
-    /// so far short of the target and well clear of anything of the enemy's it knows; where the enemy has built all
-    /// round, somewhat less clear and farther back. Null if there is no such place.
+    /// so far short of the target and well clear of the enemy's buildings it knows; where the enemy has built all
+    /// round, somewhat less clear and farther back. Only where the base planner finds room for one, judging what has
+    /// been seen there against the force that will use it, and not where one couldn't be begun lately. Null if there
+    /// is no such place.
     /// </summary>
-    public Vector2? ForwardSite(IReadOnlyList<Vector2> way, Vector2 target)
+    public Vector2? ForwardSite(IReadOnlyList<Vector2> way, Vector2 target, float guard)
     {
+        int type = _view.Data.Building("depot");
+        long since = _view.Tick - (long)(Rules.FailedSiteMinutes * 60 * 10);
+        _state.FailedSites.RemoveAll(f => f.Tick < since);
         var places = way.Select(p => (At: p, Bonus: 0f)).Concat(_map().Routes.SelectMany(r => r.Staging).Select(p => (At: p, Bonus: 50f))).ToList();
         foreach (var (near, far, safe) in new[] { (0.6f, 1.5f, 1f), (0.5f, 2f, 0.6f) })
         {
-            Vector2? best = null;
-            float bestScore = float.MaxValue, clear = Rules.DepotSafe * safe;
+            float clear = Rules.DepotSafe * safe;
+            var scored = new List<(float Score, Vector2 At)>();
             foreach (var (at, bonus) in places)
             {
                 float d = Vector2.Distance(at, target);
                 if (d < Rules.DepotShort * near || d > Rules.DepotShort * far || !_view.Crossable(_view.CellAt(at))) continue;
                 if (_view.EnemyBuildings.Any(b => Vector2.Distance(b.Center, at) < clear)) continue;
-                if (_view.Contacts.Any(c => _squads.Armed(c.Type) && _view.SecondsSince(c.SeenAt) < 120 && Vector2.Distance(c.Pos, at) < clear)) continue;
+                if (_state.FailedSites.Exists(f => Vector2.Distance(f.At, at) < Rules.FailedSiteMeters)) continue;
                 float off = way.Count == 0 ? 0 : way.Min(p => Vector2.Distance(p, at));
-                float score = MathF.Abs(d - Rules.DepotShort) + off - bonus;
-                if (score < bestScore) { bestScore = score; best = at; }
+                scored.Add((MathF.Abs(d - Rules.DepotShort) + off - bonus, at));
             }
-            if (best != null) return best;
+            foreach (var (_, at) in scored.OrderBy(s => s.Score).ThenBy(s => s.At.X).ThenBy(s => s.At.Y))
+                if (_planner.GuardedDepot(type, at, guard) != null) return at;
         }
         return null;
     }
+
+    /// <summary>Remembers a forward depot site that couldn't be begun, so that the next assault looks elsewhere.</summary>
+    public void Failed(Vector2 site) => _state.FailedSites.Add(new FailedSite { At = site, Tick = _view.Tick });
 }

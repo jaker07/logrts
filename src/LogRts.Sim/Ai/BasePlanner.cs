@@ -13,16 +13,22 @@ public sealed class BasePlanner : IBuildSites
     readonly SideView _view;
     readonly Func<MapAnalysis> _map;
     readonly CommanderLog _log;
+    readonly Strength? _strength;
     // The same question is asked several times in a turn: whether a thing could be built at all, then where.
     readonly Dictionary<(int Type, Vector2? Near), (int X, int Z)?> _asked = new();
     long _askedAt = -1;
 
-    public BasePlanner(SideView view, Func<MapAnalysis> map, CommanderLog log)
+    public BasePlanner(SideView view, Func<MapAnalysis> map, CommanderLog log, Strength? strength = null)
     {
         _view = view;
         _map = map;
         _log = log;
+        _strength = strength;
     }
+
+    /// <summary>The strength of the force that a depot asked for at a place is for, or 0: an assault's forward depot
+    /// is wanted where its force can clear what has been seen there.</summary>
+    public Func<Vector2, float>? Guards { get; set; }
 
     AiRules.PlannerRules Rules => _view.Rules.Planner;
     int N => _view.MapSize;
@@ -34,7 +40,7 @@ public sealed class BasePlanner : IBuildSites
         if (_asked.TryGetValue((type, near), out var known)) return known;
         var def = _view.Data.Buildings[type];
         var found = def.Recipe != null && _view.Data.Recipe(def.Recipe).Deposit is { } good ? Mine(type, _view.Data.Good(good), near)
-            : def.Hub != null ? Depot(type, near) : AtBase(type, near);
+            : def.Hub != null ? Depot(type, near, near is { } at ? Guards?.Invoke(at) ?? 0 : 0) : AtBase(type, near);
         if (found == null) _log.Again($"No place for a {def.Name.ToLowerInvariant()}", near);
         return _asked[(type, near)] = found;
     }
@@ -45,15 +51,18 @@ public sealed class BasePlanner : IBuildSites
         return new Vector2(x + size[0] * 0.5f, z + size[1] * 0.5f) * Cell;
     }
 
-    /// <summary>No armed enemy or enemy building known close by.</summary>
-    bool Safe(Vector2 at)
+    /// <summary>
+    /// No enemy building known close by, and no armed enemy seen there lately; or, for a place a force will guard,
+    /// none that the force isn't strong enough to clear away.
+    /// </summary>
+    bool Safe(Vector2 at, float guard = 0)
     {
         float reach = Rules.SafeMeters;
-        foreach (var c in _view.Contacts)
-            if (_view.Stats.Units[c.Type].Range > 0 && _view.SecondsSince(c.SeenAt) < 180 && Vector2.Distance(c.Pos, at) < reach) return false;
         foreach (var b in _view.EnemyBuildings)
             if (Vector2.Distance(b.Center, at) < reach) return false;
-        return true;
+        var armed = _view.Contacts.Where(c => _view.Stats.Units[c.Type].Range > 0 && _view.SecondsSince(c.SeenAt) < 180 && Vector2.Distance(c.Pos, at) < reach).ToList();
+        if (armed.Count == 0) return true;
+        return guard > 0 && _strength != null && _strength.Of(armed) * _view.Rules.Assaults.Odds <= guard;
     }
 
     /// <summary>A free cell all round, so that neighbors never wall each other in.</summary>
@@ -112,11 +121,15 @@ public sealed class BasePlanner : IBuildSites
 
     // ---- Depots ----
 
-    (int X, int Z)? Depot(int type, Vector2? near)
+    /// <summary>Where a depot for a force of this strength would go by a place, without the log: for choosing among
+    /// places before asking for one.</summary>
+    public (int X, int Z)? GuardedDepot(int type, Vector2 near, float guard) => Depot(type, near, guard);
+
+    (int X, int Z)? Depot(int type, Vector2? near, float guard)
     {
         foreach (var place in near is { } wanted ? new[] { wanted } : DepotPlaces().ToArray())
         {
-            if (!Safe(place)) continue;
+            if (!Safe(place, guard)) continue;
             var spots = new List<(float Score, int X, int Z)>();
             int cell = _view.CellAt(place), tried = 0;
             for (int ring = 1; ring <= 14 && tried < Rules.Candidates; ring++)

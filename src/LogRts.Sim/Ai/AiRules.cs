@@ -210,6 +210,9 @@ public sealed class AiRules
         public float Reorder { get; set; } = 60;
         /// <summary>A threat this close to a route's road holds its trucks.</summary>
         public float RoadReach { get; set; } = 150;
+        /// <summary>Plants and factories of these categories make the base they stand by worth calling the assaults
+        /// home for, like the headquarters; a depot out on its own isn't.</summary>
+        public string[] Matters { get; set; } = { "materials", "arms" };
     }
 
     public sealed class RaidRules
@@ -361,6 +364,11 @@ public sealed class AiRules
         public float ForwardMeters { get; set; } = 1200;
         public float DepotShort { get; set; } = 550;
         public float DepotSafe { get; set; } = 300;
+        /// <summary>A forward depot site that couldn't be begun isn't chosen again within so many meters for so long.</summary>
+        public float FailedSiteMeters { get; set; } = 150;
+        public float FailedSiteMinutes { get; set; } = 10;
+        /// <summary>While its forward depot is stocked, the force waits so many of the depot's reach out from it, toward home.</summary>
+        public float DepotGuardRadii { get; set; } = 1.5f;
         /// <summary>The ammunition it carries must do this many times the damage the target and its defenders take.</summary>
         public float AmmoMargin { get; set; } = 1.2f;
         // At the target

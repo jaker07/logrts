@@ -1302,6 +1302,18 @@ public static partial class Tests
         // Past the time it must keep its first stance, so that only the threat decides.
         Run(sim, Data.AiRules.Strategist.HoldSeconds);
         Check(CommanderOf(sim).Stance != Stance.Defend, "defends with nobody there");
+        // The same at a depot out on its own is met by base defense, without calling everyone home.
+        var depot = EnemyDepot(sim, sim.Map.CellAt(Before(sim, Owners.Enemy, 800)));
+        // Out of range of it, and seen from it.
+        var far = Several(sim, "main_battle_tank", 3, Open(sim, depot.Center + new Vector2(0, 280)), Owners.Player);
+        Add(sim, "recon_vehicle", Owners.Enemy, Open(sim, depot.Center + new Vector2(0, 60)));
+        for (int second = 0; second < 25; second++)
+        {
+            Run(sim, 1);
+            Check(CommanderOf(sim).Stance != Stance.Defend, "called everyone home for a depot on its own");
+        }
+        Check(LogText(sim).Contains("begins: enemies of strength") && depot.Health > 0, "didn't see them at the depot, or lost it");
+        Destroy(sim, far);
         Several(sim, "main_battle_tank", 8, Before(sim, Owners.Enemy, 200), Owners.Player);
         UntilStance(sim, Stance.Defend, 25);
         Check(LogText(sim).Contains("-> Defend: enemies of strength"), "the change wasn't written down with its reason");
@@ -1524,9 +1536,61 @@ public static partial class Tests
         Until(sim, Data.AiRules.Assaults.DepotSeconds, () => op.Phase != OperationPhase.Gather || Forward() != null, $"no depot: {OpText(sim, op)}");
         Check(op.Phase == OperationPhase.Gather, $"left before the depot stood: {OpText(sim, op)}");
         var forward = Forward()!;
+        // While the depot holds nothing, the force stays out of its reach, which would empty it, and waits. (Its
+        // tankers and supply trucks load where their supply line starts, which is the nearest base.)
+        float reach = sim.Stats.Buildings[forward.Type].HubRadius;
+        var members = () => op.Companies.SelectMany(c => GroupOf(sim, c)).Where(u => Data.Units[u.Type].Tender == null).ToList();
+        for (int second = 0; second < 90; second++)
+        {
+            forward.Stock[Data.Good("fuel")] = 0;
+            Run(sim, 1);
+            Check(op.Phase == OperationPhase.Gather && op.Base != forward.Id, $"moved up to an empty depot: {OpText(sim, op)}");
+            Check(members().All(u => Vector2.Distance(u.Pos, forward.Center) > reach), $"waits inside the reach of an empty depot: {OpText(sim, op)}");
+        }
+        Check(op.Waiting.Contains("stocked") || op.Waiting.Contains("guard") || op.Waiting.Contains("loading"), $"waits for {op.Waiting}");
         Until(sim, Data.AiRules.Assaults.DepotSeconds, () => op.Phase != OperationPhase.Gather, $"never set out from the depot: {OpText(sim, op)}");
         Check(op.Phase == OperationPhase.Approach && op.Base == forward.Id, $"{op.Phase} from base {op.Base}: {OpText(sim, op)}");
         Check(op.Units.All(id => Vector2.Distance(Get(sim, id).Pos, forward.Center) < 250), "set out from somewhere else");
+    }
+
+    public static void AForwardDepotIsBuiltWhereItsForceCanClearWhatWasSeen()
+    {
+        var sim = Mustering();
+        var c = sim.Commanders[0];
+        var planner = new BasePlanner(c.View, () => c.Map, c.Log, c.Strength);
+        int depot = Data.Building("depot");
+        var place = Before(sim, Owners.Enemy, 450);
+        Check(planner.GuardedDepot(depot, place, 0) != null, "no room for a depot there at all");
+        // A scout of theirs goes past and is seen.
+        Add(sim, "recon_vehicle", Owners.Player, Open(sim, place + new Vector2(40, 0)));
+        Add(sim, "recon_vehicle", Owners.Enemy, Open(sim, place + new Vector2(-60, 0)));
+        Run(sim, 2);
+        Check(c.View.Contacts.Any(k => Vector2.Distance(k.Pos, place) < Data.AiRules.Planner.SafeMeters), "the scout wasn't seen");
+        Check(planner.GuardedDepot(depot, place, 0) == null, "builds beside a seen enemy with nobody to guard it");
+        Check(planner.GuardedDepot(depot, place, 500) != null, "a force of 500 won't build past one scout");
+        Check(planner.GuardedDepot(depot, place, 10) == null, "a force of 10 builds past a scout it can't clear");
+    }
+
+    public static void AForwardDepotSiteThatCouldntBeBegunIsLeftAlone()
+    {
+        var sim = Mustering();
+        var depot = ShownDepot(sim, 1300);
+        MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "recon_vehicle");
+        MainGroup(sim, 5, Before(sim, Owners.Enemy, 90), 3, "armed_robot", "recon_vehicle");
+        Run(sim, 10);
+        var first = AssaultOn(sim, depot, 4);
+        Check(first.DepotSite is { }, $"no forward depot for a target this far: {OpText(sim, first)}");
+        sim.Commanders[0].Staging.Failed(first.DepotSite!.Value);
+        var second = AssaultOn(sim, depot, 5);
+        Check(second.DepotSite is not { } site || Vector2.Distance(site, first.DepotSite!.Value) >= Data.AiRules.Assaults.FailedSiteMeters,
+            $"chose the failed site again: {first.DepotSite} and {second.DepotSite}");
+        // The memory is kept in the save and goes after a while.
+        Check(CommanderOf(sim).FailedSites.Count == 1, "the failed site wasn't kept");
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        Check(loaded.State.Commanders.Single(k => k.Owner == Owners.Enemy).FailedSites.Count == 1, "the failed site was lost in the save");
+        Run(sim, Data.AiRules.Assaults.FailedSiteMinutes * 60 + 1);
+        sim.Commanders[0].Staging.ForwardSite(new List<Vector2>(), depot.Center, 0);
+        Check(CommanderOf(sim).FailedSites.Count == 0, "the failed site is remembered for ever");
     }
 
     public static void AnAssaultCanActuallyDestroyAHeadquarters()

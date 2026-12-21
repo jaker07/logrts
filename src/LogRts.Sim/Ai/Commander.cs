@@ -28,7 +28,7 @@ public sealed class Commander
         Log = new CommanderLog(state, View);
         Orders = new Orders(sim, state, Log);
         Strength = new Strength(View, state);
-        var sites = new BasePlanner(View, () => Map, Log);
+        var sites = new BasePlanner(View, () => Map, Log, Strength);
         Quartermaster = new Quartermaster(state, View, Orders, Log, sites);
         Danger = new DangerMap(state, View);
         Logistics = new Logistics(state, View, Orders, Log, Quartermaster, Danger);
@@ -41,9 +41,10 @@ public sealed class Commander
         Defense = new DefendHandler(state, View, Orders, Log, squads, Strength, Logistics, Operations);
         Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger);
         Targets = new Targets(state, View, Strength, squads);
-        Staging = new Staging(state, View, Orders, squads, Quartermaster, () => Map);
+        Staging = new Staging(state, View, Orders, squads, Quartermaster, () => Map, sites);
         Feints = new FeintHandler(state, View, Orders, Log, squads, Strength, () => Map, Operations);
         Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, Feints, () => Map, Operations);
+        sites.Guards = Assaults.Guarding;
         Strategist = new Strategist(state, View, Log, squads, Strength, Raids, Assaults, Feints, Quartermaster, Operations);
         Operations.Add(Scouts);
         Operations.Add(Defense);

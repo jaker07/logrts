@@ -157,7 +157,7 @@ public sealed class AssaultHandler : IOperationHandler
         // Far off: a depot on the way first, to fill up at and fall back on.
         if (Staging.Length(way) > Rules.ForwardMeters)
         {
-            op.DepotSite = _staging.ForwardSite(way, target.At);
+            op.DepotSite = _staging.ForwardSite(way, target.At, _strength.Of(force));
             if (op.DepotSite == null) op.Waiting = "no place for a forward depot";
         }
         if (!target.Looked) _scouts.Request(target.At, "to look before an assault");
@@ -273,6 +273,9 @@ public sealed class AssaultHandler : IOperationHandler
     {
         if (op.Phase == OperationPhase.Gather)
         {
+            // Still filling up at one of its bases, not yet moved up to a forward depot, it is home already: base
+            // defense takes the groups it needs, and those it leaves stay ready.
+            if (!MovedUp(op)) return;
             Note(op, AssaultOutcome.NotReady);
             _runner.Advance(op, OperationPhase.Done, "everyone is needed at home");
         }
@@ -303,11 +306,24 @@ public sealed class AssaultHandler : IOperationHandler
         float limit = op.DepotSite != null ? Rules.DepotSeconds : Rules.ReadySeconds;
         if (seconds > limit && op.Waiting != FeintWaiting || op.Waiting is "no place for a forward depot" or "the forward depot couldn't be begun")
         {
+            if (op.Waiting == "the forward depot couldn't be begun" && op.DepotSite is { } failed) _staging.Failed(failed);
             Note(op, AssaultOutcome.NotReady);
             _runner.Advance(op, OperationPhase.Done, $"never got ready: {op.Waiting}");
             return;
         }
-        if (op.DepotSite is { } site && !ForwardDepot(op, site, going)) return;
+        // Far off: it fills up at home while the forward depot goes up, then guards it from just outside its reach
+        // while the convoys stock it, and moves up only then.
+        Building? forward = null;
+        if (op.DepotSite is { } site)
+        {
+            if (ForwardDepot(op, site, going) is not { } depot) return;
+            if (op.Base != depot.Id) forward = depot;
+            if (forward != null && Guards(op, forward))
+            {
+                MoveUp(op, forward, going);
+                return;
+            }
+        }
 
         bool headquarters = Headquarters(op);
         _staging.Fetch(op, headquarters);
@@ -327,6 +343,11 @@ public sealed class AssaultHandler : IOperationHandler
             Regather(op, going);
             return;
         }
+        if (forward != null)
+        {
+            GoGuard(op, forward, going);
+            return;
+        }
         var target = _targets.All(op.Staging).Find(t => t.Building == op.TargetBuilding);
         if (target != null && _staging.Damage(ready.Concat(op.Companies.SelectMany(_squads.Members).Where(u => u.Route != 0)).ToList())
                 < _staging.Takes(target, _targets.Defenders(target.At)))
@@ -344,6 +365,8 @@ public sealed class AssaultHandler : IOperationHandler
             return;
         }
         op.Waiting = "";
+        // The clock it kept while waiting for its depot to be begun isn't the one it keeps on the way.
+        op.WaitSince = 0;
         op.Units = Ids(ready);
         op.SetOut = ready.Count;
         op.StrengthAtStart = _strength.Of(ready);
@@ -358,40 +381,92 @@ public sealed class AssaultHandler : IOperationHandler
         if (away.Count > 0 && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(Ids(away), op.Staging));
     }
 
-    /// <summary>Waits by the site, as its guard, while the depot goes up and is stocked; then gathers there.</summary>
-    bool ForwardDepot(Operation op, Vector2 site, List<Unit> going)
+    /// <summary>Whether it has moved up to the forward depot it draws on.</summary>
+    bool MovedUp(Operation op) => op.DepotSite is { } site && _view.Bases.FirstOrDefault(b => b.Id == op.Base) is { } hub
+        && Vector2.Distance(hub.Center, site) <= _view.Stats.Buildings[hub.Type].HubRadius * 2;
+
+    /// <summary>The strength of the forces getting ready to fill up at a forward depot to stand at this site.</summary>
+    public float Guarding(Vector2 site) => _state.Operations.Where(o => o.Kind == OperationKind.Assault && o.Phase == OperationPhase.Gather && o.DepotSite == site)
+        .Sum(o => _strength.Of(Gathering(o)));
+
+    /// <summary>
+    /// The forward depot once it stands, or null while it is still to be begun or built. Until it stands the force
+    /// waits at home; if it can't be begun, the assault doesn't go.
+    /// </summary>
+    Building? ForwardDepot(Operation op, Vector2 site, List<Unit> going)
     {
         int type = _view.Data.Building("depot");
         float near = _view.Stats.Buildings[type].HubRadius * 2;
-        var depot = _view.Bases.FirstOrDefault(b => b.Type == type && Vector2.Distance(b.Center, site) <= near);
-        if (depot == null)
+        if (_view.Bases.FirstOrDefault(b => b.Type == type && Vector2.Distance(b.Center, site) <= near) is { } depot) return depot;
+        // Once begun, it is the engineers' and the convoys' business until it stands.
+        bool begun = _view.OwnBuildings.Any(b => b.Type == type && Vector2.Distance(b.Center, site) <= near);
+        if (!begun)
         {
-            // Once begun, it is the engineers' and the convoys' business until it stands. Until then the force waits
-            // at home; if the depot can't be begun, the assault doesn't go.
-            bool begun = _view.OwnBuildings.Any(b => b.Type == type && Vector2.Distance(b.Center, site) <= near);
-            if (!begun)
-            {
-                if (op.WaitSince == 0) op.WaitSince = _view.Tick;
-                if (_view.SecondsSince(op.WaitSince) > Rules.DepotBeginSeconds) { op.Waiting = "the forward depot couldn't be begun"; return false; }
-                if (!_state.Wants.Exists(w => w.Kind == WantKind.Depot && w.Near == site))
-                    _quartermaster.Ask(new Want { Kind = WantKind.Depot, Type = type, Near = site, Reason = $"a forward depot for assault {op.Id}" }, first: true);
-                op.Waiting = "the forward depot to be begun";
-                Regather(op, going);
-                return false;
-            }
-            op.Waiting = "the forward depot";
-            var guard = _squads.OffRoad(site);
-            var away = going.Where(u => Vector2.Distance(u.Pos, guard) > Rules.GatherMeters && u.Mode != UnitMode.Moving && !u.Resupplying).ToList();
-            if (away.Count > 0 && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(Ids(away), guard));
-            return false;
+            if (op.WaitSince == 0) op.WaitSince = _view.Tick;
+            if (_view.SecondsSince(op.WaitSince) > Rules.DepotBeginSeconds) { op.Waiting = "the forward depot couldn't be begun"; return null; }
+            if (!_state.Wants.Exists(w => w.Kind == WantKind.Depot && w.Near == site))
+                _quartermaster.Ask(new Want { Kind = WantKind.Depot, Type = type, Near = site, Reason = $"a forward depot for assault {op.Id}" }, first: true);
+            op.Waiting = "the forward depot to be begun";
         }
-        if (op.Base == depot.Id) return true;
+        else
+        {
+            op.WaitSince = 0;
+            op.Waiting = "the forward depot to be built";
+        }
+        Regather(op, going);
+        return null;
+    }
+
+    /// <summary>Where a force waits by its forward depot while that is stocked: so far out from it toward home that it
+    /// guards it without filling up from it.</summary>
+    Vector2 GuardPoint(Building depot)
+    {
+        var back = (_view.BaseNear(_view.Home)?.Center ?? _view.Home) - depot.Center;
+        back = back.LengthSquared() < 1 ? new Vector2(0, 1) : Vector2.Normalize(back);
+        return _squads.OffRoad(depot.Center + back * _view.Stats.Buildings[depot.Type].HubRadius * Rules.DepotGuardRadii);
+    }
+
+    /// <summary>Whether it has gone out to guard its forward depot.</summary>
+    bool Guards(Operation op, Building depot) =>
+        Vector2.Distance(op.Staging, depot.Center) <= _view.Stats.Buildings[depot.Type].HubRadius * Rules.DepotGuardRadii * 2;
+
+    /// <summary>Filled up at home, with its tankers and supply trucks loaded, it goes out to guard its forward depot.</summary>
+    void GoGuard(Operation op, Building depot, List<Unit> going)
+    {
+        if (_staging.Loaded(op.Companies) is { } loading)
+        {
+            op.Waiting = loading;
+            Regather(op, going);
+            return;
+        }
+        op.Staging = GuardPoint(depot);
+        op.Waiting = "on its way to guard the forward depot";
+        _log.Write($"Assault {op.Id} is filled up; it guards the forward depot while that is stocked", op.Staging);
+        Order(op, () => _orders.Move(Ids(going), op.Staging));
+    }
+
+    /// <summary>
+    /// From beside it, it moves up to the forward depot once that has a road home and holds what the force will take
+    /// there and its reserve. Taking it from a depot half stocked would empty it, and the convoys can't refill it while
+    /// the force sits there.
+    /// </summary>
+    void MoveUp(Operation op, Building depot, List<Unit> going)
+    {
+        var home = _view.BaseNear(_view.Home);
+        string? wait = home != null && !_view.RoadConnected(home, depot) ? "a road to the forward depot"
+            : _staging.Stocked(depot, op.Companies.SelectMany(_squads.Members));
+        if (wait != null)
+        {
+            if (op.Waiting != wait) _log.Again($"Assault {op.Id} waits: {wait}", depot.Center);
+            op.Waiting = wait;
+            Regather(op, going);
+            return;
+        }
         op.Base = depot.Id;
         op.Staging = Gathering(depot, op.Target);
         Route(op, op.Staging);
-        _log.Write($"Assault {op.Id}: the forward depot stands; it gathers there", depot.Center);
+        _log.Write($"Assault {op.Id}: the forward depot is stocked; it moves up and gathers there", depot.Center);
         Order(op, () => _orders.Move(Ids(going), op.Staging));
-        return false;
     }
 
     // ---- Approach: together, waypoint by waypoint ----
