@@ -1,0 +1,597 @@
+# Phase 4: strategic layer prototype
+
+Status: **Plan, nothing built.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+
+**Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
+auto-resolved, and headless simulations show a sensible economy.
+
+## The phases at a glance
+
+Phase 4 is split into six smaller phases, 4A to 4F, done in order. One model does everything in a phase, so you
+only switch models between phases.
+
+| Phase | Model | Effort | Tasks | What you have at the end |
+|---|---|---|---|---|
+| **4A. Campaign core** | Sonnet 5.6 | medium | 5 | Two nations on a theater map, turns that advance, save and load, and the map on screen |
+| **4B. Economy and supply** | Sonnet 5.6 | medium | 6 | Production, research, trade and goods moving through the region network |
+| **4C. War and opponent** | **Opus 5.6** | high | 6 | Operations, auto-resolve and a strategic AI: whole campaigns play themselves, headless |
+| **4D. Content** | Haiku 5.5 | medium | 3 | About 30 technologies, 12 events, and the trade and nation data |
+| **4E. Interface** | Sonnet 5.6 | medium | 7 | You can play a campaign from start to finish |
+| **4F. Balance and close** | **Opus 5.6** | high | 4 | A sensible economy, your playtest notes worked in, a handover to Phase 5 |
+
+### Why these models
+
+| Model | List price per million tokens, in / out | Used for |
+|---|---|---|
+| Haiku 5.5 | $0.10 / $0.50 (five times that for prompts over 100,000 tokens) | Filling in data whose format, limits and tests already exist |
+| Sonnet 5.6 | $2 / $10 | Code with a clear specification: data model, economy rules, interface |
+| Opus 5.6 | $4 / $20 | Work where the right answer has to be found: the combat model, the strategic AI, balance |
+| Fable 5.2 | $8 / $40 | Not planned. Only if Opus is stuck on C4, C5 or F2 after the rounds allowed there |
+
+This split is a judgment, not a measurement. It follows what worked for the AI opponent ([AI_TASKS.md](AI_TASKS.md)):
+Sonnet for specified systems, Opus for planning behavior and tuning.
+
+- **4A and 4B are separate** although both use Sonnet, so that you see the map and correct it before the economy is
+  built on it.
+- **4D comes before 4E** so that the tech tree and event windows are laid out around the real content.
+- If a Sonnet or Haiku task fails its tests after three attempts, do **that task** with the next model up, then go back.
+
+## Progress
+
+Tick a task when its tests pass and the user has seen the result.
+
+- [ ] A1 Project, campaign data and docs
+- [ ] A2 The theater
+- [ ] A3 Campaign state, orders and the turn
+- [ ] A4 Save, load and the campaign runner
+- [ ] A5 The map on screen
+- [ ] B1 Facilities and production
+- [ ] B2 The supply network
+- [ ] B3 Equipment, manpower and upkeep
+- [ ] B4 Research
+- [ ] B5 Trade and relations
+- [ ] B6 Construction and energy
+- [ ] C1 Forces, movement and what a nation knows
+- [ ] C2 Auto-resolve
+- [ ] C3 Operations and the turn's other fights
+- [ ] C4 War support, victory and events
+- [ ] C5 The strategic AI
+- [ ] C6 Campaign checks
+- [ ] D1 Technologies
+- [ ] D2 Events
+- [ ] D3 Nations, market and descriptions
+- [ ] E1 Shared interface parts
+- [ ] E2 Campaign screen, top bar and reports
+- [ ] E3 Regions and overlays
+- [ ] E4 Economy mode
+- [ ] E5 Research and the tech tree
+- [ ] E6 Military mode and the operation window
+- [ ] E7 Starting, saving and ending a campaign
+- [ ] F1 First sweep and diagnosis
+- [ ] F2 Tuning
+- [ ] F3 Playtest rounds
+- [ ] F4 Handover to Phase 5
+
+## Decisions
+
+Settled with the user on 2026-12-21:
+
+| Question | Decision |
+|---|---|
+| Turn length | Two weeks |
+| Winning and losing | Hold most of the key regions for several turns, or drive the enemy's **war support** to zero |
+| Local nations | They own regions, trade, allow or deny transit, can join a side through events, and defend themselves. They never attack |
+| Playable nations | Two, with the vehicles that exist now, one shared tech tree and a few nation bonuses. Separate rosters and trees wait for Phase 6 |
+
+Taken by this plan. Say so if you want any of them different:
+
+| Question | Plan |
+|---|---|
+| Playing battles | Not in Phase 4. Every operation is auto-resolved; the link to real-time battles is Phase 5 |
+| Operations | Buildup, offensive, defense and raid. Amphibious and airborne wait for Phase 6 |
+| Theater | One handcrafted theater, 28 regions, invented geography, both homelands off the map |
+| Air, naval, cyber, reactors | Left out, except sea links that carry supply. No aircraft exist yet |
+| Art | The map is drawn in code. No paid generation; tech slots reuse unit, building and goods icons |
+| Tuning | At most three rounds before the user decides (F2), so that checks can't hold the phase open |
+
+## How to run a task
+
+Start a new session for each task, choose the phase's model and effort, and say: **"Do task A1 from PHASE4.md."**
+Do them in order. At the end of a phase, look at what its **Your check** line names before starting the next.
+
+## Rules for every task
+
+1. Read [CLAUDE.md](CLAUDE.md), the *Decisions* and *Architecture* sections here, the CAMPAIGN.md sections the task
+   names, and the files it touches, before changing anything. Interface tasks: [UI_GUIDE.md](UI_GUIDE.md) as well.
+2. Work on the phase's branch: `phase-4a-core`, `phase-4b-economy`, `phase-4c-war`, `phase-4d-content`,
+   `phase-4e-interface`, `phase-4f-balance`. Ask before committing. Never merge to `main`.
+3. Do only this task. If something else looks wrong, say so in the report and leave it.
+4. **Battles must not change.** Existing setups play as before, unless a task says otherwise.
+5. Figures go in data files, never in code. Those in this plan are starting points for 4F.
+6. Tests named in a task are required, with those names, in `src/LogRts.SimTests/CampaignTests.cs`
+   (`public static partial class Tests`). Follow `// Adding a test` in `Tests.cs`.
+7. Never weaken, delete or skip a test to make it pass.
+8. Before reporting, the whole headless suite passes and stays under 20 seconds. Run in-game sections where a task
+   says so.
+9. Changing what a campaign saves means raising `CampaignSave.CurrentVersion`.
+10. Report in a few sentences: what changed, what to look at, what wasn't checked. Tick the task here.
+
+**Stop and ask the user when** the same test fails after three different attempts, an existing test fails for no plain
+reason, the code isn't as the task describes it, a decision above gets in the way, or something would cost money.
+
+---
+
+# Architecture
+
+## Where things go
+
+| Path | Contents |
+|---|---|
+| `src/LogRts.Campaign` | The strategic simulation: plain C#, no Godot. References `LogRts.Sim`; **nothing in `LogRts.Sim` may refer to it** |
+| `game/data/campaign/` | `rules.json`, `theater.json`, `nations.json`, `market.json`, `events.json`, `ai.json` |
+| `game/data/tech.json`, `units.json` | Extended, not copied: both layers read the same definitions |
+| `src/LogRts.SimTests` | `CampaignTests.cs` (rules), `Campaigns.cs` (whole campaigns, like `Duel.cs`) |
+| `game/scripts/campaign/` | The campaign screen and its views |
+
+## Main types
+
+```csharp
+CampaignData    // GameData plus the campaign files, validated on loading, ids resolved to indices
+CampaignState   // everything that is saved: Turn, Rng, Nations, Regions, Forces, Agreements, Reports
+CampaignSim     // Data + State; string? Give(int nation, CampaignOrder order); void EndTurn()
+CampaignOrder   // one small class per order; saved with the state until the turn ends
+NationView      // what one nation knows; the interface and the AI read this, never the enemy's state
+```
+
+- **One way in.** The player, the AI and tests all act through `Give`, which returns an error text or null, as orders
+  do in `BattleSim`. The AI gets no order the player doesn't have.
+- **Everything seeded** from `State.Rng` (the existing `Rng`). The same start and orders give the same campaign.
+- **No events or callbacks** out of the simulation: a turn leaves a list of `TurnReport` rows (kind, nation, region,
+  figures), which the interface and the logs both read.
+
+## The turn
+
+`EndTurn` runs these steps in this order, for all nations at each step. One partial file of `CampaignSim` per step.
+
+1. Orders of the AI nations are given.
+2. Production, at home and in the theater
+3. Research
+4. Trade
+5. Supply: goods move through the network
+6. Upkeep, reinforcement and repair
+7. Movement of forces
+8. Operations, then the turn's other fights
+9. Control of regions, damage, casualties, war support
+10. Events, reports, and the check for victory
+
+## The bridge between battle and campaign figures
+
+**One level of a facility makes in a turn what one such building makes in `turnMinutes` (60) minutes of battle.** The
+recipes are the shared ones, so the chain keeps its proportions, and one turn's output is on the scale of one battle:
+
+| Good | One facility level, per turn | Home supply in a 60-minute battle today (average) |
+|---|---|---|
+| Steel | 1,080 (steel mill) | 1,200 |
+| Fuel | 1,440 (refinery) | 1,200 |
+| Parts | 720 (machine shop) | 900 |
+| Electronics | 480 (electronics plant) | 144 (4 a minute, arriving in 60% of battles) |
+
+Tech reaches the campaign through `ResolvedStats`, one per nation: a refinery that is 20% faster in battle is 20%
+faster here. Modifiers that only matter here use the target `campaign:<subject>`, which battles already ignore.
+
+---
+
+# Phase 4A: Campaign core (Sonnet 5.6, medium)
+
+## A1 Project, campaign data and docs
+
+**Read:** CAMPAIGN.md 2, 4 and 5; `Defs.cs`; `Directory.Build.props`; all three `.csproj` files.
+
+**Build:**
+1. The project `src/LogRts.Campaign`, set up like `LogRts.Sim`, in the solution, and referenced by the tests and the game.
+2. `CampaignData.Load(Func<string, string> read, GameData data)` with the same strict JSON options as `GameData`. A wrong
+   id or an impossible figure is refused with the file and id in the message.
+3. `rules.json` with `turnMinutes`, `turnDays` (14), and a section per later subject as it is needed.
+4. `nations.json`: two major nations with the ids `west` and `east` and three local ones (`local_a`, `local_b`,
+   `local_c`): name, color, starting goods, home facilities, relations, traits (B4 fills these in). Ids never show, so
+   names can change later. **Propose three invented names for each nation and ask the user to choose.**
+5. Docs: list this file in `CLAUDE.md` and in DESIGN.md section 12, and the new project in `README.md`.
+
+**Tests:** `CampaignDataLoadsAndRefusesUnknownIds`; `TheBattleKnowsNothingOfTheCampaign` (the `LogRts.Sim` assembly has no
+reference to `LogRts.Campaign`).
+
+## A2 The theater
+
+**Read:** CAMPAIGN.md 2 and 4.2.
+
+**Build:**
+1. `theater.json` holds the map as **rows of characters**, 64 × 40, one character per region and `.` for sea. It can be
+   written and corrected by hand, and borders, neighbors, coasts and centers are all worked out from it.
+2. Each region: id, name, terrain, owner, urbanization, fortification, `key` (counts for victory), deposits (good and size
+   1 to 3), road, rail and port levels (0 to 3), facilities with levels, population, and a battle map seed.
+3. 28 regions: a main front, a secondary coastal flank, three local nations between or beside the majors, two entry
+   regions for each major nation at opposite sides, and 7 key regions: 2 near each major nation and 3 contested.
+4. Oil and rare earths lie mostly where they must be fought or traded for.
+5. `Theater`: neighbors by index, land and sea links, centers, and border lines for the map to draw.
+
+**Tests:** `EveryRegionIsOnePieceAndReachable`; `BothSidesStartEven` (key regions, deposits and infrastructure within 10%
+of each other); `EntryRegionsHaveARouteToTheFront`.
+
+## A3 Campaign state, orders and the turn
+
+**Read:** *Architecture* above; CAMPAIGN.md 1.
+
+**Build:** `CampaignState`, `CampaignSim.New(data, seed, playerNation, difficulty)`, `Give`, and `EndTurn` with all ten
+steps in place, most of them empty. Regions have an owner, a controller, damage per facility and a stock per good; each
+nation has a home stock. `TurnReport` with its kinds. The date is worked out from the turn.
+
+**Tests:** `ATurnRunsItsStepsInOrder`; `TheSameSeedAndOrdersGiveTheSameCampaign` (20 turns, compared as saved bytes);
+`AnOrderForAnotherNationsRegionIsRefused`.
+
+## A4 Save, load and the campaign runner
+
+**Build:**
+1. `CampaignSave`, in the manner of `SaveGame`: compressed JSON, a version of its own, and the ids it depends on.
+2. `Campaigns.cs`: `-- campaigns --seeds=1-8 --turns=60 [--log=FOLDER]` runs campaigns side by side and prints one row for
+   each nation. The word is `campaigns`, so that `-- campaign` still picks tests by name.
+3. The log has one line per report, so that a campaign can be read turn by turn.
+
+**Tests:** `ACampaignContinuesTheSameAfterSavingAndLoading` (5 turns, save, load, 5 more; same as 10 straight).
+
+## A5 The map on screen
+
+**Read:** UI_GUIDE.md 11; STYLE_GUIDE.md 16.
+
+**Build:**
+1. `--campaign` starts the game in `CampaignScreen` instead of a battle, as `--showroom` does today.
+2. `TheaterView` draws the regions from `Theater`: smoothed borders, a muted relief from noise, sea and coast, a tint by
+   controller (blue, red, muted for the others), front lines, names, roads and rail, cities, and marks for key and entry
+   regions. Wheel zooms, middle drag moves, hover outlines faintly, click outlines in white.
+3. The turn number and **End turn** at the top, as plain as possible. E2 replaces it.
+
+**In-game:** a new section `campaign` in `InputTest`, started with a campaign of its own: click a region, end a turn.
+
+**Your check:** is the geography interesting? Which regions do you want moved, renamed or reshaped? This is the
+cheapest moment to change the map.
+
+---
+
+# Phase 4B: Economy and supply (Sonnet 5.6, medium)
+
+Until 4C there is no fighting: both majors only produce, build and ship.
+
+## B1 Facilities and production
+
+**Read:** CAMPAIGN.md 4; DESIGN.md 8.3; `recipes.json`, `buildings.json`.
+
+**Build:**
+1. Facilities are the building types that have a recipe, with a level, at home or in a region. Output per turn: recipe
+   cycles in `turnMinutes` × level × production speed × (1 − damage).
+2. Extraction needs a deposit; the deposit's size caps the level. Home has small deposits of its own (`nations.json`).
+3. Facilities take inputs from the stock where they stand. When it isn't enough for all, it is shared by the player's
+   priority (high, normal, low, off), then evenly. Work in the order of the chain, so that ore can become parts in one turn.
+4. Storage limits per region and at home; what doesn't fit is lost and reported.
+
+**Orders:** set a facility's priority. **Tests:** `AFacilityLevelMakesATurnsWorthOfItsBattleBuilding`;
+`ShortInputsGoToHighPriorityFirst`; `ADamagedFacilityMakesLess`.
+
+## B2 The supply network
+
+**Read:** CAMPAIGN.md 4.3, 4.4.
+
+**Build:**
+1. A link joins two neighboring regions, or two ports by sea. Its capacity per turn comes from the lower road and rail
+   levels of its two ends; each entry region also has a limit on what comes in from home, set by its port or rail level.
+2. Goods weigh 1 each; equipment weighs by its steel cost. Damage and an unfriendly controller cut capacity. A nation uses
+   its own regions and those that allow it transit.
+3. Requests, in this order: the next operation, forces' upkeep, facility inputs, goods sent by order, then surplus home.
+4. Each request is filled along the shortest route that has room, then the next shortest, until it is full or nothing is
+   left. Ties go by region index. What went through each link is kept for the overlay.
+5. Goods arrive within the turn. Distance costs capacity, not time.
+
+**Orders:** send goods from one place to another, once or every turn; set how much a region keeps.
+
+**Tests:** `GoodsStopAtTheNarrowestLink`; `AFullRouteSpillsIntoTheNextShortest`; `ACutRegionGetsNothing`;
+`AnOperationIsSuppliedBeforeAFactory`; `NothingIsMadeOrLostInTransport` (totals before and after).
+
+## B3 Equipment, manpower and upkeep
+
+**Read:** CAMPAIGN.md 4.3 and 9; UNITS.md 1.
+
+**Build:**
+1. `crew` in `units.json` and `UnitDef` (a tank 4, trucks 2, robots 0). Battles don't read it yet.
+2. Production lines: vehicle plants, at home or in the theater, are given vehicle types by share. A line makes what its
+   capacity, the goods and the manpower allow, and carries the remainder over to the next turn.
+3. Finished vehicles go to the nation's pool.
+4. Forces in the theater use fuel and ammunition each turn: a number of full tanks and loads, from the unit data.
+5. Manpower grows from home and from the people of controlled regions.
+
+**Orders:** set a line. **Tests:** `ALineTurnsGoodsAndCrewsIntoVehicles`; `RobotsNeedNoCrew`;
+`AForceWithoutFuelIsReportedAsUnsupplied`.
+
+## B4 Research
+
+**Read:** CAMPAIGN.md 5; UNITS.md 7 and 8; `ResolvedStats`.
+
+**Build:**
+1. `TechDef` gains `branch`, `tier` (1 to 3; 0 for a trait), `cost`, `needs`, `text`, and `unlocks` (unit, building). The two
+   technologies in `tech.json` get them.
+2. A nation researches up to two at once; points come from home and are split between them.
+3. Each nation has its own `ResolvedStats`, made again when a technology is finished.
+4. **Nation bonuses are technologies of tier 0** that a nation starts with, so they need no code of their own.
+5. Campaign modifiers (`campaign:road`, `campaign:rail`, `campaign:port`, `campaign:power_fuel`, `campaign:research`).
+6. `ResolvedStats` lists the stat names it knows. Today a misspelled one is silently ignored, which 4D would run into.
+7. Eight technologies as samples, one or two for each kind of effect.
+
+**Orders:** research, stop. **Tests:** `ATechNeedsItsPrerequisites`; `ATechChangesOnlyItsOwnNation`;
+`EveryTechModifierNamesARealStat`; `TheTechTreeHasNoLoops`.
+
+## B5 Trade and relations
+
+**Read:** CAMPAIGN.md 3.
+
+**Build:**
+1. Money, from home and from controlled regions.
+2. A market: a base price per good in `market.json`, which rises as nations buy and falls as they sell.
+3. Agreements: a good, an amount per turn, a price, a number of turns. Local nations offer what their regions make.
+4. Arms: finished vehicles offered now and then for money.
+5. Relations from −100 to 100. They decide who trades and who allows transit, and drift with trade and with events.
+6. Every delivery needs a route through B2: by an entry region, or over a shared border. A cut route stops it, and is reported.
+
+**Orders:** buy, sell, accept, cancel, embargo. **Tests:** `PricesRiseWithBuying`; `AnAgreementDeliversUntilItEnds`;
+`ACutRouteStopsADelivery`; `AnUnfriendlyNationDeniesTransit`.
+
+## B6 Construction and energy
+
+**Read:** CAMPAIGN.md 4.2 and 4.4; DESIGN.md 8.5.
+
+**Build:**
+1. Projects at home or in a region: a facility level, road, rail, port or fortification. They cost goods (from the shared
+   building costs, times a factor), and take turns. A project whose goods are short waits.
+2. Damage from fighting is repaired over time for goods.
+3. Facilities burn fuel for power: their `power.use` against what a diesel generator gives for its fuel. Campaign
+   technologies lower it. This makes fuel the largest thing shipped early on, as CAMPAIGN.md 4.4 wants.
+
+**Orders:** build, cancel. **Tests:** `AProjectWaitsForItsGoods`; `FacilitiesBurnFuelForPower`; `SolarTechLowersFuelForPower`;
+`TwoNationsLeftAloneForThirtyTurnsKeepProducing` (no essential good at zero for more than 3 turns running).
+
+**Your check:** read one campaign log from `-- campaigns --log`. Nothing to play yet.
+
+---
+
+# Phase 4C: War and opponent (Opus 5.6, high)
+
+## C1 Forces, movement and what a nation knows
+
+**Read:** CAMPAIGN.md 7 and 11; `Ai/Strength.cs`; `Ai/SideView.cs` for the idea of a view.
+
+**Build:**
+1. A force: a nation, a region, vehicles by type with their health, and its supply. Forces are formed from the pool, merged,
+   split and reinforced. They move one region a turn, or up to three along rail, through friendly land.
+2. Take the strength formula out of `Ai/Strength.cs` into a function both layers use. **The battle AI must behave as
+   before:** the figures of `-- duel --seeds=1-2` are the same before and after.
+3. `NationView`: a nation knows its own side exactly, neighboring regions with an error in strength, and the rest as last
+   seen with its age. Recon vehicles make the error smaller.
+
+**Orders:** form, merge, split, reinforce, move. **Tests:** `AForceMovesOneRegionOrThreeByRail`; `TheViewHidesDistantForces`;
+`ReconMakesTheEstimateBetter`; `BothLayersCountStrengthAlike`.
+
+## C2 Auto-resolve
+
+**Read:** CAMPAIGN.md 10; `BattleSim.Combat.cs`; AI_TASKS.md, "Open duel checks".
+
+**Build:**
+1. A fight in rounds. Each side's effect comes from its strength, its supply, terrain, fortification and a little chance. A
+   side retreats when its losses pass its limit, or when it runs dry. It gives losses by type, damaged vehicles, goods used,
+   and one of five outcomes from decisive win to decisive loss.
+2. `Forecast`: the same model run 200 times on the nation's own estimate: the chance to win, expected losses, and the goods
+   needed. The player and the AI use the same one.
+3. **Calibrate against the real battle.** Add `-- campaigns --clash`: two groups on open ground attack each other in
+   `BattleSim` at strength ratios from 0.5 to 3, with and without ammunition, over several seeds. Set `EqualSides`, or the
+   enemy never runs out of ammunition. Fit the exchange of losses.
+   Don't fit to whole duels: by the latest figures only 2 or 3 of 16 are decisive, so they can't say who should win.
+4. Write down what this can't cover (bases, long sieges, technology on one side only) for Phase 5.
+
+**Tests:** `EqualForcesWinAboutHalfTheTime`; `TwiceTheStrengthUsuallyWins`; `AnUnsuppliedForceFightsPoorly`;
+`FortificationHelpsTheDefender`; `ForecastsAreHonest` (over 500 fights, a forecast of 70% wins 65 to 75%);
+`AutoResolveAgreesWithTheClashFigures` (stored figures, so that the test stays fast).
+
+## C3 Operations and the turn's other fights
+
+**Read:** CAMPAIGN.md 1, 7, 8, 9.
+
+**Build:**
+1. **Offensive** from a region into a neighboring one: forces and goods are committed, and staged there through B2.
+   **Defense** is the other side of an enemy offensive. **Raid**: a small force damages facilities, roads or stock and comes
+   back. **Buildup**: no fight; projects in that region are faster and cheaper this turn.
+2. **One main operation per nation and turn.** Beyond that, 2 or 3 smaller clashes along the front each turn, drawn from
+   where forces face each other. They cost losses and supply and rarely move a border.
+3. The result fills in what CAMPAIGN.md 9 lists: control, survivors, leftover goods, damage, captures, casualties. Keep its
+   shape close to `BattleResult`, since Phase 5 will feed real results into the same place.
+4. A beaten force falls back to friendly land; with none next to it, it is lost. A region taken keeps part of its industry,
+   and its new controller gets little from it for some turns.
+
+**Orders:** plan and cancel an operation. **Tests:** `AWonOffensiveTakesTheRegion`; `ANationHasOneMainOperationATurn`;
+`ARaidDamagesIndustryAndTakesNothing`; `ACutOffForceIsLostWhenBeaten`; `ALongFrontHasTwoOrThreeOtherFights`.
+
+## C4 War support, victory and events
+
+**Read:** CAMPAIGN.md 3 and 13.
+
+**Build:**
+1. War support for each major nation, 0 to 100, starting at 70. It falls with casualties, lost regions (more for key ones) and
+   shortages at home, rises with victories, and drifts slowly to its middle.
+2. **Won** by holding 5 of the 7 key regions for 3 turns in a row, or when the enemy's war support is zero. **Lost** the same
+   way. After 80 turns the campaign ends in an armistice, decided by key regions.
+3. Events in `events.json`: a condition, a weight, a text, up to three choices, and effects from a **fixed list** (goods,
+   money, relation, war support, joining a side, transit, trade). Three samples; D2 writes the rest.
+4. A local nation that joins a side opens its land to it and still never attacks.
+
+**Tests:** `HoldingTheKeyRegionsWins`; `HeavyLossesWearDownWarSupport`; `ANeutralCanJoinASide`; `EveryEventEffectIsKnown`.
+
+## C5 The strategic AI
+
+**Read:** CAMPAIGN.md 11; AI_OPPONENT.md 2 and 4, for the principles.
+
+**Build:**
+1. It reads a `NationView` and acts through `Give`, like the player. Its reasons go into the log.
+2. **Economy:** find the good that holds up the most, and fix it by priority, project, trade or research.
+3. **Army:** a mix from what it can supply; reserves behind the front; key and entry regions guarded.
+4. **Operations:** score every possible target by its worth (key region, deposits, links it would cut) and by the forecast,
+   attack when that is good enough, otherwise raid or build up. Never two turns idle while strong.
+5. Easy, normal and hard differ in the error of their estimates and in how good a chance they want. Only hard gets
+   more goods from home (10%), and the player is told so.
+6. Local nations trade, garrison their land, and nothing more.
+
+**Tests:** `TheAiKnowsOnlyItsView`; `TheAiFixesItsWorstShortage`; `TheAiAttacksAWeakNeighbor`; `TheAiGuardsItsEntryRegions`;
+`LocalNationsNeverAttack`.
+
+## C6 Campaign checks
+
+**Build:** `-- campaigns --check` over 16 seeds with the AI on both sides, run with `-c Release`, printing each line with its
+figure:
+
+| Check | Limit |
+|---|---|
+| Ends with a winner between turns 25 and 60 | 12 of 16 |
+| Neither nation wins too often at equal levels | at most 11 of 16 |
+| Hard beats easy | 12 of 16 |
+| No essential good at zero for more than 5 turns running | 14 of 16 |
+| No good piled up beyond 10 turns of use, for more than 5 turns | 12 of 16 |
+| Fuel is the largest good shipped into the theater in turns 1 to 10 | 12 of 16 |
+| Other fights per turn, on average | 1.5 to 3.5 |
+| Regions change hands, per campaign | at least 10 |
+| Time for one campaign | under 5 seconds |
+
+**Report the figures; don't tune for them here.** Fix only what is plainly broken: a crash, a nation that does nothing, a
+campaign with no fighting. The rest is F2's work.
+
+**Your check:** the log of one whole campaign. Does it read like a war?
+
+---
+
+# Phase 4D: Content (Haiku 5.5, medium)
+
+Data only: **no code changes**, except a mistake in a data file's own test. The formats and their tests exist from 4B and
+4C. Keep sessions short, one task each, and read only the files named: Haiku costs five times as much once a prompt passes
+100,000 tokens. If something can't be said in the format, stop and ask rather than adding a field.
+
+After each task: the whole suite passes, and `-- campaigns --check` shows no check clearly worse than before the task.
+
+## D1 Technologies
+
+**Read:** CAMPAIGN.md 5; DESIGN.md 8.5; UNITS.md 7 and 8; `tech.json`; `units.json`; `buildings.json`.
+
+About 30 technologies in 3 tiers over six branches: Armor, Autonomy and drones, Networks, Logistics, Energy, Industry and
+extraction. (Artillery, aviation, electronic warfare and cyber have no units yet.)
+
+- Each changes one or two stats by 10 to 25%. Within a tier, costs are within 30% of each other; a tier costs about double the
+  one before. Tier 1 needs nothing or one technology, later ones one or two.
+- Three or four bonuses (tier 0) for each nation, from UNITS.md 7, each with a cost as well as a gain.
+- A `text` of one plain sentence for each. No real vehicles, weapons or companies.
+
+**Tests:** the four from B4, and `TheTechTreeHasItsShape` (counts by tier and branch, cost limits, every one reachable).
+
+## D2 Events
+
+**Read:** CAMPAIGN.md 3; `events.json`; the list of effects from C4.
+
+Twelve events: four on trade, three on neutrals, three on the home front, two on weather or accidents. One to three choices
+each, with no choice better in every way. Two or three sentences of neutral text. No real places, people or events.
+
+**Tests:** `EveryEventEffectIsKnown`; `EveryEventCanHappen` (each condition is met in at least one of the 16 campaigns).
+
+## D3 Nations, market and descriptions
+
+What each local nation makes, wants and offers; market prices in line with what a good takes to make; arms offers; one
+sentence for each region, facility and order, for tooltips. The user's chosen names from A1 are kept.
+
+**Tests:** `EveryLocalNationHasSomethingToOffer`; `NoGoodCanBeBoughtMadeAndSoldForAProfitWithoutLimit`.
+
+**Your check:** skim the technologies and events. Cut or change anything you don't like: it is all text.
+
+---
+
+# Phase 4E: Interface (Sonnet 5.6, medium)
+
+UI_GUIDE.md is binding, section 11 above all. Every task goes through its checklist (section 12), adds the icons it needs as
+SVG with their `.import` files, extends the `campaign` in-game section, and shows screenshots at 1920×1080 and 2560×1440.
+
+## E1 Shared interface parts
+
+`Pane`, `Pin`, `CostRow`, `StatRow`, `Corner`, the question dialog and the dropdown are private to `Hud` and partly tied to a
+battle. Move them to shared code, taking what they need as arguments. Battles look and work as before.
+
+**In-game:** all sections, with screenshots before and after to compare.
+
+## E2 Campaign screen, top bar and reports
+
+National stocks, money, manpower, war support and energy; date, **End turn** and menu; warnings below. A turn report window: rows
+with icon, place and result, decisions first, and a press goes to the place. Events with their choices. **End turn** asks first
+only if something would be lost, and names it.
+
+## E3 Regions and overlays
+
+Selecting a region shows it in the bar: terrain, levels, deposits, facilities, forces, stock, who holds it. Overlays at the
+bottom right: supply (how full each link is), resources, industry, front lines, and intelligence (how old and how sure).
+Clicking a stock in the top bar lists the regions that hold it.
+
+## E4 Economy mode
+
+Facilities and their priorities, production lines, projects, goods sent by order, the market and agreements. **For each good
+short of what is needed, show why:** no input, no capacity on the way, or no facility. This is the screen that makes or breaks
+the prototype.
+
+## E5 Research and the tech tree
+
+The full-screen tree: slots joined by thin lines, by branch and tier, with states (done, in progress, possible, not yet and why).
+What a technology changes is shown in figures taken from the data, not written by hand.
+
+## E6 Military mode and the operation window
+
+Forces as cards like the companies in battle: form, merge, split, reinforce, move. Planning an operation: target, type, forces and
+goods, with the forecast changing as they change: chance to win, expected losses, fuel and ammunition needed, and whether supply
+can reach it. The result afterwards, in icons with counts.
+
+## E7 Starting, saving and ending a campaign
+
+**Campaign** in the menu: nation, then level. Save and load with the battle's keys, plus an autosave each turn. A final screen with
+the reason, a chart of war support and regions held by turn, and the main moves of both sides. Keys in `README.md`, and
+UI_GUIDE.md section 11 updated from draft to what was built.
+
+**In-game:** the `campaign` section plays 5 turns through the interface: a line, a technology, an agreement, an operation.
+
+**Your check:** play a campaign for an hour. Write down what bored you, what you couldn't find, and what you didn't understand.
+
+---
+
+# Phase 4F: Balance and close (Opus 5.6, high)
+
+## F1 First sweep and diagnosis
+
+Run the checks over 16 seeds and read the logs of the worst campaigns. For each check that fails, say **why**, with figures, before
+changing anything. Look for one cause behind several failures. Show the user the list, and propose an order.
+
+## F2 Tuning
+
+One cause at a time: data first, rules second, the AI last. Keep a table of rounds here (what changed, figures before and after), and
+take out what didn't help. **Three rounds, then stop and ask**, whatever the figures. Checks still open are written down like the
+duel checks and don't hold up the phase, unless the user says so.
+
+## F3 Playtest rounds
+
+Work through the user's notes from E7, the ones that touch the most first. Small interface fixes belong here too. Ask for another
+playtest when they are done.
+
+## F4 Handover to Phase 5
+
+1. Bring CAMPAIGN.md, DESIGN.md, UI_GUIDE.md, README.md and CLAUDE.md in line with what was built.
+2. Write the list for Phase 5. Already known:
+   - `BattleSetup.Tech` applies to **both** sides of a battle; the campaign needs it for each side.
+   - The map generator refuses every terrain but `industrial_mixed`, so regions of other terrain can't be played yet.
+   - `unlocks` is not enforced in battles.
+   - The battle ends when a headquarters falls. Offensives and defenses need goals, time limits and retreat.
+   - `BattleResult` gives no captures or enemy survivors, and knows a region only as "held" or "lost".
+3. The finish line at the top, checked point by point with the user.
+
+**Done when** you have played a campaign to its end, and the open checks are met or accepted by you.

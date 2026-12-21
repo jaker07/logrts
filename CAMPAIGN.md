@@ -262,8 +262,11 @@ When the player returns to a region:
   systems are proven.
 - **Length:** ~30–50 operations per campaign, with battles of 30–90 minutes (roughly 20–60
   hours per campaign).
-- **Victory and defeat (Draft):** win by capturing the theater's key regions or forcing the
-  enemy to withdraw; lose if your key regions fall or home war support collapses.
+- **Turn length:** two weeks per turn, so a campaign covers roughly one to two years.
+- **Victory and defeat:** win by holding most of the theater's key regions for several turns, or by
+  driving the enemy's war support to zero; lose the same way.
+- **War support:** a value for each major nation. It falls with casualties, lost regions and shortages
+  at home, and rises with victories. The figures are in [PHASE4.md](PHASE4.md) until they are tuned.
 
 ## 14. Decisions log
 
@@ -280,11 +283,12 @@ When the player returns to a region:
 | Battle AI | One AI commander with a real but simplified economy ([AI_OPPONENT.md](AI_OPPONENT.md)); replaces the earlier plan of an abstracted economy first |
 | Air and naval scope | Cargo helicopters, fighters, ground-attack jets, drones, and air superiority in battles; navies on the campaign map only |
 | War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit |
+| Turn length | Two weeks |
+| Victory and defeat | Hold most key regions for several turns, or drive the enemy's war support to zero |
+| Local nations | Own regions, trade, allow or deny transit, can join a side through events, and defend themselves; they never attack |
+| Nations in the prototype | Both playable, with the existing vehicles, one shared tech tree and a few nation bonuses; separate rosters and trees in Phase 6 |
 
 ## 15. Remaining open questions
 
-1. **Turn length** in game time (for example, one week or one month per turn).
-2. **Victory and defeat conditions** (section 13 draft).
-3. **Role of local theater nations:** allies the player directs, independent AI nations, or
-   both.
-4. **War support:** whether a home morale/war-support value exists, and what changes it.
+None. The first four (turn length, victory and defeat, local nations, war support) were settled on
+2026-12-21 and are in section 14.
