@@ -22,6 +22,8 @@ public partial class Main : Node3D
     DronesView _drones = null!;
     StressDriver? _stress;
     public Alerts Alerts { get; private set; } = null!;
+    /// <summary>How urgent the music should be, from how often the player is attacked.</summary>
+    public MusicMood Mood { get; private set; } = new();
     public LogisticsOverlay Overlay { get; private set; } = null!;
     public NetworkOverlay Network { get; private set; } = null!;
     public RouteLines Lines { get; private set; } = null!;
@@ -122,8 +124,9 @@ public partial class Main : Node3D
         Rig = new CameraRig(sim.Map, new Vector2(start.X, start.Y));
         Input = new PlayerInput(this, sim, Rig);
         Hud = new Hud(this, sim, Input);
-        foreach (var n in new Node[] { Terrain, _units, _buildings, _effects, Rig, Input, Hud, new AudioDirector(this, sim) }) _battle.AddChild(n);
+        foreach (var n in new Node[] { Terrain, _units, _buildings, _effects, Rig, Input, Hud, new AudioDirector(this, sim), new MusicDirector(this) }) _battle.AddChild(n);
         Alerts = new Alerts(sim);
+        Mood = new MusicMood();
         Lines = new RouteLines(sim, Input);
         _battle.AddChild(Lines);
         Overlay = new LogisticsOverlay(sim);
@@ -219,6 +222,8 @@ public partial class Main : Node3D
             Sim.Tick();
             _effects.Take(Sim.Events);
             Alerts.Take(Sim.Events);
+            Mood.Take(Sim.Events);
+            Mood.Advance(BattleSim.TickSeconds);
             TickMs[TickCount++ % TickMs.Length] = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         }
     }

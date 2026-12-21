@@ -70,7 +70,34 @@ Put files in `game/assets/audio/`, named after the entries in `game/data/sounds.
 `ui_click_2.ogg`, and so on. `.ogg`, `.wav` and `.mp3` work. Record where each came from and its license in
 `game/assets/audio/SOURCES.md`.
 
-The sounds there now are synthesized by a script (needs numpy):
+### Recorded sounds (CC0)
+
+`fetch_sounds.py` searches Freesound for Creative Commons 0 sounds and turns one into a game sound (trims it,
+makes it mono, crossfades loops, logs its source). It needs a free key, set the same way as the Tripo one, and the
+voice tools' Python:
+
+```powershell
+[Environment]::SetEnvironmentVariable('FREESOUND_API_KEY', (Read-Host 'Freesound API key'), 'User')
+..\tools\venv-voices\Scripts\python.exe tools/assets/fetch_sounds.py search "diesel truck engine loop" --min=4
+..\tools\venv-voices\Scripts\python.exe tools/assets/fetch_sounds.py get 123456 engine_truck --loop --replace
+```
+
+### Voices
+
+Unit responses and the base announcer are spoken by Kokoro, a local synthetic voice (nothing is sent anywhere), and
+run through a radio filter. The lines and voices are in `game/data/voices.json`; the rendered `vo_*.ogg` files are
+committed, so this is only needed to change a line:
+
+```powershell
+python -m venv ..\tools\venv-voices
+..\tools\venv-voices\Scripts\python.exe -m pip install kokoro-onnx soundfile numpy scipy
+# kokoro-v1.0.onnx and voices-v1.0.bin (the kokoro-onnx "model-files-v1.0" release, ~340 MB) go in ..\tools\kokoro-models
+..\tools\venv-voices\Scripts\python.exe tools/assets/make_voices.py          # all, or name roles: combat announcer
+```
+
+### Synthesized placeholders
+
+The other sounds there now are synthesized by a script (needs numpy):
 
 ```powershell
 python tools/assets/synth_sounds.py

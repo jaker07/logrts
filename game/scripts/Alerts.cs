@@ -18,6 +18,8 @@ public sealed class Alerts
     /// <summary>Where the latest alert was, for jumping there.</summary>
     public Vec2? Last { get; private set; }
     public string Text { get; private set; } = "";
+    /// <summary>What the announcer says for the latest alert: a key of the announcer lines in data/voices.json.</summary>
+    public string Voice { get; private set; } = "";
     public long Tick { get; private set; }
     /// <summary>Goes up with each new alert.</summary>
     public int Count { get; private set; }
@@ -32,6 +34,7 @@ public sealed class Alerts
                 Last = e.Pos;
                 string whose = e.Type < 0 ? $"Company {-e.Type % 10}'s" : $"The {_sim.Data.Goods[e.Type].Name.ToLowerInvariant()}";
                 Text = $"{whose} supply line is short of vehicles: not all its convoys are operating";
+                Voice = "supply_short";
                 Tick = _sim.State.Tick;
                 Count++;
                 continue;
@@ -41,6 +44,7 @@ public sealed class Alerts
                 if (!_sim.InSight(e.Pos)) continue;
                 Last = e.Pos;
                 Text = "Bridge destroyed";
+                Voice = "bridge_destroyed";
                 Tick = _sim.State.Tick;
                 Count++;
                 continue;
@@ -61,6 +65,7 @@ public sealed class Alerts
                 : _sim.Stats.Units[e.Type].IsTruck || e.Kind == BattleEventKind.UnitHit && _sim.InConvoyAt(e.Pos) ? "Convoy" : _sim.Data.Units[e.Type].Name;
             Last = e.Pos;
             Text = $"{what} under attack";
+            Voice = e.Kind == BattleEventKind.BuildingHit ? "base_attack" : what == "Convoy" ? "convoy_attack" : "unit_attack";
             Tick = now;
             Count++;
         }

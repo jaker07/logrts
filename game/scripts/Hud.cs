@@ -349,6 +349,8 @@ public partial class Hud : CanvasLayer
         public readonly List<int> Units = new();
         public System.Numerics.Vector2 At;
         public int Last = -1;
+        /// <summary>The announcer line for it (see data/voices.json).</summary>
+        public string Voice = "";
         public Func<Warning, (int Count, bool Severe, string Text)> Look = null!;
     }
 
@@ -361,7 +363,11 @@ public partial class Hud : CanvasLayer
         column.AddChild(row);
         void Add(string name, string icon, Func<Warning, (int, bool, string)> look)
         {
-            var w = new Warning { Look = look };
+            var w = new Warning
+            {
+                Look = look,
+                Voice = name switch { "WarnFuel" => "low_fuel", "WarnAmmo" => "low_ammo", "WarnNetwork" => "out_of_network", "WarnBridge" => "bridge_needs_steel", _ => "" },
+            };
             w.Button = Ui.Glyph(name, icon, 22, () =>
             {
                 _main.Rig.LookAtPoint(new Vector2(w.At.X, w.At.Y));
@@ -438,7 +444,7 @@ public partial class Hud : CanvasLayer
             if (w.Button.TooltipText != text) w.Button.TooltipText = text;
             w.Button.Modulate = severe ? Ui.Alarm : Ui.Warn;
             // Sound when it gets worse, not for what a loaded battle already had.
-            if (w.Last >= 0 && count > w.Last && w.Units.Count > 0) AudioDirector.Current?.Play("ui_alert");
+            if (w.Last >= 0 && count > w.Last && w.Units.Count > 0) AudioDirector.Current?.Alert(w.Voice);
             w.Last = count;
         }
     }
@@ -446,7 +452,7 @@ public partial class Hud : CanvasLayer
     void UpdateAlert()
     {
         var alerts = _main.Alerts;
-        if (alerts.Count > _alerted) AudioDirector.Current?.Play("ui_alert");
+        if (alerts.Count > _alerted) AudioDirector.Current?.Alert(alerts.Voice);
         _alerted = alerts.Count;
         bool fresh = alerts.Count > 0 && (_sim.State.Tick - alerts.Tick) * BattleSim.TickSeconds < 10;
         _alert.Text = fresh ? alerts.Text : "";

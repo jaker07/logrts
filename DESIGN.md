@@ -299,9 +299,9 @@ The scripts for steps 1–3 and 5 are in [tools/assets](tools/assets/README.md).
 
 - **Weapons, explosions, engines:** Recorded royalty-free libraries first (Sonniss GDC bundles, CC0 Freesound), AI generation to fill gaps.
 - **Sound effects (AI):** ElevenLabs Sound Effects (hosted) or local open models.
-- **Voices (unit responses, base announcer):** Original synthetic voices only (no cloning real people), via local TTS (Kokoro, Chatterbox) or a hosted voice designer. A radio filter hides synthesis artifacts.
+- **Voices (unit responses, base announcer):** Original synthetic voices only (no cloning real people), via local TTS (Kokoro, Chatterbox) or a hosted voice designer. A radio filter hides synthesis artifacts. Built: Kokoro, pre-rendered to `vo_*.ogg` by `tools/assets/make_voices.py` from `game/data/voices.json`. Five unit voices by role (combat, logistics, engineer, command, robot) say select, move, attack, work and deny lines; one announcer speaks the alerts. The radio channel is single: a unit line cuts off a unit line, the announcer is never cut off. Not yet: jamming dropouts in the voices, a volume slider for voices.
 - **UI sounds:** Procedurally generated.
-- **Music:** Hosted AI music generator for background tracks.
+- **Music:** Hosted AI music generator for background tracks. Built with CC0 tracks for now: `MusicDirector` layers calm, tense and urgent music (`music_calm`, `music_tense`, `music_urgent` in `sounds.json`, several tracks each) and crossfades by `MusicMood` (`src/LogRts.Sim/MusicMood.cs`), which follows how often the player is hit: hits fade out over 20 s, the mood rises in about 3 s and falls over about 25 s. No contact is calm and 9 dB quieter; a sustained fight is urgent at full level. A layer that has been silent for 20 s switches to another of its tracks. Not yet: music on the strategic map, a music volume setting.
 
 ### 11.4 Strategic layer art (2D)
 

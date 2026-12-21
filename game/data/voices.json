@@ -1,0 +1,83 @@
+// Every spoken line in the game. tools/assets/make_voices.py reads this, speaks each line with a local synthetic
+// voice (Kokoro), runs it through a radio filter and writes assets/audio/vo_<role>_<kind>_<n>.ogg. The game finds the
+// files through SoundBank like any other sound: the id is "vo_<role>_<kind>".
+//
+// A role is a voice for a group of units ("units" are the unit ids that speak with it). The kinds a unit says:
+//   select  when picked      move  when sent somewhere      attack  when ordered to fight
+//   work    when put to work (engineers)                    deny    when an order can't be done
+// A role with no lines for a kind says the "move" lines instead. The announcer's kinds are the alert names the
+// game raises (Alerts.cs, the Hud's warnings and AudioDirector.Watch); an alert with no recording plays the alert
+// tone. "radio" is how much of the radio treatment a voice gets (1 normal, more is rougher); "robot" turns the
+// voice mechanical; "speed" is Kokoro's speaking speed; "volume" is in decibels.
+{
+  "volume": -7,
+  "roles": {
+    "combat": {
+      "voice": "am_michael", "speed": 1.08, "radio": 1.0,
+      "units": ["main_battle_tank", "recon_vehicle", "drone_launcher"],
+      "lines": {
+        "select": ["Ready.", "Standing by.", "Go ahead.", "Awaiting orders.", "Combat ready."],
+        "move": ["Moving out.", "On the move.", "Copy, moving.", "Roger that.", "Rolling."],
+        "attack": ["Engaging.", "Weapons free.", "Contact, engaging.", "Target acquired.", "Opening fire."],
+        "deny": ["Negative.", "Can't do that.", "Unable."]
+      }
+    },
+    "logistics": {
+      "voice": "am_liam", "speed": 1.02, "radio": 1.0,
+      "units": ["cargo_truck", "fuel_tanker", "supply_truck"],
+      "lines": {
+        "select": ["Hauling, ready.", "Loaded up.", "Where to?", "Supplies ready.", "Truck here."],
+        "move": ["On our way.", "Heading out.", "Rolling.", "Delivering.", "Copy, driving."],
+        "deny": ["No can do.", "Can't get there.", "Unable."]
+      }
+    },
+    "engineer": {
+      "voice": "bm_lewis", "speed": 1.04, "radio": 1.1,
+      "units": ["engineering_vehicle"],
+      "lines": {
+        "select": ["Engineers ready.", "What needs building?", "Ready to work.", "Tools are ready.", "Engineering here."],
+        "move": ["Heading over.", "On site shortly.", "Moving up.", "Understood.", "On our way."],
+        "work": ["On it.", "Getting to work.", "We'll fix it.", "Starting now.", "Right away."],
+        "deny": ["Can't be done.", "No way through.", "Unable."]
+      }
+    },
+    "command": {
+      "voice": "bf_emma", "speed": 1.05, "radio": 0.9,
+      "units": ["mobile_command_post"],
+      "lines": {
+        "select": ["Command post, standing by.", "Command here.", "Network is up.", "Send your orders.", "Command ready."],
+        "move": ["Relocating the post.", "Repositioning.", "Moving command.", "Copy that.", "Understood."],
+        "deny": ["Not possible.", "Order rejected.", "Unable."]
+      }
+    },
+    "robot": {
+      "voice": "am_onyx", "speed": 1.0, "radio": 1.3, "robot": true,
+      "units": ["armed_robot"],
+      "lines": {
+        "select": ["Online.", "Unit active.", "Awaiting task.", "Systems nominal.", "Ready."],
+        "move": ["Moving.", "Proceeding.", "Task accepted.", "Route set.", "Acknowledged."],
+        "attack": ["Engaging target.", "Weapons hot.", "Target locked.", "Firing."],
+        "deny": ["Command rejected.", "Unable.", "Cannot comply."]
+      }
+    }
+  },
+  "announcer": {
+    "voice": "am_fenrir", "speed": 1.22, "radio": 0.9, "volume": -3,
+    "lines": {
+      "unit_attack": ["Unit under attack."],
+      "base_attack": ["Base under attack.", "Our base is under attack."],
+      "convoy_attack": ["Convoy under attack."],
+      "bridge_destroyed": ["Bridge destroyed."],
+      "supply_short": ["Supply line short of vehicles."],
+      "low_fuel": ["Low on fuel."],
+      "low_ammo": ["Low on ammunition."],
+      "out_of_network": ["Units out of network."],
+      "bridge_needs_steel": ["Bridge repair needs steel."],
+      "no_power": ["Power failure."],
+      "no_fuel": ["Facility out of fuel."],
+      "deposit_empty": ["Deposit exhausted."],
+      "construction_complete": ["Construction complete."],
+      "unit_ready": ["Unit ready."]
+    }
+  }
+}

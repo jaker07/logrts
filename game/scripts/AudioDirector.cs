@@ -11,7 +11,7 @@ namespace LogRts.Game;
 /// </summary>
 public partial class AudioDirector : Node3D
 {
-    const int UiVoices = 6, WorldVoices = 16, EngineVoices = 3, BuildingVoices = 2;
+    const int UiVoices = 6, WorldVoices = 16, EngineVoices = 3, BuildingVoices = 2, DroneVoices = 4;
 
     public static AudioDirector? Current { get; private set; }
 
@@ -53,7 +53,7 @@ public partial class AudioDirector : Node3D
         foreach (var (id, def) in SoundBank.Defs.Where(d => d.Value.Loop && d.Value.Emitters.Count > 0))
         {
             if (SoundBank.Any(id) is not { } stream) continue;
-            int voices = id.StartsWith("engine_") ? EngineVoices : BuildingVoices;
+            int voices = id == "drone_buzz" ? DroneVoices : id.StartsWith("engine_") ? EngineVoices : BuildingVoices;
             for (int i = 0; i < voices; i++)
             {
                 var player = WorldPlayer();
@@ -109,6 +109,63 @@ public partial class AudioDirector : Node3D
         player.Play();
     }
 
+    // ---- Voices: one radio channel. A unit's line cuts off the unit before it; the announcer is never cut off. ----
+
+    AudioStreamPlayer? _voice;
+    bool _announcing;
+    /// <summary>The sound id of the line spoken last, for tests.</summary>
+    public string LastLine { get; private set; } = "";
+    readonly Queue<string> _announcements = new();
+
+    /// <summary>A unit answers an order or a selection. False when it has no voice or the channel is busy with the announcer.</summary>
+    public bool Say(string unitId, string kind)
+    {
+        if (_announcing || Voices.Line(unitId, kind) is not { } id) return false;
+        return Speak(id, false);
+    }
+
+    /// <summary>The base announcer says an alert. False if there is no recording of it, so the caller can fall back to a tone.</summary>
+    public bool Announce(string key)
+    {
+        string id = Voices.AnnouncerLine(key);
+        if (!SoundBank.Defs.TryGetValue(id, out var def) || SoundBank.Any(id) == null) return false;
+        if (_announcements.Count >= 2 || !Due(id, def)) return true; // heard recently, or enough are waiting
+        if (_voice is { Playing: true } && _announcing) _announcements.Enqueue(id);
+        else Speak(id, true);
+        return true;
+    }
+
+    /// <summary>An alert: spoken if the announcer has a line for it, otherwise the alert tone.</summary>
+    public void Alert(string key)
+    {
+        if (key == "" || !Announce(key)) Play("ui_alert");
+    }
+
+    bool Speak(string id, bool announcer)
+    {
+        if (SoundBank.Any(id) is not { } stream) return false;
+        _voice ??= AddVoice();
+        _voice.Stream = stream;
+        _voice.VolumeDb = SoundBank.Defs[id].Volume;
+        _voice.PitchScale = SoundBank.PitchFor(SoundBank.Defs[id]);
+        _announcing = announcer;
+        LastLine = id;
+        _voice.Play();
+        return true;
+    }
+
+    AudioStreamPlayer AddVoice()
+    {
+        var player = new AudioStreamPlayer();
+        AddChild(player);
+        player.Finished += () =>
+        {
+            _announcing = false;
+            if (_announcements.Count > 0) Speak(_announcements.Dequeue(), true);
+        };
+        return player;
+    }
+
     public void PlayAt(string id, Vector3 at, float pitch = 1)
     {
         if (!SoundBank.Defs.TryGetValue(id, out var def) || at.DistanceTo(_listener.GlobalPosition) > def.Range) return;
@@ -129,6 +186,7 @@ public partial class AudioDirector : Node3D
         // Part of the way up to the camera: zooming out makes the ground quieter without silencing it.
         _listener.GlobalTransform = new Transform3D(new Basis(Vector3.Up, rig.Yaw), rig.Focus + Vector3.Up * (20 + rig.Distance * 0.25f));
         Watch(announce: true);
+        if (_voice != null) _voice.StreamPaused = _main.Paused;
         _sinceAssign += delta;
         if (_sinceAssign > 0.25)
         {
@@ -139,6 +197,8 @@ public partial class AudioDirector : Node3D
         {
             if (loop.Owner == 0) continue;
             if (loop.Id.StartsWith("engine_") && FindUnit(loop.Owner) is { } at) loop.Player.Position = at;
+            else if (loop.Id == "drone_buzz" && _sim.State.Drones.FirstOrDefault(d => d.Id == loop.Owner) is { } drone)
+                loop.Player.Position = UnitsView.Ground(_sim.Map, drone.Pos) + Vector3.Up * 12;
             loop.Player.StreamPaused = _main.Paused;
         }
     }
@@ -155,7 +215,12 @@ public partial class AudioDirector : Node3D
     {
         var emitters = SoundBank.Defs[sound].Emitters;
         var found = new List<(int Id, Vector3 At)>();
-        if (sound.StartsWith("engine_"))
+        if (sound == "drone_buzz")
+        {
+            foreach (var d in _sim.State.Drones)
+                if (d.Owner == Owners.Player || _sim.InSight(d.Pos)) found.Add((d.Id, UnitsView.Ground(_sim.Map, d.Pos) + Vector3.Up * 12));
+        }
+        else if (sound.StartsWith("engine_"))
         {
             for (int i = 0; i < _sim.State.UnitCount; i++)
             {
@@ -204,8 +269,9 @@ public partial class AudioDirector : Node3D
             if (b.Owner == Owners.Player && announce)
             {
                 if (!known) Play("place_building");
-                else if (b.Complete && !was.Complete) Play("construction_complete");
-                else if (b.Status != was.Status && b.Status is BuildingStatus.NoPower or BuildingStatus.NoFuel or BuildingStatus.DepositEmpty) Play("ui_alert");
+                else if (b.Complete && !was.Complete) { Play("construction_complete"); Alert("construction_complete"); }
+                else if (b.Status != was.Status && b.Status is BuildingStatus.NoPower or BuildingStatus.NoFuel or BuildingStatus.DepositEmpty)
+                    Alert(b.Status switch { BuildingStatus.NoPower => "no_power", BuildingStatus.NoFuel => "no_fuel", _ => "deposit_empty" });
             }
             _buildings[b.Id] = (b.Complete, b.Status);
         }
@@ -218,7 +284,7 @@ public partial class AudioDirector : Node3D
             bool known = _modes.TryGetValue(u.Id, out var was);
             if (announce && u.Owner == Owners.Player)
             {
-                if (!known && more) Play("unit_ready");
+                if (!known && more) { Play("unit_ready"); Announce("unit_ready"); }
                 else if (known && was == UnitMode.Docked && u.Mode != UnitMode.Docked) PlayAt("truck_load", UnitsView.Ground(_sim.Map, u.Pos));
             }
             _modes[u.Id] = u.Mode;

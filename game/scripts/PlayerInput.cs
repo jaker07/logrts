@@ -124,7 +124,7 @@ public partial class PlayerInput : Node3D
         Select(0);
         Units.UnionWith(members);
         FollowSelection();
-        Sound("select_unit");
+        Selected();
     }
 
     public void FormCompany(int number)
@@ -193,6 +193,29 @@ public partial class PlayerInput : Node3D
 
     static void Sound(string id) => AudioDirector.Current?.Play(id);
 
+    /// <summary>A vehicle of the selection (or of `from`) answers over the radio, in the voice of its role.</summary>
+    void Say(string kind, IEnumerable<int>? from = null)
+    {
+        var ids = (from ?? Units).Where(id => _sim.UnitIndex(id) >= 0).ToList();
+        if (ids.Count == 0) return;
+        int pick = ids[System.Random.Shared.Next(ids.Count)];
+        AudioDirector.Current?.Say(_sim.Data.Units[_sim.State.Units[_sim.UnitIndex(pick)].Type].Id, kind);
+    }
+
+    void Selected()
+    {
+        Sound("select_unit");
+        Say("select");
+    }
+
+    /// <summary>Like Report, for an order to vehicles: when it can't be done, one of them says so.</summary>
+    bool ReportOrder(string? error)
+    {
+        bool ok = Report(error);
+        if (!ok) Say("deny");
+        return ok;
+    }
+
     /// <summary>Shows an order's error, if any. True when the order went through.</summary>
     bool Report(string? error)
     {
@@ -238,11 +261,11 @@ public partial class PlayerInput : Node3D
             case Tool.AttackMove:
                 if (AttackAt(at, cell)) { }
                 else if (_sim.BridgeAt(cell) is { Health: > 0 } span) Attack(span.Id, _sim.BridgeCenter(span));
-                else if (Report(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Ordered();
+                else if (ReportOrder(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Ordered("attack");
                 if (!shift) SetTool(Tool.None);
                 break;
             case Tool.Strike:
-                if (Report(_sim.LaunchStrike(Units.ToList(), p, Owners.Player))) Sound("move_order");
+                if (ReportOrder(_sim.LaunchStrike(Units.ToList(), p, Owners.Player))) { Sound("move_order"); Say("attack"); }
                 if (!shift) SetTool(Tool.None);
                 break;
             case Tool.Demolish:
@@ -299,7 +322,7 @@ public partial class PlayerInput : Node3D
             _main.Hud.Message(bridge.SeenHealth >= 1 ? "Steel bridge. Attack-move (F) onto it to destroy it"
                 : bridge.SeenDown ? $"Bridge down: {_sim.RepairCost(bridge):0} steel for engineers to repair it (right-click it with one)"
                 : $"Bridge at {bridge.SeenHealth:P0}: {_sim.RepairCost(bridge):0} steel to repair");
-        if (best >= 0) Sound("select_unit");
+        if (best >= 0) Selected();
     }
 
     void SelectBox(Rect2 box, bool add)
@@ -316,7 +339,7 @@ public partial class PlayerInput : Node3D
         // Dragging over the army leaves engineers and tenders at their work; a box with only those in it takes them.
         if (Units.Count == 0) Units.UnionWith(engineers);
         FollowSelection();
-        if (Units.Count > 0) Sound("select_unit");
+        if (Units.Count > 0) Selected();
     }
 
     void RightClick(Vector2 at)
@@ -339,12 +362,13 @@ public partial class PlayerInput : Node3D
             if (assigned == null)
             {
                 Sound("move_order");
+                Say("work", engineers);
                 if (damaged != null && !damaged.Funded) _main.Hud.Message($"Repairing the bridge will take {_sim.RepairCost(damaged):0} steel");
                 movers = movers.Except(engineers).ToList();
                 if (movers.Count == 0) return;
             }
         }
-        if (Report(_sim.MoveUnits(movers, p, Owners.Player))) Ordered();
+        if (ReportOrder(_sim.MoveUnits(movers, p, Owners.Player))) Ordered();
     }
 
     /// <summary>A click on the minimap, if it is an order: a right click to move, or the place for an order being aimed.</summary>
@@ -358,16 +382,17 @@ public partial class PlayerInput : Node3D
             Tool.Strike => _sim.LaunchStrike(Units.ToList(), p, Owners.Player),
             _ => _sim.MoveUnits(Units.ToList(), p, Owners.Player),
         };
-        if (Report(error)) Ordered();
+        if (ReportOrder(error)) Ordered(Tool == Tool.AttackMove ? "attack" : "move");
         SetTool(Tool.None);
         return true;
     }
 
     List<int> Launchers() => Units.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i])).ToList();
 
-    void Ordered()
+    void Ordered(string kind = "move")
     {
         Sound("move_order");
+        Say(kind);
         ReportCutOff();
     }
 
@@ -392,10 +417,10 @@ public partial class PlayerInput : Node3D
         var launchers = Launchers();
         if (launchers.Count > 0)
         {
-            if (Report(_sim.LaunchStrike(launchers, spot, Owners.Player))) Sound("move_order");
+            if (ReportOrder(_sim.LaunchStrike(launchers, spot, Owners.Player))) { Sound("move_order"); Say("attack", launchers); }
             if (launchers.Count == Units.Count) return;
         }
-        if (Report(_sim.Attack(Units.Except(launchers).ToList(), id, Owners.Player))) Ordered();
+        if (ReportOrder(_sim.Attack(Units.Except(launchers).ToList(), id, Owners.Player))) Ordered("attack");
     }
 
     int EnemyAt(Vector2 screen, int cell)

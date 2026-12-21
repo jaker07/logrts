@@ -109,8 +109,10 @@ public sealed class InputTest
         var screen = _main.GetViewport().GetVisibleRect().Size;
         await Drag(new Vector2(screen.X * 0.2f, screen.Y * 0.1f), new Vector2(screen.X * 0.8f, screen.Y * 0.9f));
         Check(_main.Input.Units.Count == 17, $"dragging a box selects the 16 combat units and the command post (got {_main.Input.Units.Count})");
+        Check(AudioDirector.Current?.LastLine.EndsWith("_select") == true, $"one of them answers the selection over the radio ('{AudioDirector.Current?.LastLine}')");
         await Click(OnScreen(hq.Center + new System.Numerics.Vector2(-110, 60)), MouseButton.Right);
         Check(Units(UnitMode.Moving) >= 12, $"right-click sends them off ({Units(UnitMode.Moving)} moving)");
+        Check(AudioDirector.Current?.LastLine.EndsWith("_move") == true, $"and one acknowledges the order ('{AudioDirector.Current?.LastLine}')");
         await Press(Key.X);
         Check(Units(UnitMode.Moving) == 0, "X stops them");
 
@@ -531,6 +533,13 @@ public sealed class InputTest
         await Press(Key.Space);
 
         if (Looking)
+        // The score: calm before any contact, urgent once the player is hit again and again.
+        var music = MusicDirector.Current;
+        Check(music != null && music.Weights[0] > 0.99f, $"before any contact only the calm music plays ({string.Join(", ", music?.Weights ?? Array.Empty<float>())})");
+        var hit = new List<BattleEvent> { new(BattleEventKind.UnitHit, 0, Owners.Player, default) };
+        for (int s = 0; s < 40; s++) { for (int k = 0; k < 6; k++) _main.Mood.Take(hit); _main.Mood.Advance(1); }
+        await Frames(3);
+        Check(music != null && music.Weights[0] < 0.01f && music.Weights[2] > 0.5f, $"under sustained attack the urgent music takes over ({string.Join(", ", music?.Weights ?? Array.Empty<float>())})");
         {
             // Picture the thick of it: once the enemy has taken a few losses' worth of damage.
             float EnemyHealth() => Enumerable.Range(0, Sim.State.UnitCount).Where(i => Sim.State.Units[i].Owner == Owners.Enemy).Sum(i => Sim.State.Units[i].Health);
@@ -559,6 +568,7 @@ public sealed class InputTest
         await EndBattle();
     }
 
+        Check(AudioDirector.Current?.LastLine.EndsWith("_attack") == true, $"and one of them answers it ('{AudioDirector.Current?.LastLine}')");
     /// <summary>An enemy road and depot, only to be photographed: before and after a scout has passed.</summary>
     async Task HiddenRoad()
     {

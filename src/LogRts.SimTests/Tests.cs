@@ -43,6 +43,27 @@ public static partial class Tests
             Check(shown.Contains(def.Category), $"{def.Id} has no category the build menu shows ('{def.Category}')");
     }
 
+    public static void MusicMoodStaysCalmWithoutContactAndRisesWithAttacks()
+    {
+        var mood = new MusicMood();
+        var hit = new List<BattleEvent> { new(BattleEventKind.UnitHit, 0, Owners.Player, default) };
+        var foe = new List<BattleEvent> { new(BattleEventKind.UnitHit, 0, Owners.Enemy, default), new(BattleEventKind.UnitDestroyed, 0, Owners.Enemy, default) };
+        // Quiet start, and the player hitting the enemy is not an attack on the player.
+        for (int s = 0; s < 120; s++) { mood.Take(s % 10 == 0 ? foe : new List<BattleEvent>()); mood.Advance(1); }
+        Check(mood.Level < 0.01, $"no contact stays calm ({mood.Level:0.000})");
+        // A stray hit now and then is a little tense, not urgent.
+        for (int s = 0; s < 60; s++) { if (s % 15 == 0) mood.Take(hit); mood.Advance(1); }
+        Check(mood.Level is > 0.01 and < 0.2, $"stray hits are only a little tense ({mood.Level:0.000})");
+        // A sustained fight is urgent.
+        for (int s = 0; s < 40; s++) { for (int k = 0; k < 6; k++) mood.Take(hit); mood.Advance(1); }
+        Check(mood.Level > 0.7, $"a sustained fight is urgent ({mood.Level:0.000})");
+        // It falls back slowly: still tense soon after, calm again after a few minutes.
+        for (int s = 0; s < 20; s++) mood.Advance(1);
+        Check(mood.Level > 0.4, $"it does not drop the moment the shooting stops ({mood.Level:0.000})");
+        for (int s = 0; s < 240; s++) mood.Advance(1);
+        Check(mood.Level < 0.1, $"it settles when the quiet lasts ({mood.Level:0.000})");
+    }
+
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
     static void Near(float actual, float expected, float tolerance, string what) =>
         Check(MathF.Abs(actual - expected) <= tolerance, $"{what}: expected {expected}, got {actual}");

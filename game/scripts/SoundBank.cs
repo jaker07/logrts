@@ -26,8 +26,14 @@ public static class SoundBank
     static readonly Dictionary<string, AudioStream[]> Streams = new();
     static readonly Random Pick = new();
 
-    public static IReadOnlyDictionary<string, SoundDef> Defs =>
-        _defs ??= JsonSerializer.Deserialize<Dictionary<string, SoundDef>>(FileAccess.GetFileAsString("res://data/sounds.json"), Json)!;
+    public static IReadOnlyDictionary<string, SoundDef> Defs => _defs ??= Load();
+
+    static Dictionary<string, SoundDef> Load()
+    {
+        var defs = JsonSerializer.Deserialize<Dictionary<string, SoundDef>>(FileAccess.GetFileAsString("res://data/sounds.json"), Json)!;
+        foreach (var (id, def) in Voices.Defs()) defs[id] = def;
+        return defs;
+    }
 
     public static AudioStream[] Files(string id)
     {
