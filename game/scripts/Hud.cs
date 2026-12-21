@@ -122,6 +122,7 @@ public partial class Hud : CanvasLayer
         BuildDemolishDialog(root);
         BuildMenu(root);
         BuildSoundWindow(root);
+        BuildLevelWindow(root);
     }
 
     void BuildTopBar(Control root)
@@ -310,7 +311,9 @@ public partial class Hud : CanvasLayer
         Item("Load (F9)", () => _main.Load());
         Item("New sandbox, same map", () => _main.StartSetup("sandbox"));
         Item("New sandbox, random map", () => _main.StartSetup("sandbox", (int)(Time.GetUnixTimeFromSystem() % 100000)));
-        Item("Base against base", () => _main.StartSetup("base_vs_base"));
+        var level = Ui.Button("Base against base", () => { _menu.Visible = false; OpenLevels(); }, "Fight an enemy base. You choose how strong the enemy is.");
+        level.Name = "MenuBaseAgainstBase";
+        column.AddChild(level);
         Item("Buildup operation (outposts and raids)", () => _main.StartSetup("operation"));
         Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));

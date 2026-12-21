@@ -48,7 +48,7 @@ public sealed class DefendHandler : IOperationHandler
 
     List<Threat> Threats(List<Vector2> assets)
     {
-        var armed = _view.Contacts.Where(c => _squads.Armed(c.Type) && (c.Live || _view.SecondsSince(c.SeenAt) < Rules.ForgetSeconds)
+        var armed = _view.Reacted.Where(c => _squads.Armed(c.Type) && (c.Live || _view.SecondsSince(c.SeenAt) < Rules.ForgetSeconds)
             && assets.Exists(a => Vector2.Distance(a, c.Pos) <= Rules.Reach)).OrderBy(c => c.Id).ToList();
         var threats = new List<Threat>();
         while (armed.Count > 0)

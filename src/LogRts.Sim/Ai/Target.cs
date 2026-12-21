@@ -33,7 +33,7 @@ public sealed class Targets
     public float Defense(Vector2 at, bool headquarters, out bool looked)
     {
         looked = Looked(at);
-        float seen = _strength.Of(_view.Contacts.Where(c => _squads.Armed(c.Type) && Vector2.Distance(c.Pos, at) <= Rules.DefenseReach));
+        float seen = _strength.Of(_view.Reacted.Where(c => _squads.Armed(c.Type) && Vector2.Distance(c.Pos, at) <= Rules.DefenseReach));
         if (headquarters) seen = MathF.Max(seen, Rules.HomeGuard);
         return looked ? seen : seen * (1 + Rules.Unseen);
     }
@@ -46,7 +46,7 @@ public sealed class Targets
     public List<Target> All(Vector2 from)
     {
         var targets = new List<Target>();
-        foreach (var b in _view.EnemyBuildings)
+        foreach (var b in _view.ReactedBuildings)
         {
             var def = _view.Data.Buildings[b.Type];
             if (!def.Buildable && def.Id != "headquarters") continue;
@@ -66,5 +66,5 @@ public sealed class Targets
     }
 
     /// <summary>The armed enemies it knows of near a place, for the damage it will take to get through them.</summary>
-    public IEnumerable<Contact> Defenders(Vector2 at) => _view.Contacts.Where(c => _squads.Armed(c.Type) && _strength.Of(c) > 0 && Vector2.Distance(c.Pos, at) <= Rules.DefenseReach);
+    public IEnumerable<Contact> Defenders(Vector2 at) => _view.Reacted.Where(c => _squads.Armed(c.Type) && _strength.Of(c) > 0 && Vector2.Distance(c.Pos, at) <= Rules.DefenseReach);
 }

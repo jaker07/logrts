@@ -179,6 +179,35 @@ public sealed class InputTest
 
         await ModesAndMinimap();
         await OpponentView();
+        await Levels();
+    }
+
+    /// <summary>Base against base asks how strong the enemy is; the choice starts that battle, and Play again keeps it.</summary>
+    async Task Levels()
+    {
+        await Start("sandbox");
+        _main.Hud.ToggleMenu();
+        await ClickNamed("MenuBaseAgainstBase");
+        Check(_main.Hud.LevelsOpen && Named("LevelEasy") != null && Named("LevelNormal") != null && Named("LevelHard") != null, "Base against base offers Easy, Normal and Hard");
+        Check(Named("LevelExact") == null, "the level for tests isn't offered");
+        await Snap("levels");
+        await Press(Key.Escape);
+        Check(!_main.Hud.LevelsOpen && Sim.State.Setup.Id == "sandbox", "Esc closes the window and starts nothing");
+        await ClickNamed("MenuBaseAgainstBase");
+        await ClickNamed("LevelHard");
+        await Frames(10);
+        var enemy = Sim.State.Commanders.Single(c => c.Owner == Owners.Enemy);
+        Check(!_main.Hud.LevelsOpen && Sim.State.Setup.Id == "base_vs_base" && enemy.Difficulty == "hard", $"choosing Hard starts base against base at Hard ({Sim.State.Setup.Id}, {enemy.Difficulty})");
+        // The result tells what the enemy did, and at what level.
+        Sim.Commanders[0].Log.Moment("Attacked your depot; withdrew with 3 of 9 vehicles");
+        _main.ResultFolder = "user://test_results";
+        Sim.Withdraw();
+        await Frames(5);
+        Check(_main.Hud.ResultShown && _main.Hud.FindChild("EnemyAccount", true, false) is ScrollContainer, "the result lists what the enemy did");
+        await Snap("result_enemy");
+        await ClickNamed("ResultAgain");
+        await Frames(10);
+        Check(!_main.Hud.ResultShown && Sim.State.Commanders.Single(c => c.Owner == Owners.Enemy).Difficulty == "hard", "Play again keeps the level");
     }
 
     /// <summary>F4, the look into the opponent's commander. Takes a battle that has one.</summary>

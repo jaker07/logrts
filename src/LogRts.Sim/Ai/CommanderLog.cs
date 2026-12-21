@@ -17,6 +17,15 @@ public sealed class CommanderLog
 
     public void Write(string text, Vector2? at = null) => Add(text, at, false);
 
+    /// <summary>A main move, for the result screen's account of what the enemy did (task 6.4). In plain words, as the
+    /// side it is fighting would tell it: "your depot". Only the first few and the latest are kept.</summary>
+    public void Moment(string text)
+    {
+        var rules = _view.Rules.Timeline;
+        _state.Timeline.Add(new Moment { Tick = _view.Tick, Text = text });
+        while (_state.Timeline.Count > rules.Most) _state.Timeline.RemoveAt(rules.KeepFirst);
+    }
+
     /// <summary>For what would be said again at every turn: one line, with a count.</summary>
     public void Again(string text, Vector2? at = null) => Repeat(text, at, false);
 

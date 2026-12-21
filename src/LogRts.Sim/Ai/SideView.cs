@@ -15,6 +15,8 @@ public sealed class SideView
     readonly List<ConvoyRoute> _routes = new();
     readonly List<Contact> _contacts = new();
     readonly List<BuildingContact> _enemyBuildings = new();
+    readonly List<Contact> _reacted = new();
+    readonly List<BuildingContact> _reactedBuildings = new();
 
     public SideView(BattleSim sim, int owner)
     {
@@ -86,6 +88,14 @@ public sealed class SideView
     public IReadOnlyList<Contact> Contacts => _contacts;
     /// <summary>Enemy buildings as last seen.</summary>
     public IReadOnlyList<BuildingContact> EnemyBuildings => _enemyBuildings;
+    /// <summary>What the strategist and the operations act on: those of <see cref="Contacts"/> and
+    /// <see cref="EnemyBuildings"/> that it has had time to react to, which on a level with a delay leaves out what it
+    /// has only just seen. The parts that look after the vehicles themselves read the whole lists.</summary>
+    public IReadOnlyList<Contact> Reacted => _reacted;
+    public IReadOnlyList<BuildingContact> ReactedBuildings => _reactedBuildings;
+    internal Reaction? Reaction { get; set; }
+    /// <summary>From this minute it plays for the end: the headquarters is the goal and little is kept at home.</summary>
+    public bool Pushing => Seconds >= Rules.Pacing.PushMinute * 60;
     public bool Explored(int cell) => _sim.CellExplored(cell, Owner);
     public bool InSight(int cell) => _sim.CellInSight(cell, Owner);
 
@@ -180,5 +190,9 @@ public sealed class SideView
         foreach (var g in memory.Ghosts) _contacts.Add(new Contact(g.Id, g.Type, g.Pos, g.Health, g.SeenAt, g.SeenAt == memory.LookedAt));
         _enemyBuildings.Clear();
         foreach (var b in memory.Memories) _enemyBuildings.Add(new BuildingContact(b.Id, b.Type, b.Center, b.Health, b.Complete, b.SeenAt == memory.LookedAt));
+        _reacted.Clear();
+        _reactedBuildings.Clear();
+        if (Reaction == null) { _reacted.AddRange(_contacts); _reactedBuildings.AddRange(_enemyBuildings); }
+        else Reaction.Apply(_contacts, _enemyBuildings, _reacted, _reactedBuildings);
     }
 }

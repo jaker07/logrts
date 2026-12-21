@@ -18,7 +18,11 @@ public sealed class AiRules
     public StrategistRules Strategist { get; set; } = new();
     public AssaultRules Assaults { get; set; } = new();
     public DangerRules Danger { get; set; } = new();
-    /// <summary>"easy", "normal" and "hard".</summary>
+    public JudgmentRules Judgment { get; set; } = new();
+    public FeintRules Feints { get; set; } = new();
+    public PacingRules Pacing { get; set; } = new();
+    public TimelineRules Timeline { get; set; } = new();
+    /// <summary>"easy", "normal" and "hard", and any a test names.</summary>
     public Dictionary<string, DifficultyDef> Difficulties { get; set; } = new();
     public Dictionary<string, OpeningDef> Openings { get; set; } = new();
 
@@ -400,7 +404,60 @@ public sealed class AiRules
         public float RaidPerPoint { get; set; } = 0.2f;
     }
 
-    /// <summary>How well it plays (AI_OPPONENT.md, section 12). Read from milestone 4 on.</summary>
+    /// <summary>How it misjudges what it sees (section 12): one error for each group of enemies, kept for a while.</summary>
+    public sealed class JudgmentRules
+    {
+        public float KeepSeconds { get; set; } = 120;
+        /// <summary>Enemies this close to each other are one group, and share an error.</summary>
+        public float GroupMeters { get; set; } = 200;
+    }
+
+    /// <summary>A feint (sections 9 and 12): a few fast vehicles that go down another way ahead of an assault and are seen.</summary>
+    public sealed class FeintRules
+    {
+        public string Unit { get; set; } = "recon_vehicle";
+        /// <summary>The company number the borrowed vehicles are put in.</summary>
+        public int Company { get; set; } = 7;
+        public int Fewest { get; set; } = 2;
+        public int Most { get; set; } = 4;
+        /// <summary>It goes this long before the assault does: the assault waits for that, and never for longer.</summary>
+        public float[] LeadSeconds { get; set; } = { 60, 90 };
+        /// <summary>It goes this near the enemy's nearest building it knows of, where it is sure to be seen.</summary>
+        public float EdgeMeters { get; set; } = 220;
+        /// <summary>The way it takes keeps at least this far from the assault's on average.</summary>
+        public float Different { get; set; } = 150;
+        public float StaySeconds { get; set; } = 45;
+        public float WaypointMeters { get; set; } = 250;
+        public float Reached { get; set; } = 70;
+        public float ApproachSeconds { get; set; } = 420;
+        public float HomeSeconds { get; set; } = 120;
+        /// <summary>It leaves when this share of what it set out with is left, or enemies this near are at least twice as strong.</summary>
+        public float LeaveBelow { get; set; } = 0.5f;
+        public float ThreatMeters { get; set; } = 250;
+    }
+
+    /// <summary>The long game (section 11, pacing).</summary>
+    public sealed class PacingRules
+    {
+        /// <summary>From this minute: the gap between assaults shrinks to this share, the home guard to the plan below, and the goal is the headquarters.</summary>
+        public float PushMinute { get; set; } = 60;
+        public float GapShare { get; set; } = 0.5f;
+        public Dictionary<string, int> Guard { get; set; } = new();
+        /// <summary>After one of its assaults is beaten off, no raid for this long.</summary>
+        public float NoRaidSeconds { get; set; } = 60;
+    }
+
+    /// <summary>The enemy's main moves, kept for the result screen (task 6.4).</summary>
+    public sealed class TimelineRules
+    {
+        /// <summary>The result shows at most this many: the first few and the latest.</summary>
+        public int Most { get; set; } = 12;
+        public int KeepFirst { get; set; } = 2;
+        /// <summary>Heavy losses are noted at most this often.</summary>
+        public float LossGapMinutes { get; set; } = 10;
+    }
+
+    /// <summary>How well it plays (AI_OPPONENT.md, section 12).</summary>
     public sealed class DifficultyDef
     {
         /// <summary>Shortest and longest delay before it reacts to something new.</summary>
@@ -416,6 +473,9 @@ public sealed class AiRules
         public float FeintShare { get; set; }
         /// <summary>Extra starting goods and supply from home, as a share.</summary>
         public float GoodsBonus { get; set; }
+        /// <summary>What the menu says of the level. A level with "menu": false isn't offered there.</summary>
+        public string Blurb { get; set; } = "";
+        public bool Menu { get; set; } = true;
     }
 
     public sealed class OpeningDef
@@ -470,11 +530,20 @@ public sealed class AiRules
         foreach (string id in Strategist.NeededGoods) data.Good(id);
         Need(Assaults.Odds > 1 && Assaults.PullBack is > 0 and < 1 && Assaults.WaypointMeters > Assaults.Reached, "assaults need odds above 1, pullBack under 1 and waypoints farther apart than reached");
         Need(Danger.Square > 0 && Danger.HalfLifeSeconds > 0, "the danger map needs squares and a half-life");
+        Need(Judgment.KeepSeconds > 0 && Judgment.GroupMeters > 0, "judgment needs keepSeconds and groupMeters above zero");
+        data.Unit(Feints.Unit);
+        Need(Feints.Fewest >= 1 && Feints.Most >= Feints.Fewest && Feints.Company is >= 1 and <= 10 && !Forces.Groups.Exists(g => g.Company == Feints.Company), "feints need a company number that no group has, and fewest at most most");
+        Need(Feints.LeadSeconds.Length == 2 && Feints.LeadSeconds[0] <= Feints.LeadSeconds[1] && Feints.LeadSeconds[1] <= 90, "feints need leadSeconds [shortest, longest], at most 90");
+        foreach (string id in Pacing.Guard.Keys) data.Unit(id);
+        Need(Pacing.GapShare > 0 && Pacing.Guard.Count > 0, "pacing needs a gapShare above zero and a guard plan");
+        Need(Timeline.Most > Timeline.KeepFirst && Timeline.KeepFirst >= 0, "the timeline keeps fewer first moves than it shows");
         foreach (string level in new[] { "easy", "normal", "hard" })
         {
             Need(Difficulties.TryGetValue(level, out var d), $"no difficulty '{level}'");
             Need(d!.ReactSeconds.Length == 2 && d.ReactSeconds[0] <= d.ReactSeconds[1], $"difficulty '{level}' needs reactSeconds [shortest, longest]");
         }
+        foreach (var (level, d) in Difficulties)
+            Need(d.StrengthError is >= 0 and < 1 && d.FeintShare is >= 0 and <= 1 && d.GoodsBonus >= 0 && d.Operations >= 1, $"difficulty '{level}' has a figure out of range");
         Need(Openings.Values.Any(o => o.Weight > 0), "no opening can be drawn");
         foreach (var (name, opening) in Openings)
         {

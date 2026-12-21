@@ -157,6 +157,12 @@ public partial class PlayerInput : Node3D
             else if (key.Keycode is Key.Enter or Key.KpEnter) _main.Hud.ConfirmDemolish();
             return;
         }
+        // The window that asks for the enemy's level takes Esc and nothing else.
+        if (_main.Hud.LevelsOpen)
+        {
+            if (key.Keycode == Key.Escape) _main.Hud.CancelLevels();
+            return;
+        }
         // The sound window takes Esc and nothing else.
         if (_main.Hud.SoundOpen)
         {

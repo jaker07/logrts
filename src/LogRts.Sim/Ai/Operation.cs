@@ -58,4 +58,15 @@ public sealed class Operation
     public long LookAsked { get; set; }
     /// <summary>Why it isn't ready to set out yet, for the log and the debug view.</summary>
     public string Waiting { get; set; } = "";
+    /// <summary>What it is after, in a few words: "their depot".</summary>
+    public string What { get; set; } = "";
+    /// <summary>How many set out, for the account of how it went.</summary>
+    public int SetOut { get; set; }
+
+    // Feints
+    /// <summary>For an assault, the feint that goes ahead of it; for a feint, the assault it is for. 0 for neither.</summary>
+    public int Partner { get; set; }
+    /// <summary>For a feint, how long before the assault it goes; and for an assault, where its feint went, once it has.</summary>
+    public float Lead { get; set; }
+    public string Feinted { get; set; } = "";
 }

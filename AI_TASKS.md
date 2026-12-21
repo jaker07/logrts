@@ -42,16 +42,22 @@ Tick a task when its tests pass and the user has seen the result.
 
 Milestone 4 is not closed: `duel --check=4` is at 5 of 8 battles with trucks lost on both sides (needs 6), after one round
 of fixes by Opus. Its first playtest is still to do.
-- [ ] 5.1 Strategist
-- [ ] 5.2 Assault planner
-- [ ] 5.3 Staging and supply
-- [ ] 5.4 Withdrawal, follow-up and the danger map
+- [x] 5.1 Strategist
+- [x] 5.2 Assault planner
+- [x] 5.3 Staging and supply
+- [x] 5.4 Withdrawal, follow-up and the danger map
 
 Milestone 5 is built and its twelve tests pass, but `duel --check=5` isn't met: the first assault left between minutes
 18 and 28 in 4 of 8 battles (best round 5), a headquarters fell by minute 120 in 2 of 8 (best round 4); both need 6.
 Stopped after four rounds of fixes to ask the user. What holds it back, from the logs: fuel-starved economies, forward
 depots that can't be paid for or stocked, and both sides calling assaults home to meet the other's. `--check=3` holds;
-`--check=4` reached 6 of 8. Not yet playtested.
+`--check=4` reached 6 of 8. The user chose to commit and playtest instead of tuning further; first playtest on
+2026-12-21 went very well (see Playtest notes), so the tasks are ticked while the duel check stays open.
+Milestone 6 is built and tested but not ticked: the user hasn't played it yet (6.1 to 6.4 tick after a playtest at each
+level, as for milestone 5). Its tests pass and so do all in-game sections. `duel --a=hard --b=easy --check=6` is not met:
+A won 1 to 2 of 8 and 7 to 8 battles ran to the 90 minutes (needs A winning 7 and 4 lasting 55 to 95). The same
+duels at level `exact` give `--check=5` 4 and 2 of 8, as in milestone 5, so the holdup is the assault machinery, not the
+levels: see 6.5. 6.6 waits for the user's word.
 - [ ] 6.1 Feints
 - [ ] 6.2 Difficulty
 - [ ] 6.3 Pacing
@@ -750,6 +756,20 @@ vehicles.
 at a time, and keep a table of changes and results in the report. Stop when `--check=6` passes or after ten rounds.
 Bring problems that figures can't fix to the user.
 
+**Rounds so far** (`-- duel --seeds=1-8 --minutes=90 --a=hard --b=easy --check=6`; A wins / battles of 55 to 95 minutes):
+
+| Round | Change | Result |
+|---|---|---|
+| 0 | none | 2 / 2 of 8 (A won seeds 2 and 4; six ran to 90 minutes) |
+| 1 | `assaults.depotBeginSeconds` 90 to 240 | 1 / 1 of 8 (the forward depot still wasn't begun in 7 attempts) |
+| 2 | `planner.safeMeters` 200 to 120 | 0 / 0 of 8 |
+
+Both changes were taken out again. Figures can't fix what the logs show, which is the same as in milestone 5: of the
+assaults that Hard began, 7 gave up because "the forward depot couldn't be begun" (the planner finds "no place for a
+forward depot" 70 to 100 times first), 7 because the base would be left with 0 fuel and 0 ammunition after filling
+everyone, and 7 were called home to meet the enemy's raids. Those are placement and supply rules in `BasePlanner`,
+`Staging` and `AssaultHandler`, not figures. Stopped after two rounds to ask the user.
+
 **Then** a playtest at each level. The user's impressions count for more than the table.
 
 ## 6.6 Removing the old raids
@@ -776,3 +796,7 @@ Bring problems that figures can't fix to the user.
 # Playtest notes
 
 Written down after milestones 3, 4, 5 and 6: date, map, level, length, what felt good, what looked stupid.
+
+- **2026-12-21, milestone 5, `base_vs_base`:** the user called it very good. One earlier attempt was cut short by
+  a player supply truck stuck on a rail-entry route for a good that never arrives there (iron); fixed in d417884.
+  No other details recorded.

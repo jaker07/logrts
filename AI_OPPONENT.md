@@ -1,6 +1,6 @@
 # AI Opponent (real-time battles)
 
-Status: **Milestones 1 to 4 built; milestone 5 built, its duel check not yet met.** The enemy knows only what it
+Status: **Milestones 1 to 4 built; milestones 5 and 6 built, their duel checks not yet met.** The enemy knows only what it
 has seen. It builds and runs an economy, scouts, defends, raids convoys, and plans supplied assaults that withdraw
 when losing. [AI_TASKS.md](AI_TASKS.md) says what is still open. This document says what the opponent does and how its code is put
 together. [AI_TASKS.md](AI_TASKS.md) splits the work into tasks. The turn-based strategic AI is not
@@ -420,6 +420,27 @@ home guard shrinks to two vehicles, and the goal is always the headquarters.
 - On the last leg, a defense that has grown too strong is weighed at the look-out (wait, turn elsewhere, or call off)
   unless the force is already under fire.
 - Ammunition shares for following up and pulling back are weighted by each vehicle's strength.
+
+**As built (milestone 6).** Where the code differs from sections 9 to 12:
+- **Reaction delay** filters what the strategist and the operations read: `SideView.Reacted` and `ReactedBuildings` hold
+  the contacts and buildings whose delay has passed. A delay is drawn once for each id the first time it is seen and kept
+  in `CommanderState.Noticed`. Scouts, expansion, the base planner and the vehicles themselves still use the immediate
+  lists, so a vehicle shoots back at once. A lost building isn't a separate trigger: rebuilding already waits longer than
+  any delay, and the loss is noticed through the enemy that caused it.
+- **Strength error** is drawn once for each group of enemies within 200 m and kept for two minutes
+  (`CommanderState.Judgments`). The level `exact` (no delay, no error, no feints) is for tests only and isn't offered in
+  the menu; the tests of single rules play at it, and the tests of the levels use the others.
+- **Hard's goods** apply to each side's starting goods and to each supply line from home, by its commander's level.
+- **Feints** (`FeintHandler`) take two to four recon vehicles from an idle raider group into company 7, send them down
+  the map's route that lies farthest from the assault's, and stop at the edge of what it knows of the enemy's ground.
+  The assault waits for its feint to have been out for the lead (60–90 s) and no longer. A feint takes one of the
+  operations places, so on Normal (two) it only happens when no raid is running.
+- **Pacing:** from minute 60 only the headquarters is a goal, the gap between assaults is halved (`gapShare`), the
+  home guard keeps two tanks and the rest join the main force, and no raid starts within 60 s of a failed assault.
+- **Timeline:** `CommanderState.Timeline` keeps at most 12 main moves in plain words (the first two and the latest),
+  written by the quartermaster (base done), the raid handler (first raid), the assault handler (each assault's
+  outcome, with its feint) and the strategist (big losses, at most one in ten minutes). `BattleResult` carries it with the
+  level and the number of rescues, and the result screen lists it.
 
 ## 12. Difficulty
 

@@ -24,9 +24,10 @@ public sealed class Commander
         State = state;
         _first = index * TicksEach;
         View = new SideView(sim, state.Owner);
+        View.Reaction = new Reaction(state, View);
         Log = new CommanderLog(state, View);
         Orders = new Orders(sim, state, Log);
-        Strength = new Strength(View);
+        Strength = new Strength(View, state);
         var sites = new BasePlanner(View, () => Map, Log);
         Quartermaster = new Quartermaster(state, View, Orders, Log, sites);
         Danger = new DangerMap(state, View);
@@ -38,16 +39,17 @@ public sealed class Commander
         Scouts = new Scouts(state, View, Orders, Log, squads, () => Map, Operations, Danger);
         Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts);
         Defense = new DefendHandler(state, View, Orders, Log, squads, Strength, Logistics, Operations);
-        Raids = new RaidHandler(state, View, Orders, squads, Strength, Scouts, () => Map, Operations, Danger);
+        Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger);
         Targets = new Targets(state, View, Strength, squads);
         Staging = new Staging(state, View, Orders, squads, Quartermaster, () => Map);
-        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, () => Map, Operations);
-        Strategist = new Strategist(state, View, Log, squads, Strength, Raids, Assaults, Quartermaster, Operations);
-        // 6.1 adds its handler too.
+        Feints = new FeintHandler(state, View, Orders, Log, squads, Strength, () => Map, Operations);
+        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, Feints, () => Map, Operations);
+        Strategist = new Strategist(state, View, Log, squads, Strength, Raids, Assaults, Feints, Quartermaster, Operations);
         Operations.Add(Scouts);
         Operations.Add(Defense);
         Operations.Add(Raids);
         Operations.Add(Assaults);
+        Operations.Add(Feints);
     }
 
     // For the debug view, the tests and the parts that later milestones add.
@@ -69,6 +71,7 @@ public sealed class Commander
     public Targets Targets { get; }
     public Staging Staging { get; }
     public AssaultHandler Assaults { get; }
+    public FeintHandler Feints { get; }
     public Strategist Strategist { get; }
     /// <summary>Worked out the first time it is wanted.</summary>
     public MapAnalysis Map => _map ??= new MapAnalysis(View);

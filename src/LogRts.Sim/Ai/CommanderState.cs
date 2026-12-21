@@ -80,6 +80,15 @@ public sealed class CommanderState
     public long AssaultAt { get; set; }
     public long NextAssaultAt { get; set; }
 
+    // Reaction: what it has noticed, and when it will have had time to react to it; and the errors it makes in
+    // judging enemy groups (section 12)
+    public List<Noticed> Noticed { get; set; } = new();
+    public List<Judgment> Judgments { get; set; } = new();
+
+    // The result screen's account of what it did, oldest first; and when heavy losses were last put in it
+    public List<Moment> Timeline { get; set; } = new();
+    public long LossNotedAt { get; set; }
+
     /// <summary>The state a commander begins a battle with.</summary>
     public static CommanderState New(CommanderSpec spec, GameData data, int mapSeed)
     {

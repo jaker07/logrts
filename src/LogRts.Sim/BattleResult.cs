@@ -24,6 +24,12 @@ public sealed class BattleResult
     public List<BuiltResult> BuildingsBuilt { get; set; } = new();
     public Dictionary<string, int> BuildingsLost { get; set; } = new();
     public int RoadCellsBuilt { get; set; }
+    /// <summary>The level the enemy commander played at; empty when there was none.</summary>
+    public string Difficulty { get; set; } = "";
+    /// <summary>The enemy commander's main moves in order (at most a dozen), for the result screen.</summary>
+    public List<TimelineEntry> EnemyTimeline { get; set; } = new();
+    /// <summary>Times the enemy commander gave its side goods to get out of a hole.</summary>
+    public int EnemyRescues { get; set; }
 
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -35,6 +41,12 @@ public sealed class SurvivorResult
     public string Unit { get; set; } = "";
     /// <summary>Share of full health; below 1 costs goods to repair.</summary>
     public float Health { get; set; }
+}
+
+public sealed class TimelineEntry
+{
+    public int Seconds { get; set; }
+    public string Text { get; set; } = "";
 }
 
 public sealed class BuiltResult
@@ -97,6 +109,12 @@ public sealed partial class BattleSim
             if (State.EnemyUnitsLost[t] > 0) result.EnemyUnitsDestroyed[Data.Units[t].Id] = State.EnemyUnitsLost[t];
         }
         foreach (var group in State.BuildingsLost.GroupBy(t => t)) result.BuildingsLost[Data.Buildings[group.Key].Id] = group.Count();
+        if (State.Commanders.Find(c => c.Owner == Owners.Enemy) is { } enemy)
+        {
+            result.Difficulty = enemy.Difficulty;
+            result.EnemyTimeline = enemy.Timeline.Select(m => new TimelineEntry { Seconds = (int)(m.Tick * TickSeconds), Text = m.Text }).ToList();
+            result.EnemyRescues = enemy.Rescues.Select(r => r.Tick).Distinct().Count();
+        }
         return result;
     }
 }

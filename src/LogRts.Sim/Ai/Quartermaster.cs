@@ -111,6 +111,7 @@ public sealed class Quartermaster
         if (!opening || _state.Wants.Exists(w => w.Opening)) return;
         _state.OpeningDoneAt = _view.Tick;
         _log.Write($"The opening '{_state.Opening}' is done");
+        _log.Moment("Finished building its base");
     }
 
     /// <summary>It has it, or has it under way.</summary>

@@ -91,12 +91,12 @@ public sealed partial class BattleSim
 
         // The player's headquarters is put up first: it is the first hub.
         AddStarting("headquarters", map.StartX, map.StartZ, null);
-        state.Buildings[^1].Stock = data.Amounts(setup.StartingGoods);
+        state.Buildings[^1].Stock = StartingGoods(data, setup, Owners.Player);
         state.EnemyHeadquarters = setup.EqualSides && setup.Region.Layout == "even";
         if (state.EnemyHeadquarters)
         {
             AddStarting("headquarters", map.EnemyX, map.EnemyZ, null, Owners.Enemy);
-            state.Buildings[^1].Stock = data.Amounts(setup.StartingGoods);
+            state.Buildings[^1].Stock = StartingGoods(data, setup, Owners.Enemy);
         }
         foreach (var e in map.EntryPoints) AddStarting("entry_point", e.X, e.Z, e.Id, e.Owner);
 
@@ -163,6 +163,19 @@ public sealed partial class BattleSim
         return sim;
     }
 
+    /// <summary>The share more goods a side gets from the level its commander plays at (AI_OPPONENT.md, section 12); only
+    /// Hard has any. It counts for what the side starts with and for what home sends it.</summary>
+    static float GoodsBonus(GameData data, BattleSetup setup, int owner) =>
+        setup.Commanders.Find(c => c.Owner == owner) is { } c && data.AiRules.Difficulties.TryGetValue(c.Difficulty, out var level) ? level.GoodsBonus : 0;
+
+    static float[] StartingGoods(GameData data, BattleSetup setup, int owner)
+    {
+        var goods = data.Amounts(setup.StartingGoods);
+        float bonus = GoodsBonus(data, setup, owner);
+        for (int i = 0; i < goods.Length; i++) goods[i] = MathF.Round(goods[i] * (1 + bonus));
+        return goods;
+    }
+
     /// <summary>What comes in from home. Until the campaign has an economy to say, it is rolled: how strong the
     /// economy is sets every rate, and chance which extras are on offer.</summary>
     static void RollSupply(GameData data, BattleSetup setup)
@@ -182,7 +195,10 @@ public sealed partial class BattleSim
             int at = line.Entry >= 0 ? Math.Min(line.Entry, entries.Count - 1) : (int)rng.Range(0, entries.Count - 0.001f);
             if (!offered) continue;
             foreach (var side in sides)
-                setup.StrategicSupply.Add(new SupplySpec { EntryPoint = side[Math.Min(at, side.Count - 1)].Id, Good = line.Good, PerMinute = rate });
+                setup.StrategicSupply.Add(new SupplySpec
+                {
+                    EntryPoint = side[Math.Min(at, side.Count - 1)].Id, Good = line.Good, PerMinute = MathF.Round(rate * (1 + GoodsBonus(data, setup, side[0].Owner))),
+                });
         }
     }
 

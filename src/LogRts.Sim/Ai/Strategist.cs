@@ -8,15 +8,13 @@ namespace LogRts.Sim.Ai;
 /// level allow. It keeps count of what it loses, and the assault planner leaves a note of how each assault went,
 /// so that the next asks for more.
 ///
-/// Where later tasks plug in, and what they mustn't change:
-/// - 6.1 (feints): a feint is decided in <see cref="StartOperations"/>, just before <see cref="AssaultHandler.Start"/>,
-///   from the level's feintShare and the state's Rng. It counts toward the operations at once, never toward the
-///   assault's strength, and mustn't hold the assault back more than 90 seconds.
-/// - 6.2 (difficulty): the reaction delay goes between what the side sees and <see cref="Reasons"/> (threats, losses,
-///   targets), and the misjudged enemy strength where enemy strength is compared: the threats here, the defense
-///   estimate in <see cref="Targets"/>. Neither may change the scores or the holding time.
-/// - 6.3 (pacing): the gap between assaults is <see cref="Gap"/>. The final push from minute 60 changes Gap, the
-///   home guard's size and which targets <see cref="AssaultHandler.Plan"/> may choose, and nothing else here.
+/// As built in milestone 6: a feint is decided in <see cref="StartOperations"/> when an assault starts, from the
+/// level's feintShare and the state's Rng; it counts toward the operations, never toward the assault's strength, and
+/// holds the assault back no more than its lead of 90 seconds (<see cref="FeintHandler"/>). The delay before it
+/// reacts, and the error in its judgment of enemy strength, are not here: the first is in what the view hands this
+/// part (<see cref="SideView.Reacted"/>), the second in <see cref="Strength"/>; neither changes the scores or the
+/// holding time. The final push from minute 60 changes <see cref="Gap"/>, the home guard's size and the targets the
+/// assault planner may choose, and nothing else.
 /// </summary>
 public sealed class Strategist
 {
@@ -27,11 +25,12 @@ public sealed class Strategist
     readonly Strength _strength;
     readonly RaidHandler _raids;
     readonly AssaultHandler _assaults;
+    readonly FeintHandler _feints;
     readonly Quartermaster _quartermaster;
     readonly OperationRunner _runner;
 
     public Strategist(CommanderState state, SideView view, CommanderLog log, Squads squads, Strength strength, RaidHandler raids,
-        AssaultHandler assaults, Quartermaster quartermaster, OperationRunner runner)
+        AssaultHandler assaults, FeintHandler feints, Quartermaster quartermaster, OperationRunner runner)
     {
         _state = state;
         _view = view;
@@ -40,6 +39,7 @@ public sealed class Strategist
         _strength = strength;
         _raids = raids;
         _assaults = assaults;
+        _feints = feints;
         _quartermaster = quartermaster;
         _runner = runner;
     }
@@ -96,8 +96,19 @@ public sealed class Strategist
                 _state.StanceSince = _view.Tick;
             }
         }
+        NoteLosses();
         Ask();
         StartOperations();
+    }
+
+    /// <summary>Heavy losses go in the account of what it did, now and then.</summary>
+    void NoteLosses()
+    {
+        var (lost, have) = Lost();
+        if (lost < Rules.LossFewest || lost < Rules.LossShare * (lost + have)) return;
+        if (_state.LossNotedAt > 0 && _view.SecondsSince(_state.LossNotedAt) < _view.Rules.Timeline.LossGapMinutes * 60) return;
+        _state.LossNotedAt = _view.Tick;
+        _log.Moment($"Lost {lost} of its {lost + have} fighting vehicles in {Rules.LossMinutes:0} minutes");
     }
 
     float Score(Stance stance) => Rules.Scores[stance.ToString().ToLowerInvariant()];
@@ -154,8 +165,8 @@ public sealed class Strategist
         return (lost, have);
     }
 
-    /// <summary>The time between assaults on this level.</summary>
-    float Gap() => Level.AssaultGapMinutes * 60;
+    /// <summary>The time between assaults on this level; in the final push, shorter.</summary>
+    float Gap() => Level.AssaultGapMinutes * 60 * (_view.Pushing ? _view.Rules.Pacing.GapShare : 1);
 
     /// <summary>Why it may not start an assault yet, or null if the time allows it.</summary>
     string? MayAssault()
@@ -181,7 +192,7 @@ public sealed class Strategist
     }
 
     float Ours() => _strength.Of(_view.Own.Where(u => _squads.Armed(u)));
-    float Theirs() => _strength.Of(_view.Contacts);
+    float Theirs() => _strength.Of(_view.Reacted);
 
     // ---- What the stance asks of the others ----
 
@@ -214,9 +225,13 @@ public sealed class Strategist
         if (_state.Stance == Stance.Assault && !assaulting && running.Count < Level.Operations && MayAssault() == null
             && _assaults.Plan(out _) is { } plan)
         {
+            // Whether it feints is drawn only on a level that does, so that the others' draws stay as they are.
+            bool feint = Level.FeintShare > 0 && _state.Rng.Range(0, 1) < Level.FeintShare;
             _assaults.Start(plan);
             running.Add(_state.Operations[^1]);
             assaulting = true;
+            if (feint && running.Count < Level.Operations && _feints.Plan(_state.Operations.Last(o => o.Kind == OperationKind.Assault)) is { } plannedFeint)
+                running.Add(plannedFeint);
         }
 
         if (_state.Stance is Stance.Defend or Stance.Recover) return;

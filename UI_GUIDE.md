@@ -163,6 +163,10 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   accepts, Esc cancels. Anything that can be undone for free is not asked about.
 - **Sound** is a window opened from the menu: a slider (amber fill, white at 22% track, number at the end) each for master,
   music, voices and effects; releasing one plays a sample. Done or Esc goes back to the menu.
+- **The enemy's level** is chosen in a window opened by **Base against base** in the menu: Easy, Normal and Hard as
+  buttons, each with one line on what it means beside it, and Cancel (Esc) back to the menu. The result screen names the
+  level and, under **What the enemy was doing**, lists the enemy's main moves (time, then words) in a list that scrolls,
+  with a line on rescues if there were any. Play again keeps the level.
 - **Windows** are for details that need more room than the bar, one at a time, over a dimmed world.
   The battle goes on behind them, so what they show stays current.
 

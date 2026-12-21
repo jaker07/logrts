@@ -491,7 +491,16 @@ public static partial class Tests
 
     // ---- Base against base ----
 
-    static BattleSim BaseAgainstBase() => BattleSim.New(Data, Setup("base_vs_base"));
+    /// <summary>The base-against-base setup with its commanders at the level that has no delay and no error, so that a
+    /// test sees only the rule it is about. Tests of the levels themselves use the others.</summary>
+    static BattleSetup Steady(string id = "base_vs_base", string level = "exact")
+    {
+        var setup = Setup(id);
+        foreach (var c in setup.Commanders) c.Difficulty = level;
+        return setup;
+    }
+
+    static BattleSim BaseAgainstBase() => BattleSim.New(Data, Steady());
     static Building HqOf(BattleSim sim, int owner) => sim.Hubs.First(h => h.Owner == owner && sim.Def(h).Id == "headquarters");
 
     public static void BothSidesStartEven()
@@ -606,7 +615,7 @@ public static partial class Tests
     public static void StrengthCountsWhatCanFight()
     {
         var sim = Equal();
-        sim.State.Commanders.Add(new CommanderState { Owner = Owners.Enemy });
+        sim.State.Commanders.Add(new CommanderState { Owner = Owners.Enemy, Difficulty = "exact" });
         sim = SaveGame.Read(SaveGame.Write(sim), Data);
         var strength = sim.Commanders[0].Strength;
         float Of(string type, Func<Unit, Unit>? change = null)
@@ -646,7 +655,7 @@ public static partial class Tests
     /// <summary>An even battle whose enemy wants just these things and has just these goods. It thinks on the third tick.</summary>
     static BattleSim Wanting(GameData data, Dictionary<string, float> stock, params string[] buildings)
     {
-        var sim = BattleSim.New(data, Setup("base_vs_base"));
+        var sim = BattleSim.New(data, Steady());
         CommanderOf(sim).Wants = buildings.Select(b => new Want { Kind = WantKind.Building, Type = data.Building(b), Reason = "for the test" }).ToList();
         HqOf(sim, Owners.Enemy).Stock = data.Amounts(stock);
         return sim;
@@ -726,7 +735,7 @@ public static partial class Tests
 
     public static void TheTestOpeningGetsBuilt()
     {
-        var setup = Setup("base_vs_base");
+        var setup = Steady();
         setup.Commanders[0].Opening = "test";
         var sim = BattleSim.New(Data, setup);
         Run(sim, 360);
@@ -770,7 +779,7 @@ public static partial class Tests
     /// <summary>An even battle whose enemy commander is at hand, with everything it could need in store.</summary>
     static (BattleSim Sim, Commander Commander) Planning(int seed = 4207)
     {
-        var setup = Setup("base_vs_base");
+        var setup = Steady();
         setup.Region.Seed = seed;
         var sim = BattleSim.New(Data, setup);
         var commander = sim.Commanders[0];
@@ -866,9 +875,9 @@ public static partial class Tests
     // ---- Roads and convoys ----
 
     /// <summary>An even battle whose enemy wants nothing but what a test asks for.</summary>
-    static BattleSim Hauling()
+    static BattleSim Hauling(string level = "exact")
     {
-        var sim = BattleSim.New(Data, Setup("base_vs_base"));
+        var sim = BattleSim.New(Data, Steady("base_vs_base", level));
         CommanderOf(sim).Wants.Clear();
         return sim;
     }
@@ -968,7 +977,7 @@ public static partial class Tests
 
     public static void ALostBuildingIsRebuiltOnceTheEnemyHasGone()
     {
-        var setup = Setup("base_vs_base");
+        var setup = Steady();
         setup.Commanders[0].Opening = "test";
         var sim = BattleSim.New(Data, setup);
         Run(sim, 90);
@@ -1030,13 +1039,14 @@ public static partial class Tests
 
     static void Destroy(BattleSim sim, IEnumerable<int> units)
     {
-        foreach (int id in units) sim.State.Units[sim.UnitIndex(id)].Health = 0;
+        foreach (int id in units)
+            if (sim.UnitIndex(id) >= 0) sim.State.Units[sim.UnitIndex(id)].Health = 0;
     }
 
     /// <summary>The even battle with the enemy's starting army gone, so that a test chooses what its groups hold.</summary>
-    static BattleSim Mustering()
+    static BattleSim Mustering(string level = "exact")
     {
-        var sim = Hauling();
+        var sim = Hauling(level);
         Destroy(sim, sim.State.Units.Take(sim.State.UnitCount)
             .Where(u => u.Owner == Owners.Enemy && !sim.Stats.Units[u.Type].IsTruck && sim.Data.Units[u.Type].Role != "engineer").Select(u => u.Id).ToList());
         Run(sim, 0.1f);
@@ -1550,6 +1560,8 @@ public static partial class Tests
         Several(sim, "main_battle_tank", 12, Toward(sim, front, depot.Center, 150), Owners.Player);
         Until(sim, 90, () => op.Phase >= OperationPhase.Withdraw, $"stayed to be destroyed: {OpText(sim, op)}");
         Check(CommanderOf(sim).Assaults[^1].Outcome == AssaultOutcome.Failed, $"noted as {CommanderOf(sim).Assaults[^1].Outcome}");
+        // A raid sent straight after the loss would go the way the group went.
+        Check(CommanderOf(sim).NextRaidAt >= sim.State.Tick + (long)(Data.AiRules.Pacing.NoRaidSeconds * 10) - 50, "a raid may go straight after the failed assault");
         // Tanks that can still fire cover the others.
         Check(op.Resting.Count > 0 && op.Resting.All(id => Data.Units[Get(sim, id).Type].Id == "main_battle_tank"), "no rearguard of tanks");
         Check(group.Count(id => sim.UnitIndex(id) >= 0) > 1, "nothing was left to withdraw");
@@ -1636,5 +1648,181 @@ public static partial class Tests
             sim.Tick();
             if (NextOf(sim, op) != null) Check(ammo >= Data.AiRules.Assaults.FollowAmmo - 0.1f, $"went on with its tanks' ammunition at {ammo:P0}");
         }
+    }
+
+    // ---- Milestone 6: character ----
+
+    /// <summary>A battle at a level, with an enemy that has no army, and its commander.</summary>
+    static (BattleSim Sim, Commander Commander) AtLevel(string level)
+    {
+        var sim = Mustering(level);
+        return (sim, sim.Commanders[0]);
+    }
+
+    public static void ReactionsAreDelayedByTheLevel()
+    {
+        foreach (var level in new[] { "exact", "easy", "normal", "hard" })
+        {
+            var (sim, c) = AtLevel(level);
+            var react = Data.AiRules.Difficulties[level].ReactSeconds;
+            // A tank in plain view of the enemy's headquarters, and never shot at.
+            int tank = Add(sim, "main_battle_tank", Owners.Player, Before(sim, Owners.Enemy, 120));
+            long seen = -1, reacted = -1;
+            for (int i = 0; i < 90 / BattleSim.TickSeconds && reacted < 0; i++)
+            {
+                sim.Tick();
+                if (seen < 0 && c.View.Contacts.Any(x => x.Id == tank)) seen = sim.State.Tick;
+                if (seen >= 0 && c.View.Reacted.Any(x => x.Id == tank)) reacted = sim.State.Tick;
+            }
+            Check(seen >= 0 && reacted >= 0, $"{level}: it never saw the tank, or never reacted to it");
+            float delay = (reacted - seen) * BattleSim.TickSeconds;
+            // The look at what it knows comes once a second, so a second more than the level's longest.
+            Check(delay >= react[0] - 0.2f && delay <= react[1] + 1.5f, $"{level}: reacted after {delay:0.0} s, not within {react[0]}-{react[1]} s");
+        }
+        // The same tank is reacted to at once for the player's allies' sake: what it has already noticed isn't delayed again.
+        var (again, ac) = AtLevel("hard");
+        int t = Add(again, "main_battle_tank", Owners.Player, Before(again, Owners.Enemy, 120));
+        Run(again, 20);
+        Check(ac.View.Reacted.Any(x => x.Id == t), "it hasn't reacted after twenty seconds");
+        var saved = SaveGame.Read(SaveGame.Write(again), Data);
+        Run(saved, 2);
+        Check(saved.Commanders[0].View.Reacted.Any(x => x.Id == t), "a loaded battle forgot what it had noticed");
+    }
+
+    public static void OnlyHardGetsMoreGoods()
+    {
+        float Stock(string level, int owner)
+        {
+            var sim = BattleSim.New(Data, Steady("base_vs_base", level));
+            return HqOf(sim, owner).Stock!.Sum();
+        }
+        float Supply(string level, int owner)
+        {
+            var sim = BattleSim.New(Data, Steady("base_vs_base", level));
+            var entries = sim.State.Setup.Region.EntryPoints.Where(e => e.Owner == owner).Select(e => e.Id).ToHashSet();
+            return sim.State.Setup.StrategicSupply.Where(s => entries.Contains(s.EntryPoint)).Sum(s => s.PerMinute);
+        }
+        foreach (var level in new[] { "easy", "normal" })
+        {
+            Check(Stock(level, Owners.Enemy) == Stock(level, Owners.Player), $"{level}: the enemy starts with other goods than the player");
+            Check(Supply(level, Owners.Enemy) == Supply(level, Owners.Player), $"{level}: the enemy gets other goods from home than the player");
+        }
+        Near(Stock("hard", Owners.Enemy) / Stock("hard", Owners.Player), 1.25f, 0.01f, "the enemy's starting goods on Hard");
+        Check(Supply("hard", Owners.Player) > 0, "no supply to measure");
+        Near(Supply("hard", Owners.Enemy) / Supply("hard", Owners.Player), 1.25f, 0.06f, "the enemy's supply from home on Hard");
+        Check(Data.AiRules.Difficulties.Where(d => d.Key != "hard").All(d => d.Value.GoodsBonus == 0), "another level has a goods bonus");
+    }
+
+    public static void AFeintGoesAnotherWayAndComesHome()
+    {
+        var sim = Mustering();
+        var c = sim.Commanders[0];
+        var home = HomeOf(sim, Owners.Enemy);
+        var depot = ShownDepot(sim, 750);
+        MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        var fast = Fighting(sim, 2, Before(sim, Owners.Enemy, 100), 1, "recon_vehicle", "recon_vehicle", "recon_vehicle", "recon_vehicle");
+        Tenders(sim, 2, Before(sim, Owners.Enemy, 100));
+        Run(sim, 20);
+        var assault = AssaultOn(sim, depot, 4);
+        var feint = c.Feints.Plan(assault);
+        Check(feint != null, $"no feint planned: {LogText(sim)}");
+        feint = feint!;
+        Check(feint.Units.Count is >= 2 and <= 4 && feint.Units.All(id => Data.Units[Get(sim, id).Type].Id == "recon_vehicle" && fast.Contains(id)), "it didn't take two to four of the raiders' fast vehicles");
+        Check(feint.Lead is >= 60 and <= 90 && assault.Partner == feint.Id, $"lead {feint.Lead}, partner {assault.Partner}");
+        // Its way isn't the assault's.
+        float apart = feint.Waypoints.Min(w => assault.Waypoints.Append(assault.Target).Min(a => Vector2.Distance(a, w)));
+        Check(apart >= Data.AiRules.Feints.Different * 0.5f, $"the feint's way is only {apart:0} m from the assault's");
+
+        long? out1 = null, out2 = null;
+        bool struck = false;
+        Until(sim, 700, () =>
+        {
+            out1 ??= feint.Phase >= OperationPhase.Approach ? sim.State.Tick : null;
+            out2 ??= assault.Phase >= OperationPhase.Approach ? sim.State.Tick : null;
+            struck |= feint.Phase >= OperationPhase.Strike;
+            return feint.Phase == OperationPhase.Done && out2 != null;
+        }, $"the feint never finished: {feint.Phase}, {assault.Phase}: {LogText(sim)}");
+        Check(out1 != null && out1 < out2, "the assault went before the feint");
+        float gap = (out2!.Value - out1!.Value) * BattleSim.TickSeconds;
+        Check(gap >= feint.Lead - 2 && gap <= Data.AiRules.Feints.LeadSeconds[1] + 5, $"the assault went {gap:0} s after the feint, with a lead of {feint.Lead:0}");
+        Check(struck, "it never showed itself at the edge");
+        // The vehicles that are left are back with the group that lent them.
+        var left = fast.Where(id => sim.UnitIndex(id) >= 0).ToList();
+        Check(left.All(id => Get(sim, id).Company == 2 || c.State.ScoutIds.Contains(id)), $"left in group(s) {string.Join(",", left.Select(id => Data.Units[Get(sim, id).Type].Id + Get(sim, id).Company))}: {LogText(sim)}");
+        Check(LogText(sim).Contains("a feint"), "not in the log");
+    }
+
+    public static void AFeintNeedsFastVehiclesToSpare()
+    {
+        var sim = Mustering();
+        var c = sim.Commanders[0];
+        var depot = ShownDepot(sim, 750);
+        MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        // The raiders have no fast vehicles to lend: no feint, and the reason is in the log.
+        Run(sim, 20);
+        var assault = AssaultOn(sim, depot, 4);
+        Check(c.Feints.Plan(assault) == null && assault.Partner == 0, "a feint with no raiders to lend");
+        Check(LogText(sim).Contains("No feint"), "no reason in the log");
+    }
+
+    public static void TheLastHalfHourIsDecisive()
+    {
+        var sim = Mustering();
+        var c = sim.Commanders[0];
+        var depot = ShownDepot(sim, 750);
+        var at = Before(sim, Owners.Enemy, 70);
+        var tanks = Several(sim, "main_battle_tank", 2, at);
+        var robots = Several(sim, "armed_robot", 2, at + new Vector2(0, 20));
+        var side = Vector2.Normalize(new Vector2(-(depot.Center - HomeOf(sim, Owners.Enemy)).Y, (depot.Center - HomeOf(sim, Owners.Enemy)).X));
+        MainGroup(sim, 4, Before(sim, Owners.Enemy, 110), 4, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        MainGroup(sim, 5, Open(sim, HomeOf(sim, Owners.Enemy) + side * 180), 4, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        MainGroup(sim, 6, Open(sim, HomeOf(sim, Owners.Enemy) - side * 180), 4, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 20);
+        Check(tanks.Concat(robots).All(id => Get(sim, id).Company == 1), "the guard isn't whole to begin with");
+        Check(!c.View.Pushing && c.Assaults.Plan(out _)?.Target.Building == depot.Id, "before the push it doesn't choose the depot");
+        // Minute sixty.
+        sim.State.Tick = (long)(Data.AiRules.Pacing.PushMinute * 60 / BattleSim.TickSeconds);
+        Run(sim, 5);
+        Check(c.View.Pushing, "not pushing at the minute");
+        Check(tanks.All(id => Get(sim, id).Company == 1) && robots.All(id => Get(sim, id).Company != 1), $"the guard didn't shrink to the two tanks: {string.Join(",", tanks.Concat(robots).Select(id => Get(sim, id).Company))}");
+        Check(c.Assaults.Plan(out string shortfall) == null && shortfall.Contains("headquarters"), $"it would still attack the depot: {shortfall}");
+        Show(sim, HqOf(sim, Owners.Player));
+        var plan = c.Assaults.Plan(out shortfall);
+        Check(plan?.Target.Headquarters == true, $"it didn't take the headquarters: {shortfall}");
+        // Attacks come closer together.
+        Check(LogText(sim).Contains("final push"), "the guard's shrinking isn't in the log");
+    }
+
+    public static void TheResultTellsWhatTheEnemyDid()
+    {
+        var (sim, op, _) = Winning();
+        Until(sim, 60, () => op.Won, $"didn't win: {OpText(sim, op)}");
+        var c = sim.Commanders[0];
+        var result = sim.Result();
+        Check(result.Difficulty == "exact", $"level {result.Difficulty}");
+        Check(result.EnemyTimeline.Any(m => m.Text.StartsWith("Destroyed")), $"the win isn't in the account: {string.Join(" | ", result.EnemyTimeline.Select(m => m.Text))}");
+        Check(result.EnemyTimeline.Zip(result.EnemyTimeline.Skip(1)).All(p => p.First.Seconds <= p.Second.Seconds), "not in order");
+        Check(result.EnemyTimeline.All(m => !m.Text.Contains("depot_") && !m.Text.Contains("Company") && m.Text.Length > 10), "not in plain words");
+        Check(result.EnemyRescues == 0, "a rescue that never was");
+        // A long battle keeps the beginning and the latest.
+        for (int i = 0; i < 40; i++) c.Log.Moment($"Move {i}");
+        c.State.Rescues.Add(new Rescue { Tick = 5 });
+        c.State.Rescues.Add(new Rescue { Tick = 5 });
+        c.State.Rescues.Add(new Rescue { Tick = 9 });
+        result = sim.Result();
+        var rules = Data.AiRules.Timeline;
+        Check(result.EnemyTimeline.Count == rules.Most && result.EnemyTimeline[^1].Text == "Move 39", $"{result.EnemyTimeline.Count} entries, the last '{result.EnemyTimeline[^1].Text}'");
+        Check(result.EnemyTimeline.Take(rules.KeepFirst).SequenceEqual(sim.Result().EnemyTimeline.Take(rules.KeepFirst), new TimelineEntryComparer()), "the first moves changed");
+        Check(result.EnemyRescues == 2, $"{result.EnemyRescues} rescues, two were given");
+        Check(result.ToJson().Contains("enemyTimeline"), "not in the file");
+        // A battle with no commander has no account.
+        var plain = Bare();
+        Check(plain.Result().EnemyTimeline.Count == 0 && plain.Result().Difficulty == "", "an account with no commander");
+    }
+
+    sealed class TimelineEntryComparer : IEqualityComparer<TimelineEntry>
+    {
+        public bool Equals(TimelineEntry? a, TimelineEntry? b) => a?.Seconds == b?.Seconds && a?.Text == b?.Text;
+        public int GetHashCode(TimelineEntry e) => HashCode.Combine(e.Seconds, e.Text);
     }
 }

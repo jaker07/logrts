@@ -27,12 +27,17 @@ public sealed class AssaultHandler : IOperationHandler
     readonly DangerMap _danger;
     readonly Quartermaster _quartermaster;
     readonly Scouts _scouts;
+    readonly FeintHandler _feints;
     readonly Func<MapAnalysis> _map;
     readonly OperationRunner _runner;
 
+    /// <summary>What an assault is waiting for while its feint goes ahead of it.</summary>
+    const string FeintWaiting = "its feint goes ahead of it";
+
     public AssaultHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Targets targets,
-        Staging staging, DangerMap danger, Quartermaster quartermaster, Scouts scouts, Func<MapAnalysis> map, OperationRunner runner)
+        Staging staging, DangerMap danger, Quartermaster quartermaster, Scouts scouts, FeintHandler feints, Func<MapAnalysis> map, OperationRunner runner)
     {
+        _feints = feints;
         _state = state;
         _view = view;
         _orders = orders;
@@ -97,6 +102,8 @@ public sealed class AssaultHandler : IOperationHandler
         float last = LastHeld();
         foreach (var target in _targets.All(From()))
         {
+            // In the final push nothing but the headquarters will do (AI_OPPONENT.md, section 11, pacing).
+            if (_view.Pushing && !target.Headquarters) continue;
             float need = Need(target, last);
             if (need > all)
             {
@@ -129,7 +136,7 @@ public sealed class AssaultHandler : IOperationHandler
             return new AssaultPlan(target, chosen, strength, need,
                 $"{target.What}: defense {target.Defense:0}{seen}; needs {need:0}, goes with {strength:0} in group(s) {string.Join(", ", chosen)}");
         }
-        if (shortfall == "") shortfall = "it knows of nothing of theirs to attack";
+        if (shortfall == "") shortfall = _view.Pushing ? "it doesn't know where their headquarters is" : "it knows of nothing of theirs to attack";
         return null;
     }
 
@@ -143,7 +150,7 @@ public sealed class AssaultHandler : IOperationHandler
         var op = new Operation
         {
             Kind = OperationKind.Assault, Company = plan.Companies[0], Companies = plan.Companies.ToList(), Target = target.At, TargetBuilding = target.Building,
-            Need = plan.Need, Base = hub.Id, Why = plan.Why,
+            Need = plan.Need, Base = hub.Id, Why = plan.Why, What = target.What,
         };
         op.Staging = Gathering(hub, target.At);
         var way = Route(op, op.Staging);
@@ -274,7 +281,7 @@ public sealed class AssaultHandler : IOperationHandler
 
     // ---- Gather: fill up at a base, behind a forward depot if it is far ----
 
-    bool Headquarters(Operation op) => _view.EnemyBuildings.Any(b => b.Id == op.TargetBuilding && _view.Data.Buildings[b.Type].Id == "headquarters");
+    bool Headquarters(Operation op) => _view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding && _view.Data.Buildings[b.Type].Id == "headquarters");
 
     void Gather(Operation op)
     {
@@ -294,7 +301,7 @@ public sealed class AssaultHandler : IOperationHandler
             return;
         }
         float limit = op.DepotSite != null ? Rules.DepotSeconds : Rules.ReadySeconds;
-        if (seconds > limit || op.Waiting is "no place for a forward depot" or "the forward depot couldn't be begun")
+        if (seconds > limit && op.Waiting != FeintWaiting || op.Waiting is "no place for a forward depot" or "the forward depot couldn't be begun")
         {
             Note(op, AssaultOutcome.NotReady);
             _runner.Advance(op, OperationPhase.Done, $"never got ready: {op.Waiting}");
@@ -328,8 +335,17 @@ public sealed class AssaultHandler : IOperationHandler
             op.Waiting = "it carries too little ammunition for the target";
             return;
         }
+        // Its feint goes first, and it goes when the feint has been out for its lead: never longer than that.
+        if (op.Partner != 0 && _feints.Holds(op))
+        {
+            if (op.Waiting != FeintWaiting) _log.Write($"Assault {op.Id} waits for its feint to get ahead", op.Staging);
+            op.Waiting = FeintWaiting;
+            Regather(op, going);
+            return;
+        }
         op.Waiting = "";
         op.Units = Ids(ready);
+        op.SetOut = ready.Count;
         op.StrengthAtStart = _strength.Of(ready);
         _state.AssaultAt = _view.Tick;
         _runner.Advance(op, OperationPhase.Approach, $"{ready.Count} set out with strength {op.StrengthAtStart:0}");
@@ -456,11 +472,13 @@ public sealed class AssaultHandler : IOperationHandler
         // Something else in reach that it is strong enough for.
         float last = LastHeld();
         var centre = Squads.Centre(front);
-        if (_targets.All(centre).Find(t => t.Building != op.TargetBuilding && Need(t, last) <= own && Vector2.Distance(t.At, centre) < Rules.ForwardMeters
+        if (_targets.All(centre).Find(t => t.Building != op.TargetBuilding && (!_view.Pushing || t.Headquarters) && Need(t, last) <= own && Vector2.Distance(t.At, centre) < Rules.ForwardMeters
                 && _staging.Damage(going) >= _staging.Takes(t, _targets.Defenders(t.At))) is { } other)
         {
             _log.Write($"Assault {op.Id}: the defense there is now {defense:0}, too much for {own:0}; it turns to {other.What}", other.At);
-            Note(op, AssaultOutcome.CalledOff);
+            Note(op, AssaultOutcome.CalledOff, going.Count);
+            op.Feinted = "";
+            op.What = other.What;
             op.Target = other.At;
             op.TargetBuilding = other.Building;
             op.Need = Need(other, last);
@@ -490,7 +508,7 @@ public sealed class AssaultHandler : IOperationHandler
 
     // ---- Strike ----
 
-    bool TargetGone(Operation op) => op.TargetBuilding != 0 && !_view.EnemyBuildings.Any(b => b.Id == op.TargetBuilding);
+    bool TargetGone(Operation op) => op.TargetBuilding != 0 && !_view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding);
 
     void Strike(Operation op)
     {
@@ -498,7 +516,7 @@ public sealed class AssaultHandler : IOperationHandler
         var front = going.Where(u => Front(u)).ToList();
         if (front.Count == 0) { Lost(op); return; }
         var centre = Squads.Centre(front);
-        var foes = _view.Contacts.Where(c => c.Live && _squads.Armed(c.Type)
+        var foes = _view.Reacted.Where(c => c.Live && _squads.Armed(c.Type)
                 && (Vector2.Distance(c.Pos, op.Target) <= Rules.StrikeReach || Vector2.Distance(c.Pos, centre) <= Rules.StrikeReach))
             .OrderBy(c => Vector2.DistanceSquared(c.Pos, centre)).ThenBy(c => c.Id).ToList();
         op.Held = MathF.Max(op.Held, _strength.Of(foes.Where(c => Vector2.Distance(c.Pos, op.Target) <= Rules.DefenseReach)));
@@ -545,7 +563,7 @@ public sealed class AssaultHandler : IOperationHandler
     /// <summary>The building to shoot at next: those that supply the place, then the target, then the nearest.</summary>
     BuildingContact? Next(Operation op, Vector2 centre)
     {
-        var near = _view.EnemyBuildings.Where(b => b.Live && Vector2.Distance(b.Center, op.Target) <= Rules.StrikeReach && _view.Stats.Buildings[b.Type].MaxHealth > 0).ToList();
+        var near = _view.ReactedBuildings.Where(b => b.Live && Vector2.Distance(b.Center, op.Target) <= Rules.StrikeReach && _view.Stats.Buildings[b.Type].MaxHealth > 0).ToList();
         if (near.Count == 0) return null;
         return near.OrderBy(b => _view.Data.Buildings[b.Type].Hub != null ? 0 : b.Id == op.TargetBuilding ? 1 : 2)
             .ThenBy(b => Vector2.DistanceSquared(b.Center, centre)).ThenBy(b => b.Id).First();
@@ -598,7 +616,7 @@ public sealed class AssaultHandler : IOperationHandler
     {
         var centre = Squads.Centre(front);
         float own = _strength.Of(front);
-        float enemy = _strength.Of(_view.Contacts.Where(c => c.Live && _squads.Armed(c.Type) && Vector2.Distance(c.Pos, centre) <= Rules.StrikeReach));
+        float enemy = _strength.Of(_view.Reacted.Where(c => c.Live && _squads.Armed(c.Type) && Vector2.Distance(c.Pos, centre) <= Rules.StrikeReach));
         outmatched = enemy > 0 && own < enemy * Rules.PullBack;
         if (outmatched) return $"outmatched: strength {own:0} against {enemy:0}";
         if (own < op.StrengthAtStart * Rules.FewLeft) return $"too few are left: strength {own:0} of the {op.StrengthAtStart:0} it set out with";
@@ -609,7 +627,7 @@ public sealed class AssaultHandler : IOperationHandler
 
     void Lost(Operation op)
     {
-        Note(op, op.Won ? AssaultOutcome.Won : AssaultOutcome.Failed);
+        Note(op, op.Won ? AssaultOutcome.Won : AssaultOutcome.Failed, 0);
         _runner.Advance(op, OperationPhase.Done, "nothing of the force is left");
     }
 
@@ -621,7 +639,7 @@ public sealed class AssaultHandler : IOperationHandler
         {
             op.Won = true;
             op.WaitSince = _view.Tick;
-            Note(op, AssaultOutcome.Won);
+            Note(op, AssaultOutcome.Won, going.Count);
         }
         var centre = Squads.Centre(front);
         float own = _strength.Of(front), last = LastHeld();
@@ -631,6 +649,7 @@ public sealed class AssaultHandler : IOperationHandler
         if (ammo >= Rules.FollowAmmo)
             foreach (var t in _targets.All(centre))
             {
+                if (_view.Pushing && !t.Headquarters) continue;
                 if (Need(t, last) > own) { why = $"{t.What} needs {Need(t, last):0} and it has {own:0}"; continue; }
                 float drive = Vector2.Distance(centre, t.At) * Rules.Detour;
                 if (!supplied && !front.All(u => Reaches(u, drive * 2))) { why = $"not the fuel for {t.What}"; continue; }
@@ -653,8 +672,8 @@ public sealed class AssaultHandler : IOperationHandler
         var next = new Operation
         {
             Kind = OperationKind.Assault, Company = op.Company, Companies = op.Companies.ToList(), Target = target.At, TargetBuilding = target.Building,
-            Need = Need(target, last), Base = op.Base, Why = $"{target.What}, straight on from a win", FollowUp = true,
-            Units = Ids(going), StrengthAtStart = own,
+            Need = Need(target, last), Base = op.Base, Why = $"{target.What}, straight on from a win", What = target.What, FollowUp = true,
+            Units = Ids(going), StrengthAtStart = own, SetOut = going.Count,
         };
         next.Staging = Squads.Centre(going);
         Route(next, next.Staging);
@@ -670,7 +689,7 @@ public sealed class AssaultHandler : IOperationHandler
 
     void BeginWithdraw(Operation op, List<Unit> going, string why, AssaultOutcome outcome)
     {
-        Note(op, outcome);
+        Note(op, outcome, going.Count);
         _runner.Advance(op, OperationPhase.Withdraw, why);
         var centre = going.Count > 0 ? Squads.Centre(going) : op.Target;
         var haven = Haven(centre);
@@ -712,11 +731,31 @@ public sealed class AssaultHandler : IOperationHandler
             _runner.Advance(op, OperationPhase.Done, home ? "back at a base" : "the rest make their own way");
     }
 
-    /// <summary>Leaves a note of how it went, once, for the strategist and the next assault.</summary>
-    void Note(Operation op, AssaultOutcome outcome)
+    /// <summary>The assault's line in the account of what it did, as the other side would tell it.</summary>
+    void Account(Operation op, AssaultOutcome outcome, int left)
+    {
+        string place = Words.Place(op.What == "" ? "their buildings" : op.What, op.Target, _view.EnemyHome);
+        string feint = op.Feinted == "" ? "" : $" after a feint to the {op.Feinted}";
+        int lost = Math.Max(0, op.SetOut - left);
+        string text = outcome switch
+        {
+            AssaultOutcome.Won => $"Destroyed {place}{feint}, " + (lost == 0 ? "losing nobody" : $"losing {lost} of {op.SetOut} vehicles"),
+            AssaultOutcome.CalledOff => $"Called off its attack on {place}{feint} when it saw the defense; {left} of {op.SetOut} vehicles came back",
+            _ => $"Attacked {place}{feint}; withdrew with {left} of {op.SetOut} vehicles",
+        };
+        _log.Moment(text);
+    }
+
+    /// <summary>Leaves a note of how it went, once, for the strategist and the next assault, and a line in the account
+    /// of what it did. <paramref name="left"/> is how many of the vehicles that set out are still with it.</summary>
+    void Note(Operation op, AssaultOutcome outcome, int left = -1)
     {
         if (op.Noted) return;
         op.Noted = true;
+        if (outcome != AssaultOutcome.NotReady) Account(op, outcome, left < 0 ? Going(op).Count : left);
+        // Once one has been beaten off, it keeps its raiders at home a little while.
+        if (outcome == AssaultOutcome.Failed)
+            _state.NextRaidAt = Math.Max(_state.NextRaidAt, _view.Tick + (long)(_view.Rules.Pacing.NoRaidSeconds * 10));
         var way = new List<Vector2> { op.Staging };
         way.AddRange(op.Waypoints);
         way.Add(op.Target);

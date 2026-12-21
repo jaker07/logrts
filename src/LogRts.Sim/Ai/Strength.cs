@@ -2,14 +2,21 @@ namespace LogRts.Sim.Ai;
 
 /// <summary>
 /// How much a vehicle counts for in a fight (AI_OPPONENT.md, section 9): the square root of damage a second times
-/// health, more for armor, times the share of health left. A group's strength is the sum. These are honest figures;
-/// the error a difficulty level adds to its view of the enemy belongs where the two are compared (task 6.2).
+/// health, more for armor, times the share of health left. A group's strength is the sum. Its own vehicles are
+/// counted honestly; an enemy is taken to be as strong as the level's error makes it look (section 12): one factor
+/// for each group of enemies, drawn once and kept for a while so that it doesn't jitter.
 /// </summary>
 public sealed class Strength
 {
     readonly SideView _view;
+    readonly CommanderState? _state;
 
-    public Strength(SideView view) => _view = view;
+    /// <param name="state">Where its errors are kept. Without it, enemies are counted honestly.</param>
+    public Strength(SideView view, CommanderState? state = null)
+    {
+        _view = view;
+        _state = state;
+    }
 
     /// <summary>A vehicle of a type, undamaged and loaded.</summary>
     public float Full(int type)
@@ -33,7 +40,21 @@ public sealed class Strength
         var rules = _view.Rules.Strength;
         float age = c.Live ? 0 : _view.SecondsSince(c.SeenAt);
         float sure = Math.Clamp((rules.ContactGoneSeconds - age) / (rules.ContactGoneSeconds - rules.ContactFullSeconds), 0, 1);
-        return Full(c.Type) * c.Health * sure;
+        return Full(c.Type) * c.Health * sure * Error(c.Pos);
+    }
+
+    /// <summary>How much stronger or weaker than it is the group of enemies at a place is taken to be.</summary>
+    float Error(System.Numerics.Vector2 at)
+    {
+        if (_state == null || _view.Rules.Difficulties[_state.Difficulty].StrengthError is not (> 0 and var error)) return 1;
+        var rules = _view.Rules.Judgment;
+        long now = _view.Tick;
+        foreach (var j in _state.Judgments)
+            if (j.Until > now && System.Numerics.Vector2.Distance(j.At, at) <= rules.GroupMeters) return j.Factor;
+        _state.Judgments.RemoveAll(j => j.Until <= now);
+        var made = new Judgment { At = at, Factor = 1 + _state.Rng.Range(-error, error), Until = now + (long)(rules.KeepSeconds * 10) };
+        _state.Judgments.Add(made);
+        return made.Factor;
     }
 
     public float Of(IEnumerable<Unit> units) => units.Sum(u => Of(u));

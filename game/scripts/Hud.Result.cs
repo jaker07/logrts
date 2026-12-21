@@ -46,6 +46,7 @@ public partial class Hud
 
         Row("Time", $"{result.Seconds / 60}:{result.Seconds % 60:00}");
         Row("Region", result.RegionControl == "lost" ? "Lost" : "Held");
+        if (result.Difficulty != "") Row("Enemy level", char.ToUpperInvariant(result.Difficulty[0]) + result.Difficulty[1..]);
         if (result.EnemyOutposts > 0) Row("Outposts cleared", $"{result.EnemyOutpostsDestroyed} of {result.EnemyOutposts}");
         int damaged = result.Survivors.Count(s => s.Health < 1);
         Row("Surviving units", Count(result.Survivors.GroupBy(s => s.Unit).ToDictionary(g => g.Key, g => g.Count()), Unit) + (damaged == 0 ? "" : $"\n{damaged} need repairs"));
@@ -56,6 +57,8 @@ public partial class Hud
         Row("Buildings lost", Count(result.BuildingsLost, Building));
         Row("Goods left over", Count(result.LeftoverGoods, id => _sim.Data.Goods[_sim.Data.Good(id)].Name.ToLowerInvariant()));
 
+        if (result.EnemyTimeline.Count > 0) column.AddChild(EnemyAccount(result));
+
         var path = Ui.Text($"Saved to {file}", color: Ui.Dim);
         path.AddThemeFontSizeOverride("font_size", 13);
         path.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -64,9 +67,43 @@ public partial class Hud
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         buttons.AddThemeConstantOverride("separation", 10);
         column.AddChild(buttons);
-        buttons.AddChild(Ui.Button("Play again", () => _main.StartSetup(_sim.State.Setup.Id, _sim.State.Setup.Region.Seed), "The same setup and map."));
+        var again = Ui.Button("Play again", () => _main.StartSetup(_sim.State.Setup.Id, _sim.State.Setup.Region.Seed, EnemyLevel == "" ? null : EnemyLevel), "The same setup, map and level of enemy.");
+        again.Name = "ResultAgain";
+        buttons.AddChild(again);
         buttons.AddChild(Ui.Button("Look at the map", () => _result.Visible = false, "Esc opens the menu to start something else."));
         buttons.AddChild(Ui.Button("Quit", () => GetTree().Quit()));
+    }
+
+    /// <summary>What the computer's side did, as a short list with the minute of each move.</summary>
+    Control EnemyAccount(BattleResult result)
+    {
+        var box = Ui.Spaced(new VBoxContainer(), 6);
+        box.AddChild(new ColorRect { Color = new Color(1, 1, 1, 0.22f), CustomMinimumSize = new Vector2(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore });
+        box.AddChild(Ui.Text("What the enemy was doing", 18, Colors.White));
+        var scroll = new ScrollContainer { Name = "EnemyAccount", CustomMinimumSize = new Vector2(0, 190), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        box.AddChild(scroll);
+        var list = new GridContainer { Columns = 2, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        list.AddThemeConstantOverride("h_separation", 14);
+        list.AddThemeConstantOverride("v_separation", 3);
+        scroll.AddChild(list);
+        foreach (var m in result.EnemyTimeline)
+        {
+            var at = Ui.Text($"{m.Seconds / 60}:{m.Seconds % 60:00}", 15, Ui.Dim);
+            at.CustomMinimumSize = new Vector2(46, 0);
+            list.AddChild(at);
+            var what = Ui.Text(m.Text, 15, Colors.White);
+            what.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            what.CustomMinimumSize = new Vector2(430, 0);
+            list.AddChild(what);
+        }
+        if (result.EnemyRescues > 0)
+        {
+            var rescued = Ui.Text(result.EnemyRescues == 1 ? "It was given goods once to get out of a hole." : $"It was given goods {result.EnemyRescues} times to get out of a hole.", 14, Ui.Dim);
+            rescued.TooltipText = "Rescue: when a stuck commander gets goods from home, so that it can carry on.";
+            rescued.MouseFilter = Control.MouseFilterEnum.Stop;
+            box.AddChild(rescued);
+        }
+        return box;
     }
 
     string Unit(string id) => _sim.Data.Units[_sim.Data.Unit(id)].Name.ToLowerInvariant();

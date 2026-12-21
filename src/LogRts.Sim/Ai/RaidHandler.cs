@@ -18,10 +18,12 @@ public sealed class RaidHandler : IOperationHandler
     readonly Func<MapAnalysis> _map;
     readonly OperationRunner _runner;
     readonly DangerMap _danger;
+    readonly CommanderLog _log;
 
-    public RaidHandler(CommanderState state, SideView view, Orders orders, Squads squads, Strength strength, Scouts scouts, Func<MapAnalysis> map, OperationRunner runner,
-        DangerMap danger)
+    public RaidHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Scouts scouts, Func<MapAnalysis> map,
+        OperationRunner runner, DangerMap danger)
     {
+        _log = log;
         _danger = danger;
         _state = state;
         _view = view;
@@ -42,7 +44,7 @@ public sealed class RaidHandler : IOperationHandler
     public void Watch()
     {
         _state.Trucks.RemoveAll(t => _view.SecondsSince(t.Tick) > Rules.RememberSeconds);
-        foreach (var c in _view.Contacts)
+        foreach (var c in _view.Reacted)
         {
             if (!c.Live || !Haulage(c.Type)) continue;
             // One seen in a base or crossing a field says nothing of where the next will pass.
@@ -57,7 +59,7 @@ public sealed class RaidHandler : IOperationHandler
     IEnumerable<Target> Targets()
     {
         foreach (var t in _state.Trucks) yield return new Target(t.At, 0, Rules.TruckValue, "trucks seen there");
-        foreach (var b in _view.EnemyBuildings)
+        foreach (var b in _view.ReactedBuildings)
         {
             var def = _view.Data.Buildings[b.Type];
             if (!def.Buildable) continue;
@@ -86,7 +88,7 @@ public sealed class RaidHandler : IOperationHandler
     {
         looked = _view.InSight(_view.CellAt(at))
             || _state.Places.Exists(p => p.SeenAt > 0 && Vector2.Distance(p.At, at) < Rules.GuardReach && _view.SecondsSince(p.SeenAt) < Rules.LookSeconds);
-        float strength = _strength.Of(_view.Contacts.Where(c => Vector2.Distance(c.Pos, at) <= Rules.GuardReach));
+        float strength = _strength.Of(_view.Reacted.Where(c => Vector2.Distance(c.Pos, at) <= Rules.GuardReach));
         return looked ? strength : strength * (1 + Rules.Unseen);
     }
 
@@ -140,6 +142,8 @@ public sealed class RaidHandler : IOperationHandler
             Units = going.Select(u => u.Id).ToList(), StrengthAtStart = _strength.Of(going), Why = chosen.What,
         };
         Plan(op, from);
+        if (_state.Raided.Count == 0 && !_state.Timeline.Exists(m => m.Text.StartsWith("First raid")))
+            _log.Moment($"First raid, on {(chosen.Building != 0 ? Words.Place(chosen.What, chosen.At, _view.EnemyHome) : Words.Yours(chosen.What))}");
         _state.Raided.Add(new TargetSeen { At = chosen.At, Tick = _view.Tick });
         if (_state.Raided.Count > 20) _state.Raided.RemoveAt(0);
         _runner.Start(op);
@@ -184,8 +188,8 @@ public sealed class RaidHandler : IOperationHandler
     Func<Vector2, float> Danger()
     {
         var places = new List<Vector2> { _view.EnemyHome };
-        places.AddRange(_view.EnemyBuildings.Where(b => _view.Data.Buildings[b.Type] is { Buildable: true, Hub: not null }).Select(b => b.Center));
-        places.AddRange(_view.Contacts.Where(c => _squads.Armed(c.Type) && _strength.Of(c) > 0).Select(c => c.Pos));
+        places.AddRange(_view.ReactedBuildings.Where(b => _view.Data.Buildings[b.Type] is { Buildable: true, Hub: not null }).Select(b => b.Center));
+        places.AddRange(_view.Reacted.Where(c => _squads.Armed(c.Type) && _strength.Of(c) > 0).Select(c => c.Pos));
         return at =>
         {
             float nearest = float.MaxValue;
@@ -195,7 +199,7 @@ public sealed class RaidHandler : IOperationHandler
     }
 
     /// <summary>A truck in reach of the group, or of the place it lies in wait at.</summary>
-    List<Contact> Prey(Operation op, Vector2 centre) => _view.Contacts
+    List<Contact> Prey(Operation op, Vector2 centre) => _view.Reacted
         .Where(c => c.Live && Haulage(c.Type) && MathF.Min(Vector2.Distance(c.Pos, op.Target), Vector2.Distance(c.Pos, centre)) <= Rules.ChaseMeters)
         .OrderBy(c => Vector2.DistanceSquared(c.Pos, centre)).ThenBy(c => c.Id).Take(1).ToList();
 
@@ -251,7 +255,7 @@ public sealed class RaidHandler : IOperationHandler
         }
         else if (op.TargetBuilding != 0)
         {
-            if (_view.EnemyBuildings.Any(b => b.Id == op.TargetBuilding && b.Live)) Order(op, () => _orders.Attack(ids, op.TargetBuilding));
+            if (_view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding && b.Live)) Order(op, () => _orders.Attack(ids, op.TargetBuilding));
             else if (idle) Order(op, () => _orders.AttackMove(ids, op.Target));
         }
         else if (idle && Vector2.Distance(centre, op.Waypoints[^1]) > Rules.Reached) Order(op, () => _orders.AttackMove(ids, op.Waypoints[^1]));
@@ -284,12 +288,12 @@ public sealed class RaidHandler : IOperationHandler
     string? Reason(Operation op, List<Unit> units, Vector2 centre)
     {
         float strength = _strength.Of(units);
-        float enemy = _strength.Of(_view.Contacts.Where(c => c.Live && Vector2.Distance(c.Pos, centre) <= Rules.GuardReach));
+        float enemy = _strength.Of(_view.Reacted.Where(c => c.Live && Vector2.Distance(c.Pos, centre) <= Rules.GuardReach));
         if (enemy > 0 && enemy >= strength) return "a defense as strong as itself";
         if (strength < op.StrengthAtStart * Rules.LeaveBelow) return "too few are left";
         if (_squads.AmmoShare(units) < Rules.LowAmmo && !_squads.Supplied(op.Company)) return "low on ammunition";
         if (op.Phase != OperationPhase.Strike) return null;
-        if (op.TargetBuilding != 0 && !_view.EnemyBuildings.Any(b => b.Id == op.TargetBuilding)) return "the target is gone";
+        if (op.TargetBuilding != 0 && !_view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding)) return "the target is gone";
         // Trucks there were and are no more, and time enough for another to have come.
         if (op.SeenAt > 0 && _view.SecondsSince(op.SeenAt) > Rules.AfterSeconds) return "the trucks are dealt with";
         if (_view.SecondsSince(op.PhaseSince) > Rules.WaitSeconds) return "nothing more is coming";

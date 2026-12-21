@@ -34,12 +34,16 @@ public sealed class Forces
     public bool Busy(int company) => _state.Operations.Exists(o => o.Kind != OperationKind.Scout && (o.Company == company || o.Companies.Contains(company)));
 
     int Type(string id) => _view.Data.Units.FindIndex(u => u.Id == id);
-    int Planned(AiRules.GroupDef group, int type) => group.Plan.GetValueOrDefault(_view.Data.Units[type].Id);
-    static int Size(AiRules.GroupDef group) => group.Plan.Values.Sum();
+    /// <summary>What a group is meant to have: the plan in ai.json, but in the final push the home guard keeps only a
+    /// couple of vehicles and the rest go to the main force (AI_OPPONENT.md, section 11, pacing).</summary>
+    Dictionary<string, int> PlanOf(AiRules.GroupDef group) => group.Purpose == "guard" && _view.Pushing ? _view.Rules.Pacing.Guard : group.Plan;
+    int Planned(AiRules.GroupDef group, int type) => PlanOf(group).GetValueOrDefault(_view.Data.Units[type].Id);
+    int Size(AiRules.GroupDef group) => PlanOf(group).Values.Sum();
 
     public void Think()
     {
         _scouts.Recruit();
+        Release();
         Merge();
         Join();
         Ask();
@@ -114,10 +118,11 @@ public sealed class Forces
         foreach (var group in Neediest())
         {
             var members = _squads.Members(group.Company);
-            int Lacks(string id) => group.Plan[id] - members.Count(m => m.Type == Type(id));
+            var plan = PlanOf(group);
+            int Lacks(string id) => plan[id] - members.Count(m => m.Type == Type(id));
             // Once it has vehicles enough to fight, what keeps them going comes before more of them.
             bool tenders = members.Count(m => _squads.Armed(m)) >= _view.Rules.Raids.FewestVehicles;
-            foreach (string id in group.Plan.Keys.OrderBy(k => !(tenders && _view.Data.Units[Type(k)].Tender != null)).ThenByDescending(Lacks).ThenBy(k => k, StringComparer.Ordinal))
+            foreach (string id in plan.Keys.OrderBy(k => !(tenders && _view.Data.Units[Type(k)].Tender != null)).ThenByDescending(Lacks).ThenBy(k => k, StringComparer.Ordinal))
             {
                 int type = Type(id);
                 if (Lacks(id) <= 0) continue;
@@ -126,6 +131,25 @@ public sealed class Forces
                 _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"for group {group.Company}" });
                 return;
             }
+        }
+    }
+
+    /// <summary>In the final push, the home guard's vehicles beyond its plan leave it, to join the main force.</summary>
+    void Release()
+    {
+        if (!_view.Pushing) return;
+        foreach (var group in Rules.Groups.Where(g => g.Purpose == "guard" && !Busy(g.Company)))
+        {
+            int released = 0;
+            var kept = new Dictionary<int, int>();
+            foreach (var u in _squads.Members(group.Company).OrderBy(u => u.Id))
+            {
+                if (kept.GetValueOrDefault(u.Type) < Planned(group, u.Type)) { kept[u.Type] = kept.GetValueOrDefault(u.Type) + 1; continue; }
+                _orders.LeaveCompany(u.Id);
+                _view.Joined(u.Id, 0);
+                released++;
+            }
+            if (released > 0) _log.Write($"The final push: the home guard keeps {Size(group)} vehicles and {released} go to the main force", _view.Home);
         }
     }
 

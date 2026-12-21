@@ -92,10 +92,13 @@ public partial class Main : Node3D
         });
     }
 
-    public void StartSetup(string id, int? seed = null)
+    public void StartSetup(string id, int? seed = null, string? difficulty = null)
     {
         var setup = BattleSetup.Parse(ReadText($"res://data/setups/{id}.json"));
         if (seed != null) setup.Region.Seed = seed.Value;
+        // The level the player chose for the computer's side.
+        if (difficulty != null)
+            foreach (var c in setup.Commanders) c.Difficulty = difficulty;
         try { Show(BattleSim.New(_data, setup)); }
         catch (System.IO.InvalidDataException e) when (Sim != null)
         {
