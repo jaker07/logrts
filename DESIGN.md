@@ -198,6 +198,9 @@ the site, its goods move as for any building.
 - The arrival rate is set by the campaign's logistics throughput into the region. Holding, expanding, or losing entry points changes it during the battle.
 - Until the campaign exists, the battle rolls it: a home economy strength (0.7 to 1.3) scales every rate. Steel, fuel, and parts always come; electronics, ammunition, copper, chemicals, and explosives only sometimes (`rules.json`, `supply`). The campaign will replace the roll through the battle setup's `economy` or `strategicSupply`.
 - Goods wait at their entry point until convoys bring them in; nothing there can be spent.
+- A supply line from an entry point can only be set up for a good that arrives there (or is already waiting there).
+  A truck that finds nothing at all to load at a line's origin for 90 seconds leaves the line and drives back to a
+  base; the line sends trucks again once there is something to load, and is shown at the top of the screen until then.
 - In-battle production supplements strategic supply. In a buildup operation it can be most of the supply; in an airborne insertion it starts at zero.
 
 ### 8.5 Energy: from diesel to electric

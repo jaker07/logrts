@@ -329,19 +329,33 @@ public partial class Hud : CanvasLayer
         _messageUntil = _now + 4;
     }
 
-    /// <summary>Pops up a list of goods at the mouse; what the origin has most of comes first.</summary>
-    public void AskForGood(Building origin, Action<int> chosen)
+    /// <summary>
+    /// Pops up a list of goods at the mouse; what the origin has most of comes first. An entry point offers only
+    /// what home sends there, and what is waiting there. Returns false, with a message, when it has nothing to offer.
+    /// </summary>
+    public bool AskForGood(Building origin, Action<int> chosen)
     {
+        var arriving = origin.EntryPoint == null ? null
+            : _sim.Arrivals(origin).GroupBy(a => a.Good).ToDictionary(a => a.Key, a => a.Sum(x => x.PerMinute));
+        var goods = Enumerable.Range(0, _sim.Data.Goods.Count).Where(g => arriving == null || arriving.ContainsKey(g) || origin.Stock[g] >= 1)
+            .OrderByDescending(g => origin.Stock[g]).ToList();
+        if (goods.Count == 0)
+        {
+            Message($"Nothing arrives at the {PlaceName(origin.Id).ToLowerInvariant()}");
+            return false;
+        }
         _onGood = chosen;
         GoodMenu.Clear();
-        foreach (int g in Enumerable.Range(0, _sim.Data.Goods.Count).OrderByDescending(g => origin.Stock[g]))
+        foreach (int g in goods)
         {
-            GoodMenu.AddIconItem(Ui.Icon("good_" + _sim.Data.Goods[g].Id, 20), $"{_sim.Data.Goods[g].Name}   {origin.Stock[g]:0}", g);
+            string rate = arriving != null && arriving.TryGetValue(g, out float perMinute) ? $"   +{perMinute:0} a minute" : "";
+            GoodMenu.AddIconItem(Ui.Icon("good_" + _sim.Data.Goods[g].Id, 20), $"{_sim.Data.Goods[g].Name}   {origin.Stock[g]:0}{rate}", g);
             GoodMenu.SetItemIconModulate(GoodMenu.ItemCount - 1, Ui.GoodColor(_sim.Data.Goods[g]));
         }
         GoodMenu.ResetSize();
         GoodMenu.Position = (Vector2I)GetViewport().GetMousePosition();
         GoodMenu.Popup();
+        return true;
     }
 
     // ---- Warnings and alerts ----
@@ -409,6 +423,15 @@ public partial class Hud : CanvasLayer
             var waiting = _sim.State.Bridges.Where(b => _sim.BridgeNeedsSteel(b)).ToList();
             if (waiting.Count > 0) w.At = _sim.BridgeCenter(waiting[0]);
             return (waiting.Count, false, string.Join("\n", waiting.Select(b => $"Bridge repair needs {_sim.RepairCost(b):0} steel at a base")));
+        });
+        Add("WarnRoute", "route", w =>
+        {
+            // Lines whose trucks gave up waiting for something to load. Collection from a mine has its own alert.
+            var idle = _sim.State.Routes.Where(r => r.Owner == Owners.Player && !r.Auto && r.Company == 0 && r.Status == RouteStatus.OriginEmpty
+                && _sim.CountTrucks(Owners.Player, u => u.Route == r.Id) == 0).ToList();
+            if (idle.Count > 0 && _sim.FindBuilding(idle[0].From) is { } from) w.At = from.Center;
+            return (idle.Count, false, string.Join("\n", idle.Select(r =>
+                $"Nothing to load: the {_sim.Data.Goods[r.Good].Name.ToLowerInvariant()} line from the {PlaceName(r.From).ToLowerInvariant()} waits, and its trucks went back")));
         });
 
         _alert = Ui.Button("", () => { if (_main.Alerts.Last is { } at) _main.Rig.LookAtPoint(new Vector2(at.X, at.Y)); }, "Go there (J)");

@@ -592,6 +592,42 @@ public static partial class Tests
         Near(Hq(sim).Stock[steel] - before, route.Delivered, 0.1f, "steel arriving at the base");
     }
 
+    public static void ConvoysCarryOnlyWhatArrivesAndGiveUpWhenNothingDoes()
+    {
+        var sim = Sandbox();
+        int copper = Data.Good("copper");
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        var hq = Hq(sim);
+        // A route from an entry point is only for what home sends there.
+        Check(!sim.Arrivals(entry).Any(a => a.Good == copper) && entry.Stock[copper] < 1, "the test needs a good that doesn't arrive there");
+        Check(sim.CreateRoute(entry.Id, hq.Id, copper, 1, Owners.Player) is { } refused && refused.Contains("arrives"), "a route for a good that never arrives was made");
+        // One whose goods run out: the truck waits its time, then goes back to a base and isn't replaced.
+        entry.Stock[copper] = 1;
+        Check(sim.CreateRoute(entry.Id, hq.Id, copper, 1, Owners.Player) == null, "a route for goods that are there was refused");
+        entry.Stock[copper] = 0;
+        var route = sim.State.Routes[^1];
+        Run(sim, 2);
+        int truck = Enumerable.Range(0, sim.State.UnitCount).First(i => sim.State.Units[i].Route == route.Id);
+        float gaveUp = 0;
+        for (int t = 0; t < 6000; t++)
+        {
+            sim.Tick();
+            ref var u = ref sim.State.Units[truck];
+            if (gaveUp == 0 && u.Route == 0) gaveUp = sim.State.Tick * BattleSim.TickSeconds;
+            if (u.Mode == UnitMode.Docked && u.Dock == hq.Id && u.Route == 0) break;
+        }
+        var back = sim.State.Units[truck];
+        Check(gaveUp >= Data.Rules.ConvoyGiveUpSeconds, $"gave up at {gaveUp:0} s");
+        Check(back.Mode == UnitMode.Docked && back.Dock == hq.Id && back.Job == TruckJob.None, $"the truck is {back.Mode} {back.Job} at {back.Dock}, not free at the base");
+        Check(route.Status == RouteStatus.OriginEmpty, $"route shows {route.Status}");
+        Run(sim, 5);
+        Check(sim.CountTrucks(Owners.Player, u => u.Route == route.Id) == 0, "another truck was sent to wait");
+        // When there is something again, trucks go again.
+        entry.Stock[copper] = 40;
+        Run(sim, 2);
+        Check(sim.CountTrucks(Owners.Player, u => u.Route == route.Id) == 1, "no truck went back once there was copper");
+    }
+
     public static void ConvoyTrucksTravelTogether()
     {
         var sim = Sandbox();

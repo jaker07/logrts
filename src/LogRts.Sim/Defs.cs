@@ -276,6 +276,8 @@ public sealed class RulesDef
     public float BufferCycles { get; set; } = 3;
     public float TruckLoadPerSecond { get; set; } = 5;
     public float ConvoyMaxWaitSeconds { get; set; } = 45;
+    /// <summary>A truck that has loaded nothing in this long leaves its route and goes back to a base.</summary>
+    public float ConvoyGiveUpSeconds { get; set; } = 90;
 }
 
 /// <summary>All definitions, validated, with string ids resolved to indices for use in the simulation.</summary>

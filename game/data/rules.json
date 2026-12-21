@@ -17,5 +17,6 @@
   "maxDrones": 300,
   "bufferCycles": 3,
   "truckLoadPerSecond": 5,
-  "convoyMaxWaitSeconds": 45
+  "convoyMaxWaitSeconds": 45,
+  "convoyGiveUpSeconds": 90
 }

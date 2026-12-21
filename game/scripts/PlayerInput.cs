@@ -286,7 +286,7 @@ public partial class PlayerInput : Node3D
         if (Tool == Tool.RouteFrom) { _routeFrom = b.Id; Tool = Tool.RouteTo; return; }
         if (_sim.FindBuilding(_routeFrom) is not { } from) { SetTool(Tool.None); return; }
         if (b == from) { Report("Pick a different destination"); return; }
-        _main.Hud.AskForGood(from, good =>
+        bool asked = _main.Hud.AskForGood(from, good =>
         {
             if (Report(_sim.CreateRoute(from.Id, b.Id, good, 2, Owners.Player)))
             {
@@ -295,6 +295,7 @@ public partial class PlayerInput : Node3D
             }
             SetTool(Tool.None);
         });
+        if (!asked) SetTool(Tool.None);
     }
 
     /// <summary>Screen position of a unit, or null when it can't be picked.</summary>

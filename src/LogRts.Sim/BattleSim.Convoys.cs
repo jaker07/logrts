@@ -13,6 +13,9 @@ public sealed partial class BattleSim
         if (FindBuilding(from) is not { } a || FindBuilding(to) is not { } b || a.Owner != owner || b.Owner != owner) return "No such building";
         if (Def(a).Hub == null || Def(b).Hub == null) return "Convoys run between headquarters, depots and entry points";
         if (Def(b).Id == "entry_point") return "Goods can't be sent back out of the region yet";
+        if (good < 0 || good >= Data.Goods.Count) return "No such good";
+        if (a.EntryPoint != null && a.Stock[good] < 1 && !Arrivals(a).Any(s => s.Good == good))
+            return $"No {Data.Goods[good].Name.ToLowerInvariant()} arrives at this entry point";
         if (State.Routes.Any(r => r.From == from && r.To == to && r.Good == good)) return "That route already exists";
         State.Routes.Add(new ConvoyRoute { Id = State.NextId++, Owner = owner, From = from, To = to, Good = good, Trucks = Math.Max(0, trucks) });
         return null;
@@ -28,6 +31,10 @@ public sealed partial class BattleSim
     {
         if (State.Routes.Find(r => r.Id == id && r.Owner == owner && r.Company == 0) is { } route) route.Max = MathF.Max(0, MathF.Floor(max));
     }
+
+    /// <summary>The goods home sends to an entry point, and how many a minute.</summary>
+    public IEnumerable<(int Good, float PerMinute)> Arrivals(Building entry) =>
+        _supply.Where(s => s.Entry == entry).Select(s => (s.Good, s.PerTick / TickSeconds * 60));
 
     /// <summary>The destination holds as much as the line was told to deliver.</summary>
     public bool AtMaximum(ConvoyRoute route) =>
@@ -124,7 +131,9 @@ public sealed partial class BattleSim
             else assigned++;
         }
         var from = _buildingById[route.From];
-        while (assigned < route.Trucks)
+        // Its trucks gave up for want of anything to load: none are sent again until there is some.
+        bool dry = route.Status == RouteStatus.OriginEmpty && Spare(from, route.Good) < 1;
+        while (assigned < route.Trucks && !dry)
         {
             int best = -1;
             float bestD = float.MaxValue;
@@ -141,7 +150,7 @@ public sealed partial class BattleSim
             State.Units[best].Timer = 0;
             assigned++;
         }
-        if (assigned == 0) route.Status = RouteStatus.NoTrucks;
+        if (assigned == 0 && !dry) route.Status = RouteStatus.NoTrucks;
         else if (route.Status == RouteStatus.NoTrucks) route.Status = RouteStatus.Ok;
     }
 
@@ -192,7 +201,7 @@ public sealed partial class BattleSim
             case TruckJob.ToHub:
                 var pos = u.Pos;
                 int side = u.Owner;
-                var nearest = _hubs.Where(h => h.Complete && h.Owner == side).MinBy(h => Vector2.DistanceSquared(h.Center, pos));
+                var nearest = _hubs.Where(h => h.Complete && h.Owner == side && h.EntryPoint == null).MinBy(h => Vector2.DistanceSquared(h.Center, pos));
                 if (nearest == null || Drive(ref u, index, nearest, null)) u.Job = TruckJob.None;
                 break;
 
@@ -216,6 +225,12 @@ public sealed partial class BattleSim
                     route.Status = RouteStatus.OriginEmpty;
                     // Part loads still go, but only after a fair wait for more goods.
                     if (u.Cargo >= 1 && u.Timer > Data.Rules.ConvoyMaxWaitSeconds) { u.Job = TruckJob.Waiting; u.Timer = 0; }
+                    // Nothing at all to load: it stops waiting and goes back to a base, free for other work.
+                    else if (u.Cargo < 1 && u.Timer > Data.Rules.ConvoyGiveUpSeconds && route.Design.Count == 0 && Stats.Units[u.Type].IsTruck)
+                    {
+                        Release(ref u);
+                        u.Job = TruckJob.ToHub;
+                    }
                 }
                 break;
 

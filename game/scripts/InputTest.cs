@@ -393,6 +393,29 @@ public sealed class InputTest
             await Click((Vector2)popup.Position + new Vector2(popup.Size.X / 2f, 16));
         }
         Check(Sim.State.Routes.Count == 1 && Sim.State.Routes[0].To == depot.Id, "choosing a good creates the route");
+        // From an entry point, only what home sends there is offered.
+        var rail = Sim.Hubs.First(h => h.EntryPoint == "south_rail");
+        var arriving = Sim.Arrivals(rail).Select(a => a.Good).ToHashSet();
+        _main.Input.Select(rail.Id);
+        await Press(Key.C);
+        await Click(OnScreen(hq.Center));
+        await Frames(10);
+        var offered = Enumerable.Range(0, _main.Hud.GoodMenu.ItemCount).Select(i => (int)_main.Hud.GoodMenu.GetItemId(i)).ToList();
+        Check(_main.Hud.GoodMenu.Visible && offered.Count > 0 && offered.All(g => arriving.Contains(g) || rail.Stock[g] >= 1),
+            $"a route from the rail entry offers only what arrives there ({offered.Count} goods offered)");
+        await Snap("entry_goods");
+        _main.Hud.GoodMenu.Hide();
+        _main.Input.SetTool(Tool.None);
+        // A line whose trucks gave up for want of anything to load is shown at the top.
+        int parts = Sim.Data.Good("parts");
+        rail.Stock[parts] = 0;
+        Sim.CreateRoute(rail.Id, hq.Id, parts, 0, Owners.Player);
+        var dry = Sim.State.Routes[^1];
+        dry.Status = RouteStatus.OriginEmpty;
+        await Frames(15);
+        Check(Named("WarnRoute") is { Visible: true } warn && warn.TooltipText.Contains("Nothing to load"), "a line with nothing to load is warned of");
+        await Snap("route_warning");
+        Sim.DeleteRoute(dry.Id, Owners.Player);
 
         if (Looking)
         {
