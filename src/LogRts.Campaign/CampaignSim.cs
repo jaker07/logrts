@@ -86,6 +86,7 @@ public sealed partial class CampaignSim
             foreach (var (region, units) in data.StartingForces(n)) sim.NewForce(n, region).Units = units;
         sim.MakeOffers();
         sim.Look();
+        sim.Record();
         return sim;
     }
 
@@ -139,6 +140,7 @@ public sealed partial class CampaignSim
         Run(TurnStep.Events, Events);
         State.Orders.Clear();
         State.Turn++;
+        Record();
     }
 
     IReadOnlyList<TurnReport> _told = Array.Empty<TurnReport>();

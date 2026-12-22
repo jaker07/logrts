@@ -37,6 +37,20 @@ public sealed partial class CampaignSim
         }
     }
 
+    /// <summary>What a nation will be researching when an order is carried out: now, and as the orders before it change that.</summary>
+    internal HashSet<int> ResearchingBefore(int nation, CampaignOrder order)
+    {
+        var active = State.Nations[nation].Researching.ToHashSet();
+        foreach (var pending in State.Orders)
+        {
+            if (ReferenceEquals(pending.Order, order)) break;
+            if (pending.Nation != nation) continue;
+            if (pending.Order is StartResearch start) active.Add(start.Tech);
+            else if (pending.Order is StopResearch stop) active.Remove(stop.Tech);
+        }
+        return active;
+    }
+
     /// <summary>Whether a nation may make a unit or building: no technology holds it back, or it has one that unlocks it.</summary>
     public bool Unlocked(int nation, string id, bool building)
     {

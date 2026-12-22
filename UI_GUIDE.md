@@ -196,34 +196,35 @@ What carries over directly:
 - A **minimap** isn't needed if the whole theater fits the screen. The overlay switches stay at the
   bottom right either way.
 
-Where things go (**Draft**, to settle when Phase 4 starts; the places in section 2 stay):
+Where things are (the places in section 2 stay):
 
 | Place | Strategic layer |
 |---|---|
-| Top center | National stockpiles, money and energy; turn; End turn; menu |
-| Below it | Warnings: shortages, idle research, unsupplied forces, offers about to lapse |
-| Top right | Deliveries and trade agreements due this turn |
-| Bottom center | The bar, with its modes: **Economy** (production, trade, theater industry), **Research**, **Military** (forces, operations) |
-| Bottom right | Map overlays: supply throughput, resources, industry, front lines, intelligence |
-| Center | Turn reports, tech tree, the operation window before a battle, its result after |
+| Top center | Two rows: menu, money, manpower, war support, fuel burned for power, key regions, date, turn report, **End turn**; below them the national total of every good |
+| Top left | Warnings: decisions, shortages, idle research, unsupplied forces, offers about to lapse. Pressing one goes there |
+| Top right | Goods arriving under agreements |
+| Bottom center | The bar: the three mode buttons, what the chosen place is, then what the mode has there |
+| Bottom right | Overlay switches, one above the other: supply, resources, industry, intelligence; front lines is a switch of its own |
+| Center | One window at a time: turn report, send, build, market, shortages, technology tree, forces, operation, fights, menu, end of the war |
 
-- **Selecting a region** switches the bar to the mode last used for regions and shows that region only:
-  terrain and level icons, deposits, industry as slots, forces as slots.
-- **Industry, forces and technologies** are slots, like buildings and vehicles in a battle: bracketed
-  icon, bars, price in goods icons. A company card and a force card look alike.
-- **Clicking a stockpile** in the top bar lists the regions that hold the good, and choosing one goes
-  there, as it does with buildings in a battle.
-- **Reports** are rows with icon, place and result that lead to the place when pressed, not paragraphs.
-  Show what needs a decision first.
-- **The tech tree** is the one full-screen view: slots joined by thin lines, with its own illustrations
-  (style guide section 16) inside the slots, on the same dark backing.
-- **End turn** asks first only if something would be lost by it, and names it.
-- **Going into and out of a battle** keeps the top bar in place, so that the goods sent along are seen
-  in the same spot on both sides.
-
-`Hud` is written for battles. When the strategic interface starts, move what both need (`Pane`, `Pin`,
-`CostRow`, `StatRow`, `Corner`, the question dialog and the dropdown) into shared code rather than
-copying it.
+- **The bar by mode.** *Economy:* Send, Build, Market and Shortages; the place's stock; its facilities as slots in two rows
+  (press to change who is served first); its plants' vehicles as slots with a share. *Research:* the two projects. *Military:*
+  Form force and Operation, the chosen force's orders, the forces as cards, and the planned operation.
+- **Orders wait for the end of the turn.** What is waiting is shown where it was ordered and can be taken back there; on the
+  map, moves and the operation are arrows. A new order for the same thing replaces the old one.
+- **Selecting a region** keeps the mode and shows that region; home is the button in the region's heading.
+- **Moving a force** lights the regions it can reach; a left click sends it, right click or Esc leaves it.
+- **Clicking a stockpile** in the top bar lists the places that hold the good, and choosing one goes there.
+- **The turn report** opens after each turn: events with their choices first, then fights, then one row for each thing that
+  happened, leading to its place or window.
+- **Shortages** name the good, the place, how much was met and why: kept back, no facility, no input, no way there, or too
+  little made.
+- **The technology tree** is one window: a row for each branch, a column for each tier, lines for what needs what. Effects in
+  tooltips are written from the figures.
+- **End turn** asks first only if something would be lost: unanswered events, research standing idle, lapsing offers.
+- Code: `game/scripts/campaign/`, built on `Widgets.cs`, which battles use too. The screen reads `NationView` and changes the
+  campaign only by orders, and builds what it shows again after any change.
+- Not done: the tree has no illustrations of its own, and the top bar doesn't yet carry over into a battle (Phase 5).
 
 ## 12. Adding something: checklist
 

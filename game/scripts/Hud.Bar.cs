@@ -11,25 +11,6 @@ public partial class Hud
 {
     public const float BarWidth = 1180, BarHeight = 176;
 
-    /// <summary>Content that is rebuilt only when what it shows changes shape; numbers update in place.</summary>
-    sealed class Pane
-    {
-        public HBoxContainer Box = null!;
-        public string Key = "";
-        Action? _update;
-
-        public void Show(string key, Func<Container, Action> build)
-        {
-            if (key != Key)
-            {
-                Key = key;
-                Ui.Clear(Box);
-                _update = build(Box);
-            }
-            _update?.Invoke();
-        }
-    }
-
     HudMode _mode = HudMode.Build;
     HBoxContainer _buildSide = null!, _fightSide = null!;
     readonly Pane _buildPane = new(), _sidePane = new(), _fightPane = new(), _commandPane = new();
@@ -136,24 +117,6 @@ public partial class Hud
         UpdateCards();
     }
 
-    /// <summary>One icon, bar and figure; hidden while there is nothing to read. Level 1 is a warning, 2 an alarm.</summary>
-    static Action StatRow(Container into, string icon, Color color, Func<(float Share, string Text, int Level)?> read, float width = 140)
-    {
-        var row = Ui.Spaced(new HBoxContainer(), 8);
-        into.AddChild(row);
-        row.AddChild(Ui.Picture(icon, 16, color));
-        var meter = new Meter(color, width, 7);
-        row.AddChild(meter);
-        var text = Ui.Text("", 15);
-        row.AddChild(text);
-        return () =>
-        {
-            var now = read();
-            row.Visible = now != null;
-            if (now is not { } value) return;
-            meter.Set(value.Share);
-            text.Text = value.Text;
-            text.Modulate = LevelColor(value.Level);
-        };
-    }
+    static Action StatRow(Container into, string icon, Color color, Func<(float Share, string Text, int Level)?> read, float width = 140) =>
+        Widgets.StatRow(into, icon, color, read, width);
 }

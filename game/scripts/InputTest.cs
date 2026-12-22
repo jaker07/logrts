@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Godot;
+using LogRts.Campaign;
 using LogRts.Sim;
 
 namespace LogRts.Game;
@@ -63,14 +64,24 @@ public sealed class InputTest
         _main.GetTree().Quit(_failed == 0 ? 0 : 1);
     }
 
-    /// <summary>The campaign's theater map: zooming and moving it, choosing a region, ending a turn.</summary>
+    /// <summary>
+    /// The campaign through its interface: the map, a production line, a technology, an agreement and an operation over five
+    /// turns, saving and loading, the end of a war and starting another from a battle's menu.
+    /// </summary>
     async Task CampaignMap()
     {
+        // Its own files, so that the player's campaign is left alone.
+        _main.CampaignPath = "user://inputtest.campaign";
+        _main.AutosavePath = "user://inputtest-auto.campaign";
         _main.StartCampaign(1);
         await Frames(20);
         var screen = _main.Campaign!;
         var view = screen.View;
         var theater = screen.Sim.Data.Theater;
+        var data = screen.Sim.Data;
+        int me = screen.Sim.State.PlayerNation;
+        NationView Mine() => screen.Sim.View(me);
+        Label Text(string name) => (Label)screen.FindChild(name, true, false);
         Check(view.Unfilled.Count == 0, $"every region's shape can be filled ({string.Join(", ", view.Unfilled)})");
         await Snap("campaign_map");
 
@@ -79,7 +90,8 @@ public sealed class InputTest
         Check(view.Hovered == valdoro, "the region under the mouse is outlined");
         Check(view._GetTooltip(view.OnScreen(valdoro)).StartsWith("Valdoro"), "and its tooltip names it");
         await Click(view.OnScreen(valdoro));
-        Check(view.Selected == valdoro, "a click selects it");
+        await Frames(5);
+        Check(view.Selected == valdoro && screen.Place == valdoro && Text("CampaignPlace").Text == "Valdoro", "a click selects it, and the bar shows it");
 
         var before = view.OnScreen(valdoro);
         for (int i = 0; i < 3; i++) await Click(before, MouseButton.WheelUp);
@@ -88,11 +100,173 @@ public sealed class InputTest
         await MiddleDrag(before, before + new Vector2(120, 40));
         Check(view.Looking.X < looked.X && view.Looking.Y < looked.Y && view.Selected == valdoro, "dragging with the middle button moves the map");
         await Snap("campaign_zoomed");
+        for (int i = 0; i < 6; i++) await Click(view.Size / 2, MouseButton.WheelDown);
 
-        var end = (Control)screen.FindChild("CampaignEndTurn", true, false);
-        await Click(end.GetGlobalRect().GetCenter());
-        var turn = (Label)screen.FindChild("CampaignTurn", true, false);
-        Check(screen.Sim.State.Turn == 1 && turn.Text.StartsWith("Turn 2") && turn.Text.Contains("19 March 2035"), $"End turn goes on two weeks ({turn.Text})");
+        await ClickNamed("Stock_steel");
+        Check(Named("Store0") != null, "a stock in the top bar lists the places that hold it");
+        await Snap("campaign_stores");
+        await Press(Key.Escape);
+        foreach (string overlay in new[] { "Supply", "Resources", "Industry", "Intelligence" })
+        {
+            await ClickNamed("Overlay" + overlay);
+            Check(view.Shown.ToString() == overlay, $"the {overlay.ToLowerInvariant()} overlay is shown");
+            await Snap("campaign_overlay_" + overlay.ToLowerInvariant());
+        }
+        await ClickNamed("OverlayIntelligence");
+        Check(view.Shown == Overlay.None, "pressing it again takes it away");
+
+        // A production line at home.
+        await ClickNamed("PlaceHome");
+        int tank = data.Game.Unit("main_battle_tank");
+        float share = Mine().ShareOf(CampaignSim.Home, tank);
+        await ClickNamed("LineUp_main_battle_tank");
+        Check(Mine().ShareOf(CampaignSim.Home, tank) == share + 1, "a line can be given more of the plant");
+        int plant = Array.FindIndex(Mine().FacilitiesOf(CampaignSim.Home), l => l > 0);
+        await ClickNamed($"Facility_{data.Game.Buildings[plant].Id}");
+        Check(Mine().PriorityOf(CampaignSim.Home, plant) == Priority.High, "pressing a facility changes who is served first");
+        await Snap("campaign_economy");
+        await ClickNamed("CampaignBuild");
+        await Snap("campaign_build");
+        await Press(Key.Escape);
+        await ClickNamed("CampaignSend");
+        await Snap("campaign_send");
+        await Press(Key.Escape);
+
+        // A technology.
+        await ClickNamed("ModeResearch");
+        await ClickNamed("CampaignTree");
+        int tech = Enumerable.Range(0, data.Game.Techs.Count).First(t => Mine().Refusal(new StartResearch { Tech = t }) == null);
+        await ClickNamed($"Tech_{data.Game.Techs[tech].Id}");
+        Check(Mine().Researching.Contains(tech), $"a technology is chosen in the tree ({data.Game.Techs[tech].Name})");
+        await Snap("campaign_tree");
+        await Press(Key.Escape);
+        await Snap("campaign_research");
+
+        // An operation from a region where one of its forces stands next to the other side.
+        await ClickNamed("ModeMilitary");
+        int from = Mine().Forces.Select(f => f.Region).Where(r => theater.Regions[r].Neighbors.Any(n => !Mine().IsFriendly(n)))
+            .OrderByDescending(Mine().StrengthIn).DefaultIfEmpty(-1).First();
+        Check(from >= 0, "a force stands at the front from the start");
+        await Click(view.OnScreen(from));
+        await Snap("campaign_military");
+        var force = Mine().ForcesIn(from).First();
+        await ClickNamed($"Force{force.Id}");
+        Check(Named("ForceMove") != null, "a force can be pressed for its orders");
+        await ClickNamed("CampaignOperation");
+        Check(screen.FindChild("OperationChance", true, false) != null, "the operation window forecasts it");
+        await Snap("campaign_operation");
+        await ClickNamed("OperationConfirm");
+        Check(Mine().Planned != null, "and it is planned");
+
+        // Five turns, taking the agreement the market offers on the way.
+        bool agreed = false, asked = false;
+        for (int turn = 0; turn < 5; turn++)
+        {
+            if (!agreed && Mine().Offers.FirstOrDefault(o => o.Unit < 0 && Mine().Refusal(new AcceptOffer { Offer = o.Id }) == null) is { } offer)
+            {
+                await ClickNamed("ModeEconomy");
+                await ClickNamed("CampaignMarket");
+                await Snap("campaign_market");
+                await ClickNamed($"Accept{offer.Id}");
+                agreed = Mine().WaitingFor<AcceptOffer>().Any(o => o.Offer == offer.Id);
+                await Press(Key.Escape);
+            }
+            await ClickNamed("CampaignEndTurn");
+            await Frames(10);
+            if (Named("CampaignConfirm") != null)
+            {
+                if (!asked) await Snap("campaign_question");
+                asked = true;
+                await ClickNamed("CampaignConfirm");
+            }
+            await Frames(10);
+            if (turn == 0)
+            {
+                Check(screen.Sim.State.Turn == 1 && Text("CampaignTurn").Text.StartsWith("Turn 2") && Text("CampaignTurn").Text.Contains("19 March 2035"),
+                    $"End turn goes on two weeks ({Text("CampaignTurn").Text})");
+                Check(Named("ReportWindowClose") != null, "and the turn report opens");
+                await Snap("campaign_report");
+                if (Named("CampaignResults") != null || screen.Sim.State.Results.Count > 0)
+                {
+                    await Press(Key.Escape);
+                    await ClickNamed("ModeMilitary");
+                    await ClickNamed("CampaignResults");
+                    await Snap("campaign_results");
+                }
+            }
+            if (Named("ReportWindowClose") != null || Named("ResultWindowClose") != null) await Press(Key.Escape);
+        }
+        Check(screen.Sim.State.Turn == 5, $"five turns are played ({screen.Sim.State.Turn})");
+        Check(agreed, "an agreement is taken up in the market");
+        await ClickNamed("ModeEconomy");
+        await ClickNamed("CampaignShortages");
+        await Snap("campaign_shortages");
+        await Press(Key.Escape);
+
+        // An event's choice, a new force from the pool, and a force on the march.
+        if (Mine().Unanswered.FirstOrDefault() is { } pending)
+        {
+            await ClickNamed("CampaignReports");
+            await Snap("campaign_event");
+            await ClickNamed($"Choice{pending.Id}_0");
+            Check(!Mine().Unanswered.Any(e => e.Id == pending.Id), "an event is answered in the turn report");
+            await Press(Key.Escape);
+        }
+        await ClickNamed("ModeMilitary");
+        var marcher = Mine().Forces.FirstOrDefault(f => Enumerable.Range(0, screen.Sim.State.Regions.Count)
+            .Any(r => Mine().Refusal(new MoveForce { Force = f.Id, To = r }) == null));
+        Check(marcher != null, "a force has somewhere to go");
+        if (marcher != null)
+        {
+            await Click(view.OnScreen(marcher.Region));
+            await ClickNamed("CampaignForm");
+            await ClickNamed("UnitsAll");
+            await Snap("campaign_form");
+            await ClickNamed("UnitsConfirm");
+            Check(Mine().WaitingFor<FormForce>().Any(), "a force is formed from the pool");
+            await ClickNamed($"Force{marcher.Id}");
+            await ClickNamed("ForceMove");
+            await Snap("campaign_move");
+            await Click(view.OnScreen(view.Targets.First()));
+            Check(Mine().Moving(marcher.Id) != null, "and a force is ordered to another region");
+            await Press(Key.Escape);
+        }
+
+        await Press(Key.F5);
+        await ClickNamed("CampaignEndTurn");
+        await Frames(10);
+        if (Named("CampaignConfirm") != null) await ClickNamed("CampaignConfirm");
+        await Press(Key.F9);
+        await Frames(20);
+        screen = _main.Campaign!;
+        Check(screen.Sim.State.Turn == 5, $"F5 saves and F9 loads ({screen.Sim.State.Turn})");
+        await Press(Key.Escape);
+        Check(Named("MenuSave") != null, "Esc opens the menu");
+        await Snap("campaign_menu");
+        await Press(Key.Escape);
+
+        // The end of a war, as a saved one would show it.
+        screen.Sim.State.Over = true;
+        screen.Sim.State.Winner = me;
+        screen.Sim.State.End = WarEnd.KeyRegions;
+        _main.SaveCampaign();
+        _main.LoadCampaign();
+        await Frames(20);
+        Check(Named("EndNew") != null, "a finished war shows its account");
+        await Snap("campaign_end");
+
+        // And from a battle's menu.
+        await ClickNamed("EndSandbox");
+        await Frames(30);
+        await Press(Key.Escape);
+        await ClickNamed("MenuCampaign");
+        Check(_main.Hud.CampaignWindowOpen && Named("Nation_east") != null && Named("CampaignContinue") != null, "a battle's menu offers a new campaign or the saved one");
+        await Snap("campaign_start");
+        await ClickNamed("Nation_east");
+        await ClickNamed("CampaignLevel_hard");
+        await Frames(20);
+        Check(_main.Campaign is { } east && east.Sim.Data.Nations[east.Sim.State.PlayerNation].Def.Id == "east" && east.Sim.State.Difficulty == "hard",
+            "it starts with the nation and level chosen");
     }
 
     /// <summary>A fresh battle, running at normal speed with the camera on the base.</summary>
@@ -549,7 +723,7 @@ public sealed class InputTest
         await Snap("convoy_short");
     }
 
-    Button? Named(string name) => _main.Hud.FindChildren(name, "Button", true, false).OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree());
+    Button? Named(string name) => ((Node?)_main.Campaign ?? _main.Hud).FindChildren(name, "Button", true, false).OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree());
 
     async Task ClickNamed(string name)
     {

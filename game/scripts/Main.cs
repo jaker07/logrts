@@ -13,6 +13,9 @@ public partial class Main : Node3D
 {
     public static readonly float[] Speeds = { 0.5f, 1, 2, 3 };
     public string SavePath { get; set; } = "user://quicksave.battle";
+    public string CampaignPath { get; set; } = "user://quicksave.campaign";
+    /// <summary>Written after each turn of a campaign.</summary>
+    public string AutosavePath { get; set; } = "user://autosave.campaign";
 
     GameData _data = null!;
     CampaignData? _campaignData;
@@ -113,21 +116,73 @@ public partial class Main : Node3D
         }
     }
 
-    /// <summary>Puts the campaign on screen in place of a battle, with a new campaign played as the western nation.</summary>
-    public void StartCampaign(ulong seed)
+    public CampaignData CampaignData => _campaignData ??= CampaignData.Load(f => ReadText("res://data/" + f), _data);
+
+    /// <summary>Puts a new campaign on screen in place of a battle.</summary>
+    public void StartCampaign(ulong seed, string nation = "west", string level = "normal") => Show(CampaignSim.New(CampaignData, seed, nation, level));
+
+    /// <summary>A campaign chosen from a menu: every one goes its own way.</summary>
+    public void NewCampaign(string nation, string level) => StartCampaign((ulong)Time.GetUnixTimeFromSystem(), nation, level);
+
+    void Show(CampaignSim sim)
     {
-        _campaignData ??= CampaignData.Load(f => ReadText("res://data/" + f), _data);
         _battle?.QueueFree();
         _battle = null;
-        Campaign?.QueueFree();
-        Campaign = new CampaignScreen(CampaignSim.New(_campaignData, seed, "west", "normal"));
+        // Freed at the end of the frame; until then it must not take the new one's keys or names.
+        if (Campaign != null)
+        {
+            RemoveChild(Campaign);
+            Campaign.QueueFree();
+        }
+        Campaign = new CampaignScreen(this, sim);
+        Campaign.AddChild(new AudioDirector());
+        Campaign.AddChild(new MusicDirector(this));
         AddChild(Campaign);
+    }
+
+    bool WriteCampaign(string path)
+    {
+        using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+        if (file == null) { Campaign!.Message($"Couldn't save: {FileAccess.GetOpenError()}"); return false; }
+        file.StoreBuffer(CampaignSave.Write(Campaign!.Sim));
+        return true;
+    }
+
+    public void SaveCampaign()
+    {
+        if (!WriteCampaign(CampaignPath)) return;
+        Campaign!.Message("Campaign saved");
+        AudioDirector.Current?.Play("ui_confirm");
+    }
+
+    public void Autosave() => WriteCampaign(AutosavePath);
+
+    /// <summary>Loads the saved campaign, or the autosave; from a battle too.</summary>
+    public void LoadCampaign(bool autosave = false)
+    {
+        string path = autosave ? AutosavePath : CampaignPath;
+        void Say(string text)
+        {
+            if (Campaign != null) Campaign.Message(text);
+            else Hud.Message(text);
+        }
+        if (!FileAccess.FileExists(path)) { Say("There is no saved campaign yet"); return; }
+        try
+        {
+            Show(CampaignSave.Read(FileAccess.GetFileAsBytes(path), CampaignData));
+            Campaign!.Message("Campaign loaded");
+        }
+        catch (Exception e) when (e is System.IO.InvalidDataException or System.Text.Json.JsonException) { Say($"Couldn't load: {e.Message}"); }
     }
 
     void Show(BattleSim sim)
     {
-        Campaign?.QueueFree();
-        Campaign = null;
+        if (Campaign != null)
+        {
+            RemoveChild(Campaign);
+            Campaign.QueueFree();
+            Campaign = null;
+        }
         _battle?.QueueFree();
         Sim = sim;
         _stress = sim.State.Setup.Operation == "stress_test" ? new StressDriver(sim) : null;

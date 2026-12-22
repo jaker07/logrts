@@ -62,23 +62,7 @@ public partial class Hud
 
     // ---- Shared pieces ----
 
-    /// <summary>What something costs, as icons and amounts. Amounts that can't be paid turn red.</summary>
-    Action CostRow(Container into, float[] cost, Func<int, bool> lacking, int size = 13)
-    {
-        var row = Ui.Spaced(new HBoxContainer(), 2);
-        row.Alignment = BoxContainer.AlignmentMode.Center;
-        into.AddChild(row);
-        var amounts = new List<(int Good, Label Label)>();
-        for (int g = 0; g < cost.Length; g++)
-        {
-            if (cost[g] <= 0) continue;
-            row.AddChild(GoodPicture(g, size));
-            var l = Ui.Text($"{cost[g]:0.#} ", size);
-            row.AddChild(l);
-            amounts.Add((g, l));
-        }
-        return () => { foreach (var (g, l) in amounts) l.Modulate = lacking(g) ? Ui.Alarm : Colors.White; };
-    }
+    Action CostRow(Container into, float[] cost, Func<int, bool> lacking, int size = 13) => Widgets.CostRow(into, _sim.Data.Goods, cost, lacking, size);
 
     /// <summary>A building's picture, with what it makes in the corner.</summary>
     Control BuildingPicture(BuildingDef def, int height)
@@ -128,17 +112,7 @@ public partial class Hud
         if (def.Power.Use > 0) Power($"−{def.Power.Use:0.#}");
     }
 
-    /// <summary>A small label in a top corner of a slot.</summary>
-    static Label Corner(Control slot, string text, int size = 14, bool left = false)
-    {
-        var l = Ui.Text(text, size);
-        slot.AddChild(l);
-        l.AnchorLeft = l.AnchorRight = left ? 0 : 1;
-        l.GrowHorizontal = left ? Control.GrowDirection.End : Control.GrowDirection.Begin;
-        l.OffsetLeft = l.OffsetRight = left ? 8 : -8;
-        l.OffsetTop = 4;
-        return l;
-    }
+    static Label Corner(Control slot, string text, int size = 14, bool left = false) => Widgets.Corner(slot, text, size, left);
 
     // ---- The palette ----
 

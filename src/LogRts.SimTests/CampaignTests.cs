@@ -1627,4 +1627,81 @@ public static partial class Tests
         }
         Check(CampaignSave.Write(loaded).SequenceEqual(CampaignSave.Write(straight)), "a loaded war went its own way");
     }
+
+    public static void EveryRegionFacilityAndOrderHasADescription()
+    {
+        var data = Campaign;
+        var texts = data.Descriptions;
+        void Each(string what, IEnumerable<string> ids, Dictionary<string, string> written)
+        {
+            var wanted = ids.ToList();
+            foreach (string id in wanted)
+                Check(written.TryGetValue(id, out var text) && text.Trim().EndsWith('.'), $"{what} '{id}' has no sentence in descriptions.json");
+            foreach (string id in written.Keys) Check(wanted.Contains(id), $"descriptions.json describes an unknown {what}, '{id}'");
+        }
+        Each("region", data.Theater.Regions.Select(r => r.Def.Id), texts.Regions);
+        Each("facility", Data.Buildings.Where(b => b.Buildable && (b.Recipe != null || b.Produces.Count > 0)).Select(b => b.Id), texts.Facilities);
+        var orders = typeof(CampaignOrder).GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonDerivedTypeAttribute), false)
+            .Cast<System.Text.Json.Serialization.JsonDerivedTypeAttribute>().Select(a => (string)a.TypeDiscriminator!);
+        Each("order", orders, texts.Orders);
+    }
+
+    public static void WaitingOrdersHoldBackThePoolAndCanBeTakenBack()
+    {
+        var sim = CampaignSim.New(Campaign, 1, "west", "normal");
+        int west = Campaign.Nation("west"), tank = Data.Unit("main_battle_tank"), region = Campaign.Theater.Region("cadmere");
+        var view = sim.View(west);
+        sim.State.Nations[west].Pool[tank] = 5;
+        var units = new int[Data.Units.Count];
+        units[tank] = 3;
+        Check(sim.Give(west, new FormForce { Region = region, Units = units }) == null, "the force is ordered");
+        Check(sim.View(west).PoolFree(tank) == 2, "three of the five are spoken for");
+        int tech = Data.Techs.FindIndex(t => t.Id == "improved_trucks");
+        sim.Give(west, new StartResearch { Tech = tech });
+        Check(sim.View(west).Researching.Contains(tech) && !sim.View(west).ResearchIdle, "what is waiting counts");
+        foreach (var order in sim.View(west).Waiting.ToList()) sim.Withdraw(west, order);
+        Check(sim.View(west).PoolFree(tank) == 5 && sim.View(west).Researching.Count == 0 && sim.View(west).ResearchIdle, "taking an order back undoes it");
+        var possible = Enumerable.Range(0, Data.Techs.Count).Where(t => sim.View(west).Refusal(new StartResearch { Tech = t }) == null).Take(3).ToList();
+        foreach (int t in possible.Take(2)) Check(sim.Give(west, new StartResearch { Tech = t }) == null, "two can be started");
+        Check(sim.Give(west, new StartResearch { Tech = possible[2] }) != null, "a third can't, though none has begun yet");
+        sim.Give(west, new StopResearch { Tech = possible[0] });
+        Check(sim.Give(west, new StartResearch { Tech = possible[2] }) == null, "stopping one makes room in the same turn");
+        foreach (var order in sim.View(west).Waiting.ToList()) sim.Withdraw(west, order);
+        Check(view.History.Count == 0 && sim.State.History.Count == 1, "the course of the war is kept, and not told while it goes on");
+        sim.EndTurn();
+        Check(sim.State.History.Count == 2 && sim.State.History[1].Regions[west] > 0, "each turn is recorded");
+    }
+
+    public static void AShortageSaysWhy()
+    {
+        var sim = CampaignSim.New(Campaign, 1, "west", "normal");
+        int west = Campaign.Nation("west"), region = Campaign.Theater.Region("merrow");
+        int parts = Data.Good("parts"), steel = Data.Good("steel"), drones = Data.Good("strike_drones");
+        void Short(int good, int building = -1) =>
+            sim.State.Reports.Add(new TurnReport { Kind = ReportKind.Short, Nation = west, Region = region, Good = good, Amount = 0.5f, Item = building });
+        void Empty(int good)
+        {
+            sim.State.Nations[west].Goods[good] = 0;
+            foreach (var r in sim.State.Regions) r.Stock[good] = 0;
+        }
+        ShortWhy Why(int good) => sim.View(west).Shortages().First(s => s.Good == good && s.Place == region).Why;
+
+        Short(parts);
+        sim.State.Nations[west].Goods[parts] = 1000;
+        Check(Why(parts) == ShortWhy.NoWay, "there is plenty at home, so it didn't get through");
+        sim.State.Regions[region].Stock[parts] = 100;
+        sim.State.Regions[region].Keep[parts] = 100;
+        Short(parts, Data.Building("vehicle_plant"));
+        Check(Why(parts) == ShortWhy.Kept, "what is there is kept back from the plant");
+        sim.State.Reports.RemoveAt(sim.State.Reports.Count - 1);
+        sim.State.Regions[region].Stock[parts] = sim.State.Regions[region].Keep[parts] = 0;
+        Empty(parts);
+        Check(Why(parts) == ShortWhy.TooLittle, "the machine shops run, and it isn't enough");
+        Short(steel, Data.Building("machine_shop"));
+        Check(Why(parts) == ShortWhy.NoInput, "the machine shop went short of steel");
+        Empty(drones);
+        sim.State.Nations[west].Facilities[Data.Building("drone_factory")] = 0;
+        Short(drones);
+        Check(Why(drones) == ShortWhy.NoFacility, "nothing makes drones");
+    }
 }

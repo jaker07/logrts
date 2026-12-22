@@ -185,13 +185,14 @@ public sealed class StartResearch : CampaignOrder
         var state = sim.State.Nations[nation];
         if (tech.Tier == 0) return "That is a nation's own trait";
         if (state.Techs.Contains(Tech)) return $"{tech.Name} is already known";
-        if (state.Researching.Contains(Tech)) return $"{tech.Name} is being researched already";
+        var active = sim.ResearchingBefore(nation, this);
+        if (active.Contains(Tech)) return $"{tech.Name} is being researched already";
         foreach (var need in tech.Needs)
         {
             int index = sim.Data.Game.Techs.FindIndex(t => t.Id == need);
             if (!state.Techs.Contains(index)) return $"{tech.Name} needs {sim.Data.Game.Techs[index].Name} first";
         }
-        return state.Researching.Count < CampaignSim.ResearchSlots ? null : "Two things are being researched already";
+        return active.Count < CampaignSim.ResearchSlots ? null : "Two things are being researched already";
     }
 
     internal override void Apply(CampaignSim sim, int nation) => sim.State.Nations[nation].Researching.Add(Tech);
@@ -203,7 +204,7 @@ public sealed class StopResearch : CampaignOrder
     public int Tech { get; set; }
 
     public override string? Refusal(CampaignSim sim, int nation) =>
-        sim.State.Nations[nation].Researching.Contains(Tech) ? null : "That isn't being researched";
+        sim.ResearchingBefore(nation, this).Contains(Tech) ? null : "That isn't being researched";
 
     internal override void Apply(CampaignSim sim, int nation) => sim.State.Nations[nation].Researching.Remove(Tech);
 }

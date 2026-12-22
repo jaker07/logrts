@@ -27,7 +27,7 @@ public partial class Hud
     /// <summary>The key that selects a company: 1 to 9, then 0 for the tenth.</summary>
     static string KeyName(int number) => (number % 10).ToString();
 
-    static Color LevelColor(int level) => level == 2 ? Ui.Alarm : level == 1 ? Ui.Warn : Colors.White;
+    static Color LevelColor(int level) => Widgets.LevelColor(level);
 
     void BuildCompanyPanel(Control root)
     {

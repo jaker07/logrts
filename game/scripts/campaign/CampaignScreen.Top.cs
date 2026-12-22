@@ -1,0 +1,156 @@
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using LogRts.Campaign;
+
+namespace LogRts.Game;
+
+// The national figures, the turn and End turn at the top, the warnings under them and the agreements at the right.
+public partial class CampaignScreen
+{
+    HBoxContainer _figures = null!, _stocks = null!;
+    VBoxContainer _warnings = null!, _due = null!;
+    PanelContainer _duePanel = null!;
+
+    void BuildTop()
+    {
+        var panel = new PanelContainer { Name = "CampaignTop" };
+        Widgets.Pin(panel, _root, 0.5f, 0, 0, 0);
+        var column = Ui.Spaced(new VBoxContainer(), 6);
+        panel.AddChild(column);
+        _figures = Ui.Spaced(new HBoxContainer(), 18);
+        column.AddChild(_figures);
+        _stocks = Ui.Spaced(new HBoxContainer(), 14);
+        _stocks.Alignment = BoxContainer.AlignmentMode.Center;
+        column.AddChild(_stocks);
+
+        _warnings = Ui.Spaced(new VBoxContainer(), 2);
+        Widgets.Pin(_warnings, _root, 0, 0, 12, Top + 10);
+
+        _duePanel = new PanelContainer { Name = "CampaignDue" };
+        Widgets.Pin(_duePanel, _root, 1, 0, 0, Top + 10);
+        _due = Ui.Spaced(new VBoxContainer(), 2);
+        _duePanel.AddChild(_due);
+    }
+
+    /// <summary>An icon and a figure, with a tooltip.</summary>
+    static HBoxContainer Figure(Container into, string icon, string text, string tooltip, Color? color = null)
+    {
+        var box = Ui.Spaced(new HBoxContainer(), 6);
+        box.MouseFilter = Control.MouseFilterEnum.Stop;
+        box.TooltipText = tooltip;
+        box.AddChild(Ui.Picture(icon, 18, color));
+        box.AddChild(Ui.Text(text, 17));
+        into.AddChild(box);
+        return box;
+    }
+
+    void RefreshTop()
+    {
+        var own = V.Own;
+        Ui.Clear(_figures);
+        _figures.AddChild(Ui.Glyph("CampaignMenu", "menu", 18, () => _menu.Show(), "Menu (Esc)"));
+        Figure(_figures, "money", $"{own.Money:N0}", "Money: buys goods on the world market and pays for agreements and arms");
+        Figure(_figures, "manpower", $"{own.Manpower:N0}", "Manpower: people free to crew vehicles");
+        var support = Figure(_figures, "war_support", $"{own.WarSupport:0}", $"War support of 100: at 0 the war is lost. The enemy's is its own affair.");
+        var meter = new Meter(Ui.Health, 90, 7);
+        meter.Set(own.WarSupport / 100);
+        support.AddChild(meter);
+        Figure(_figures, "power", $"{V.PowerFuel():0}", "Fuel your working facilities burn for power each turn");
+        Figure(_figures, "map_key", $"{V.KeyRegions} / {Data.Rules.Victory.Keys}", $"Key regions your side holds. Hold {Data.Rules.Victory.Keys} for {Data.Rules.Victory.Turns} turns to win.");
+        _figures.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0) });
+        var turn = Ui.Text($"Turn {Sim.State.Turn + 1}  ·  {Sim.DateText}", 18);
+        turn.Name = "CampaignTurn";
+        turn.CustomMinimumSize = new Vector2(240, 0); // so that the button stays put as the date changes
+        _figures.AddChild(turn);
+        _figures.AddChild(Ui.Glyph("CampaignReports", "report", 18, () => _reports.Show(), "Turn report: what happened and what needs a decision"));
+        var end = Act("CampaignEndTurn", "End turn", "clock", EndTurn, "Carry out this turn's orders and go on two weeks (Enter)", Sim.State.Over ? "The war is over" : null);
+        _figures.AddChild(end);
+
+        Ui.Clear(_stocks);
+        var total = V.Total();
+        var (makes, takes) = V.Industry();
+        var short_ = V.Shortages().Select(s => s.Good).ToHashSet();
+        for (int g = 0; g < total.Length; g++)
+        {
+            int good = g;
+            var def = Data.Game.Goods[g];
+            var button = Ui.Button($"{total[g]:N0}", () => { }, $"{def.Name}: {total[g]:N0} in all your places.\n"
+                + $"Made {makes[g]:0} and used {takes[g]:0} a turn by your facilities.\nPress for where it is.");
+            button.Name = $"Stock_{def.Id}";
+            button.ThemeTypeVariation = "Glyph";
+            button.Icon = Ui.Icon("good_" + def.Id, 18);
+            button.CustomMinimumSize = new Vector2(80, 0);
+            foreach (string state in new[] { "normal", "hover", "pressed" }) button.AddThemeColorOverride($"icon_{state}_color", Ui.GoodColor(def));
+            if (short_.Contains(g)) button.AddThemeColorOverride("font_color", Ui.Alarm);
+            button.Pressed += () => ListStores(good, button);
+            _stocks.AddChild(button);
+        }
+        RefreshWarnings();
+        RefreshDue();
+    }
+
+    /// <summary>The places that hold a good, most first; pressing one goes there.</summary>
+    void ListStores(int good, Control under)
+    {
+        var places = V.Places.Where(p => V.StockOf(p)[good] >= 0.5f).OrderByDescending(p => V.StockOf(p)[good]).ToList();
+        _list.Icon.Texture = Ui.Icon(GoodIcon(good), 20);
+        _list.Icon.Modulate = GoodColor(good);
+        _list.Title.Text = places.Count == 0 ? $"{GoodName(good)}: none anywhere" : GoodName(good);
+        _list.Head.Text = "in stock";
+        Ui.Clear(_list.Rows);
+        foreach (int place in places)
+        {
+            int at = place;
+            _list.Rows.AddChild(Row($"Store{_list.Rows.GetChildCount()}", place == CampaignSim.Home ? "bld_headquarters" : "bld_depot", Colors.White,
+                $"{NameOf(place)}    {V.StockOf(place)[good]:N0}", () => GoTo(at), "Show it"));
+        }
+        _list.SetCount(places.Count);
+        _list.Show();
+        _list.PlaceUnder(under);
+    }
+
+    void RefreshWarnings()
+    {
+        Ui.Clear(_warnings);
+        var warnings = new List<(string Icon, Color Color, string Text, System.Action Pressed)>();
+        foreach (var pending in V.Unanswered)
+            warnings.Add(("alert", Ui.Accent, $"A decision waits: {Data.Events[pending.Event].Title}", () => _reports.Show()));
+        foreach (var group in V.Shortages().GroupBy(s => s.Good).Take(4))
+        {
+            var where = group.Select(s => NameOf(s.Place)).ToList();
+            warnings.Add((GoodIcon(group.Key), Ui.Alarm, $"Short of {GoodName(group.Key).ToLowerInvariant()}: {string.Join(", ", where.Take(2))}{(where.Count > 2 ? $" +{where.Count - 2}" : "")}",
+                () => _shortages.Show()));
+        }
+        if (V.ResearchIdle) warnings.Add(("mode_research", Ui.Warn, "Nothing is being researched", () => _tree.Show()));
+        foreach (var force in V.Forces.Where(f => f.Fuel < 0.7f || f.Ammunition < 0.7f).Take(2))
+        {
+            int region = force.Region;
+            warnings.Add(("unit_main_battle_tank", Ui.Warn, $"Force in {NameOf(region)} is short of {(force.Fuel < 0.7f ? "fuel" : "ammunition")}",
+                () => { GoTo(region); SetMode(Mode.Military); }));
+        }
+        foreach (var offer in V.Lapsing.Take(2))
+            warnings.Add((UnitIcon(offer.Unit), Ui.Warn, $"An offer of {Data.Game.Units[offer.Unit].Name} lapses this turn", () => _market.Show()));
+        for (int i = 0; i < warnings.Count; i++)
+        {
+            var w = warnings[i];
+            var row = Row($"Warning{i}", w.Icon, w.Color, w.Text, w.Pressed);
+            row.ThemeTypeVariation = "";
+            row.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+            row.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Back, 10, 4, w.Color, Side.Left));
+            row.AddThemeStyleboxOverride("hover", Ui.Box(Ui.Back with { A = 0.9f }, 10, 4, w.Color, Side.Left));
+            _warnings.AddChild(row);
+        }
+    }
+
+    /// <summary>Goods arriving this turn under agreements.</summary>
+    void RefreshDue()
+    {
+        Ui.Clear(_due);
+        var agreements = V.Agreements.Where(a => a.Buyer == Me).ToList();
+        _duePanel.Visible = agreements.Count > 0;
+        foreach (var a in agreements.Take(6))
+            _due.AddChild(Row($"Due{_due.GetChildCount()}", GoodIcon(a.Good), GoodColor(a.Good), $"{a.Amount:0}  from {NationName(a.Seller)}  ·  {a.TurnsLeft} turns",
+                () => _market.Show(), "Agreements are in the market"));
+    }
+}

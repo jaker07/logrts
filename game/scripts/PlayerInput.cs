@@ -163,6 +163,12 @@ public partial class PlayerInput : Node3D
             if (key.Keycode == Key.Escape) _main.Hud.CancelLevels();
             return;
         }
+        // So does the window a campaign is started from.
+        if (_main.Hud.CampaignWindowOpen)
+        {
+            if (key.Keycode == Key.Escape) _main.Hud.CancelCampaignWindow();
+            return;
+        }
         // The sound window takes Esc and nothing else.
         if (_main.Hud.SoundOpen)
         {

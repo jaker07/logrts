@@ -53,21 +53,26 @@ lists what the enemy did, minute by minute, under **What the enemy was doing**; 
 The **Skirmish** (in the menu) is a combat test against a few scripted enemies and an outpost. End any battle early
 from the menu. Each finished battle writes a result file to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
 
-## Campaign (early)
+## Campaign
 
-`.\run.ps1 --campaign` opens the theater map in place of a battle (`--seed=N` for another campaign). So far the map
-shows who holds what, and **End turn** goes on two weeks. Behind it both sides produce, ship, research, trade
-and build, and the computer plays the other side: it moves its forces, attacks and raids, and the war can be won or lost.
-There is no interface for any of that yet ([PHASE4.md](PHASE4.md)); `campaigns --log` (under Tests) writes down a whole war
-between two computers, with their reasons. Its figures are in `game/data/campaign/`: `rules.json`, `nations.json`,
-`theater.json`, `market.json`, `events.json` and `ai.json`.
+The turn-based war: choose **Campaign** in the battle menu, then a nation and a level, or run `.\run.ps1 --campaign`
+(`--seed=N` for another one). Each turn is two weeks. Give your orders, then end the turn.
 
-| Input | Action |
+| Input | What it does |
 |---|---|
-| Mouse wheel | Zoom |
-| Middle mouse drag | Move the map |
-| Left click | Select a region |
-| Hover | Outline a region; after a moment, its owner, terrain, deposits and industry |
+| Left click on the map | Choose a region: the bar at the bottom shows it |
+| Wheel, middle drag | Zoom and move the map |
+| Tab | Next mode of the bar: economy, research, military |
+| Enter | End the turn (it asks first if something would be lost); confirm a question |
+| Esc | Close what is open, or leave a move; otherwise the menu |
+| F5, F9 | Save and load the campaign. An autosave is also written after each turn |
+| Right click while moving a force | Leave it |
+
+The figures and goods at the top are yours; press a good to see where it is. The switches at the bottom right put supply,
+resources, industry, intelligence and the front lines on the map. **Shortages** in the economy bar says what went short and why.
+
+`campaigns --log` (under Tests) writes down a whole war between two computers, with their reasons. Its figures are in `game/data/campaign/`: `rules.json`, `nations.json`,
+`theater.json`, `market.json`, `events.json` and `ai.json`.
 
 ## Layout
 

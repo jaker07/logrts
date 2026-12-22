@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status: **4D done; 4E next.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status: **4D done; 4E built, waiting for the user's check.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -635,6 +635,10 @@ UI_GUIDE.md section 11 updated from draft to what was built.
 **In-game:** the `campaign` section plays 5 turns through the interface: a line, a technology, an agreement, an operation.
 
 **Your check:** play a campaign for an hour. Write down what bored you, what you couldn't find, and what you didn't understand.
+
+**Built (E1 to E7), to be ticked once you have seen it.** Screenshots were taken at both sizes with `--size=WxH`. Changes under
+the interface: `NationView` answers for waiting orders and shortages; orders can be taken back; waiting research orders now
+count toward the two slots; the save format is version 4 (it keeps the course of the war), so older campaign saves don't load.
 
 ---
 

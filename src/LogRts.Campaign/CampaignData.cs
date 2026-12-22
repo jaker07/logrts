@@ -221,11 +221,23 @@ public sealed class Nation
     public required float[] Keep { get; init; }
 }
 
+/// <summary>campaign/descriptions.json: one sentence for each, by id.</summary>
+public sealed class Descriptions
+{
+    public Dictionary<string, string> Regions { get; set; } = new();
+    public Dictionary<string, string> Facilities { get; set; } = new();
+    /// <summary>By the name an order is saved under.</summary>
+    public Dictionary<string, string> Orders { get; set; } = new();
+}
+
 /// <summary>The shared definitions plus the campaign's own, validated, with string ids resolved to indices.</summary>
 public sealed partial class CampaignData
 {
     const string RulesFile = "campaign/rules.json", NationsFile = "campaign/nations.json", TheaterFile = "campaign/theater.json";
-    const string MarketFile = "campaign/market.json";
+    const string MarketFile = "campaign/market.json", DescriptionsFile = "campaign/descriptions.json";
+
+    /// <summary>A sentence for each region, facility type and order, for tooltips.</summary>
+    public Descriptions Descriptions { get; private set; } = new();
 
     public GameData Game { get; }
     public CampaignRules Rules { get; }
@@ -342,8 +354,10 @@ public sealed partial class CampaignData
             try { return JsonSerializer.Deserialize<T>(read(file), GameData.Json) ?? throw Wrong(file, "file is empty"); }
             catch (JsonException e) { throw new InvalidDataException($"{file}: {e.Message}", e); }
         }
-        return new CampaignData(data, Get<CampaignRules>(RulesFile), Get<List<NationDef>>(NationsFile), Get<TheaterDef>(TheaterFile), Get<MarketDef>(MarketFile),
+        var campaign = new CampaignData(data, Get<CampaignRules>(RulesFile), Get<List<NationDef>>(NationsFile), Get<TheaterDef>(TheaterFile), Get<MarketDef>(MarketFile),
             Get<List<EventDef>>(EventsFile), Get<StrategicAiRules>(AiFile));
+        campaign.Descriptions = Get<Descriptions>(DescriptionsFile);
+        return campaign;
     }
 
     /// <param name="directory">game/data.</param>

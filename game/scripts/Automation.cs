@@ -15,6 +15,7 @@ namespace LogRts.Game;
 ///   --showroom                  the art and sound review screen instead of a battle (camera=X,Z,DISTANCE,YAW)
 ///   --icons                     with --showroom: renders the build icons into assets/icons, then quits
 ///   --inputtest[=FOLDER] [--only=A+B]  plays through the controls with real input events, then quits
+///   --size=WxH                          a window of that size, for screenshots (the whole screen if it is that large)
 ///   --shot=FILE.png --at=SECONDS        takes a screenshot, then quits
 ///   --bench=SECONDS --report=FILE.json  measures frame and tick times with vsync off, then quits
 /// </summary>
@@ -56,6 +57,14 @@ public sealed class Automation
             _main.Rig.Set(Number(p[^2]), Number(p[^1]));
         }
         if (_args.ContainsKey("demo")) BuildDemo(_main.Sim);
+        if (_args.TryGetValue("size", out var size))
+        {
+            var p = size.Split('x').Select(int.Parse).ToArray();
+            var wanted = new Vector2I(p[0], p[1]);
+            bool whole = wanted == DisplayServer.ScreenGetSize();
+            DisplayServer.WindowSetMode(whole ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
+            if (!whole) DisplayServer.WindowSetSize(wanted);
+        }
         _clock.Restart();
         if (_args.TryGetValue("inputtest", out var shots)) _ = new InputTest(_main, shots, _args.GetValueOrDefault("only", "")).Run();
         if (_args.ContainsKey("bench"))

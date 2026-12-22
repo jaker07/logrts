@@ -7,7 +7,7 @@ namespace LogRts.Campaign;
 /// who holds what (that is no secret), and of other forces what it has seen. Read-only: what it hands out must not be
 /// changed. Adding a member is fine as long as the nation could know the answer.
 /// </summary>
-public sealed class NationView
+public sealed partial class NationView
 {
     readonly CampaignSim _sim;
 

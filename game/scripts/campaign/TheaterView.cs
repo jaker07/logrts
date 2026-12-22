@@ -42,6 +42,8 @@ public partial class TheaterView : Control
 
     public int Hovered { get; private set; } = -1;
     public int Selected { get; private set; } = -1;
+    /// <summary>A click or <see cref="Select"/> chose a region, or none (-1).</summary>
+    public event Action? SelectionChanged;
     public float Zoom => _zoom;
     /// <summary>The map point in the middle of the view, in cells.</summary>
     public Vector2 Looking => _focus;
@@ -74,8 +76,8 @@ public partial class TheaterView : Control
     // ---- The view ----
 
     /// <summary>Pixels to a cell.</summary>
-    float PerCell => Mathf.Max(1, Mathf.Min(Size.X / _theater.Width, (Size.Y - CampaignScreen.Top) / _theater.Height) * 0.97f) * _zoom;
-    Vector2 Middle => new(Size.X / 2, (Size.Y + CampaignScreen.Top) / 2);
+    float PerCell => Mathf.Max(1, Mathf.Min(Size.X / _theater.Width, (Size.Y - CampaignScreen.Top - CampaignScreen.Bottom) / _theater.Height) * 0.97f) * _zoom;
+    Vector2 Middle => new(Size.X / 2, (Size.Y + CampaignScreen.Top - CampaignScreen.Bottom) / 2);
 
     public Vector2 ToScreen(Vector2 cell) => Middle + (cell - _focus) * PerCell;
     public Vector2 ToMap(Vector2 screen) => _focus + (screen - Middle) / PerCell;
@@ -131,9 +133,10 @@ public partial class TheaterView : Control
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp } wheel: ZoomAt(wheel.Position, 1.2f); break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown } wheel: ZoomAt(wheel.Position, 1 / 1.2f); break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click:
-                Selected = RegionAt(click.Position);
-                _moving.QueueRedraw();
+                if (Pick == null) Select(RegionAt(click.Position));
+                else Pick(RegionAt(click.Position));
                 break;
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } when Pick != null: Pick(-1); break;
             case InputEventMouseMotion motion when (motion.ButtonMask & MouseButtonMask.Middle) != 0:
                 _focus -= motion.Relative / PerCell;
                 Hold();
@@ -153,13 +156,14 @@ public partial class TheaterView : Control
         var lines = new List<string>
         {
             region.Def.Name,
+            _sim.Data.Descriptions.Regions.GetValueOrDefault(region.Def.Id, ""),
             $"{_sim.Data.Nations[_sim.State.Regions[r].Controller].Def.Name}  ·  {region.Def.Terrain.Replace("industrial_mixed", "industrial")}",
         };
         var deposits = Enumerable.Range(0, game.Goods.Count).Where(g => region.Deposits[g] > 0).Select(g => $"{game.Goods[g].Name} {region.Deposits[g]}").ToList();
         if (deposits.Count > 0) lines.Add("Deposits: " + string.Join(", ", deposits));
         var facilities = _sim.State.Regions[r].Facilities;
         var built = Enumerable.Range(0, game.Buildings.Count).Where(b => facilities[b] > 0).Select(b => $"{game.Buildings[b].Name} {facilities[b]}").ToList();
-        if (built.Count > 0) lines.Add(string.Join(", ", built));
+        if (built.Count > 0 && _sim.View(_sim.State.PlayerNation).IsFriendly(r)) lines.Add(string.Join(", ", built));
         if (region.Def.Key) lines.Add("Key region");
         if (region.Entry >= 0) lines.Add($"Entry region of {_sim.Data.Nations[region.Entry].Def.Name}");
         return string.Join('\n', lines);
@@ -270,7 +274,7 @@ public partial class TheaterView : Control
         float width = 5 * Mathf.Sqrt(_zoom);
         foreach (var (a, b, points) in _borders)
         {
-            if (!Front(a, b)) continue;
+            if (!_fronts || !Front(a, b)) continue;
             var line = ToScreen(points);
             on.DrawPolyline(line, Outline, width + 4, true);
             const float Dash = 14;
@@ -292,6 +296,7 @@ public partial class TheaterView : Control
         }
         if (Hovered >= 0 && Hovered != Selected) Ring(on, Hovered, new Color(1, 1, 1, 0.4f), 1.5f);
         if (Selected >= 0) Ring(on, Selected, Colors.White, 2.5f);
+        DrawTargets(on);
     }
 
     void Ring(Control on, int region, Color color, float width) =>
@@ -302,6 +307,7 @@ public partial class TheaterView : Control
     {
         var font = GetThemeDefaultFont();
         float scale = PerCell;
+        if (_shown == Overlay.Supply) DrawSupply(on, View); // under the marks and names
         int size = (int)Mathf.Clamp(scale * 0.68f, 12, 22), icon = (int)Mathf.Clamp(scale * 0.8f, 14, 30);
         foreach (var region in _theater.Regions)
         {
@@ -325,6 +331,7 @@ public partial class TheaterView : Control
             on.DrawStringOutline(font, name, region.Def.Name, HorizontalAlignment.Left, -1, size, 5, Outline);
             on.DrawString(font, name, region.Def.Name, HorizontalAlignment.Left, -1, size, Colors.White);
         }
+        DrawOverlays(on);
     }
 
     /// <summary>A cluster of blocks beside the middle of an urban region, larger for more people.</summary>

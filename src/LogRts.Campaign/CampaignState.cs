@@ -34,6 +34,10 @@ public sealed class CampaignState
     public List<TurnReport> Reports { get; set; } = new();
     /// <summary>The operations and other fights of the last turn.</summary>
     public List<OperationResult> Results { get; set; } = new();
+    /// <summary>How the war stood at the start of each turn, and now.</summary>
+    public List<TurnRecord> History { get; set; } = new();
+    /// <summary>The main moves of every turn so far.</summary>
+    public List<TurnReport> Moves { get; set; } = new();
     /// <summary>Events waiting for a choice.</summary>
     public List<PendingEvent> Events { get; set; } = new();
     /// <summary>The war is over: nothing changes any more.</summary>

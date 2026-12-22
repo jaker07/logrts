@@ -57,21 +57,9 @@ public partial class Hud : CanvasLayer
         l.AddThemeFontSizeOverride("font_size", fontSize);
     }
 
-    /// <summary>Anchors a panel to a point of the screen (0..1 each way) and lets it grow inward from there.</summary>
-    static void Pin(Control c, Control parent, float x, float y, float marginX, float marginY)
-    {
-        static Control.GrowDirection Grow(float a) => a == 0 ? Control.GrowDirection.End : a == 1 ? Control.GrowDirection.Begin : Control.GrowDirection.Both;
-        static float Offset(float a, float m) => a == 0 ? m : a == 1 ? -m : 0;
-        parent.AddChild(c);
-        c.AnchorLeft = c.AnchorRight = x;
-        c.AnchorTop = c.AnchorBottom = y;
-        c.OffsetLeft = c.OffsetRight = Offset(x, marginX);
-        c.OffsetTop = c.OffsetBottom = Offset(y, marginY);
-        c.GrowHorizontal = Grow(x);
-        c.GrowVertical = Grow(y);
-    }
+    static void Pin(Control c, Control parent, float x, float y, float marginX, float marginY) => Widgets.Pin(c, parent, x, y, marginX, marginY);
 
-    TextureRect GoodPicture(int good, int size) => Ui.Picture("good_" + _sim.Data.Goods[good].Id, size, Ui.GoodColor(_sim.Data.Goods[good]));
+    TextureRect GoodPicture(int good, int size) => Widgets.GoodPicture(_sim.Data.Goods[good], size);
 
     // ---- Panels ----
 
@@ -123,6 +111,7 @@ public partial class Hud : CanvasLayer
         BuildMenu(root);
         BuildSoundWindow(root);
         BuildLevelWindow(root);
+        BuildCampaignWindow(root);
     }
 
     void BuildTopBar(Control root)
@@ -317,6 +306,9 @@ public partial class Hud : CanvasLayer
         Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
         Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
         Item("End battle and see the result", () => _sim.Withdraw());
+        var campaign = Ui.Button("Campaign", () => { _menu.Visible = false; OpenCampaignWindow(); }, "Lead a nation through the whole war, turn by turn");
+        campaign.Name = "MenuCampaign";
+        column.AddChild(campaign);
         var sound = Ui.Button("Sound", () => { _menu.Visible = false; OpenSound(); }, "Volume of music, voices and effects");
         sound.Name = "MenuSound";
         column.AddChild(sound);

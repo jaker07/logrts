@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using LogRts.Campaign;
+
+namespace LogRts.Game;
+
+/// <summary>What the map shows besides the land itself; one at a time (UI_GUIDE.md, section 11).</summary>
+public enum Overlay { None, Supply, Resources, Industry, Intelligence }
+
+// The overlays, the forces and what has been ordered of them.
+public partial class TheaterView
+{
+    Overlay _shown;
+
+    public Overlay Shown
+    {
+        get => _shown;
+        set { _shown = value; Redraw(); }
+    }
+
+    bool _fronts = true;
+    /// <summary>Whether the front lines are drawn; they are a switch of their own.</summary>
+    public bool Fronts
+    {
+        get => _fronts;
+        set { _fronts = value; Redraw(); }
+    }
+
+    /// <summary>While set, a left click hands the region to this and doesn't select; a right click hands it -1.</summary>
+    public Action<int>? Pick { get; set; }
+    /// <summary>The regions that can be picked, outlined while <see cref="Pick"/> is set.</summary>
+    public HashSet<int> Targets { get; } = new();
+
+    public void Select(int region)
+    {
+        Selected = region;
+        Redraw();
+        SelectionChanged?.Invoke();
+    }
+
+    /// <summary>Brings a region to the middle of the view, as far as the map allows, and selects it.</summary>
+    public void GoTo(int region)
+    {
+        var c = _theater.Regions[region].Center;
+        _focus = new Vector2(c.X, c.Y);
+        Hold();
+        Select(region);
+    }
+
+    void DrawTargets(Control on)
+    {
+        if (Pick == null) return;
+        foreach (int r in Targets) Ring(on, r, Ui.Accent, r == Hovered ? 4 : 2);
+    }
+
+    NationView View => _sim.View(_sim.State.PlayerNation);
+
+    void DrawOverlays(Control on)
+    {
+        var view = View;
+        foreach (var region in _theater.Regions)
+        {
+            int r = region.Index;
+            var center = OnScreen(r);
+            var below = center + new Vector2(0, Mathf.Clamp(PerCell * 0.68f, 12, 22) + 18);
+            var game = _sim.Data.Game;
+            if (_shown == Overlay.Resources)
+                Chips(on, below, Enumerable.Range(0, game.Goods.Count).Where(g => region.Deposits[g] > 0)
+                    .Select(g => ("good_" + game.Goods[g].Id, Ui.GoodColor(game.Goods[g]), $"{region.Deposits[g]}")));
+            else if (_shown == Overlay.Industry && view.Region(r) is { } state)
+                Chips(on, below, Enumerable.Range(0, game.Buildings.Count).Where(b => state.Facilities[b] > 0)
+                    .Select(b => (Ui.BuildingIcon(game.Buildings[b], game), Colors.White, $"{state.Facilities[b]}")));
+            else if (_shown == Overlay.Intelligence && !view.IsFriendly(r))
+            {
+                var seen = view.Seen(r);
+                int age = view.Age(r);
+                if (age != 0) on.DrawColoredPolygon(ToScreen(_outlines[r]), new Color(0, 0, 0, age < 0 ? 0.45f : Mathf.Min(0.4f, age * 0.1f)));
+                string text = age < 0 ? "?" : $"{seen.Strength:0} ±{seen.Error:P0}".Replace(" %", "%") + (age > 0 ? $"  {age} old" : "");
+                Chips(on, below, new[] { (age < 0 ? "alert" : "clock", age < 0 ? Ui.Dim : Colors.White, text) });
+            }
+        }
+        DrawForces(on, view);
+        DrawOrders(on, view);
+    }
+
+    /// <summary>Every link between places its side holds, thicker the more it can carry and warmer the fuller it was.</summary>
+    void DrawSupply(Control on, NationView view)
+    {
+        foreach (var region in _theater.Regions)
+        {
+            int a = region.Index;
+            if (!view.IsFriendly(a)) continue;
+            foreach (int b in region.Neighbors.Append(CampaignSim.Home))
+            {
+                if (b != CampaignSim.Home && (b < a || !view.IsFriendly(b))) continue;
+                float capacity = Mathf.Max(view.Capacity(a, b), view.Capacity(b, a));
+                if (capacity <= 0) continue;
+                float carried = Mathf.Max(view.Carried(a, b), view.Carried(b, a)), load = carried / capacity;
+                var color = load >= 0.95f ? Ui.Alarm : load >= 0.6f ? Ui.Warn : Ui.Health;
+                var from = OnScreen(a);
+                // Home is off the map: a stub toward the nearest edge stands for the way in.
+                var to = b == CampaignSim.Home ? ToScreen(EdgeOf(a)) : OnScreen(b);
+                float width = Mathf.Clamp(2 + capacity / 700, 2, 12) * Mathf.Sqrt(_zoom);
+                on.DrawLine(from, to, Outline, width + 3, true);
+                on.DrawLine(from, to, color with { A = carried > 0 ? 0.95f : 0.35f }, width, true);
+                if (carried > 0) Chips(on, from.Lerp(to, 0.5f), new[] { ("route", color, $"{load:P0}".Replace(" %", "%")) });
+            }
+        }
+    }
+
+    Vector2 EdgeOf(int region)
+    {
+        var c = _theater.Regions[region].Center;
+        float left = c.X, right = _theater.Width - c.X;
+        return left < right ? new Vector2(Mathf.Max(0, c.X - 4), c.Y) : new Vector2(Mathf.Min(_theater.Width, c.X + 4), c.Y);
+    }
+
+    /// <summary>A row of small icons with a figure each, centered on a point.</summary>
+    void Chips(Control on, Vector2 center, IEnumerable<(string Icon, Color Color, string Text)> chips)
+    {
+        var font = GetThemeDefaultFont();
+        const int Size = 14;
+        var list = chips.ToList();
+        if (list.Count == 0) return;
+        var widths = list.Select(c => 18 + font.GetStringSize(c.Text, HorizontalAlignment.Left, -1, Size).X + 6).ToList();
+        var at = center - new Vector2(widths.Sum() / 2, 9);
+        on.DrawRect(new Rect2(at - new Vector2(4, 2), new Vector2(widths.Sum() + 4, 22)), Ui.Back with { A = 0.85f });
+        for (int i = 0; i < list.Count; i++)
+        {
+            on.DrawTexture(Ui.Icon(list[i].Icon, 16), at + new Vector2(0, 1), list[i].Color);
+            on.DrawString(font, at + new Vector2(18, 14), list[i].Text, HorizontalAlignment.Left, -1, Size, Colors.White);
+            at.X += widths[i];
+        }
+    }
+
+    /// <summary>Its own forces by their vehicles, and the enemy's by what was last seen of them.</summary>
+    void DrawForces(Control on, NationView view)
+    {
+        foreach (var region in _theater.Regions)
+        {
+            int r = region.Index;
+            var at = OnScreen(r) + new Vector2(0, -Mathf.Clamp(PerCell * 0.8f, 14, 30) - 34);
+            int own = view.ForcesIn(r).Sum(f => f.Units.Sum());
+            if (own > 0) Chips(on, at, new[] { ("unit_main_battle_tank", Palette.Player.Lightened(0.3f), $"{own}") });
+            else if (view.IsEnemy(r) && view.Seen(r) is { Turn: >= 0, Strength: > 0 } seen)
+                Chips(on, at, new[] { ("unit_main_battle_tank", Palette.Enemy.Lightened(0.2f), $"≈{seen.Strength:0}") });
+        }
+    }
+
+    /// <summary>Arrows for moves and the operation that wait for the end of the turn.</summary>
+    void DrawOrders(Control on, NationView view)
+    {
+        foreach (var move in view.WaitingFor<MoveForce>())
+            if (view.Forces.FirstOrDefault(f => f.Id == move.Force) is { } force) Arrow(on, OnScreen(force.Region), OnScreen(move.To), Palette.Player.Lightened(0.3f), 3);
+        if (view.Planned is { Kind: not OperationKind.Buildup } plan) Arrow(on, OnScreen(plan.From), OnScreen(plan.Target), Ui.Accent, 6);
+        else if (view.Planned is { } build) Ring(on, build.From, Ui.Accent, 4);
+    }
+
+    static void Arrow(Control on, Vector2 from, Vector2 to, Color color, float width)
+    {
+        var along = (to - from).Normalized();
+        var tip = to - along * 14;
+        on.DrawLine(from, tip - along * width * 2, Outline, width + 3, true);
+        on.DrawLine(from, tip - along * width * 2, color, width, true);
+        var side = along.Orthogonal() * width * 2;
+        on.DrawColoredPolygon(new[] { tip, tip - along * width * 3 + side, tip - along * width * 3 - side }, color);
+    }
+}

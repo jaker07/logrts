@@ -50,6 +50,7 @@ public partial class AudioDirector : Node3D
         AddChild(_listener);
         _listener.MakeCurrent();
         for (int i = 0; i < UiVoices; i++) { var p = new AudioStreamPlayer { Bus = SoundSettings.Effects }; AddChild(p); _ui.Add(p); }
+        if (_sim == null) return; // outside a battle there is only the interface to hear
         for (int i = 0; i < WorldVoices; i++) _world.Add(WorldPlayer());
         foreach (var (id, def) in SoundBank.Defs.Where(d => d.Value.Loop && d.Value.Emitters.Count > 0))
         {
@@ -192,6 +193,7 @@ public partial class AudioDirector : Node3D
 
     public override void _Process(double delta)
     {
+        if (_sim == null) return;
         var rig = _main.Rig;
         // Part of the way up to the camera: zooming out makes the ground quieter without silencing it.
         _listener.GlobalTransform = new Transform3D(new Basis(Vector3.Up, rig.Yaw), rig.Focus + Vector3.Up * (20 + rig.Distance * 0.25f));

@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using LogRts.Campaign;
+
+namespace LogRts.Game;
+
+// Military mode: forces as cards in the bar, the windows that make and change them, the operation window with its
+// forecast, and what came of the last turn's fights.
+public partial class CampaignScreen
+{
+    Sheet _units = null!, _operation = null!, _results = null!;
+    /// <summary>The force chosen in the bar; 0 for none.</summary>
+    int _force;
+
+    enum UnitsFor { Form, Reinforce, Split }
+    UnitsFor _unitsFor;
+    int[] _chosen = Array.Empty<int>();
+
+    OperationKind _kind = OperationKind.Offensive;
+    int _from, _target = -1;
+    readonly HashSet<int> _committed = new();
+    float _leave;
+    /// <summary>Goods the player has set for the operation, by good; the others go by what it is worked out to need.</summary>
+    readonly Dictionary<int, float> _supplies = new();
+
+    Force? Chosen => V.Forces.FirstOrDefault(f => f.Id == _force);
+    string Forces(int count) => count == 1 ? "1 vehicle" : $"{count} vehicles";
+
+    void BuildMilitaryWindows()
+    {
+        _units = new Sheet(this, "UnitsWindow", 480, UnitsContent);
+        _operation = new Sheet(this, "OperationWindow", 820, OperationContent);
+        _results = new Sheet(this, "ResultWindow", 720, ResultContent);
+    }
+
+    // ---- The bar ----
+
+    void MilitaryBar(Container into)
+    {
+        bool home = Place == CampaignSim.Home;
+        var buttons = Ui.Spaced(new VBoxContainer(), 3);
+        buttons.Alignment = BoxContainer.AlignmentMode.Center;
+        into.AddChild(buttons);
+        int pooled = Enumerable.Range(0, Data.Game.Units.Count).Sum(V.PoolFree);
+        buttons.AddChild(Act("CampaignForm", "Form force", "plus", () => OpenUnits(UnitsFor.Form), Data.Descriptions.Orders.GetValueOrDefault("form", ""),
+            home ? "Choose one of your regions" : V.Controller(Place) != Me ? $"{NameOf(Place)} isn't yours" : pooled == 0 ? "The pool is empty" : null));
+        bool attack = !home && !V.IsFriendly(Place);
+        buttons.AddChild(Act("CampaignOperation", attack ? "Attack" : "Operation", "attack_move", () => OpenOperation(Place),
+            Data.Descriptions.Orders.GetValueOrDefault("operation", ""),
+            home ? "Choose a region" : attack ? (StartFor(Place) < 0 ? "None of your forces stands next to it" : null) : null));
+        if (V.Results.Any()) buttons.AddChild(Act("CampaignResults", "Last fights", "flag", () => _results.Show(), "What came of the fights of the last turn"));
+
+        var forces = (home ? V.Forces : V.ForcesIn(Place)).ToList();
+        var chosen = Chosen;
+        if (chosen != null)
+        {
+            var actions = Ui.Spaced(new GridContainer { Columns = 2 }, 3);
+            Group(into, "Orders").AddChild(actions);
+            var others = V.ForcesIn(chosen.Region).Where(f => f.Id != chosen.Id).ToList();
+            actions.AddChild(Act("ForceMove", "Move", "arrow", () => BeginMove(chosen), Data.Descriptions.Orders.GetValueOrDefault("move", ""),
+                V.Moving(chosen.Id) != null ? null : chosen.Moved ? "It has moved already" : null));
+            actions.AddChild(Act("ForceReinforce", "Reinforce", "plus", () => OpenUnits(UnitsFor.Reinforce), Data.Descriptions.Orders.GetValueOrDefault("reinforce", ""),
+                pooled == 0 ? "The pool is empty" : V.Controller(chosen.Region) != Me ? "Vehicles only reach your own regions" : null));
+            actions.AddChild(Act("ForceSplit", "Split", "minus", () => OpenUnits(UnitsFor.Split), Data.Descriptions.Orders.GetValueOrDefault("split", ""),
+                chosen.Units.Sum() < 2 ? "It is a single vehicle" : null));
+            actions.AddChild(Act("ForceMerge", "Merge", "route", () =>
+            {
+                foreach (var other in others) Give(new MergeForces { Into = chosen.Id, From = other.Id });
+            }, "Join the other forces here into this one", others.Count == 0 ? "There is no other force here" : null));
+        }
+
+        if (forces.Count == 0) into.AddChild(Line("", home ? $"No forces yet. The pool holds {pooled} vehicles." : "None of your forces is here.", Ui.Dim));
+        else
+        {
+            var row = Ui.Spaced(new HBoxContainer(), 6);
+            Group(into, home ? "All forces" : "Forces here", "Press a force to give it orders").AddChild(row);
+            foreach (var force in forces) row.AddChild(ForceCard(force, home));
+        }
+        PlanCard(into);
+    }
+
+    Control ForceCard(Force force, bool named)
+    {
+        int id = force.Id;
+        var moving = V.Moving(id);
+        var (slot, column) = Ui.Slot($"Force{id}", new Vector2(130, 100), () =>
+        {
+            _force = _force == id ? 0 : id;
+            Changed();
+        }, $"{Forces(force.Units.Sum())} in {NameOf(force.Region)}\n"
+            + string.Join(", ", Enumerable.Range(0, force.Units.Length).Where(u => force.Units[u] > 0)
+                .Select(u => $"{force.Units[u]} {Data.Game.Units[u].Name.ToLowerInvariant()} ({force.HealthOf(u):P0})"))
+            + $"\nStrength {V.StrengthOf(force):0}, fuel {force.Fuel:P0}, ammunition {force.Ammunition:P0}"
+            + (moving != null ? $"\nMoving to {NameOf(moving.To)}" : ""), toggle: true);
+        slot.SetPressedNoSignal(_force == id);
+        var main = Enumerable.Range(0, force.Units.Length).Where(u => force.Units[u] > 0).OrderByDescending(u => force.Units[u]).Take(2).ToList();
+        foreach (int u in main)
+        {
+            var line = Ui.Spaced(new HBoxContainer(), 4);
+            line.Alignment = BoxContainer.AlignmentMode.Center;
+            line.AddChild(Ui.Picture(UnitIcon(u), 20));
+            line.AddChild(Ui.Text($"{force.Units[u]}", 14));
+            column.AddChild(line);
+        }
+        var total = Ui.Text(moving != null ? $"→ {NameOf(moving.To)}" : named ? NameOf(force.Region) : $"{V.StrengthOf(force):0}", 13, moving != null ? Ui.Accent : Ui.Dim);
+        total.HorizontalAlignment = HorizontalAlignment.Center;
+        total.ClipText = true;
+        column.AddChild(total);
+        foreach (var (share, color) in new[] { (force.Fuel, GoodColor(Data.FuelGood)), (force.Ammunition, GoodColor(Data.Ammunition)) })
+        {
+            var meter = new Meter(color, 90, 4);
+            meter.Set(share);
+            meter.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+            column.AddChild(meter);
+        }
+        return slot;
+    }
+
+    /// <summary>The operation waiting for the end of the turn.</summary>
+    void PlanCard(Container into)
+    {
+        if (V.Planned is not { } plan) return;
+        var group = Group(into, "Planned");
+        string text = plan.Kind == OperationKind.Buildup ? $"Buildup in {NameOf(plan.From)}" : $"{plan.Kind}: {NameOf(plan.From)} → {NameOf(plan.Target)}";
+        group.AddChild(Line("attack_move", text, Ui.Accent));
+        group.AddChild(Act("OperationCancel", "Call it off", "close", () => Withdraw<PlanOperation>(_ => true), Data.Descriptions.Orders.GetValueOrDefault("cancelOperation", "")));
+    }
+
+    // ---- Moving ----
+
+    void BeginMove(Force force)
+    {
+        int id = force.Id;
+        if (V.Moving(id) != null)
+        {
+            Withdraw<MoveForce>(o => o.Force == id);
+            V = Sim.View(Me);
+        }
+        View.Targets.Clear();
+        for (int r = 0; r < V.Count; r++)
+            if (V.Refusal(new MoveForce { Force = id, To = r }) == null) View.Targets.Add(r);
+        if (View.Targets.Count == 0) { Message("It has nowhere to go this turn"); return; }
+        View.Pick = region =>
+        {
+            if (region >= 0 && !View.Targets.Contains(region)) { Message(V.Refusal(new MoveForce { Force = id, To = region }) ?? ""); return; }
+            CancelPick();
+            if (region >= 0) Give(new MoveForce { Force = id, To = region });
+        };
+        Message("Press a lit region to move there; right click or Esc to leave it");
+        View.Redraw();
+    }
+
+    void CancelPick()
+    {
+        View.Pick = null;
+        View.Targets.Clear();
+        View.Redraw();
+    }
+
+    // ---- Forming, reinforcing and splitting ----
+
+    void OpenUnits(UnitsFor what)
+    {
+        _unitsFor = what;
+        _chosen = new int[Data.Game.Units.Count];
+        _units.Show();
+    }
+
+    int Available(int unit) => _unitsFor == UnitsFor.Split ? Chosen?.Units[unit] ?? 0 : V.PoolFree(unit);
+
+    void UnitsContent(VBoxContainer into)
+    {
+        Title(into, "unit_main_battle_tank", _unitsFor switch
+        {
+            UnitsFor.Form => $"Form a force in {NameOf(Place)}",
+            UnitsFor.Reinforce => "Reinforce from the pool",
+            _ => "Split off a new force",
+        }, _units);
+        if (_unitsFor != UnitsFor.Form && Chosen == null) return;
+        var edits = new List<(int Unit, LineEdit Edit)>();
+        for (int u = 0; u < Data.Game.Units.Count; u++)
+        {
+            int unit = u, free = Available(u);
+            if (free == 0) continue;
+            var def = Data.Game.Units[u];
+            var row = Ui.Spaced(new HBoxContainer(), 10);
+            into.AddChild(row);
+            row.AddChild(Ui.Picture(UnitIcon(u), 22));
+            Cell(row, def.Name, 220);
+            Cell(row, $"of {free}", 70, Ui.Dim, 14);
+            var edit = Widgets.AmountControls(row, "Units{0}_" + def.Id, "How many", () => _chosen[unit], n =>
+            {
+                _chosen[unit] = (int)Math.Clamp(n, 0, Available(unit));
+                Changed();
+            }, 1, 3);
+            Typed(edit, n => _chosen[unit] = (int)Math.Min(Available(unit), n));
+        }
+        var all = Ui.Spaced(new HBoxContainer(), 10);
+        all.Alignment = BoxContainer.AlignmentMode.End;
+        into.AddChild(all);
+        all.AddChild(Act("UnitsAll", "All", "", () =>
+        {
+            for (int u = 0; u < _chosen.Length; u++) _chosen[u] = Available(u);
+            Changed();
+        }, "Every vehicle there is"));
+        all.AddChild(Act("UnitsConfirm", _unitsFor switch { UnitsFor.Form => "Form", UnitsFor.Reinforce => "Reinforce", _ => "Split" }, "plus", ConfirmUnits, "Give the order"));
+    }
+
+    void ConfirmUnits()
+    {
+        var units = _chosen.ToArray();
+        bool done = true;
+        if (units.Sum() == 0) { Message("Say which vehicles"); return; }
+        if (_unitsFor == UnitsFor.Form) done = Give(new FormForce { Region = Place, Units = units });
+        else if (_unitsFor == UnitsFor.Split) done = Give(new SplitForce { Force = _force, Units = units });
+        else
+            for (int u = 0; u < units.Length; u++)
+                if (units[u] > 0) done &= Give(new ReinforceForce { Force = _force, Unit = u, Count = units[u] });
+        if (done) _units.Close();
+    }
+
+    // ---- The operation ----
+
+    /// <summary>The region to attack another from: the neighbor with the most of its strength; -1 for none.</summary>
+    int StartFor(int target) => V.Map(target).Neighbors.Where(n => V.IsFriendly(n) && V.StrengthIn(n) > 0)
+        .OrderByDescending(V.StrengthIn).DefaultIfEmpty(-1).First();
+
+    void OpenOperation(int region)
+    {
+        bool attack = !V.IsFriendly(region);
+        _from = attack ? StartFor(region) : region;
+        _target = attack ? region : -1;
+        _kind = OperationKind.Offensive;
+        _leave = 0;
+        _supplies.Clear();
+        _committed.Clear();
+        foreach (var force in V.ForcesIn(_from)) _committed.Add(force.Id);
+        _operation.Show();
+    }
+
+    void OperationContent(VBoxContainer into)
+    {
+        Title(into, "attack_move", $"Operation from {NameOf(_from)}", _operation);
+        var kinds = Ui.Spaced(new HBoxContainer(), 6);
+        into.AddChild(kinds);
+        foreach (var (kind, tip) in new[]
+        {
+            (OperationKind.Offensive, "Take the region"),
+            (OperationKind.Raid, "Strike and come back: less to meet, nothing taken"),
+            (OperationKind.Buildup, "Stay here and hurry this region's works"),
+        })
+        {
+            var k = kind;
+            var button = Ui.Button(kind.ToString(), () => { _kind = k; _supplies.Clear(); Changed(); }, tip, toggle: true);
+            button.Name = $"Kind{kind}";
+            button.ButtonPressed = kind == _kind;
+            kinds.AddChild(button);
+        }
+
+        var targets = V.Map(_from).Neighbors.Where(n => !V.IsFriendly(n)).ToList();
+        if (_kind != OperationKind.Buildup)
+        {
+            if (!targets.Contains(_target)) _target = targets.Count > 0 ? targets[0] : -1;
+            var row = Ui.Spaced(new HFlowContainer(), 6);
+            into.AddChild(row);
+            row.AddChild(Ui.Text("Against", 15, Ui.Dim));
+            foreach (int n in targets)
+            {
+                int target = n;
+                var button = Ui.Button(NameOf(n), () => { _target = target; Changed(); }, $"{NationName(V.Controller(n))}'s", toggle: true);
+                button.Name = $"Target_{V.Map(n).Def.Id}";
+                button.ButtonPressed = n == _target;
+                row.AddChild(button);
+            }
+            if (targets.Count == 0) row.AddChild(Ui.Text("nothing: no other side borders it", 15, Ui.Warn));
+        }
+
+        var forces = V.ForcesIn(_from).ToList();
+        _committed.IntersectWith(forces.Select(f => f.Id));
+        if (_kind != OperationKind.Buildup)
+        {
+            var row = Ui.Spaced(new HFlowContainer(), 6);
+            into.AddChild(row);
+            row.AddChild(Ui.Text("Forces", 15, Ui.Dim));
+            foreach (var force in forces)
+            {
+                int id = force.Id;
+                var button = Ui.Button($"{Forces(force.Units.Sum())}  ·  {V.StrengthOf(force):0}", () =>
+                {
+                    if (!_committed.Remove(id)) _committed.Add(id);
+                    _supplies.Clear();
+                    Changed();
+                }, "Press to take it along or leave it", toggle: true);
+                button.Name = $"Commit{id}";
+                button.ButtonPressed = _committed.Contains(id);
+                row.AddChild(button);
+            }
+            if (forces.Count == 0) row.AddChild(Ui.Text("none here", 15, Ui.Warn));
+        }
+        if (_kind == OperationKind.Offensive)
+        {
+            var row = Ui.Spaced(new HBoxContainer(), 6);
+            into.AddChild(row);
+            Cell(row, "Held back to guard", 160, Ui.Dim);
+            row.AddChild(Ui.Glyph("LeaveDown", "minus", 16, () => { _leave = Math.Max(0, _leave - 0.1f); _supplies.Clear(); Changed(); }, "Send more"));
+            Cell(row, $"{_leave * 100:0}%", 50, null, 16, true);
+            row.AddChild(Ui.Glyph("LeaveUp", "plus", 16, () => { _leave = Math.Min(0.9f, _leave + 0.1f); _supplies.Clear(); Changed(); }, "Keep more back"));
+        }
+
+        var going = forces.Where(f => _committed.Contains(f.Id)).ToList();
+        var order = new PlanOperation { Kind = _kind, From = _from, Target = _target, Forces = going.Select(f => f.Id).ToArray(), Leave = _leave };
+        if (_kind == OperationKind.Buildup) { order.Target = -1; order.Forces = Array.Empty<int>(); }
+        else if (_target >= 0 && going.Count > 0)
+        {
+            float supply = V.SupplyExpected(_kind, _from, going, _leave);
+            var forecast = V.Forecast(_kind, _target, going, _leave, supply);
+            var seen = Ui.Spaced(new HBoxContainer(), 28);
+            into.AddChild(seen);
+            var chance = Ui.Spaced(new VBoxContainer(), 0);
+            seen.AddChild(chance);
+            chance.AddChild(Ui.Text("Chance to win", 13, Ui.Dim));
+            var figure = Ui.Text(forecast.Seen < 0 ? "?" : $"{forecast.Chance * 100:0}%", 40, forecast.Seen < 0 ? Ui.Dim : forecast.Chance >= 0.6f ? Ui.Health : forecast.Chance >= 0.35f ? Ui.Warn : Ui.Alarm);
+            figure.Name = "OperationChance";
+            chance.AddChild(figure);
+            var odds = Ui.Spaced(new VBoxContainer(), 2);
+            seen.AddChild(odds);
+            odds.AddChild(Line("unit_main_battle_tank", $"Strength {forecast.Strength:0} against "
+                + (forecast.Seen < 0 ? "what has never been seen" : $"≈{forecast.EnemyStrength:0} ±{forecast.Error * 100:0}%")));
+            odds.AddChild(Line("health", $"Expected losses: {forecast.OwnLoss * 100:0}% of yours, {forecast.EnemyLoss * 100:0}% of theirs"));
+            odds.AddChild(Line("route", $"Supply expected: {supply * 100:0}%", supply < 0.9f ? Ui.Warn : null));
+
+            var goods = Ui.Spaced(new HBoxContainer(), 18);
+            into.AddChild(goods);
+            Cell(goods, "Goods it takes", 160, Ui.Dim);
+            var stock = V.StockOf(_from);
+            for (int g = 0; g < forecast.Goods.Length; g++)
+            {
+                if (forecast.Goods[g] <= 0) continue;
+                int good = g;
+                var box = Ui.Spaced(new HBoxContainer(), 4);
+                box.MouseFilter = Control.MouseFilterEnum.Stop;
+                box.TooltipText = $"{GoodName(g)}: {forecast.Goods[g]:0} needed, {stock[g]:0} in {NameOf(_from)} now. Its upkeep comes first.";
+                box.AddChild(Widgets.GoodPicture(Data.Game.Goods[g], 18));
+                float wanted = _supplies.GetValueOrDefault(g, MathF.Ceiling(forecast.Goods[g]));
+                var edit = Widgets.AmountControls(box, "Supply{0}_" + Data.Game.Goods[g].Id, "How much to gather", () => _supplies.GetValueOrDefault(good, wanted),
+                    n => { _supplies[good] = Math.Max(0, n); Changed(); }, 50);
+                Typed(edit, n => _supplies[good] = n);
+                box.AddChild(Ui.Text($"{stock[g]:0} there now", 13, Ui.Dim));
+                goods.AddChild(box);
+            }
+            if (_supplies.Count > 0)
+                order.Goods = forecast.Goods.Select((need, g) => _supplies.GetValueOrDefault(g, need)).ToArray();
+        }
+
+        var bottom = Ui.Spaced(new HBoxContainer(), 10);
+        bottom.Alignment = BoxContainer.AlignmentMode.End;
+        into.AddChild(bottom);
+        var refusal = V.Planned != null ? null : V.Refusal(order);
+        bottom.AddChild(Act("OperationConfirm", V.Planned != null ? "Plan this instead" : "Plan it", "attack_move", () =>
+        {
+            Withdraw<PlanOperation>(_ => true);
+            if (_supplies.Count > 0 && order.Goods != null) order.Goods = order.Goods.Select((need, g) => _supplies.GetValueOrDefault(g, need)).ToArray();
+            if (Give(order)) _operation.Close();
+        }, "It is carried out when the turn ends", refusal));
+    }
+
+    // ---- Results ----
+
+    void ResultContent(VBoxContainer into)
+    {
+        Title(into, "flag", "The fights of the last turn", _results);
+        var list = Ui.Spaced(new VBoxContainer(), 12);
+        int shown = 0;
+        foreach (var result in V.Results.OrderBy(r => r.Minor))
+        {
+            shown++;
+            var box = Ui.Spaced(new VBoxContainer(), 4);
+            list.AddChild(box);
+            bool attackerWon = result.Outcome is FightOutcome.Win or FightOutcome.DecisiveWin;
+            bool won = result.Attacker.Nation == Me ? attackerWon : !attackerWon && result.Outcome != FightOutcome.Draw;
+            string head = $"{(result.Minor ? "Skirmish" : result.Kind.ToString())}: {NameOf(result.From)} → {NameOf(result.Target)}  ·  "
+                + $"{Words(result.Outcome.ToString()).Trim()} for the attacker{(result.Captured ? ", region taken" : "")}";
+            int target = result.Target;
+            box.AddChild(Row($"Fight{shown}", won ? "flag" : "alert", won ? Ui.Health : Ui.Warn, head, () => GoTo(target), "Show the region"));
+            foreach (var side in result.Defenders.Prepend(result.Attacker))
+            {
+                var row = Ui.Spaced(new HBoxContainer(), 12);
+                box.AddChild(row);
+                Cell(row, NationName(side.Nation), 210, side.Nation == Me ? Palette.Player.Lightened(0.4f) : Palette.Enemy.Lightened(0.35f), 14);
+                Cell(row, "lost", 36, Ui.Dim, 13);
+                if (side.UnitsLost.Sum() == 0) row.AddChild(Ui.Text("no vehicles", 14, Ui.Dim));
+                else row.AddChild(Vehicles(side.UnitsLost));
+                var people = Ui.Spaced(new HBoxContainer(), 4);
+                people.AddChild(Ui.Picture("manpower", 15));
+                people.AddChild(Ui.Text($"{side.Casualties:0}", 14));
+                row.AddChild(people);
+                if (side.Nation == Me) row.AddChild(Goods(side.GoodsUsed.Select(g => MathF.Round(g)).ToArray(), null, 14));
+            }
+        }
+        if (shown == 0) into.AddChild(Ui.Text("There was no fighting.", 16, Ui.Dim));
+        else into.AddChild(Scroll(list, Math.Min(_root.Size.Y - 200, shown * 96)));
+    }
+}
