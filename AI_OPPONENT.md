@@ -223,7 +223,7 @@ From `units.json`, `buildings.json` and `recipes.json`. When those change, check
   robot's 400, a recon vehicle's 480, a launcher's rack 1,200. Killing a headquarters takes over eight
   full tank loads even if nobody defends it.
 - A supply truck carries 60 ammunition: 3,600 damage from tanks.
-- A forward operating base has 800 health and most other buildings 500.
+- A forward operating base has 800 health, a Vehicle Repair Depot 700, and most other buildings 500.
 - A tank's range is 3 km. The headquarters are about 1 to 2 km apart in a straight line, and farther by
   road, so tanks arrive but often can't return without fuel.
 - A tank sees 190 m and shoots 220 m; a recon vehicle sees 400 m. Every attacking group needs a scout.
