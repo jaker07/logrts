@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done (commit 8b31261 on logistics-convoys). O1 is committed (bb80416); S1, S2 and S3 are built but not committed. All four wait for the user to see them. Next: S4.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done. O1, S1 to S4 and H2 are merged on logistics-convoys and wait for the user to see them. Next: S5 and S6.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -48,9 +48,9 @@ too. Keep tasks 6 to 10 on one branch and merge them together, so your saves bre
 
 Tick a task when its tests pass and the user has seen the result.
 
-- [x] H1 · [ ] S1, S2, S3 (built, not yet seen by the user) · [ ] S4
+- [x] H1 · [ ] S1, S2, S3, S4 (built, not yet seen by the user)
 - [ ] O1 (built, not yet seen by the user) · [ ] S5 · [ ] S6 · [ ] S7 · [ ] S8
-- [ ] O2 · [ ] H2 · [ ] O3 · [ ] O4 · [ ] H3
+- [ ] O2 · [ ] H2 (built, not yet seen by the user) · [ ] O3 · [ ] O4 · [ ] H3
 
 ## How to run a task
 
@@ -227,6 +227,10 @@ building, and a click on it shows its length, cost left and engineers, with a ca
 
 **Tests:** two roads, engineers on the second build the second; two crews at once; cancel one, the other goes on; a shared cell is paid for once. In-game, `engineers`.
 
+**As built (2026-12-22):** `sim.Roads(owner)` lists `RoadWork` jobs with `Id`, `Queue` and `Length`; `FindRoad`, `CancelRoad`, `RoadsAt`, `PlannedRoad`. The Delete key cancels a selected road.
+- A road with nobody on it gets a free engineer by itself. Each segment of a shift-chained road is a road of its own.
+- **For S6:** `Unit.BuildJob` can be a road's id: use `sim.RoadOf(unit)` to tell. `AssignBuild` still refuses a finished building. A new kind of selection must clear `PlayerInput.RoadId`.
+
 ## S5 The supply line panel
 
 **Needs O1.** Rebuild the panel in `Hud.Routes.cs` for what O1 made: a row of vehicle slots, and for each hauler a good out and a good back, chosen from a dropdown (UI_GUIDE.md, section 7; this also
@@ -331,6 +335,13 @@ rule itself is broken and not just a figure or the timing in the test, stop and 
 
 **The campaign gets faster too**, because it uses the same recipes. In the trial `campaigns --check` went from 15 to 11 of 16 wars ending between turns 25 and 60 (needs 12). Report the figure and leave it: O4 settles it.
 ("Regions change hands" misses its limit by one today already, a known miss.)
+
+**As built (2026-12-22):** `campaigns --check` gives 8 at least for "Regions change hands" (needs 10; 9 before).
+- `LocalNationsNeverAttack` failed because of an older fault that the new figures brought out: a local nation's force that lost its region fell back into an ally's land. It is now lost when it has no land of its
+  own beside it (`Take` in `CampaignSim.Operations.cs`).
+- **For O4: `duel --check=3` misses since H2.** The opening finished by minute 15 in 6 of 8 battles (needs 7), and in 34 of 40 (needs 35) over seeds 1 to 40 of 20 minutes; before O1 it was 37, with O1 and S4 35.
+  In the two late battles looked at (seeds 3 and 7) the opponent had ordered the whole opening by minutes 7.7 and 3.6. The check wants everything standing at once, and some had been lost by then.
+  Vehicles lost by minute 20 went from 2.8 to 4.9 a side. The limit is unchanged.
 
 ## H3 Closing the docs
 
