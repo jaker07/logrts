@@ -795,6 +795,19 @@ public static partial class Tests
         Check(sim.RemovePlace(line.Id, 5, Owners.Player) != null, "a place that isn't there was taken out");
     }
 
+    public static void ANewCarrierNeverTakesOutWhatTheLineBringsBack()
+    {
+        var (sim, home, far, _) = CopperLine(1);
+        int ammunition = Data.Good("ammunition"), drones = Data.Good("strike_drones"), supply = Data.Unit("supply_truck"), truck = Data.Unit("cargo_truck");
+        Check(sim.CreateRoute(home.Id, far.Id, ammunition, 1, Owners.Player) == null, "no ammunition line");
+        var line = sim.State.Routes[^1];
+        int first = line.Places[0].Type, other = first == truck ? supply : truck;
+        int instead = first == truck ? Data.Good("steel") : drones;
+        Check(sim.SetLoad(line.Id, 0, instead, ammunition, Owners.Player) == null, "it can't bring ammunition back");
+        Check(sim.SetDesign(line.Id, other, 1, Owners.Player) == null && line.Places.Count == 2, "no second carrier");
+        Check(line.Places.All(p => p.Out != ammunition) && line.Places[1].Back == ammunition, "ammunition goes both ways on one line");
+    }
+
     public static void LinesNeverLockUpWaitingAtBothEnds()
     {
         // Nothing to take out: the trucks go empty for what waits at the other end, and stop driving once that is gone.

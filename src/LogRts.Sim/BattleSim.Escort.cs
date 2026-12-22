@@ -38,11 +38,12 @@ public sealed partial class BattleSim
         bool Counts(Place p) => p.Type == type && (route.Company > 0 || !IsSupportPlace(p));
         var same = route.Places.Where(Counts).ToList();
         var places = route.Places.Where(p => !Counts(p)).Concat(same.Take(Math.Max(0, count))).ToList();
+        bool comesBack = places.Exists(p => p.Back == route.Good); // then a new carrier brings it back too, never both ways
         for (int i = same.Count; i < count; i++)
         {
             var like = same.Count > 0 ? same[^1] : null;
             bool hauls = route.Company == 0 && Carries(route, type);
-            places.Add(new Place { Type = type, Out = like?.Out ?? (hauls ? route.Good : -1), Back = like?.Back ?? -1 });
+            places.Add(new Place { Type = type, Out = like?.Out ?? (hauls && !comesBack ? route.Good : -1), Back = like?.Back ?? (hauls && comesBack ? route.Good : -1) });
         }
         return SetPlaces(route, places);
     }
