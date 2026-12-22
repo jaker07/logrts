@@ -92,7 +92,7 @@ public sealed class Scouts : IOperationHandler
         {
             if (_state.Operations.Exists(o => o.Kind == OperationKind.Scout && o.Unit == id)) continue;
             var scout = _view.Own.First(u => u.Id == id);
-            if (Next(scout) is not { } place) continue;
+            if (scout.RepairAt != 0 || Next(scout) is not { } place) continue;
             _runner.Start(new Operation { Kind = OperationKind.Scout, Unit = id, Target = place.At, Why = place.Why ?? "on its rounds" });
         }
     }

@@ -23,7 +23,7 @@ Figures are starting values to tune, unless a section calls them a rule.
 | Difficulty | Easy and Normal differ in skill only. Hard adds an economic bonus, and the menu says so |
 | Scripted raids | Removed, with the buildup operation, in the last task |
 | Technology | Plain C# in the simulation. No behavior-tree library (LimboAI needs Godot, and the simulation runs without it) and no machine learning |
-| Units | Only those in the game today. Turrets and vehicle repairs would be a separate decision, for both sides |
+| Units | Only those in the game today. Turrets would be a separate decision, for both sides. It repairs its buildings and vehicles by the player's rules (section 7) |
 | Surrender | Never; it fights to the end |
 
 ## 2. Rules the opponent must keep
@@ -65,6 +65,7 @@ BattleSim.Tick
        ├─ Strategist      stance                           every 10 s
        ├─ Quartermaster   what to build next               every 2 s
        ├─ BasePlanner     where it goes                    when asked
+       ├─ Repairs         buildings, damaged vehicles      every 2 s
        ├─ Scouts          where to look                    every 5 s
        └─ Operations      raids, defense, assaults         every 1 s
             └─ handlers, one for each kind of operation
@@ -227,7 +228,8 @@ From `units.json`, `buildings.json` and `recipes.json`. When those change, check
   road, so tanks arrive but often can't return without fuel.
 - A tank sees 190 m and shoots 220 m; a recon vehicle sees 400 m. Every attacking group needs a scout.
 - Robots need the network. Beyond the headquarters' 500 m they need a command post with them (350 m).
-- The opponent doesn't repair vehicles yet (it builds no Vehicle Repair Depot or Field Maintenance Vehicle). Withdrawing saves them for later; it doesn't make them whole.
+- A repair costs half of what the lost health cost in steel and parts. A Vehicle Repair Depot works on two vehicles at three times the field speed, up to full health;
+  a Field Maintenance Vehicle on one at a time, up to 75%. Buildings take steel only, and a headquarters can't be repaired.
 - Its vehicles fetch fuel and ammunition by the same rule as the player's (DESIGN.md, section 8.2), but only from a tanker or supply truck that isn't on its
   group's supply line, which is seldom. Its orders end such a trip.
 
@@ -289,6 +291,28 @@ is given what is missing: at most 60 of each good, at most once in five minutes,
 battle. Each rescue is logged. Many rescues in test battles mean a planning bug: fix that, don't raise
 the limit.
 
+### Repairs
+
+`Repairs` (figures: `repairs` in `ai.json`) gives the orders a player would give, at the player's prices.
+
+- **Buildings.** One engineer at a time repairs buildings below 75% of their health, bases first and then the worst damaged. It
+  goes only when the building hasn't been hit lately, no armed enemy has been seen within 250 m of it in the last minute, and
+  its base has a full load of steel above the reserve. It is called off when an enemy comes near or the reserve is reached.
+- **Vehicle Repair Depot.** Wanted once the opening is done and the damage to its vehicles would take 30 steel to repair. It
+  goes to the end of the list of wants, so it never holds up what is there already. It builds one, and another only if that is lost.
+- **The reserve.** A repair depot draws goods from its base as a factory does. The opponent sets the base's minimum of steel to the
+  reserve (40), as a player can. This also keeps the factories of that base from using the last 40.
+- **Vehicles.** Those of idle groups below 90% health go to the depot, at most half of a group at once, so that someone is
+  always there to meet an attack. If the depot runs out of goods, those with at least half their health go back to their group.
+- **A badly damaged group** of the main force (below 70% of its health, each vehicle counted for its strength) is held back from
+  attacks until it is at 90%, for at most four minutes. That is done only if the depot gives the lost health back sooner than its
+  plants could as new vehicles. For each, it takes the longer of the work itself and the wait for the goods that are missing.
+- **Field Maintenance Vehicle.** One in the plan of each main force group, asked for once the group has four fighting vehicles and
+  its base can also fill it without touching the reserve.
+
+Those away at repairs or fetching supplies are left out of repeated orders, and aren't waited for where a group must stand still or
+be gathered (`Squads.Present`).
+
 ## 8. Knowledge and scouting
 
 - It remembers vehicles and buildings as last seen, as the player does. A remembered vehicle counts for
@@ -311,7 +335,7 @@ It uses companies, with their formations and automatic supply lines:
 |---|---|---|
 | 1 | Home guard | 3–4 tanks and robots; never leaves the base area |
 | 2, 3 | Raiders | 4 recon vehicles, a tank, a fuel tanker and a supply truck |
-| 4, 5, 6 | Main force | Tanks and robots, 1 scout, a command post, tankers and supply trucks |
+| 4, 5, 6 | Main force | Tanks and robots, 1 scout, a command post, a tanker, a supply truck and a Field Maintenance Vehicle |
 | 7 | Feint | Borrowed from the others when needed |
 
 New vehicles join the group farthest below its planned size: the home guard first, then the raiders,
@@ -348,6 +372,12 @@ Each one moves through gather, approach, strike, and withdraw or done. Rules for
 | **Defend** | Enemies near a base, mine or route | At once, with the nearest groups that are strong enough together |
 | **Assault** | A forward operating base first, the headquarters when strong enough | Stance is Assault and the supply check passes |
 | **Feint** | Be seen somewhere else | One assault in three, 60–90 seconds before it |
+
+**Repairs in an operation.** An assault waits up to 60 seconds for vehicles that are at repairs, then goes without them. The Field
+Maintenance Vehicle keeps behind the line with the command post. Vehicles below 35% health go back to it, at most a
+quarter of the line at a time, and return at 70%. After a win, a badly damaged force goes home to be repaired instead of going
+on, and one that withdraws goes to the base with the repair depot if everyone has the fuel. A raid leaves behind those
+below half their health while there is a depot to repair them.
 
 ### Raids
 
@@ -520,6 +550,6 @@ Mistakes come from delay and misjudgment, never from random bad orders.
 - The campaign's operation types. It already plays the enemy in campaign attacks, defenses and raids, but as in an even battle:
   it doesn't know who attacks, the goal, or the time limit ([PHASE4.md](PHASE4.md), F4).
 - An enemy already dug in.
-- Turrets and repairs, if the game gets them.
+- Turrets, if the game gets them.
 - Named commander personalities, as sets of figures in `ai.json`.
 - Using cyber, electronic warfare and aircraft once they exist.

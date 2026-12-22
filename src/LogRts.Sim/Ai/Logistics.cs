@@ -248,7 +248,7 @@ public sealed class Logistics
         foreach (var (id, center) in _view.FallenBridges.OrderBy(b => Vector2.DistanceSquared(b.Center, _view.Home)).ToList())
         {
             if (_view.RepairCost(id) > _quartermaster.Unreserved(hq, steel)) continue;
-            var free = _view.Own.Where(u => _view.Data.Units[u.Type].Role == "engineer" && u.BuildJob == 0 && u.Company == 0)
+            var free = _view.Own.Where(u => _view.Data.Units[u.Type].Role == "engineer" && u.BuildJob == 0 && u.Company == 0 && u.RepairAt == 0)
                 .OrderBy(u => Vector2.DistanceSquared(u.Pos, center)).Select(u => u.Id).Take(1).ToList();
             if (free.Count == 0) return;
             if (_orders.AssignBuild(free, id) == null) _log.Write("Sends an engineer to mend a bridge", center);

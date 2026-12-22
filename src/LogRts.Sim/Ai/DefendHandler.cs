@@ -100,7 +100,7 @@ public sealed class DefendHandler : IOperationHandler
         }
     }
 
-    float Strong(IEnumerable<int> companies) => companies.Sum(c => _strength.Of(_squads.Free(c)));
+    float Strong(IEnumerable<int> companies) => companies.Sum(c => _strength.Of(Squads.Present(_squads.Free(c))));
 
     /// <summary>Adds groups until they are enough: the home guard first, then the nearest, those on a raid last.</summary>
     void Call(Operation op)
@@ -128,7 +128,7 @@ public sealed class DefendHandler : IOperationHandler
 
     public void Tick(Operation op)
     {
-        var units = op.Companies.SelectMany(_squads.Free).Where(u => _squads.Armed(u)).ToList();
+        var units = Squads.Present(op.Companies.SelectMany(_squads.Free)).Where(u => _squads.Armed(u)).ToList();
         var ids = units.Select(u => u.Id).ToList();
         if (op.Phase == OperationPhase.Withdraw)
         {

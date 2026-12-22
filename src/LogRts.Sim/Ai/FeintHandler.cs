@@ -52,7 +52,7 @@ public sealed class FeintHandler : IOperationHandler
         int source = 0;
         foreach (var group in _view.Rules.Forces.Groups.Where(g => g.Purpose == "raid" && !Busy(g.Company)))
         {
-            var some = _squads.Free(group.Company).Where(u => u.Type == type && !_state.ScoutIds.Contains(u.Id) && _squads.FuelShare(u) >= 0.5f).ToList();
+            var some = Squads.Present(_squads.Free(group.Company)).Where(u => u.Type == type && !_state.ScoutIds.Contains(u.Id) && _squads.FuelShare(u) >= 0.5f).ToList();
             if (some.Count > fast.Count) (fast, source) = (some, group.Company);
         }
         if (fast.Count < Rules.Fewest) { _log.Again("No feint: no fast vehicles to spare"); return null; }
@@ -142,7 +142,7 @@ public sealed class FeintHandler : IOperationHandler
 
     bool Launch(Operation feint, Operation assault)
     {
-        var units = _squads.Living(feint.Units);
+        var units = Squads.Present(_squads.Living(feint.Units));
         if (units.Count < Rules.Fewest) { _runner.Advance(feint, OperationPhase.Done, "too few of them are left to go"); return false; }
         var joined = new List<int>();
         foreach (var u in units)

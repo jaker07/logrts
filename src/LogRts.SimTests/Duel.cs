@@ -17,7 +17,13 @@ static class Duel
         public string Opening = "", Refusal = "";
         public float OpeningAt, FirstRaid, FirstAssault;
         public int Buildings, Built, Lost, TrucksLost, Rescues, Refused;
+        /// <summary>Vehicles built, lost and alive at each of the minutes in Marks that the battle reached.</summary>
+        public List<(int Built, int Lost, int Alive)> At = new();
+        /// <summary>Steel and parts used: on vehicles, on buildings, on repairs at a depot, by a maintenance vehicle, and of buildings.</summary>
+        public float[] Vehicles = new float[2], Sites = new float[2], Depot = new float[2], Field = new float[2], Walls = new float[2];
     }
+
+    static readonly int[] Marks = { 20, 40, 60 };
 
     sealed class Battle
     {
@@ -72,6 +78,16 @@ static class Duel
             Console.WriteLine($"averages: opening done {(done.Count == 0 ? 0 : done.Average(s => s.OpeningAt)):0.0} min ({done.Count} of {sides.Count}), "
                 + $"buildings {sides.Average(s => s.Buildings):0.0}, vehicles built {sides.Average(s => s.Built):0.0}, lost {sides.Average(s => s.Lost):0.0}, "
                 + $"trucks lost {sides.Average(s => s.TrucksLost):0.0}, rescues {sides.Average(s => s.Rescues):0.0}");
+            for (int m = 0; m < Marks.Length; m++)
+                if (sides.Where(s => s.At.Count > m).Select(s => s.At[m]).ToList() is { Count: > 0 } at)
+                    Console.WriteLine($"minute {Marks[m]} ({at.Count} sides): built {at.Average(a => a.Built):0.0}, lost {at.Average(a => a.Lost):0.0}, alive {at.Average(a => a.Alive):0.0}");
+            for (int g = 0; g < 2; g++)
+            {
+                float vehicles = sides.Average(s => s.Vehicles[g]), sites = sides.Average(s => s.Sites[g]);
+                float depot = sides.Average(s => s.Depot[g]), field = sides.Average(s => s.Field[g]), walls = sides.Average(s => s.Walls[g]);
+                Console.WriteLine($"{(g == 0 ? "steel" : "parts")} a side: vehicles {vehicles:0}, buildings {sites:0}, repairs {depot + field + walls:0} "
+                    + $"(depots {depot:0}, in the field {field:0}, buildings {walls:0}): {(depot + field + walls) / MathF.Max(1, vehicles + sites + depot + field + walls):P1} of these");
+            }
         }
         Console.WriteLine($"{battles.Count} battles of up to {minutes:0} min in {clock.Elapsed.TotalSeconds:0} s of real time");
 
@@ -103,6 +119,7 @@ static class Duel
         }
         Count();
         for (int s = 0; s < 2; s++) starting[s] = had[s].Count;
+        var spending = new Spending(sim, battle.Sides);
 
         // Watching the raids takes time: only when asked for, or for the whole commander logs.
         if (raids || logs != null) battle.Raids = sim.State.Commanders.Select(c => new RaidReport(sim, c)).ToArray();
@@ -116,6 +133,11 @@ static class Duel
                 if (sim.State.Tick % 10 == s * 5 + 1) battle.Raids[s].Look();
             if (sim.State.Tick % 10 != 0) continue;
             Count();
+            spending.Look();
+            if (Marks.Contains((int)(sim.State.Tick / 600)) && sim.State.Tick % 600 == 0)
+                for (int s = 0; s < 2; s++)
+                    battle.Sides[s].At.Add((had[s].Count - starting[s], (s == 0 ? sim.State.UnitsLost : sim.State.EnemyUnitsLost).Sum(),
+                        Enumerable.Range(0, sim.State.UnitCount).Count(i => sim.State.Units[i].Owner == s + 1)));
             if (logs != null && sim.State.Tick % 3000 == 0)
                 for (int s = 0; s < 2; s++) battle.Snapshots[s].AddRange(Snapshot(sim, sim.State.Commanders[s]).Select(t => (sim.State.Tick, t)));
             float now = sim.State.Tick * BattleSim.TickSeconds / 60;
@@ -159,6 +181,51 @@ static class Duel
             lines.Add("routes: " + string.Join("; ", sim.State.Routes.Where(r => r.Owner == state.Owner)
                 .Select(r => r.Company > 0 ? $"company {r.Company}: {r.Convoys.Count} convoys" : $"{Tests.Data.Goods[r.Good].Id} {r.Trucks} trucks {r.Status} delivered {r.Delivered:0}")));
             File.WriteAllLines(Path.Combine(logs, $"seed{battle.Seed}-{(s == 0 ? "A" : "B")}.log"), lines);
+        }
+    }
+
+    /// <summary>What each side uses steel and parts for, worked out from what appears and what gets whole again.</summary>
+    sealed class Spending
+    {
+        readonly BattleSim _sim;
+        readonly Side[] _sides;
+        readonly int[] _goods = { Tests.Data.Good("steel"), Tests.Data.Good("parts") };
+        readonly Dictionary<int, float> _vehicles = new(), _buildings = new();
+
+        public Spending(BattleSim sim, Side[] sides) { _sim = sim; _sides = sides; Look(first: true); }
+
+        /// <summary>Once a second: nothing is repaired within ten seconds of a hit, so any gain in health is a repair.</summary>
+        public void Look(bool first = false)
+        {
+            for (int i = 0; i < _sim.State.UnitCount; i++)
+            {
+                ref var u = ref _sim.State.Units[i];
+                var side = _sides[u.Owner - 1];
+                if (!_vehicles.TryGetValue(u.Id, out float before))
+                {
+                    if (!first) for (int g = 0; g < 2; g++) side.Vehicles[g] += _sim.Stats.UnitCosts[u.Type][_goods[g]];
+                }
+                else if (u.Health > before)
+                {
+                    var (steel, parts) = _sim.VehicleRepairCost(u.Type, u.Health - before);
+                    var into = u.RepairAt != 0 ? side.Depot : side.Field;
+                    into[0] += steel;
+                    into[1] += parts;
+                }
+                _vehicles[u.Id] = u.Health;
+            }
+            foreach (var b in _sim.State.Buildings)
+            {
+                if (b.Owner is not (Owners.Player or Owners.Enemy) || b.EntryPoint != null) continue;
+                var side = _sides[b.Owner - 1];
+                if (!_buildings.TryGetValue(b.Id, out float before))
+                {
+                    if (!first) for (int g = 0; g < 2; g++) side.Sites[g] += _sim.Stats.Buildings[b.Type].Cost[_goods[g]];
+                }
+                else if (b.Complete && before > 0 && b.Health > before) side.Walls[0] += (b.Health - before) * _sim.RepairSteel(b);
+                // While it goes up its health may rise with it: that is no repair.
+                _buildings[b.Id] = b.Complete ? b.Health : -1;
+            }
         }
     }
 

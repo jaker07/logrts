@@ -116,12 +116,13 @@ public sealed class Staging
         return $"the forward operating base to be stocked: it holds {fuel:0} fuel and {ammunition:0} ammunition, and the force will take {fuelWant:0} and {ammoWant:0} there";
     }
 
-    /// <summary>Whether the tankers and supply trucks of these groups are nearly full, or which aren't.</summary>
+    /// <summary>Whether the tankers and supply trucks of these groups are nearly full, or which aren't. A maintenance
+    /// vehicle goes with what it has: steel and parts may be long in coming.</summary>
     public string? Loaded(IEnumerable<int> companies)
     {
         int loading = 0;
         foreach (var u in companies.SelectMany(_squads.Members))
-            if (_view.Data.Units[u.Type].Tender is { } tender && u.Store < tender.Capacity * Rules.FullShare) loading++;
+            if (_view.Data.Units[u.Type].Tender is { RepairsTo: <= 0 } tender && u.Store < tender.Capacity * Rules.FullShare) loading++;
         return loading == 0 ? null : $"{loading} of its tankers and supply trucks are still loading";
     }
 

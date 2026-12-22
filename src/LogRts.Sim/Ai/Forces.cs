@@ -17,8 +17,9 @@ public sealed class Forces
     readonly Squads _squads;
     readonly Quartermaster _quartermaster;
     readonly Scouts _scouts;
+    readonly Repairs _repairs;
 
-    public Forces(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Quartermaster quartermaster, Scouts scouts)
+    public Forces(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Quartermaster quartermaster, Scouts scouts, Repairs repairs)
     {
         _state = state;
         _view = view;
@@ -27,6 +28,7 @@ public sealed class Forces
         _squads = squads;
         _quartermaster = quartermaster;
         _scouts = scouts;
+        _repairs = repairs;
     }
 
     AiRules.ForceRules Rules => _view.Rules.Forces;
@@ -121,11 +123,15 @@ public sealed class Forces
             var plan = PlanOf(group);
             int Lacks(string id) => plan[id] - members.Count(m => m.Type == Type(id));
             // Once it has vehicles enough to fight, what keeps them going comes before more of them.
-            bool tenders = members.Count(m => _squads.Armed(m)) >= _view.Rules.Raids.FewestVehicles;
-            foreach (string id in plan.Keys.OrderBy(k => !(tenders && _view.Data.Units[Type(k)].Tender != null)).ThenByDescending(Lacks).ThenBy(k => k, StringComparer.Ordinal))
+            // The tanker and the supply truck first; what repairs them only for a group that can spare the price of a tank.
+            int fighting = members.Count(m => _squads.Armed(m));
+            int Rank(string id) => _view.Data.Units[Type(id)].Tender == null ? 2
+                : _repairs.Mends(Type(id)) ? (fighting >= _view.Rules.Repairs.FieldFrom ? 1 : 3)
+                : fighting >= _view.Rules.Raids.FewestVehicles ? 0 : 2;
+            foreach (string id in plan.Keys.OrderBy(Rank).ThenByDescending(Lacks).ThenBy(k => k, StringComparer.Ordinal))
             {
                 int type = Type(id);
-                if (Lacks(id) <= 0) continue;
+                if (Lacks(id) <= 0 || Rank(id) == 3 || _repairs.Mends(type) && !CanFill(type)) continue;
                 // One already on its way, or waiting to join, will do.
                 if (ForGroups(type) >= filling.Sum(g => Planned(g, type)) + (type == scout ? _view.Rules.Scouting.Count : 0)) continue;
                 _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"for group {group.Company}" });
@@ -133,6 +139,10 @@ public sealed class Forces
             }
         }
     }
+
+    /// <summary>Whether home has the goods a maintenance vehicle takes on besides its price, without going into the reserve.</summary>
+    bool CanFill(int type) => _view.BaseNear(_view.Home) is { } home && _view.Data.Units[type].Tender is { } t
+        && _quartermaster.Unreserved(home, _view.Data.Good(t.Good)) >= t.Capacity && _quartermaster.Unreserved(home, _view.Data.Good(t.Good2!)) >= t.Capacity2;
 
     /// <summary>In the final push, the home guard's vehicles beyond its plan leave it, to join the main force.</summary>
     void Release()
@@ -206,7 +216,7 @@ public sealed class Forces
         {
             int company = Rules.Groups[i].Company;
             if (Busy(company)) continue;
-            var free = _squads.Free(company);
+            var free = Squads.Present(_squads.Free(company));
             if (free.Count == 0 || free.Any(u => u.Mode == UnitMode.Moving || u.Order != UnitOrder.None || u.Resupplying)) continue;
             var post = _squads.Post(i);
             if (Vector2.Distance(Squads.Centre(free), post) <= Rules.Drift && free.All(u => Vector2.Distance(u.Pos, post) <= Rules.Drift * 2.5f)) continue;
