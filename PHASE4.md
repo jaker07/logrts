@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status (2026-12-22): **4A to 4D and 4F are done. 4E is built; its boxes wait for the user's word.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status (2026-12-22): **Done, 4A to 4F.** What is left goes on in Phase 5 (listed under F4). The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -64,15 +64,15 @@ Tick a task when its tests pass and the user has seen the result. **Unticked doe
 - [x] D2 Events
 - [x] D3 Nations and market
 
-Built, waiting only for the user's word after playing a campaign for an hour (E7). Changed since by F3; UI_GUIDE.md section 11 is current:
+Marked complete by the user on 2026-12-22. Changed since they were built by F3; UI_GUIDE.md section 11 is current:
 
-- [ ] E1 Shared interface parts
-- [ ] E2 Campaign screen, top bar and reports
-- [ ] E3 Regions and overlays
-- [ ] E4 Economy mode
-- [ ] E5 Research and the tech tree
-- [ ] E6 Military mode and the operation window
-- [ ] E7 Starting, saving and ending a campaign
+- [x] E1 Shared interface parts
+- [x] E2 Campaign screen, top bar and reports
+- [x] E3 Regions and overlays
+- [x] E4 Economy mode
+- [x] E5 Research and the tech tree
+- [x] E6 Military mode and the operation window
+- [x] E7 Starting, saving and ending a campaign
 
 Marked complete by the user on 2026-12-22:
 
@@ -648,7 +648,7 @@ UI_GUIDE.md section 11 updated from draft to what was built.
 
 **Your check:** play a campaign for an hour. Write down what bored you, what you couldn't find, and what you didn't understand.
 
-**Built (E1 to E7), to be ticked once you have seen it.** F3 has since moved **End turn** to a panel of its own, made Military the first
+**Built (E1 to E7).** F3 has since moved **End turn** to a panel of its own, made Military the first
 mode, and made the operation window lead into a battle. Screenshots were taken at both sizes with `--size=WxH`. Changes under
 the interface: `NationView` answers for waiting orders and shortages; orders can be taken back; waiting research orders now
 count toward the two slots; the save format is version 4 (it keeps the course of the war), so older campaign saves don't load.
