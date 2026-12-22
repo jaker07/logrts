@@ -1727,6 +1727,145 @@ public static partial class Tests
         }
     }
 
+    // ---- Repairs ----
+
+    /// <summary>A finished enemy building near its headquarters, there without being paid for, as knocked about as a test wants.</summary>
+    static Building Standing(BattleSim sim, string type, float health = 1)
+    {
+        bool equal = sim.State.Setup.EqualSides;
+        sim.State.Setup.EqualSides = false;
+        int spot = Spot(sim, type, HqOf(sim, Owners.Enemy), Owners.Enemy);
+        Check(PlaceAt(sim, type, spot, Owners.Enemy) == null, $"couldn't put up a {type}");
+        sim.State.Setup.EqualSides = equal;
+        var b = sim.State.Buildings[^1];
+        (b.Complete, b.Progress, b.Health) = (true, 1, health);
+        return b;
+    }
+
+    static void Hurt(BattleSim sim, IEnumerable<int> units, float health)
+    {
+        foreach (int id in units) sim.State.Units[sim.UnitIndex(id)].Health = health;
+    }
+
+    static float HealthOf(BattleSim sim, IEnumerable<int> units) => units.Average(id => Get(sim, id).Health);
+
+    public static void TheOpponentRepairsItsBuildingsButNotItsHeadquarters()
+    {
+        var sim = Mustering();
+        var hq = HqOf(sim, Owners.Enemy);
+        Array.Fill(hq.Stock, 500);
+        var plant = Standing(sim, "vehicle_plant", 0.4f);
+        hq.Health = 0.3f;
+        // With an armed enemy in sight of it, nobody goes.
+        int tank = Add(sim, "main_battle_tank", Owners.Player, Open(sim, plant.Center + new Vector2(150, 0)));
+        sim.State.Units[sim.UnitIndex(tank)].Ammo = 0;
+        Run(sim, 10);
+        Check(!sim.State.Units.Take(sim.State.UnitCount).Any(u => u.Repairing), $"sent an engineer with the enemy near: {LogText(sim)}");
+        Destroy(sim, new[] { tank });
+        Until(sim, 300, () => plant.Health >= 1, $"the plant is at {plant.Health:P0}: {LogText(sim)}");
+        Run(sim, 20);
+        Check(hq.Health == 0.3f, "the headquarters was repaired");
+        Check(!LogText(sim).Contains("Refused"), $"it tried what the rules don't allow: {LogText(sim)}");
+    }
+
+    public static void TheOpponentsRepairsLeaveItsReserveAlone()
+    {
+        var sim = Mustering();
+        var hq = HqOf(sim, Owners.Enemy);
+        int steel = Data.Good("steel");
+        float reserve = Data.AiRules.Economy.Reserve["steel"];
+        sim.State.Tick = (long)(Data.AiRules.Economy.ReserveFromMinute * 600);
+        // Steel only as a test gives it.
+        foreach (var r in RoutesOf(sim)) sim.DeleteRoute(r.Id, Owners.Enemy);
+        Array.Fill(hq.Stock, 500);
+        hq.Stock[steel] = reserve + 15;
+        var plant = Standing(sim, "vehicle_plant", 0.3f);
+        var depot = Standing(sim, "vehicle_repair_depot");
+        var tanks = Fighting(sim, 4, Before(sim, Owners.Enemy, 70), 4);
+        Hurt(sim, tanks, 0.3f);
+        for (int i = 0; i < 90; i++)
+        {
+            Run(sim, 1);
+            Check(hq.Stock[steel] >= reserve - 0.01f, $"repairs took it down to {hq.Stock[steel]:0.0} steel after {i} s: {LogText(sim)}");
+        }
+        Check(depot.Stock[steel] > 0 || HealthOf(sim, tanks) > 0.3f, $"it used nothing of what was above the reserve: {LogText(sim)}");
+        Check(plant.Health < 1, "the plant was repaired with steel it didn't have");
+    }
+
+    public static void TheOpponentBuildsARepairDepotOnceThereIsWorkForIt()
+    {
+        var sim = Mustering();
+        Array.Fill(HqOf(sim, Owners.Enemy).Stock, 600);
+        var tanks = Fighting(sim, 4, Before(sim, Owners.Enemy, 70), 4);
+        bool Wanted() => CommanderOf(sim).Wants.Any(w => w.Kind == WantKind.Building && w.Type == Data.Building("vehicle_repair_depot")) || Built(sim).Contains("vehicle_repair_depot");
+        CommanderOf(sim).OpeningDoneAt = sim.State.Tick;
+        Run(sim, 10);
+        Check(!Wanted(), "wants a repair depot with nothing to repair");
+        Hurt(sim, tanks, 0.3f);
+        CommanderOf(sim).OpeningDoneAt = 0;
+        sim.Commanders[0].Repairs.Think();
+        Check(!Wanted(), "wants a repair depot before its opening is done");
+        CommanderOf(sim).OpeningDoneAt = sim.State.Tick;
+        Until(sim, 400, () => HealthOf(sim, tanks.Where(id => sim.UnitIndex(id) >= 0)) >= 0.99f, $"built {Built(sim)}, tanks at {HealthOf(sim, tanks):P0}: {LogText(sim)}");
+        Check(Built(sim).Split(' ').Count(b => b == "vehicle_repair_depot") == 1, $"built {Built(sim)}");
+    }
+
+    public static void TheOpponentsMainGroupsGetAFieldMaintenanceVehicle()
+    {
+        var sim = Mustering();
+        Array.Fill(HqOf(sim, Owners.Enemy).Stock, 600);
+        int type = Data.Unit("field_maintenance_vehicle");
+        CommanderOf(sim).OpeningDoneAt = sim.State.Tick;
+        Several(sim, "recon_vehicle", 2, Before(sim, Owners.Enemy, 40)); // its scouts
+        // A group still being filled up, with vehicles enough to fight.
+        MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4);
+        // The groups before it in the list are whole.
+        Fighting(sim, 1, Before(sim, Owners.Enemy, 60), 2, "armed_robot", "armed_robot");
+        for (int c = 2; c <= 3; c++) MainGroup(sim, c, Before(sim, Owners.Enemy, 90), 1, "recon_vehicle", "recon_vehicle", "recon_vehicle", "recon_vehicle");
+        // The vehicles' own tanks take what fuel there is, and without any it orders nothing.
+        Run(sim, 10);
+        Array.Fill(HqOf(sim, Owners.Enemy).Stock, 600);
+        Until(sim, 120, () => GroupOf(sim, 4).Any(u => u.Type == type), $"none was made for it, with {HqOf(sim, Owners.Enemy).Stock[Data.Good("fuel")]:0} fuel: {LogText(sim)}");
+        Check(LogText(sim).Contains("Orders one field maintenance vehicle: for group 4"), $"not ordered for the group: {LogText(sim)}");
+    }
+
+    public static void ADamagedGroupIsRepairedBeforeTheNextAttack()
+    {
+        var sim = Mustering();
+        Array.Fill(HqOf(sim, Owners.Enemy).Stock, 600);
+        ShownDepot(sim, 750);
+        Standing(sim, "vehicle_repair_depot");
+        // Out of the repair depot's reach, so that nothing would go there but by order.
+        var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 250), 5, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
+        Run(sim, 10);
+        Check(sim.Commanders[0].Assaults.Plan(out string why) != null, $"it wouldn't attack even when whole: {why}");
+        var tanks = group.Take(5).ToList();
+        Hurt(sim, group, 0.5f);
+        Until(sim, 10, () => CommanderOf(sim).Mending.Any(m => m.Company == 4 && !m.Over), $"the group isn't held back: {LogText(sim)}");
+        Check(sim.Commanders[0].Assaults.Plan(out why) == null && why.Contains("repaired"), $"it would attack with it: {why}");
+        // The note is part of a save.
+        sim = SaveGame.Read(SaveGame.Write(sim), Data);
+        Check(sim.Commanders[0].Repairs.Held(4), "the save forgot that the group is held back");
+        bool Attacking() => CommanderOf(sim).Operations.Exists(o => o.Kind == OperationKind.Assault);
+        Until(sim, Data.AiRules.Repairs.WaitSeconds, () => { Check(!Attacking(), "attacked before it was repaired"); return !sim.Commanders[0].Repairs.Held(4); }, $"still held: {LogText(sim)}");
+        Check(HealthOf(sim, tanks) >= 0.85f, $"let go at {HealthOf(sim, tanks):P0}: {LogText(sim)}");
+        Check(sim.Commanders[0].Assaults.Plan(out why) != null || Attacking(), $"it doesn't attack once repaired: {why}");
+    }
+
+    public static void AGroupIsNotHeldBackWhenRepairsCantHelp()
+    {
+        // No depot; then one without steel to work with.
+        var sim = Mustering();
+        Hurt(sim, MainGroup(sim, 4, Before(sim, Owners.Enemy, 100), 4), 0.4f);
+        Run(sim, 6);
+        Check(CommanderOf(sim).Mending.Count == 0, "held back with no depot");
+        foreach (var r in RoutesOf(sim)) sim.DeleteRoute(r.Id, Owners.Enemy);
+        HqOf(sim, Owners.Enemy).Stock[Data.Good("steel")] = 0;
+        Standing(sim, "vehicle_repair_depot");
+        Run(sim, 6);
+        Check(CommanderOf(sim).Mending.Count == 0, $"held back for a depot with nothing in it: {LogText(sim)}");
+    }
+
     // ---- Milestone 6: character ----
 
     /// <summary>A battle at a level, with an enemy that has no army, and its commander.</summary>

@@ -230,7 +230,7 @@ leaves from there for the nearest base with both, across country, fills up and j
 meanwhile: it isn't waited for, doesn't make the line short, and nobody takes its place. If no base has both, it stays with the convoy. If its line or
 place is gone by then, it still fills up, and stands free at that base. Damaged vehicles of its company come to it by themselves (section 8.2).
 
-The computer opponent doesn't repair buildings or vehicles yet, and doesn't build the vehicle.
+The computer opponent repairs by the same rules (AI_OPPONENT.md, section 7).
 
 **Remote extraction.** Mines and oil wells may be built away from every base. They run on their own
 power, store their output on site, and a convoy route to the nearest base sets itself up, unless

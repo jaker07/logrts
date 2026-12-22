@@ -36,14 +36,15 @@ public sealed class Commander
         Rescues = new RescueRule(state, View, Orders, Log, Quartermaster);
         Operations = new OperationRunner(state, View, Log);
         var squads = new Squads(View);
+        Repairs = new Repairs(state, View, Orders, Log, squads, Strength, Quartermaster);
         Scouts = new Scouts(state, View, Orders, Log, squads, () => Map, Operations, Danger);
-        Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts);
+        Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts, Repairs);
         Defense = new DefendHandler(state, View, Orders, Log, squads, Strength, Logistics, Operations);
-        Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger);
+        Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger, Repairs);
         Targets = new Targets(state, View, Strength, squads);
         Staging = new Staging(state, View, Orders, squads, Quartermaster, () => Map, sites);
         Feints = new FeintHandler(state, View, Orders, Log, squads, Strength, () => Map, Operations);
-        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, Feints, () => Map, Operations);
+        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, Feints, () => Map, Operations, Repairs);
         sites.Guards = Assaults.Guarding;
         Strategist = new Strategist(state, View, Log, squads, Strength, Raids, Assaults, Feints, Quartermaster, Operations);
         Operations.Add(Scouts);
@@ -64,6 +65,7 @@ public sealed class Commander
     public Logistics Logistics { get; }
     public Expansion Expansion { get; }
     public RescueRule Rescues { get; }
+    public Repairs Repairs { get; }
     public Scouts Scouts { get; }
     public Forces Forces { get; }
     public DefendHandler Defense { get; }
@@ -99,6 +101,7 @@ public sealed class Commander
         {
             Turn("Logistics", Logistics.Think);
             Turn("Expansion", Expansion.Think);
+            Turn("Repairs", Repairs.Think);
             Turn("Rescue", Rescues.Think);
         }
         if (Due(rhythm.Scouts, ScoutsTick)) Turn("Scouts", Scouts.Think);

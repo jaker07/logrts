@@ -30,13 +30,15 @@ public sealed class AssaultHandler : IOperationHandler
     readonly FeintHandler _feints;
     readonly Func<MapAnalysis> _map;
     readonly OperationRunner _runner;
+    readonly Repairs _repairs;
 
     /// <summary>What an assault is waiting for while its feint goes ahead of it.</summary>
     const string FeintWaiting = "its feint goes ahead of it";
 
     public AssaultHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Targets targets,
-        Staging staging, DangerMap danger, Quartermaster quartermaster, Scouts scouts, FeintHandler feints, Func<MapAnalysis> map, OperationRunner runner)
+        Staging staging, DangerMap danger, Quartermaster quartermaster, Scouts scouts, FeintHandler feints, Func<MapAnalysis> map, OperationRunner runner, Repairs repairs)
     {
+        _repairs = repairs;
         _feints = feints;
         _state = state;
         _view = view;
@@ -60,20 +62,20 @@ public sealed class AssaultHandler : IOperationHandler
 
     bool Launcher(int type) => _view.Stats.Units[type].DroneCapacity > 0;
     bool Post(int type) => _view.Stats.Units[type].Network > 0 && !_squads.Armed(type);
-    /// <summary>Those that go: the armed, and the command post. Tankers and supply trucks run the supply line.</summary>
-    bool Goes(in Unit u) => _squads.Armed(u) || Post(u.Type);
+    /// <summary>Those that go: the armed, the command post and the maintenance vehicle. Tankers and supply trucks run the supply line.</summary>
+    bool Goes(in Unit u) => _squads.Armed(u) || Post(u.Type) || _repairs.Mends(u.Type) && !u.Resupplying;
     /// <summary>The line: armed vehicles that shoot, launchers and the command post apart.</summary>
     bool Front(in Unit u) => _squads.Armed(u) && !Launcher(u.Type);
 
     bool Busy(int company) => _state.Operations.Exists(o => o.Kind != OperationKind.Scout && o.Phase < OperationPhase.Done && (o.Company == company || o.Companies.Contains(company)));
 
-    /// <summary>Main force groups with nothing to do, the strongest first.</summary>
+    /// <summary>Main force groups with nothing to do and not held for repairs, the strongest first.</summary>
     List<(int Company, float Strength)> Available()
     {
         var groups = new List<(int, float)>();
         foreach (var group in _view.Rules.Forces.Groups.Where(g => g.Purpose == "main"))
         {
-            if (Busy(group.Company)) continue;
+            if (Busy(group.Company) || _repairs.Held(group.Company)) continue;
             var fighting = _squads.Free(group.Company).Where(u => Front(u) || Launcher(u.Type)).ToList();
             if (fighting.Count > 0) groups.Add((group.Company, _strength.Of(fighting)));
         }
@@ -98,7 +100,7 @@ public sealed class AssaultHandler : IOperationHandler
         var groups = Available();
         float all = groups.Sum(g => g.Strength);
         shortfall = "";
-        if (groups.Count == 0) { shortfall = "no main force group is free"; return null; }
+        if (groups.Count == 0) { shortfall = _state.Mending.Exists(m => !m.Over) ? "the main force is being repaired" : "no main force group is free"; return null; }
         float last = LastHeld();
         foreach (var target in _targets.All(From()))
         {
@@ -163,7 +165,7 @@ public sealed class AssaultHandler : IOperationHandler
         if (!target.Looked) _scouts.Request(target.At, "to look before an assault");
         _runner.Start(op);
         if (op.DepotSite is { } site) _log.Write($"Assault {op.Id} needs a forward operating base first: the way is {Staging.Length(way):0} m", site);
-        Order(op, () => _orders.Move(Ids(Gathering(op)), op.Staging));
+        Order(op, () => _orders.Move(Ids(Squads.Present(Gathering(op))), op.Staging));
     }
 
     /// <summary>Where a force gathers at a base: inside its reach, so that everyone fills up, on the side toward the target.</summary>
@@ -237,6 +239,7 @@ public sealed class AssaultHandler : IOperationHandler
         return _squads.Inside(front + dir * Rules.BehindMeters);
     }
 
+    /// <summary>On to the next waypoint, everyone: whoever is fetching something would be left behind with nobody to fetch it from.</summary>
     void OrderOn(Operation op, List<Unit> going)
     {
         var to = op.Waypoints[op.NextWaypoint];
@@ -325,6 +328,15 @@ public sealed class AssaultHandler : IOperationHandler
             }
         }
 
+        // Those at repairs come back whole: a short wait for them is worth it, and then it goes without them.
+        int away = going.Count(u => Squads.Away(u));
+        if (away > 0 && seconds < _view.Rules.Repairs.GatherSeconds)
+        {
+            op.Waiting = $"{away} are being repaired or filling up";
+            Regather(op, going);
+            return;
+        }
+        going = Squads.Present(going);
         bool headquarters = Headquarters(op);
         _staging.Fetch(op, headquarters);
         float there = Squads.Gathered(going, op.Staging, Rules.GatherMeters);
@@ -377,7 +389,7 @@ public sealed class AssaultHandler : IOperationHandler
 
     void Regather(Operation op, List<Unit> going)
     {
-        var away = going.Where(u => Vector2.Distance(u.Pos, op.Staging) > Rules.GatherMeters && u.Mode != UnitMode.Moving && !u.Resupplying).ToList();
+        var away = going.Where(u => Vector2.Distance(u.Pos, op.Staging) > Rules.GatherMeters && u.Mode != UnitMode.Moving && !u.Resupplying && !Squads.Away(u)).ToList();
         if (away.Count > 0 && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(Ids(away), op.Staging));
     }
 
@@ -486,8 +498,9 @@ public sealed class AssaultHandler : IOperationHandler
         if (op.WaitSince > 0) { WaitForMore(op, going); return; }
 
         var to = op.Waypoints[op.NextWaypoint];
-        bool there = Squads.Gathered(front, to, Rules.Reached) >= Rules.Arrived;
-        bool late = _view.SecondsSince(op.OrderedAt) > Rules.WaypointSeconds && Squads.Gathered(front, to, Rules.Reached * 2) >= 0.5f;
+        var present = Squads.Present(front);
+        bool there = Squads.Gathered(present, to, Rules.Reached) >= Rules.Arrived;
+        bool late = _view.SecondsSince(op.OrderedAt) > Rules.WaypointSeconds && Squads.Gathered(present, to, Rules.Reached * 2) >= 0.5f;
         if (there || late)
         {
             if (op.NextWaypoint < op.Waypoints.Count - 1)
@@ -497,7 +510,7 @@ public sealed class AssaultHandler : IOperationHandler
             }
             else if (LookedAgain(op)) Look(op, going);
         }
-        else if (front.All(u => u.Mode != UnitMode.Moving && !u.Engaged) && _view.SecondsSince(op.OrderedAt) > 15) OrderOn(op, going);
+        else if (present.All(u => u.Mode != UnitMode.Moving && !u.Engaged) && _view.SecondsSince(op.OrderedAt) > 15) OrderOn(op, Squads.Present(going));
     }
 
     /// <summary>
@@ -604,8 +617,8 @@ public sealed class AssaultHandler : IOperationHandler
         if (Reason(op, front, out _) is { } why) { BeginWithdraw(op, going, why, AssaultOutcome.Failed); return; }
         if (_view.SecondsSince(op.PhaseSince) > Rules.StrikeSeconds) { BeginWithdraw(op, going, "the fight has gone on too long", AssaultOutcome.Failed); return; }
 
-        Rest(op, front);
-        var fighting = front.Where(u => !op.Resting.Contains(u.Id)).ToList();
+        Rest(op, front, going);
+        var fighting = Squads.Present(front).Where(u => !op.Resting.Contains(u.Id)).ToList();
         bool idle = fighting.Any(u => u.Mode != UnitMode.Moving && !u.Engaged && u.Order == UnitOrder.None);
         if (fighting.Count > 0 && _view.SecondsSince(op.OrderedAt) >= 4)
         {
@@ -644,11 +657,12 @@ public sealed class AssaultHandler : IOperationHandler
             .ThenBy(b => Vector2.DistanceSquared(b.Center, centre)).ThenBy(b => b.Id).First();
     }
 
-    /// <summary>The command post and the launchers keep behind the line; the launchers fire at the enemies it sees.</summary>
+    /// <summary>The command post, the maintenance vehicle and the launchers keep behind the line; the launchers fire at the enemies it sees.</summary>
     void Support(Operation op, List<Unit> going, Vector2 centre, List<Contact> foes)
     {
         var behind = Behind(op, centre);
-        var support = going.Where(u => !Front(u) && u.Salvo == 0 && Vector2.Distance(u.Pos, behind) > Rules.Reached && u.Mode != UnitMode.Moving).ToList();
+        var support = going.Where(u => !Front(u) && u.Salvo == 0 && Vector2.Distance(u.Pos, behind) > Rules.Reached && u.Mode != UnitMode.Moving
+            && !Squads.Away(u) && !u.Resupplying && !_repairs.AtWork(u)).ToList();
         if (support.Count > 0) _orders.Move(Ids(support), behind);
         var launchers = going.Where(u => Launcher(u.Type) && u.Drones >= 1 && u.Salvo == 0).ToList();
         if (launchers.Count == 0 || foes.Count == 0 || _view.SecondsSince(op.SeenAt) < 6) return;
@@ -670,9 +684,13 @@ public sealed class AssaultHandler : IOperationHandler
     }
 
     /// <summary>Whoever runs low goes back to the supply trucks, and returns once filled up again.</summary>
-    void Rest(Operation op, List<Unit> front)
+    void Rest(Operation op, List<Unit> front, List<Unit> going)
     {
-        op.Resting.RemoveAll(id => !front.Exists(u => u.Id == id) || AmmoShare(front.Find(u => u.Id == id)) >= Rules.BackShare);
+        var mender = _repairs.FieldRepair(going);
+        var repairs = _view.Rules.Repairs;
+        op.Resting.RemoveAll(id => !front.Exists(u => u.Id == id) || front.Find(u => u.Id == id) is var u && AmmoShare(u) >= Rules.BackShare
+            && (mender == null || u.Health >= repairs.BackAbove));
+        GoMend(op, front, mender);
         var low = front.Where(u => !op.Resting.Contains(u.Id) && AmmoShare(u) < Rules.RestShare).ToList();
         if (low.Count == 0) return;
         op.Resting.AddRange(low.Select(u => u.Id));
@@ -682,6 +700,21 @@ public sealed class AssaultHandler : IOperationHandler
         var to = trucks.Count > 0 ? trucks.MinBy(u => Vector2.DistanceSquared(u.Pos, centre)).Pos : Behind(op, centre);
         _orders.Move(Ids(low), to);
         _log.Again($"Assault {op.Id}: {low.Count} low on ammunition go back to fill up", to);
+    }
+
+    /// <summary>The worst damaged go back to the maintenance vehicle, a few at a time: standing by it out of the fight, they are
+    /// repaired without being told, and they return to the line after.</summary>
+    void GoMend(Operation op, List<Unit> front, Unit? mender)
+    {
+        if (mender is not { } by) return;
+        var rules = _view.Rules.Repairs;
+        int room = Math.Max(1, (int)(front.Count * rules.BackShare)) - front.Count(u => u.Health < rules.BackAbove && (op.Resting.Contains(u.Id) || Squads.Away(u)));
+        if (room <= 0) return;
+        var bad = front.Where(u => u.Health < rules.BackBelow && !op.Resting.Contains(u.Id) && !Squads.Away(u)).OrderBy(u => u.Health).ThenBy(u => u.Id).Take(room).ToList();
+        if (bad.Count == 0) return;
+        op.Resting.AddRange(Ids(bad));
+        _orders.Move(Ids(bad), by.Pos);
+        _log.Again($"Assault {op.Id}: {bad.Count} badly damaged go back to be repaired", by.Pos);
     }
 
     // ---- Withdrawing, following up ----
@@ -715,6 +748,11 @@ public sealed class AssaultHandler : IOperationHandler
             op.Won = true;
             op.WaitSince = _view.Tick;
             Note(op, AssaultOutcome.Won, going.Count);
+        }
+        if (_repairs.ShouldMend(front, out _, out string mend))
+        {
+            BeginWithdraw(op, going, $"won, and goes home for repairs: {mend}", AssaultOutcome.Won);
+            return;
         }
         var centre = Squads.Centre(front);
         float own = _strength.Of(front), last = LastHeld();
@@ -768,6 +806,13 @@ public sealed class AssaultHandler : IOperationHandler
         _runner.Advance(op, OperationPhase.Withdraw, why);
         var centre = going.Count > 0 ? Squads.Centre(going) : op.Target;
         var haven = Haven(centre);
+        // A badly damaged one goes where it can be repaired, if it has the fuel for that.
+        if (_repairs.ShouldMend(going, out var depot, out string mend) && depot != haven && depot != null
+            && going.All(u => Reaches(u, Vector2.Distance(u.Pos, depot.Center) * Rules.Detour)))
+        {
+            haven = depot;
+            _log.Write($"Assault {op.Id} goes back to where it can be repaired: {mend}", depot.Center);
+        }
         op.Staging = haven != null ? Gathering(haven, centre) : _view.Home;
         op.WaitSince = _view.Tick;
         // Tanks that can still fire leave last, to cover the others.
@@ -797,7 +842,7 @@ public sealed class AssaultHandler : IOperationHandler
                 _log.Again($"Assault {op.Id}: one can't get back on its fuel and waits for its tanker", u.Pos);
             }
         var moving = going.Where(u => !stranded.Contains(u) && !op.Resting.Contains(u.Id) && u.Mode != UnitMode.Moving
-            && Vector2.Distance(u.Pos, op.Staging) > Rules.GatherMeters && _view.BaseCovering(u.Pos) == null).ToList();
+            && !Squads.Away(u) && Vector2.Distance(u.Pos, op.Staging) > Rules.GatherMeters && _view.BaseCovering(u.Pos) == null).ToList();
         if (moving.Count > 0 && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(Ids(moving), op.Staging));
         bool home = going.All(u => _view.BaseCovering(u.Pos) != null);
         float seconds = _view.SecondsSince(op.PhaseSince);

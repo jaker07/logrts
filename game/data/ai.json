@@ -19,15 +19,22 @@
     "made": { "fuel": { "below": 300, "most": 5, "mines": 5 }, "ammunition": { "below": 100, "most": 1 } }
   },
   "rescue": { "stuckSeconds": 180, "perGood": 60, "gapSeconds": 300, "most": 4 },
+  // Section 7: repairs. The depot joins what it builds after the opening, once its vehicles' damage would take "depotFromSteel" to repair
+  "repairs": {
+    "depot": "vehicle_repair_depot", "depotFromSteel": 30, "engineers": 1, "buildingsBelow": 0.75, "safeMeters": 250, "safeSeconds": 60,
+    "sendBelow": 0.9, "awayShare": 0.5, "leastGoods": 10, "releaseSeconds": 30, "fitHealth": 0.5,
+    "groupBelow": 0.7, "groupReady": 0.9, "waitSeconds": 240, "gatherSeconds": 60,
+    "fieldFrom": 4, "backBelow": 0.35, "backAbove": 0.7, "backShare": 0.25
+  },
   // Sections 8 and 9: scouting, the groups, defense and raids
   "scouting": { "unit": "recon_vehicle", "count": 2 },
   "forces": { "fuelToGrow": 200, "groups": [
     { "company": 1, "purpose": "guard", "plan": { "main_battle_tank": 2, "armed_robot": 2 } },
     { "company": 2, "purpose": "raid", "plan": { "recon_vehicle": 4, "main_battle_tank": 1, "fuel_tanker": 1, "supply_truck": 1 } },
     { "company": 3, "purpose": "raid", "plan": { "recon_vehicle": 4, "main_battle_tank": 1, "fuel_tanker": 1, "supply_truck": 1 } },
-    { "company": 4, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1 } },
-    { "company": 5, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1 } },
-    { "company": 6, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1 } }
+    { "company": 4, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } },
+    { "company": 5, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } },
+    { "company": 6, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } }
   ] },
   "defense": { "matters": ["materials", "arms"] },
   "raids": { "gapMinutes": [3, 5], "fewestVehicles": 3, "guessValue": 80 },

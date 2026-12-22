@@ -19,10 +19,12 @@ public sealed class RaidHandler : IOperationHandler
     readonly OperationRunner _runner;
     readonly DangerMap _danger;
     readonly CommanderLog _log;
+    readonly Repairs _repairs;
 
     public RaidHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Scouts scouts, Func<MapAnalysis> map,
-        OperationRunner runner, DangerMap danger)
+        OperationRunner runner, DangerMap danger, Repairs repairs)
     {
+        _repairs = repairs;
         _log = log;
         _danger = danger;
         _state = state;
@@ -92,8 +94,8 @@ public sealed class RaidHandler : IOperationHandler
         return looked ? strength : strength * (1 + Rules.Unseen);
     }
 
-    /// <summary>Those of a group that can fight and have the fuel to get there.</summary>
-    List<Unit> Fit(int company) => _squads.Free(company).Where(u => _squads.Armed(u) && _squads.FuelShare(u) >= Rules.FuelToGo).ToList();
+    /// <summary>Those of a group that can fight, have the fuel to get there and don't have to be repaired first.</summary>
+    List<Unit> Fit(int company) => Squads.Present(_squads.Free(company)).Where(u => _squads.Armed(u) && !_repairs.First(u) && _squads.FuelShare(u) >= Rules.FuelToGo).ToList();
 
     /// <summary>A raider group that is up to strength and has nothing to do, or 0.</summary>
     public int ReadyGroup()
@@ -207,14 +209,17 @@ public sealed class RaidHandler : IOperationHandler
     {
         var units = _squads.Living(op.Units).Where(u => u.Company == op.Company).ToList();
         var ids = units.Select(u => u.Id).ToList();
+        // Orders given again leave out those at repairs or fetching something; one that starts something new is for everyone.
+        var present = Squads.Present(units);
+        var again = present.Select(u => u.Id).ToList();
         float seconds = _view.SecondsSince(op.PhaseSince);
         if (units.Count == 0) { _runner.Advance(op, OperationPhase.Done, "the group is lost"); return; }
         var centre = Squads.Centre(units);
-        if (op.Phase == OperationPhase.Gather) { Gather(op, units, seconds); return; }
+        if (op.Phase == OperationPhase.Gather) { Gather(op, present, seconds); return; }
         if (op.Phase == OperationPhase.Withdraw)
         {
             if (seconds > Rules.HomeSeconds || _view.BaseCovering(centre) != null) _runner.Advance(op, OperationPhase.Done, "home again");
-            else if (units.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(ids, _squads.NearestPost(centre)));
+            else if (present.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(again, _squads.NearestPost(centre)));
             return;
         }
         if (Reason(op, units, centre) is { } why)
@@ -226,7 +231,7 @@ public sealed class RaidHandler : IOperationHandler
             Order(op, () => _orders.Move(ids, _squads.NearestPost(centre)));
             return;
         }
-        bool idle = units.All(u => u.Mode != UnitMode.Moving && !u.Engaged);
+        bool idle = present.All(u => u.Mode != UnitMode.Moving && !u.Engaged);
         if (op.Phase == OperationPhase.Approach)
         {
             // Trucks met on the way are what it came for.
@@ -251,14 +256,14 @@ public sealed class RaidHandler : IOperationHandler
         if (prey.Count > 0)
         {
             op.SeenAt = _view.Tick;
-            Order(op, () => _orders.Attack(ids, prey[0].Id));
+            Order(op, () => _orders.Attack(again, prey[0].Id));
         }
         else if (op.TargetBuilding != 0)
         {
-            if (_view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding && b.Live)) Order(op, () => _orders.Attack(ids, op.TargetBuilding));
-            else if (idle) Order(op, () => _orders.AttackMove(ids, op.Target));
+            if (_view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding && b.Live)) Order(op, () => _orders.Attack(again, op.TargetBuilding));
+            else if (idle) Order(op, () => _orders.AttackMove(again, op.Target));
         }
-        else if (idle && Vector2.Distance(centre, op.Waypoints[^1]) > Rules.Reached) Order(op, () => _orders.AttackMove(ids, op.Waypoints[^1]));
+        else if (idle && Vector2.Distance(centre, op.Waypoints[^1]) > Rules.Reached) Order(op, () => _orders.AttackMove(again, op.Waypoints[^1]));
     }
 
     void Order(Operation op, Func<string?> give)
@@ -281,7 +286,7 @@ public sealed class RaidHandler : IOperationHandler
             Order(op, () => _orders.AttackMove(op.Units, op.Waypoints[0]));
         }
         else if (seconds >= Rules.GatherSeconds * 2) _runner.Advance(op, OperationPhase.Done, $"couldn't gather: {there:P0} of {units.Count} there");
-        else if (units.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(op.Units, op.Staging));
+        else if (units.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(units.Select(u => u.Id).ToList(), op.Staging));
     }
 
     /// <summary>Why it should leave, or null.</summary>

@@ -11,6 +11,7 @@ public sealed class AiRules
     public LogisticsRules Logistics { get; set; } = new();
     public ExpansionRules Expansion { get; set; } = new();
     public RescueRules Rescue { get; set; } = new();
+    public RepairRules Repairs { get; set; } = new();
     public ScoutingRules Scouting { get; set; } = new();
     public ForceRules Forces { get; set; } = new();
     public DefenseRules Defense { get; set; } = new();
@@ -140,6 +141,43 @@ public sealed class AiRules
         public float PerGood { get; set; } = 60;
         public float GapSeconds { get; set; } = 300;
         public int Most { get; set; } = 4;
+    }
+
+    /// <summary>Repairs of buildings and vehicles (section 7).</summary>
+    public sealed class RepairRules
+    {
+        /// <summary>The building that repairs vehicles, wanted after the opening once the damage to its vehicles would take
+        /// so much steel to repair.</summary>
+        public string Depot { get; set; } = "vehicle_repair_depot";
+        public float DepotFromSteel { get; set; } = 30;
+        /// <summary>Engineers repairing at once; the others are left for building.</summary>
+        public int Engineers { get; set; } = 1;
+        /// <summary>Buildings below this share of their health are repaired, with no armed enemy seen so near for so long.</summary>
+        public float BuildingsBelow { get; set; } = 0.75f;
+        public float SafeMeters { get; set; } = 250;
+        public float SafeSeconds { get; set; } = 60;
+        /// <summary>Vehicles of idle groups below this share of their health are sent to the depot, at most this share of a group
+        /// at a time, and only while it has at least so much steel and so many parts to draw on.</summary>
+        public float SendBelow { get; set; } = 0.9f;
+        public float AwayShare { get; set; } = 0.5f;
+        public float LeastGoods { get; set; } = 10;
+        /// <summary>One waiting so long at a depot that has run out goes back to its group if it has this share of its health.</summary>
+        public float ReleaseSeconds { get; set; } = 30;
+        public float FitHealth { get; set; } = 0.5f;
+        /// <summary>A group of the main force below this share of its health is repaired before it attacks again, up to the
+        /// other share, for at most so long.</summary>
+        public float GroupBelow { get; set; } = 0.7f;
+        public float GroupReady { get; set; } = 0.9f;
+        public float WaitSeconds { get; set; } = 240;
+        /// <summary>An assault getting ready waits at most so long for those still at repairs.</summary>
+        public float GatherSeconds { get; set; } = 60;
+        /// <summary>A group gets its field maintenance vehicle once it has this many fighting vehicles.</summary>
+        public int FieldFrom { get; set; } = 4;
+        /// <summary>In an assault, one below this share of its health goes back to the maintenance vehicle, and returns above the
+        /// other; at most this share of the line at a time.</summary>
+        public float BackBelow { get; set; } = 0.35f;
+        public float BackAbove { get; set; } = 0.7f;
+        public float BackShare { get; set; } = 0.25f;
     }
 
     /// <summary>Looking about (section 8).</summary>
@@ -540,6 +578,8 @@ public sealed class AiRules
         Need(Danger.Square > 0 && Danger.HalfLifeSeconds > 0, "the danger map needs squares and a half-life");
         Need(Judgment.KeepSeconds > 0 && Judgment.GroupMeters > 0, "judgment needs keepSeconds and groupMeters above zero");
         data.Unit(Feints.Unit);
+        Need(data.Buildings[data.Building(Repairs.Depot)] is { Buildable: true, Repair: not null }, $"repairs: {Repairs.Depot} can't repair vehicles, or can't be built");
+        Need(Repairs.GroupReady > Repairs.GroupBelow && Repairs.BackAbove > Repairs.BackBelow, "repairs need groupReady above groupBelow and backAbove above backBelow");
         Need(Feints.Fewest >= 1 && Feints.Most >= Feints.Fewest && Feints.Company is >= 1 and <= 10 && !Forces.Groups.Exists(g => g.Company == Feints.Company), "feints need a company number that no group has, and fewest at most most");
         Need(Feints.LeadSeconds.Length == 2 && Feints.LeadSeconds[0] <= Feints.LeadSeconds[1] && Feints.LeadSeconds[1] <= 90, "feints need leadSeconds [shortest, longest], at most 90");
         foreach (string id in Pacing.Guard.Keys) data.Unit(id);

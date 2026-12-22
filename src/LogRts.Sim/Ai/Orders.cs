@@ -37,9 +37,18 @@ public sealed class Orders
     public string? CancelQueued(int building, int index) => Try("cancel a vehicle", _sim.CancelQueued(building, index, Owner));
     public string? BuildRoad(int from, int to) => Try("build a road", _sim.BuildRoad(from, to, Owner), _sim.Map.Center(to));
     public void CancelRoads() => _sim.CancelRoads(Owner);
-    /// <summary>Sends engineers to a site or a damaged bridge. Free ones go to sites and roads by themselves.</summary>
+    /// <summary>Sends engineers to a site, or to a damaged building or bridge. Free ones go to sites and roads by themselves.</summary>
     public string? AssignBuild(IReadOnlyList<int> engineers, int target) => Try("send engineers", _sim.AssignBuild(engineers, target, Owner));
     public string? AssignRoads(IReadOnlyList<int> engineers) => Try("send engineers to the road", _sim.AssignRoads(engineers, Owner));
+
+    /// <summary>Sends damaged vehicles to a Vehicle Repair Depot.</summary>
+    public string? SendToRepair(IReadOnlyList<int> units, int depot)
+    {
+        Forget(units);
+        return Try("send vehicles to be repaired", _sim.SendToRepair(units, depot, Owner));
+    }
+    /// <summary>How much of a good a base keeps back from the buildings that draw on it.</summary>
+    public string? SetMinimum(int building, int good, float amount) => Try("keep goods back", _sim.SetMinimum(building, good, amount, Owner));
 
     // ---- Convoys (Logistics) ----
 
@@ -84,6 +93,7 @@ public sealed class Orders
 
     string? Give(GroupOrderKind kind, IReadOnlyList<int> units, Vector2 to, int target)
     {
+        if (units.Count == 0) return null; // everyone it was for is at repairs
         var order = new GroupOrder { Kind = kind, Units = units.ToList(), To = to, Target = target, Part = _log.Part };
         Forget(units);
         if (_state.Waiting.Count == 0 && MaySend()) return Send(order);

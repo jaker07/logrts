@@ -58,6 +58,9 @@ public sealed class CommanderState
     public int Ordered { get; set; }
     public int NewestUnit { get; set; }
 
+    // Repairs: the groups of the main force kept back until they are repaired
+    public List<Mending> Mending { get; set; } = new();
+
     // Scouts: the vehicles that scout
     public List<int> ScoutIds { get; set; } = new();
     public List<PlaceSeen> Places { get; set; } = new();

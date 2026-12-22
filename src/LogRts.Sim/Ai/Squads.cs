@@ -14,6 +14,11 @@ public sealed class Squads
 
     /// <summary>A group's vehicles, those away on its supply line included.</summary>
     public List<Unit> Members(int company) => _view.Own.Where(u => u.Company == company).ToList();
+    /// <summary>Away from its place for a while: at a Vehicle Repair Depot, or fetching something from a support vehicle. Any
+    /// order breaks that off, so orders given again and again leave these out, and nobody waits for them to stand.</summary>
+    public static bool Away(in Unit u) => u.RepairAt != 0 || u.SupplyNeed != SupplyNeed.None;
+    public static List<Unit> Present(IEnumerable<Unit> units) => units.Where(u => !Away(u)).ToList();
+
     /// <summary>Those of a group that take orders: not the ones hauling on its supply line.</summary>
     public List<Unit> Free(int company) => _view.Own.Where(u => u.Company == company && TakesOrders(u)).ToList();
     bool TakesOrders(in Unit u) => u.Route == 0 && (u.Linked || !_view.Stats.Units[u.Type].Autonomous);
