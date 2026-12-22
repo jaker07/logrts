@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done. O1, O2, S1 to S8 and H2 are merged on logistics-convoys and wait for the user to see them. Next: O3.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done. O1 to O3, S1 to S8 and H2 are merged on logistics-convoys and wait for the user to see them. Next: O4.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -50,7 +50,7 @@ Tick a task when its tests pass and the user has seen the result.
 
 - [x] H1 · [ ] S1, S2, S3, S4 (built, not yet seen by the user)
 - [ ] O1 (built, not yet seen by the user) · [ ] S5, S6, S7, S8 (built, not yet seen by the user)
-- [ ] O2, H2 (built, not yet seen by the user) · [ ] O3 · [ ] O4 · [ ] H3
+- [ ] O2, O3, H2 (built, not yet seen by the user) · [ ] O4 · [ ] H3
 
 ## How to run a task
 
@@ -157,6 +157,13 @@ player and gets no free goods. Update `AI_OPPONENT.md`, whose "Units" row leaves
 **Watch for:** steel and parts already limit it: its vehicle plants stood idle in about 80% of looks (`AI_TASKS.md`). Repairs must not starve new vehicles.
 
 **Tests:** it repairs, it doesn't repair its headquarters, it doesn't strip its reserve. `-- duel --check=3`, and the open duel checks reported in one line.
+
+**As built (2026-12-22):** `Ai/Repairs.cs`; the figures are in `ai.json`, `repairs`; described in `AI_OPPONENT.md`, sections 7 and 9. One engineer at a time repairs buildings below 75% with no armed enemy seen near for a minute. One depot, wanted
+after the opening once its vehicles' damage would take 30 steel. A field vehicle for each main force group with four fighting vehicles. A main force group below 70% is held until 90%, at most four minutes, if repairs are sooner than new vehicles.
+- To protect the reserve it sets a minimum of 40 steel at the depot's base, which that base's factories leave alone too.
+- **For O4, before and after on seeds 1 to 8:** built, lost and alive at minute 60: 96.6, 57.8, 61.8 before, 90.0, 51.5, 61.5 after. Alive at minute 40: 57.3 before, 54.3 after (about 4% fewer on seeds 17 to 40; neither the field vehicles nor
+  the minimum causes it). Repairs take 3.0% of steel and 2.8% of parts. The depot does nearly all vehicle repairs; field vehicles use 4 to 7 steel a side in 90 minutes. The duel printout now shows these figures.
+- **For O4:** `duel --check=3` still 6 of 8, and 34 of 40. Open checks: 4 at 3 of 8, 5 at 10 and 1 of 16, 6 at 1 and 1 of 16.
 
 ## O4 Balance
 
