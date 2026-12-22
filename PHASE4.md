@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status (2026-12-22): **4A to 4D done. 4E, F1 and F2 are built. F3 is under way: round 2 is built and being playtested. F4 is partly done.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status (2026-12-22): **4A to 4D and 4F are done. 4E is built; its boxes wait for the user's word.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -42,7 +42,6 @@ Sonnet for specified systems, Opus for planning behavior and tuning.
 ## Progress
 
 Tick a task when its tests pass and the user has seen the result. **Unticked doesn't mean unbuilt:** the notes say what is left.
-Only F3 and F4 have work in them.
 
 - [x] A1 Project, campaign data and docs
 - [x] A2 The theater
@@ -75,15 +74,12 @@ Built, waiting only for the user's word after playing a campaign for an hour (E7
 - [ ] E6 Military mode and the operation window
 - [ ] E7 Starting, saving and ending a campaign
 
-Built, waiting for the user's word on the new pace. All three tuning rounds are used:
+Marked complete by the user on 2026-12-22:
 
-- [ ] F1 First sweep and diagnosis
-- [ ] F2 Tuning
-
-Still open:
-
-- [ ] F3 Playtest rounds (round 2 built, being playtested)
-- [ ] F4 Handover to Phase 5 (documents and list done 2026-12-22; the check against the finish line is left)
+- [x] F1 First sweep and diagnosis
+- [x] F2 Tuning
+- [x] F3 Playtest rounds
+- [x] F4 Handover to Phase 5
 
 ## Decisions
 
@@ -769,7 +765,7 @@ words, names on the mode buttons, and strength for both sides on the map.
 1. **Done 2026-12-22:** CAMPAIGN.md, DESIGN.md, UI_GUIDE.md, UNITS.md, README.md, CLAUDE.md and the older plans agree with what was built.
    Go over them again if F3 changes more.
 2. **Done 2026-12-22:** the list for Phase 5, below, checked against the code.
-3. **Left:** the finish line at the top, checked point by point with the user.
+3. **Closed 2026-12-22** at the user's word, without going through the finish line point by point. The questions below are still open.
 
 **Done when** you have played a campaign to its end, and the open checks are met or accepted by you.
 
