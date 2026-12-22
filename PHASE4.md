@@ -542,8 +542,11 @@ After each task: the whole suite passes, and `-- campaigns --check` shows no che
 - **Campaign checks** before and after 4D (16 seeds): winning between turns 25 and 60 went 3 → 5, hard beats easy 11 → 12,
   everything else as before. Regions changed hands 16.4 → 15.6 on average, and the least 4 → 4. Still missed, as before: winner
   timing (5 of 16), piled-up goods (1 of 16), other fights (1.5, just under), regions changed hands (least 4). These are for F1 and F2.
-- **Not done, for you to decide:** the one-sentence descriptions for regions, facilities and orders (the format has no text
-  field for them), and what local nations *want* (no field for it; they offer what their regions make).
+- **Local nations sell only, for now.** They offer what their regions make and buy nothing. Decided by the user; a `wants`
+  list in `nations.json` (which trade would have to honour) is a later choice, not part of 4D. Revisit before F2.
+- **Still open, to decide before E2:** one-sentence descriptions for regions, facilities and orders. The format has no text
+  field for them. Options: a `descriptions.json` keyed by id (recommended), a `text` field in `theater.json` and
+  `buildings.json` with order text in code, or writing them in E1/E2.
 
 ## D1 Technologies
 
