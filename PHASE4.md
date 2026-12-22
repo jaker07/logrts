@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status: **4B done; 4C next.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status: **4C built; waiting for the user to look at it before it is ticked. 4D next.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -376,6 +376,39 @@ Until 4C there is no fighting: both majors only produce, build and ship.
 ---
 
 # Phase 4C: War and opponent (Opus 5.6, high)
+
+**Built and checked.** Where the tasks below left something open, or a better way showed itself:
+
+- **Starting forces** are in `nations.json`, by region. The tasks named none, and a war needs somebody at the front.
+- **Local nations** need no supply for their garrisons, which grow back slowly. A major nation may attack one that has
+  joined no side: it costs relations with all of them and war support at home.
+- **An offensive** can leave a share of its forces behind to hold the region it starts from. Forces use no extra fuel to
+  move, and are mended only in regions their own nation holds. Support trucks have no part in forces yet.
+- **Upkeep comes out of a region's stock before an operation gets anything.** `NationView.SupplyExpected` plays the supply
+  step through and says what would be left. The AI uses it, and the operation window (E6) should show it: an attack at ten
+  to one still fails when the roads can't feed it.
+- **The AI** counts the goods for an attack in what it makes and buys, sends only as much of a force as can be supplied, and
+  sends no more vehicles to a place that already goes short. Before that its armies ate all the fuel there was, and it then
+  either attacked with empty tanks or stood still for up to 70 turns.
+- **Auto-resolve** is fitted to `campaigns --clash --seeds=1-16`: the exchange of losses goes by the strength ratio to the
+  power 1.77, and a side without ammunition has 0.18 of its effect. Down to a quarter of a load, ammunition hardly matters
+  in a fight that short.
+- **What it can't cover, for Phase 5:** bases and what is built during a battle, long sieges, supply lines cut while it goes
+  on, drones, and technology on one side only beyond what it does to strength.
+
+`-- campaigns --check` when 4C was built, with nothing tuned for it. The misses are for F1 and F2:
+
+| Check | Limit | Figure |
+|---|---|---|
+| Ends with a winner between turns 25 and 60 | 12 of 16 | **3**: all have a winner, but most before turn 25 |
+| Neither nation wins too often at equal levels | at most 11 | 9 |
+| Hard beats easy | 12 of 16 | **11** |
+| No essential good at zero for more than 5 turns running | 14 of 16 | 16 |
+| No good piled up for more than 5 turns | 12 of 16 | **0**: always strike drones, which the AI makes, hardly uses, and sells only above 6,000 |
+| Fuel is the largest good shipped in turns 1 to 10 | 12 of 16 | 16 |
+| Other fights per turn, on average | 1.5 to 3.5 | **1.4**: few borders are left when an operation keeps two regions out |
+| Regions change hands, per campaign | at least 10 | 16.4 on average, **4** at least |
+| Time for one campaign | under 5 s | 2.3 s |
 
 ## C1 Forces, movement and what a nation knows
 

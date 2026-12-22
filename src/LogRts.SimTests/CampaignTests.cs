@@ -147,7 +147,13 @@ public static partial class Tests
         }
     }
 
-    static CampaignSim NewCampaign(ulong seed = 1) => CampaignSim.New(Campaign, seed, "west", "normal");
+    /// <summary>A campaign that nobody plays unless the test does: the computer gives no orders.</summary>
+    static CampaignSim NewCampaign(ulong seed = 1)
+    {
+        var sim = CampaignSim.New(Campaign, seed, "west", "normal");
+        foreach (var nation in sim.State.Nations) nation.Level = null;
+        return sim;
+    }
 
     public static void ATurnRunsItsStepsInOrder()
     {
@@ -241,6 +247,7 @@ public static partial class Tests
         foreach (var n in sim.State.Nations) { Array.Clear(n.Goods); Array.Clear(n.Facilities); Array.Clear(n.Keep); }
         foreach (var r in sim.State.Regions) { Array.Clear(r.Stock); Array.Clear(r.Facilities); }
         sim.State.Lines.Clear();
+        sim.State.Forces.Clear();
         return sim;
     }
 
@@ -946,5 +953,577 @@ public static partial class Tests
             foreach (var region in sim.State.Regions.Where(r => r.Controller == n))
                 Check(region.Stock.All(v => v >= 0), "a stock went below nothing");
         }
+    }
+
+    // ---- War and the opponent (PHASE4.md, 4C) ----
+
+    static Force Army(CampaignSim sim, int nation, string region, int tanks, string unit = "main_battle_tank")
+    {
+        var units = new int[Data.Units.Count];
+        units[Unit(unit)] = tanks;
+        var force = new Force { Id = ++sim.State.LastId, Nation = nation, Region = At(region), Units = units };
+        sim.State.Forces.Add(force);
+        return force;
+    }
+
+    /// <summary>Goods enough in a region for whatever stands there, without roads having to bring them.</summary>
+    static void Stocked(CampaignSim sim, params string[] regions)
+    {
+        foreach (string r in regions) Give(sim, At(r), ("fuel", 5000), ("ammunition", 5000), ("strike_drones", 1000));
+    }
+
+    static PlanOperation Plan(OperationKind kind, Force force, string target) =>
+        new() { Kind = kind, From = force.Region, Target = At(target), Forces = new[] { force.Id } };
+
+    static bool Told(CampaignSim sim, ReportKind kind, int nation) => sim.State.Reports.Any(r => r.Kind == kind && r.Nation == nation);
+
+    public static void AForceMovesOneRegionOrThreeByRail()
+    {
+        var sim = Quiet();
+        var regions = Campaign.Theater.Regions;
+        foreach (var r in sim.State.Regions) r.Rail = 0;
+        // The longest way through land of its own from an entry region: no shorter way there.
+        int start = At("cadmere");
+        var steps = new Dictionary<int, int> { [start] = 0 };
+        var from = new Dictionary<int, int>();
+        var open = new Queue<int>(steps.Keys);
+        while (open.TryDequeue(out int r))
+            foreach (int n in regions[r].Neighbors)
+                if (sim.State.Regions[n].Controller == West && steps.TryAdd(n, steps[r] + 1)) { from[n] = r; open.Enqueue(n); }
+        int far = steps.First(s => s.Value == 3).Key;
+        var way = new List<int> { far };
+        while (way[^1] != start) way.Add(from[way[^1]]);
+        way.Reverse();
+
+        var force = Army(sim, West, "cadmere", 5);
+        Check(sim.Give(West, new MoveForce { Force = force.Id, To = way[2] }) == "That is too far for one turn", "it went two regions without rail");
+        Check(sim.Give(West, new MoveForce { Force = force.Id, To = far }) != null, "it went three regions without rail");
+        Check(sim.Give(East, new MoveForce { Force = force.Id, To = way[1] }) != null, "the enemy moved it");
+        Check(sim.Give(West, new MoveForce { Force = force.Id, To = way[1] }) == null, "it can't go to the next region");
+        sim.EndTurn();
+        Check(force.Region == way[1] && Told(sim, ReportKind.Moved, West), "it didn't arrive");
+
+        force.Region = start;
+        foreach (int r in way) sim.State.Regions[r].Rail = 1;
+        Check(sim.Give(West, new MoveForce { Force = force.Id, To = far }) == null, "it can't go three regions along rail");
+        sim.EndTurn();
+        Check(force.Region == far, "it didn't arrive by rail");
+        force.Region = start;
+        sim.State.Regions[way[1]].TransportDamage = 1;
+        sim.State.Regions[way[2]].TransportDamage = 1;
+        Check(sim.MarchRoute(West, start, far) == null, "it rides on wrecked rail");
+        Check(sim.Give(West, new MoveForce { Force = force.Id, To = At("mallow") }) != null, "it marched into the enemy's land");
+    }
+
+    public static void TheViewHidesDistantForces()
+    {
+        var sim = Quiet();
+        Army(sim, East, "ashfields", 10); // next to the west's land
+        Army(sim, East, "dunmarrow", 10); // the east's way in, far behind
+        sim.EndTurn();
+        var view = sim.View(West);
+        Check(view.Seen(At("ashfields")).Strength > 0 && view.Age(At("ashfields")) == 0, "it doesn't see the force next door");
+        Check(view.Seen(At("dunmarrow")) is { Turn: -1, Strength: 0 } && view.Age(At("dunmarrow")) == -1, "it sees far behind the front");
+        Check(view.Region(At("ashfields")) == null && view.Forces.All(f => f.Nation == West) && view.ForcesIn(At("ashfields")).Count() == 0, "it hands out the enemy's own figures");
+
+        // What it saw once stays, and gets older.
+        float seen = view.Seen(At("ashfields")).Strength;
+        foreach (var r in sim.State.Regions.Where(r => r.Controller == West)) r.Controller = East;
+        sim.State.Regions[At("cadmere")].Controller = West;
+        Army(sim, East, "ashfields", 50);
+        sim.EndTurn();
+        sim.EndTurn();
+        Check(sim.View(West).Seen(At("ashfields")).Strength == seen && sim.View(West).Age(At("ashfields")) == 2, "an old sighting changed, or doesn't say how old it is");
+    }
+
+    public static void ReconMakesTheEstimateBetter()
+    {
+        float Wrong(int scouts, out float error)
+        {
+            var sim = Quiet();
+            var enemy = Army(sim, East, "ashfields", 10);
+            if (scouts > 0) Army(sim, West, "merrow", scouts, "recon_vehicle");
+            float off = 0;
+            for (int i = 0; i < 100; i++)
+            {
+                sim.Look();
+                off += Math.Abs(sim.View(West).Seen(At("ashfields")).Strength / sim.StrengthOf(enemy) - 1) / 100;
+            }
+            error = sim.View(West).Seen(At("ashfields")).Error;
+            return off;
+        }
+        float blind = Wrong(0, out float blindError), scouted = Wrong(10, out float scoutedError);
+        Near(blindError, 0.3f, 0.001f, "the error without scouts");
+        Near(scoutedError, 0.15f, 0.001f, "ten scouts halve it");
+        Check(scouted < blind * 0.7f && blind is > 0.1f and < 0.2f, $"the counts are off by {blind:0.00} without scouts and {scouted:0.00} with");
+    }
+
+    public static void BothLayersCountStrengthAlike()
+    {
+        var battle = OpenGround();
+        var strength = new LogRts.Sim.Ai.Strength(new LogRts.Sim.Ai.SideView(battle, Owners.Enemy));
+        var sim = Quiet();
+        for (int u = 0; u < Data.Units.Count; u++)
+            Near(sim.StrengthOf(East, u), strength.Full(u), 0.001f, $"{Data.Units[u].Id} counts differently in the campaign");
+        var force = Army(sim, East, "ashfields", 4);
+        force.SetHealth(Unit("main_battle_tank"), 0.5f);
+        Near(sim.StrengthOf(force), 2 * sim.StrengthOf(East, Unit("main_battle_tank")), 0.01f, "half its health is half its strength");
+    }
+
+    static float WinsOf(FightSide a, FightSide b, int fights = 1000)
+    {
+        var rng = new Rng(5);
+        return (float)Enumerable.Range(0, fights).Count(_ => AutoResolve.Fight(Campaign.Rules.Combat, a, b, rng).Outcome <= FightOutcome.Win) / fights;
+    }
+
+    public static void EqualForcesWinAboutHalfTheTime()
+    {
+        float wins = WinsOf(new(1000, 1), new(1000, 1));
+        Check(wins is > 0.45f and < 0.55f, $"equal forces win {wins:0%}");
+    }
+
+    public static void TwiceTheStrengthUsuallyWins()
+    {
+        float wins = WinsOf(new(2000, 1), new(1000, 1)), losses = WinsOf(new(1000, 1), new(2000, 1));
+        Check(wins > 0.9f && losses < 0.1f, $"twice the strength wins {wins:0%}, half of it {losses:0%}");
+    }
+
+    public static void AnUnsuppliedForceFightsPoorly()
+    {
+        float with = WinsOf(new(2000, 1), new(1000, 1)), without = WinsOf(new(2000, 0), new(1000, 1));
+        Check(without < 0.05f && with > 0.9f, $"twice the strength wins {with:0%} supplied and {without:0%} with nothing");
+        float half = WinsOf(new(1000, 1), new(1000, 0.5f));
+        Check(half > 0.6f, $"against half supply an equal force wins {half:0%}");
+
+        // The same in an operation: with nothing brought, the attack fails that would have won.
+        FightOutcome Attack(bool stocked)
+        {
+            var sim = Quiet();
+            var force = Army(sim, West, "merrow", 40);
+            Army(sim, East, "ashfields", 10);
+            Stocked(sim, "ashfields");
+            if (stocked) Stocked(sim, "merrow");
+            Near(sim.View(West).SupplyExpected(OperationKind.Offensive, At("merrow"), new[] { force }), stocked ? 1 : 0, 0.001f, "the supply it can expect");
+            Check(sim.Give(West, Plan(OperationKind.Offensive, force, "ashfields")) == null, "the attack is refused");
+            sim.EndTurn();
+            return sim.State.Results.Single(r => !r.Minor).Outcome;
+        }
+        Check(Attack(true) <= FightOutcome.Win, "a supplied attack at four to one failed");
+        Check(Attack(false) >= FightOutcome.Loss, "an attack without fuel or ammunition got through");
+    }
+
+    public static void FortificationHelpsTheDefender()
+    {
+        var sim = Quiet();
+        float open = sim.CoverOf(At("ashfields"), 0), forts = sim.CoverOf(At("ashfields"), 3);
+        float before = WinsOf(new(1200, 1), new(1000, 1, open)), after = WinsOf(new(1200, 1), new(1000, 1, forts));
+        Check(after < before - 0.2f, $"three levels of fortification take the attacker from {before:0%} to {after:0%}");
+        Check(sim.CoverOf(At("valdoro"), 0) > open, "a city is no better to defend than a plain");
+    }
+
+    public static void ForecastsAreHonest()
+    {
+        var rules = Campaign.Rules.Combat;
+        const float error = 0.25f;
+        // The odds, against what is seen, at which the forecast says 70%.
+        float low = 0.8f, high = 3;
+        for (int i = 0; i < 12; i++)
+        {
+            float middle = (low + high) / 2;
+            var rng = new Rng(11);
+            float chance = Enumerable.Range(0, 10).Average(_ => AutoResolve.Forecast(rules, new(1000 * middle, 1), new(1000, 1), error, rng).Chance);
+            if (chance < 0.7f) low = middle; else high = middle;
+        }
+        // Then 500 fights against enemies that were counted that much wrong.
+        var dice = new Rng(12);
+        int won = 0;
+        for (int i = 0; i < 500; i++)
+        {
+            float there = 1000, seen = there * (1 + dice.Range(-error, error));
+            if (AutoResolve.Fight(rules, new(low * seen, 1), new(there, 1), dice).Outcome <= FightOutcome.Win) won++;
+        }
+        Check(won is >= 325 and <= 375, $"of 500 fights forecast at 70%, {won / 5f:0.0}% were won");
+
+        // Asking changes nothing, and the answer goes by what was seen, not by what is there.
+        var sim = Quiet();
+        var force = Army(sim, West, "merrow", 20);
+        var enemy = Army(sim, East, "ashfields", 10);
+        sim.EndTurn();
+        var before = CampaignSave.Write(sim);
+        var forecast = sim.View(West).Forecast(OperationKind.Offensive, At("ashfields"), new[] { force });
+        sim.View(West).SupplyExpected(OperationKind.Offensive, At("merrow"), new[] { force });
+        Check(CampaignSave.Write(sim).SequenceEqual(before), "a forecast changed the campaign");
+        enemy.Units[Unit("main_battle_tank")] = 500;
+        Check(sim.View(West).Forecast(OperationKind.Offensive, At("ashfields"), new[] { force }).Chance == forecast.Chance, "the forecast knows what nobody saw");
+    }
+
+    public static void AutoResolveAgreesWithTheClashFigures()
+    {
+        // From campaigns --clash --seeds=1-16: strength ratio, and what each side had lost when one had lost 0.4.
+        (float Ratio, float A, float B)[] real = { (0.52f, 0.41f, 0.12f), (0.77f, 0.41f, 0.27f), (1.00f, 0.39f, 0.39f), (1.46f, 0.22f, 0.41f), (1.93f, 0.11f, 0.41f), (2.89f, 0.07f, 0.42f) };
+        var data = CampaignData.Load(f => f == "campaign/rules.json" ? DataFile(f).Replace("\"luck\": 0.18", "\"luck\": 0").Replace("\"pursuit\": 0.1", "\"pursuit\": 0") : DataFile(f), Data);
+        var rules = data.Rules.Combat;
+        Check(rules is { Luck: 0, Pursuit: 0 }, "luck is still in it");
+        foreach (var (ratio, a, b) in real)
+        {
+            var fight = AutoResolve.Fight(rules, new(ratio * 1000, 1), new(1000, 1), new Rng(1));
+            Near(fight.LossA, a, 0.08f, $"at {ratio} to 1 the attacker loses");
+            Near(fight.LossB, b, 0.08f, $"at {ratio} to 1 the defender loses");
+        }
+        // Without ammunition, at equal strength, the enemy lost 0.05 times as much.
+        var dry = AutoResolve.Fight(rules, new(1000, 0), new(1000, 1), new Rng(1));
+        Near(dry.LossB / dry.LossA, 0.05f, 0.03f, "what a side without ammunition does");
+    }
+
+    public static void AWonOffensiveTakesTheRegion()
+    {
+        var sim = Quiet();
+        var force = Army(sim, West, "merrow", 60);
+        var enemy = Army(sim, East, "ashfields", 10);
+        Stocked(sim, "merrow", "ashfields");
+        int mine = Array.FindIndex(Campaign.Theater.Regions[At("ashfields")].Facilities, l => l > 0);
+        sim.State.Regions[At("ashfields")].Facilities[mine] = 2;
+        var order = Plan(OperationKind.Offensive, force, "ashfields");
+        order.Leave = 0.25f;
+        Check(sim.Give(West, order) == null, "the offensive is refused");
+        float pool = sim.State.Nations[East].WarSupport;
+        sim.EndTurn();
+        var result = sim.State.Results.Single(r => !r.Minor);
+        var region = sim.State.Regions[At("ashfields")];
+        Check(result is { Captured: true, Outcome: <= FightOutcome.Win } && region.Controller == West && region.Owner == East, "six to one didn't take the region");
+        Check(sim.State.Forces.Where(f => f.Nation == West && f.Region == At("merrow")).Sum(f => f.Units.Sum()) == 15, "a quarter was to stay behind");
+        Check(sim.State.Forces.Any(f => f.Nation == West && f.Region == At("ashfields")), "nobody went in");
+        Check(sim.State.Forces.All(f => f.Nation != East || f.Region != At("ashfields")) && sim.State.Forces.Contains(enemy), "the beaten force didn't fall back");
+        Check(result.Attacker.GoodsUsed[Good("fuel")] > 0 && result.Defenders.Single().UnitsLost.Sum() > 0, "a fight without losses or fuel");
+        Check(region.Facilities[mine] == 2 && region.Damage[mine] > 0 && region.Unsettled > 0, "it was taken whole");
+        Check(Told(sim, ReportKind.Taken, West) && sim.State.Nations[East].WarSupport < pool, "nobody heard of it");
+    }
+
+    public static void ANationHasOneMainOperationATurn()
+    {
+        var sim = Quiet();
+        Force a = Army(sim, West, "merrow", 20), b = Army(sim, West, "tarn", 20);
+        Stocked(sim, "merrow", "tarn");
+        Check(sim.Give(West, Plan(OperationKind.Offensive, a, "ashfields")) == null, "the first is refused");
+        Check(sim.Give(West, Plan(OperationKind.Raid, b, "mallow")) == "There is an operation planned already", "a second was taken");
+        Check(sim.Give(West, new PlanOperation { Kind = OperationKind.Buildup, From = At("tarn") }) != null, "a buildup on top was taken");
+        Check(sim.Give(West, new CancelOperation()) == null && sim.Give(West, Plan(OperationKind.Raid, b, "mallow")) == null, "it can't change its mind");
+        Check(sim.Give(East, new PlanOperation { Kind = OperationKind.Buildup, From = At("vantor") }) == null, "the other side has one of its own");
+        sim.EndTurn();
+        Check(sim.State.Results.Count(r => !r.Minor && r.Attacker.Nation == West) == 1 && sim.State.Results.Any(r => r.Kind == OperationKind.Raid), "it had more than one, or the wrong one");
+        Check(sim.State.Nations[West].Operation == null && sim.Give(West, Plan(OperationKind.Raid, b, "mallow")) == null, "there is none next turn");
+    }
+
+    public static void ARaidDamagesIndustryAndTakesNothing()
+    {
+        var sim = Quiet();
+        var force = Army(sim, West, "merrow", 50);
+        Army(sim, East, "ashfields", 2);
+        Stocked(sim, "merrow", "ashfields");
+        int plant = Array.FindIndex(Campaign.Theater.Regions[At("ashfields")].Facilities, l => l > 0);
+        var region = sim.State.Regions[At("ashfields")];
+        region.Facilities[plant] = 2;
+        Check(sim.Give(West, Plan(OperationKind.Raid, force, "ashfields")) == null, "the raid is refused");
+        sim.EndTurn();
+        var result = sim.State.Results.Single(r => !r.Minor);
+        Check(result is { Kind: OperationKind.Raid, Captured: false, Outcome: <= FightOutcome.Win }, "the raid failed");
+        Check(region.Damage[plant] > 0.3f && region.TransportDamage > 0, "it did no damage");
+        Check(region.Controller == East && sim.State.Forces.Where(f => f.Nation == West).All(f => f.Region == At("merrow")), "it stayed there");
+        Check(result.Attacker.UnitsLost.Sum() <= Campaign.Rules.Operations.Raid.Vehicles, "more than a small force went");
+    }
+
+    public static void ACutOffForceIsLostWhenBeaten()
+    {
+        var sim = Quiet();
+        var force = Army(sim, West, "merrow", 80);
+        var enemy = Army(sim, East, "ashfields", 10);
+        Stocked(sim, "merrow", "ashfields");
+        foreach (int n in Campaign.Theater.Regions[At("ashfields")].Neighbors) sim.State.Regions[n].Controller = West;
+        sim.Give(West, Plan(OperationKind.Offensive, force, "ashfields"));
+        sim.EndTurn();
+        Check(sim.State.Regions[At("ashfields")].Controller == West, "eight to one failed");
+        Check(!sim.State.Forces.Contains(enemy) && Told(sim, ReportKind.ForceLost, East), "it got away with nowhere to go");
+    }
+
+    public static void ALongFrontHasTwoOrThreeOtherFights()
+    {
+        var sim = Quiet();
+        // The west holds land on past the start, and both sides stand everywhere, so there is a long front to draw from.
+        sim.State.Regions[At("ashfields")].Controller = West;
+        int front = Enumerable.Range(0, sim.State.Regions.Count).Sum(r => Campaign.Theater.Regions[r].Neighbors.Count(n => n > r && sim.AtWar(sim.State.Regions[r].Controller, sim.State.Regions[n].Controller)));
+        Check(front >= 3, $"the front is only {front} borders long");
+        foreach (int major in new[] { West, East })
+            for (int r = 0; r < sim.State.Regions.Count; r++)
+                if (sim.State.Regions[r].Controller == major)
+                {
+                    Army(sim, major, Campaign.Theater.Regions[r].Def.Id, 20);
+                    Stocked(sim, Campaign.Theater.Regions[r].Def.Id);
+                }
+        var counts = new HashSet<int>();
+        for (int turn = 0; turn < 12; turn++)
+        {
+            for (int r = 0; r < sim.State.Regions.Count; r++) Stocked(sim, Campaign.Theater.Regions[r].Def.Id);
+            sim.EndTurn();
+            var fights = sim.State.Results;
+            Check(fights.All(f => f.Minor) && fights.Select(f => (Math.Min(f.From, f.Target), Math.Max(f.From, f.Target))).Distinct().Count() == fights.Count, "two fights in one place");
+            Check(fights.Sum(f => f.Attacker.UnitsLost.Sum() + f.Defenders.Sum(d => d.UnitsLost.Sum())) <= 40, "a clash cost as much as a battle");
+            counts.Add(fights.Count);
+        }
+        Check(counts.SetEquals(new[] { 2, 3 }), $"there were {string.Join(" or ", counts.Order())} a turn");
+    }
+
+    public static void HoldingTheKeyRegionsWins()
+    {
+        var keys = Campaign.Theater.Regions.Where(r => r.Def.Key).Select(r => r.Index).ToList();
+        var sim = Quiet();
+        foreach (int r in keys.Take(5)) sim.State.Regions[r].Controller = West;
+        foreach (int r in keys.Skip(5)) sim.State.Regions[r].Controller = East;
+        sim.EndTurn();
+        sim.EndTurn();
+        Check(!sim.State.Over && sim.State.Nations[West].KeyTurns == 2, "it ended early");
+        // Losing one starts the count again.
+        sim.State.Regions[keys[0]].Controller = East;
+        sim.EndTurn();
+        Check(sim.State.Nations[West].KeyTurns == 0, "the count went on without them");
+        sim.State.Regions[keys[0]].Controller = West;
+        for (int i = 0; i < 3; i++) sim.EndTurn();
+        Check(sim.State is { Over: true, End: WarEnd.KeyRegions } && sim.State.Winner == West, "three turns with five key regions didn't win");
+        int turn = sim.State.Turn;
+        sim.EndTurn();
+        Check(sim.State.Turn == turn && sim.State.Winner == West, "the war went on after it ended");
+
+        var tired = Quiet();
+        tired.State.Nations[West].WarSupport = 0.1f;
+        tired.State.Nations[West].TurnCasualties = 1000;
+        tired.EndTurn();
+        Check(tired.State is { Over: true, End: WarEnd.WarSupport } && tired.State.Winner == East, "a nation without war support fights on");
+
+        var last = Quiet();
+        last.State.Turn = Campaign.Rules.Victory.LastTurn - 1;
+        foreach (int r in keys) last.State.Regions[r].Controller = r == keys[0] || r == keys[1] || r == keys[2] || r == keys[3] ? East : West;
+        last.EndTurn();
+        Check(last.State is { Over: true, End: WarEnd.Armistice } && last.State.Winner == East, "the armistice isn't decided by key regions");
+    }
+
+    public static void HeavyLossesWearDownWarSupport()
+    {
+        float After(float casualties, bool supplied = true)
+        {
+            var sim = Quiet();
+            foreach (string g in Campaign.Rules.WarSupport.Goods) if (supplied) Give(sim, CampaignSim.Home, (g, 1000));
+            Check(sim.State.Nations[West].WarSupport == 70, "it starts at 70");
+            sim.State.Nations[West].TurnCasualties = casualties;
+            sim.EndTurn();
+            return sim.State.Nations[West].WarSupport;
+        }
+        float quiet = After(0), bloody = After(1000);
+        Check(quiet is > 69 and < 70, $"a quiet turn drifts a little to the middle, not to {quiet}");
+        Near(quiet - bloody, 15, 0.01f, "a thousand lost");
+        Check(After(0, supplied: false) < quiet - 1, "shortages at home go unnoticed");
+    }
+
+    public static void ANeutralCanJoinASide()
+    {
+        var sim = Quiet();
+        int local = Campaign.Nation("local_c"), help = Campaign.Events.ToList().FindIndex(e => e.Id == "call_for_help");
+        Check(!sim.Fits(Campaign.Events[help], West, local), "it asks for help before anyone attacked it");
+        sim.State.Nations[local].AttackedBy[East] = true;
+        sim.State.Nations[local].Relations[West] = sim.State.Nations[West].Relations[local] = 10;
+        Check(sim.Fits(Campaign.Events[help], West, local) && !sim.Fits(Campaign.Events[help], East, local), "it asks the wrong side");
+        sim.State.Regions[At("valdoro")].Controller = local;
+        var pending = sim.Happen(help, West, local);
+        Check(sim.TextOf(pending).StartsWith(Campaign.Nations[local].Def.Name), "the text doesn't say who");
+        Check(sim.Give(East, new ChooseEvent { Event = pending.Id, Choice = 0 }) != null && sim.Give(West, new ChooseEvent { Event = pending.Id, Choice = 7 }) != null, "a wrong choice was taken");
+        int keys = sim.KeyRegions(West);
+        Check(sim.Give(West, new ChooseEvent { Event = pending.Id, Choice = 0 }) == null, "the choice is refused");
+        sim.EndTurn();
+        Check(sim.SideOf(local) == West && sim.Friendly(local, West) && sim.AtWar(local, East), "it joined nobody");
+        Check(sim.CanUse(local, West) && !sim.CanUse(local, East) && sim.KeyRegions(West) == keys + 1, "its land isn't open to its side only");
+        Check(sim.State.Events.Count == 0 && Told(sim, ReportKind.Joined, local), "it isn't reported");
+        var force = Army(sim, local, "valdoro", 5);
+        Check(sim.Give(local, Plan(OperationKind.Offensive, force, "ashfields")) != null && sim.Give(local, new MoveForce { Force = force.Id, To = At("castrel") }) != null, "an ally goes to war on its own");
+    }
+
+    public static void EveryEventEffectIsKnown()
+    {
+        // Each kind is carried out, so that one added to the list alone is found here.
+        foreach (var kind in Enum.GetValues<EventEffectKind>())
+        {
+            var sim = Quiet();
+            int local = Campaign.Nation("local_a");
+            sim.State.Nations[West].Money = 1000;
+            string before = System.Text.Json.JsonSerializer.Serialize(sim.State.Nations);
+            sim.Affect(West, local, new EventEffectDef { Does = kind, Kind = kind.ToString(), Good = kind == EventEffectKind.Goods ? "fuel" : null, Amount = kind == EventEffectKind.Trade ? -1 : 1 });
+            Check(System.Text.Json.JsonSerializer.Serialize(sim.State.Nations) != before, $"{kind} does nothing");
+        }
+        foreach (var kind in Enum.GetValues<EventConditionKind>())
+            Quiet().Fits(new EventDef { Conditions = { new EventConditionDef { Is = kind, Good = "fuel" } } }, West, Campaign.Nation("local_a"));
+
+        void Refused(string from, string to, string expected)
+        {
+            const string file = "campaign/events.json";
+            string text = DataFile(file);
+            Check(text.Contains(from), $"{file} has no {from}");
+            try { CampaignData.Load(f => f == file ? text.Replace(from, to) : DataFile(f), Data); }
+            catch (InvalidDataException e) { Check(e.Message.Contains(file) && e.Message.Contains(expected), $"unclear error: {e.Message}"); return; }
+            Check(false, $"accepted {to}");
+        }
+        Refused("\"kind\": \"join\"", "\"kind\": \"conquer\"", "conquer");
+        Refused("\"kind\": \"neutral\"", "\"kind\": \"asleep\"", "asleep");
+        Refused("\"good\": \"fuel\"", "\"good\": \"cake\"", "cake");
+    }
+
+    /// <summary>The orders the computer would give for a nation now, and why, without giving them.</summary>
+    static (List<CampaignOrder> Orders, List<string> Reasons) Thoughts(CampaignSim sim, int nation, string level = "normal")
+    {
+        var orders = new List<CampaignOrder>();
+        var reasons = new List<string>();
+        new StrategicAi(sim.View(nation), Campaign.Ai.Levels[level], order =>
+        {
+            // Checked as they would be if they were given one after another.
+            if (sim.Give(nation, order) is { } no) return no;
+            orders.Add(order);
+            return null;
+        }, reasons.Add).Think();
+        sim.State.Orders.RemoveAll(o => o.Nation == nation);
+        return (orders, reasons);
+    }
+
+    public static void TheAiKnowsOnlyItsView()
+    {
+        // It has no way to the rest of the campaign but the view.
+        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+        foreach (var field in typeof(StrategicAi).GetFields(any))
+            Check(field.FieldType != typeof(CampaignSim) && field.FieldType != typeof(CampaignState), $"the AI holds the campaign in {field.Name}");
+
+        var sim = CampaignSim.New(Campaign, 4, "west", "normal");
+        sim.State.Nations[West].Level = "normal";
+        for (int i = 0; i < 10; i++) sim.EndTurn();
+        string Decided()
+        {
+            var copy = CampaignSave.Read(CampaignSave.Write(sim), Campaign);
+            var (orders, reasons) = Thoughts(copy, West);
+            return string.Join("\n", orders.Select(o => System.Text.Json.JsonSerializer.Serialize(o))) + "\n" + string.Join("\n", reasons);
+        }
+        string before = Decided();
+        Check(before.Length > 100, "it decided nothing");
+        // Everything about the enemy that nobody told the west: forces, stock, money, plans.
+        foreach (var f in sim.State.Forces.Where(f => f.Nation == East))
+            for (int u = 0; u < f.Units.Length; u++) f.Units[u] *= 7;
+        var enemy = sim.State.Nations[East];
+        enemy.Money += 100000;
+        enemy.WarSupport = 3;
+        for (int g = 0; g < enemy.Goods.Length; g++) enemy.Goods[g] += 5000;
+        for (int u = 0; u < enemy.Pool.Length; u++) enemy.Pool[u] += 100;
+        foreach (var r in sim.State.Regions.Where(r => r.Controller == East))
+        {
+            r.Fortification = 3;
+            for (int g = 0; g < r.Stock.Length; g++) r.Stock[g] += 1000;
+        }
+        Check(Decided() == before, "it decides otherwise for what it can't know");
+    }
+
+    public static void TheAiFixesItsWorstShortage()
+    {
+        var sim = NewCampaign();
+        for (int i = 0; i < 2; i++) sim.EndTurn();
+        // No steel, and nobody to make it but one mill that works like any other.
+        var nation = sim.State.Nations[West];
+        int steel = Good("steel"), mill = Data.Building("steel_mill");
+        nation.Goods[steel] = 0;
+        nation.Money = 20000;
+        sim.State.Reports.RemoveAll(r => r.Good >= 0);
+        sim.State.Reports.Add(new TurnReport { Turn = sim.State.Turn - 1, Kind = ReportKind.Short, Nation = West, Region = CampaignSim.Home, Good = steel, Item = Data.Building("machine_shop"), Amount = 0 });
+        sim.State.Reports.Add(new TurnReport { Turn = sim.State.Turn - 1, Kind = ReportKind.Short, Nation = West, Region = CampaignSim.Home, Good = steel, Item = Data.Building("vehicle_plant"), Amount = 0 });
+        var (orders, reasons) = Thoughts(sim, West);
+        Check(reasons.Any(r => r.StartsWith("Short of steel")), $"it says: {string.Join("; ", reasons)}");
+        Check(orders.OfType<SetPriority>().Any(o => o.Building == mill && o.Priority == Priority.High), "its mills don't go first");
+        Check(orders.OfType<BuyGoods>().Any(o => o.Good == steel) || orders.OfType<AcceptOffer>().Any(o => sim.State.Offers.Any(x => x.Id == o.Offer && x.Good == steel)), "it buys none");
+    }
+
+    public static void TheAiAttacksAWeakNeighbor()
+    {
+        var sim = Quiet();
+        var force = Army(sim, West, "merrow", 60);
+        Army(sim, East, "ashfields", 3);
+        Army(sim, Campaign.Nation("local_c"), "valdoro", 30);
+        foreach (string r in new[] { "corvin", "mallow", "greyhorn", "vantor" }) Army(sim, East, r, 5);
+        Stocked(sim, "merrow");
+        sim.EndTurn();
+        Stocked(sim, "merrow");
+        foreach (string level in new[] { "easy", "normal", "hard" })
+        {
+            var attack = Thoughts(sim, West, level).Orders.OfType<PlanOperation>().SingleOrDefault();
+            Check(attack is { Kind: OperationKind.Offensive } && attack.From == At("merrow") && attack.Forces.Contains(force.Id), $"{level} lets a weak neighbor be");
+        }
+        // But not when it can't feed the attack, and not a strong one. (Land that nobody holds, it may still walk into.)
+        Army(sim, East, "ashfields", 17);
+        sim.Look();
+        Check(Thoughts(sim, West).Orders.OfType<PlanOperation>().Any(o => o.Kind == OperationKind.Offensive && o.Target == At("ashfields")), "three to one isn't enough for it");
+        Array.Clear(sim.State.Regions[At("merrow")].Stock);
+        Check(Thoughts(sim, West).Orders.OfType<PlanOperation>().All(o => o.Kind != OperationKind.Offensive || o.Target != At("ashfields")), "it attacks with nothing in its tanks");
+        Stocked(sim, "merrow");
+        foreach (int r in Campaign.Theater.Regions[At("merrow")].Neighbors)
+            if (sim.State.Regions[r].Controller != West) Army(sim, sim.State.Regions[r].Controller, Campaign.Theater.Regions[r].Def.Id, 400);
+        sim.Look();
+        Check(Thoughts(sim, West).Orders.OfType<PlanOperation>().All(o => o.Kind != OperationKind.Offensive), "it throws itself at a strong one");
+    }
+
+    public static void TheAiGuardsItsEntryRegions()
+    {
+        var sim = NewCampaign();
+        sim.State.Forces.Clear();
+        var entries = Campaign.Theater.Regions.Where(r => r.Entry == West).Select(r => r.Index).ToList();
+        sim.State.Nations[West].Pool[Unit("main_battle_tank")] = 60;
+        for (int turn = 0; turn < 4; turn++)
+        {
+            var (orders, _) = Thoughts(sim, West);
+            foreach (var order in orders) sim.Give(West, order);
+            sim.EndTurn();
+        }
+        foreach (int r in entries)
+            Check(sim.View(West).StrengthIn(r) >= Campaign.Ai.Army.Least * 0.6f, $"{Campaign.Theater.Regions[r].Def.Name} has no guard ({sim.View(West).StrengthIn(r):0})");
+        // One that is there already isn't taken away for an attack.
+        for (int turn = 0; turn < 6; turn++)
+        {
+            foreach (var order in Thoughts(sim, West).Orders) sim.Give(West, order);
+            sim.EndTurn();
+        }
+        Check(entries.All(r => sim.View(West).StrengthIn(r) >= Campaign.Ai.Army.Least * 0.6f), "the guard left");
+    }
+
+    public static void LocalNationsNeverAttack()
+    {
+        var sim = CampaignSim.New(Campaign, 2, "west", "normal");
+        sim.State.Nations[West].Level = "normal";
+        var locals = Enumerable.Range(0, Campaign.Nations.Count).Where(n => !Campaign.Nations[n].Def.Major).ToList();
+        sim.Join(locals[0], West); // an ally doesn't either
+        for (int turn = 0; turn < 25 && !sim.State.Over; turn++)
+        {
+            sim.EndTurn();
+            Check(sim.State.Results.All(r => !locals.Contains(r.Attacker.Nation)), "a local nation attacked");
+            Check(sim.State.Forces.Where(f => locals.Contains(f.Nation)).All(f => sim.State.Regions[f.Region].Owner == f.Nation), "a local nation's force left its land");
+            Check(!sim.State.Reports.Any(r => r.Kind == ReportKind.Reason && locals.Contains(r.Nation)), "a local nation has plans");
+        }
+        Check(sim.Give(locals[1], new PlanOperation { Kind = OperationKind.Buildup, From = At("vessle") }) != null, "it may plan an operation");
+    }
+
+    public static void AWarBetweenComputersSurvivesSavingAndLoading()
+    {
+        CampaignSim War()
+        {
+            var sim = CampaignSim.New(Campaign, 6, "west", "normal");
+            sim.State.Nations[West].Level = "hard";
+            for (int i = 0; i < 8; i++) sim.EndTurn();
+            return sim;
+        }
+        var straight = War();
+        var loaded = CampaignSave.Read(CampaignSave.Write(War()), Campaign);
+        for (int i = 0; i < 8; i++)
+        {
+            straight.EndTurn();
+            loaded.EndTurn();
+        }
+        Check(CampaignSave.Write(loaded).SequenceEqual(CampaignSave.Write(straight)), "a loaded war went its own way");
     }
 }

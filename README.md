@@ -56,10 +56,11 @@ from the menu. Each finished battle writes a result file to `%APPDATA%\Godot\app
 ## Campaign (early)
 
 `.\run.ps1 --campaign` opens the theater map in place of a battle (`--seed=N` for another campaign). So far the map
-shows who holds what, and **End turn** goes on two weeks. Behind it both sides now produce, ship, research, trade and
-build, but there is no interface for any of that yet and nothing is fought ([PHASE4.md](PHASE4.md)); `campaigns --log`
-(under Tests) shows what happens. Its figures are in `game/data/campaign/`: `rules.json`, `nations.json`,
-`theater.json` and `market.json`.
+shows who holds what, and **End turn** goes on two weeks. Behind it both sides produce, ship, research, trade
+and build, and the computer plays the other side: it moves its forces, attacks and raids, and the war can be won or lost.
+There is no interface for any of that yet ([PHASE4.md](PHASE4.md)); `campaigns --log` (under Tests) writes down a whole war
+between two computers, with their reasons. Its figures are in `game/data/campaign/`: `rules.json`, `nations.json`,
+`theater.json`, `market.json`, `events.json` and `ai.json`.
 
 | Input | Action |
 |---|---|
@@ -86,7 +87,8 @@ build, but there is no interface for any of that yet and nothing is fought ([PHA
 | `dotnet run --project src/LogRts.SimTests` | Simulation tests |
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
 | `dotnet run --project src/LogRts.SimTests -c Release -- duel` | Whole battles between two computer opponents, with figures (`--seeds=1-8 --minutes=90 --a= --b= --openings= --log=FOLDER --raids --check=4`) |
-| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns` | Whole campaigns without a player (`--seeds=1-8 --turns=60 --log=FOLDER`) |
+| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns` | Whole campaigns between two computer players (`--seeds=1-8 --turns=80 --a=hard --b=easy --log=FOLDER`); `--check` holds 32 of them to the limits in PHASE4.md |
+| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns --clash` | Clashes in the real battle that auto-resolve is fitted to (`--seeds=1-16`) |
 | `.\run.ps1 --inputtest` | Plays through the controls with real input events |
 | `.\run.ps1 --inputtest --only=combat+companies` | Only those sections: controls, base, combat, operation, engineers, companies, campaign |
 | `.\run.ps1 --setup=stress_1000 --bench=30` | 1,000-unit benchmark with graphics |

@@ -36,6 +36,34 @@ public enum ReportKind
     ProjectWaits,
     /// <summary>A project was finished. Note is the kind of work, Item the building.</summary>
     Completed,
+    /// <summary>A force reached a region.</summary>
+    Moved,
+    /// <summary>An offensive or raid was fought. Nation attacked, Region is the target, Note the kind and outcome.</summary>
+    Operation,
+    /// <summary>The same as the nation that was attacked saw it. Note is its outcome.</summary>
+    Attacked,
+    /// <summary>One of the turn's smaller fights. Nation came out better, Region is where the other side stood.</summary>
+    Clash,
+    /// <summary>What a nation lost in a fight. Item is the vehicle, Amount how many.</summary>
+    Destroyed,
+    /// <summary>A region changed hands: Nation took it.</summary>
+    Taken,
+    /// <summary>A force had nowhere to fall back to. Amount is how many vehicles were lost with it.</summary>
+    ForceLost,
+    /// <summary>A region is being built up.</summary>
+    Buildup,
+    /// <summary>War support at the end of the turn. Amount is where it stands, Note what changed it.</summary>
+    WarSupport,
+    /// <summary>An event has come and waits for a choice. Item is the event, Note its title.</summary>
+    Event,
+    /// <summary>A choice was made. Item is the event, Note the choice.</summary>
+    EventChoice,
+    /// <summary>A local nation joined a side: Nation is the one that joined, Note whose side.</summary>
+    Joined,
+    /// <summary>Why the computer did something. Not for the player to see.</summary>
+    Reason,
+    /// <summary>The war is over. Nation won, or -1; Note says how.</summary>
+    WarOver,
 }
 
 /// <summary>One thing that happened in a turn, for the interface and the logs.</summary>

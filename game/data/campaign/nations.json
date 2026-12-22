@@ -14,6 +14,17 @@
     "keep": { "steel": 500, "parts": 300, "electronics": 200 },
     // What the home vehicle plant makes at the start, as shares of its time.
     "lines": { "main_battle_tank": 4, "armed_robot": 2, "cargo_truck": 2, "supply_truck": 1, "fuel_tanker": 1 },
+    // What stands where at the start: vehicles by region.
+    "forces": {
+      "cadmere": { "main_battle_tank": 3, "armed_robot": 2 },
+      "averil": { "main_battle_tank": 3, "armed_robot": 2 },
+      "brackenford": { "main_battle_tank": 6, "armed_robot": 4 },
+      "ironmoor": { "main_battle_tank": 3, "armed_robot": 2 },
+      "stonefell": { "main_battle_tank": 4, "armed_robot": 4, "recon_vehicle": 1 },
+      "merrow": { "main_battle_tank": 8, "armed_robot": 6, "recon_vehicle": 2 },
+      "tarn": { "main_battle_tank": 12, "armed_robot": 8, "recon_vehicle": 3 },
+      "gullstrand": { "main_battle_tank": 5, "armed_robot": 4, "recon_vehicle": 1 }
+    },
     "traits": []
   },
   {
@@ -28,10 +39,24 @@
     "relations": { "local_a": -10, "local_b": 30, "local_c": 0 },
     "keep": { "steel": 500, "parts": 300, "electronics": 200 },
     "lines": { "main_battle_tank": 4, "armed_robot": 2, "cargo_truck": 2, "supply_truck": 1, "fuel_tanker": 1 },
+    // What stands where at the start: vehicles by region.
+    "forces": {
+      "dunmarrow": { "main_battle_tank": 3, "armed_robot": 2 },
+      "ysolde": { "main_battle_tank": 3, "armed_robot": 2 },
+      "vantor": { "main_battle_tank": 6, "armed_robot": 4 },
+      "corvin": { "main_battle_tank": 3, "armed_robot": 2 },
+      "greyhorn": { "main_battle_tank": 4, "armed_robot": 4, "recon_vehicle": 1 },
+      "ashfields": { "main_battle_tank": 8, "armed_robot": 6, "recon_vehicle": 2 },
+      "mallow": { "main_battle_tank": 12, "armed_robot": 8, "recon_vehicle": 3 },
+      "ambercoast": { "main_battle_tank": 5, "armed_robot": 4, "recon_vehicle": 1 }
+    },
     "traits": []
   },
   // Local nations have no home economy: what they make is in their regions (theater.json).
-  { "id": "local_a", "name": "Ursa Federation", "major": false, "color": "#8C7A9E", "goods": { "fuel": 300, "steel": 200 }, "traits": [] },
-  { "id": "local_b", "name": "Fuji Federation", "major": false, "color": "#6F9488", "goods": { "fuel": 300, "steel": 200 }, "traits": [] },
-  { "id": "local_c", "name": "Kingdom of Leon", "major": false, "color": "#9E8F7A", "goods": { "fuel": 300, "steel": 200 }, "traits": [] }
+  { "id": "local_a", "name": "Ursa Federation", "major": false, "color": "#8C7A9E", "goods": { "fuel": 300, "steel": 200 },
+    "forces": { "ursk": { "main_battle_tank": 4, "recon_vehicle": 2 }, "pinewold": { "main_battle_tank": 5, "recon_vehicle": 2 }, "vessle": { "main_battle_tank": 10, "recon_vehicle": 3 } }, "traits": [] },
+  { "id": "local_b", "name": "Fuji Federation", "major": false, "color": "#6F9488", "goods": { "fuel": 300, "steel": 200 },
+    "forces": { "mirosawa": { "main_battle_tank": 4, "recon_vehicle": 2 }, "takenami": { "main_battle_tank": 5, "recon_vehicle": 2 }, "oruhama": { "main_battle_tank": 10, "recon_vehicle": 3 } }, "traits": [] },
+  { "id": "local_c", "name": "Kingdom of Leon", "major": false, "color": "#9E8F7A", "goods": { "fuel": 300, "steel": 200 },
+    "forces": { "valdoro": { "main_battle_tank": 16, "recon_vehicle": 4 }, "castrel": { "main_battle_tank": 6, "recon_vehicle": 2 }, "montrova": { "main_battle_tank": 4, "recon_vehicle": 2 }, "lirio": { "main_battle_tank": 5, "recon_vehicle": 1 } }, "traits": [] }
 ]

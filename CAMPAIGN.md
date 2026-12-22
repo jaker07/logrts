@@ -232,7 +232,8 @@ When the battle ends, it produces a **battle result** that the campaign applies:
   force strength, supply, terrain, fortification, air superiority, and tech.
 - The player can auto-resolve their own operations to skip routine ones.
 - Auto-resolve must roughly agree with what happens when the same battle is fought in real
-  time, so neither choice is always better. It will be calibrated against real-time results.
+  time, so neither choice is always better. Its losses are fitted to clashes on open ground in the real
+  battle; what it can't cover yet is listed in [PHASE4.md](PHASE4.md), Phase 4C.
 
 ## 11. Opponents
 

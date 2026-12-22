@@ -16,7 +16,14 @@ public sealed partial class CampaignSim
     internal float[] StockAt(int nation, int place) => place == Home ? State.Nations[nation].Goods : State.Regions[place].Stock;
     int[] FacilitiesAt(int nation, int place) => place == Home ? State.Nations[nation].Facilities : State.Regions[place].Facilities;
     Priority[] PrioritiesAt(int nation, int place) => place == Home ? State.Nations[nation].Priorities : State.Regions[place].Priorities;
-    float DamageAt(int place, int building) => place == Home ? 0 : State.Regions[place].Damage[building];
+    /// <summary>The part of a facility that isn't working: wrecked, or not yet running for a new controller.</summary>
+    float DamageAt(int place, int building) => place == Home ? 0 : 1 - (1 - State.Regions[place].Damage[building]) * Yield(State.Regions[place]);
+    /// <summary>What a region gives of what it could: less for some turns after it has been taken.</summary>
+    float Yield(RegionState region)
+    {
+        var rules = Data.Rules.Operations.Capture;
+        return region.Unsettled <= 0 ? 1 : 1 - (1 - rules.Yield) * region.Unsettled / Math.Max(1, rules.Turns);
+    }
     float Storage(int place) => place == Home ? Data.Rules.Storage.Home : Data.Rules.Storage.Region;
 
     float TurnSeconds => Data.Rules.TurnMinutes * 60;
@@ -34,8 +41,10 @@ public sealed partial class CampaignSim
             if (levels[b] == 0 || building.Recipe == null || priority == Priority.Off) continue;
             float working = levels[b] * (1 - DamageAt(place, b));
             float cycles = working * TurnSeconds / building.Recipe.Seconds * building.ProductionSpeed;
+            // Only the hardest level gets more from home, and the player is told so.
+            float bonus = place == Home && State.Nations[nation].Level is { } level ? 1 + Data.Ai.Levels[level].Goods : 1;
             plans.Add(new FacilityPlan(b, priority, working * PowerFuel(nation, b),
-                building.Inputs.Select(a => a * cycles).ToArray(), building.Outputs.Select(a => a * cycles).ToArray(),
+                building.Inputs.Select(a => a * cycles).ToArray(), building.Outputs.Select(a => a * cycles * bonus).ToArray(),
                 Data.Depth(building.Recipe.Id), Data.IsFuelChain(building.Recipe.Id)));
         }
         return plans.OrderBy(p => p.Depth).ThenBy(p => p.Building).ToList();

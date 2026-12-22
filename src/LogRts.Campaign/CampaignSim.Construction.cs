@@ -23,8 +23,19 @@ public sealed partial class CampaignSim
         _ => State.Regions[place].Fortification,
     };
 
-    /// <summary>What a project takes each turn it goes forward, by good.</summary>
+    /// <summary>How many turns' work a project does in one: more in a region that is being built up.</summary>
+    int PaceOf(Project project) => BuiltUp(project) ? Math.Min(project.TurnsLeft, Data.Rules.Operations.Buildup.Speed) : 1;
+    bool BuiltUp(Project project) => project.Place != Home
+        && State.Nations[project.Nation].Operation is { Kind: OperationKind.Buildup } op && op.Region == project.Place;
+
+    /// <summary>What a project takes this turn if it goes forward, by good.</summary>
     public float[] Instalment(Project project)
+    {
+        float part = BuiltUp(project) ? PaceOf(project) * Data.Rules.Operations.Buildup.Cost : 1;
+        return OneTurn(project).Select(g => g * part).ToArray();
+    }
+
+    float[] OneTurn(Project project)
     {
         var rules = Data.Rules.Construction;
         if (project.Kind == ProjectKind.Facility)
@@ -100,7 +111,8 @@ public sealed partial class CampaignSim
                 continue;
             }
             for (int g = 0; g < needs.Length; g++) stock[g] = Math.Max(0, stock[g] - needs[g]);
-            if (--project.TurnsLeft > 0) continue;
+            project.TurnsLeft -= PaceOf(project);
+            if (project.TurnsLeft > 0) continue;
             State.Projects.Remove(project);
             if (project.Kind == ProjectKind.Facility) FacilitiesAt(project.Nation, project.Place)[project.Building]++;
             else

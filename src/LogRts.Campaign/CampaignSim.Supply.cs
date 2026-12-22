@@ -5,6 +5,10 @@ public sealed partial class CampaignSim
     /// <summary>Less than this isn't worth moving, and is lost in the rounding.</summary>
     const float Trifle = 0.01f;
 
+    float[] _shipped = Array.Empty<float>();
+    /// <summary>What left the nations' homes for the theater in the last turn, by good. Not saved.</summary>
+    public IReadOnlyList<float> Shipped => _shipped;
+
     /// <summary>
     /// Step 5: goods move through the network. Requests are served in turn: the next operation, forces' upkeep, facility
     /// inputs, goods and vehicles sent by order, and last what is left over goes home.
@@ -12,16 +16,12 @@ public sealed partial class CampaignSim
     internal void Supply()
     {
         State.Flows.Clear();
+        _shipped = new float[Data.Game.Goods.Count];
         var network = _network ??= new Network(this);
 
         // What every place wants to have, in three layers: each is asked for over the ones before it.
-        for (int n = 0; n < State.Nations.Count; n++)
-            if (State.Nations[n].Operation is { } next && Holds(n, next.Region))
-                Fill(network, n, next.Region, place => network.Operation(n, place), next.Goods);
-
-        for (int n = 0; n < State.Nations.Count; n++)
-            foreach (int r in Held(n))
-                Fill(network, n, r, place => network.Upkeep(n, place), network.Upkeep(n, r));
+        for (int n = 0; n < State.Nations.Count; n++) BringToOperation(network, n);
+        for (int n = 0; n < State.Nations.Count; n++) BringUpkeep(network, n);
 
         // Facility inputs: those of high priority first, over all places.
         foreach (var rank in new[] { Priority.High, Priority.Normal, Priority.Low })
@@ -49,7 +49,22 @@ public sealed partial class CampaignSim
         _network = null;
     }
 
+    void BringToOperation(Network network, int nation)
+    {
+        if (State.Nations[nation].Operation is { } next && next.Region >= 0 && Friendly(State.Regions[next.Region].Controller, nation))
+            Fill(network, nation, next.Region, place => network.Operation(nation, place), next.Goods);
+    }
+
+    void BringUpkeep(Network network, int nation)
+    {
+        foreach (int r in Posts(nation))
+            Fill(network, nation, r, place => network.Upkeep(nation, place), network.Upkeep(nation, r));
+    }
+
     IEnumerable<int> Held(int nation) => Enumerable.Range(0, State.Regions.Count).Where(r => State.Regions[r].Controller == nation);
+    /// <summary>What it holds, and where else its forces stand: in an ally's land its goods are brought to them.</summary>
+    IEnumerable<int> Posts(int nation) => Enumerable.Range(0, State.Regions.Count).Where(r => State.Regions[r].Controller == nation
+        || Friendly(State.Regions[r].Controller, nation) && State.Forces.Any(f => f.Nation == nation && f.Region == r)).ToList();
     bool Holds(int nation, int region) => region >= 0 && region < State.Regions.Count && State.Regions[region].Controller == nation;
 
     /// <summary>Brings a place up to what it wants of every good.</summary>
@@ -95,6 +110,7 @@ public sealed partial class CampaignSim
         StockAt(nation, route.Source)[good] -= amount;
         StockAt(nation, to)[good] += amount;
         network.Use(route, amount);
+        if (route.Source == Home) _shipped[good] += amount;
         return amount;
     }
 
@@ -122,9 +138,11 @@ public sealed partial class CampaignSim
             if (sent == 0) continue;
 
             State.Nations[n].Pool[order.Unit] -= sent;
-            var force = State.Forces.Find(f => f.Nation == n && f.Region == order.Region);
-            if (force == null) State.Forces.Add(force = new Force { Nation = n, Region = order.Region, Units = new int[Data.Game.Units.Count] });
-            force.Units[order.Unit] += sent;
+            // A force that is being formed comes to be with the first of its vehicles; one that has gone is not looked for.
+            var force = FindForce(order.Force) is { } named && named.Nation == n && named.Region == order.Region ? named
+                : order.Force > 0 && FindForce(order.Force) == null ? NewForce(n, order.Region, order.Force)
+                : State.Forces.Find(f => f.Nation == n && f.Region == order.Region) ?? NewForce(n, order.Region);
+            force.Add(order.Unit, sent, 1);
             Report(ReportKind.VehiclesSent, n, order.Region, amount: sent, item: order.Unit);
 
             // Their fuel and ammunition were not asked for when the rest was, so they are brought now, if there is room.

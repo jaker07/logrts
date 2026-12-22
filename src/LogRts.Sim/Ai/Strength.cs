@@ -19,11 +19,13 @@ public sealed class Strength
     }
 
     /// <summary>A vehicle of a type, undamaged and loaded.</summary>
-    public float Full(int type)
+    public float Full(int type) => Full(_view.Stats.Units[type], _view.Data);
+
+    /// <summary>The same from its stats alone. The campaign counts forces with this too, so that both layers agree.</summary>
+    public static float Full(in ResolvedStats.UnitStats s, GameData data)
     {
-        ref readonly var s = ref _view.Stats.Units[type];
-        if (s.DroneCapacity > 0) return _view.Rules.Strength.LoadedLauncher;
-        return s.Range <= 0 ? 0 : MathF.Sqrt(s.Damage / s.Cooldown * s.MaxHealth * (1 + s.Armor / _view.Data.Rules.Combat.ArmorHalving));
+        if (s.DroneCapacity > 0) return data.AiRules.Strength.LoadedLauncher;
+        return s.Range <= 0 ? 0 : MathF.Sqrt(s.Damage / s.Cooldown * s.MaxHealth * (1 + s.Armor / data.Rules.Combat.ArmorHalving));
     }
 
     /// <summary>One of its own. Out of ammunition or drones it counts for nothing.</summary>

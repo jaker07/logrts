@@ -32,6 +32,15 @@ public sealed class CampaignState
     public List<Flow> Flows { get; set; } = new();
     /// <summary>What happened in the last turn.</summary>
     public List<TurnReport> Reports { get; set; } = new();
+    /// <summary>The operations and other fights of the last turn.</summary>
+    public List<OperationResult> Results { get; set; } = new();
+    /// <summary>Events waiting for a choice.</summary>
+    public List<PendingEvent> Events { get; set; } = new();
+    /// <summary>The war is over: nothing changes any more.</summary>
+    public bool Over { get; set; }
+    /// <summary>The major nation that won, or -1 while it goes on or when nobody did.</summary>
+    public int Winner { get; set; } = -1;
+    public WarEnd End { get; set; }
 }
 
 public sealed class NationState
@@ -59,8 +68,31 @@ public sealed class NationState
     public int[] Pool { get; set; } = Array.Empty<int>();
     /// <summary>People free to crew vehicles.</summary>
     public float Manpower { get; set; }
-    /// <summary>What is being gathered for the next operation; null when none is planned.</summary>
+    /// <summary>The operation of this turn, for which goods are being gathered; null when none is planned.</summary>
     public OperationStore? Operation { get; set; }
+    /// <summary>The major nation whose side it is on; -1 for none. A major nation is on its own.</summary>
+    public int Side { get; set; } = -1;
+    /// <summary>One of the difficulties when the computer plays this nation; null when it doesn't.</summary>
+    public string? Level { get; set; }
+    /// <summary>By nation: 1 lets its goods through whatever the relations, -1 doesn't, 0 goes by the relations.</summary>
+    public int[] Transit { get; set; } = Array.Empty<int>();
+    /// <summary>By nation: whether that one has attacked it.</summary>
+    public bool[] AttackedBy { get; set; } = Array.Empty<bool>();
+    /// <summary>What it knows of each region it doesn't hold.</summary>
+    public Sighting[] Seen { get; set; } = Array.Empty<Sighting>();
+    /// <summary>0 to 100, for a major nation.</summary>
+    public float WarSupport { get; set; }
+    /// <summary>What this turn's fights have done to it so far.</summary>
+    public float SupportChange { get; set; }
+    /// <summary>People lost, in this turn and in all.</summary>
+    public float TurnCasualties { get; set; }
+    public float Casualties { get; set; }
+    /// <summary>Turns in a row that its side has held enough key regions to win.</summary>
+    public int KeyTurns { get; set; }
+    /// <summary>By event: the turn it last came to this nation, or -1.</summary>
+    public int[] EventTurns { get; set; } = Array.Empty<int>();
+    /// <summary>What the computer means to go on with.</summary>
+    public AiMemory Ai { get; set; } = new();
 }
 
 public sealed class RegionState
@@ -83,6 +115,43 @@ public sealed class RegionState
     public int Rail { get; set; }
     public int Port { get; set; }
     public int Fortification { get; set; }
+    /// <summary>Turns until it gives a new controller all it can.</summary>
+    public int Unsettled { get; set; }
+}
+
+/// <summary>What a nation last knew of the forces in a region that isn't its own.</summary>
+public sealed class Sighting
+{
+    /// <summary>The turn it was seen; -1 for never.</summary>
+    public int Turn { get; set; } = -1;
+    /// <summary>Of every force there that isn't on its side, as far as it can tell.</summary>
+    public float Strength { get; set; }
+    /// <summary>How wrong that can be, as a share.</summary>
+    public float Error { get; set; }
+    public int Fortification { get; set; }
+}
+
+/// <summary>An event that has come to a nation and what it is about.</summary>
+public sealed class PendingEvent
+{
+    public int Id { get; set; }
+    /// <summary>By the order of events.json.</summary>
+    public int Event { get; set; }
+    public int Nation { get; set; }
+    /// <summary>The local nation it is about; -1 for none.</summary>
+    public int Local { get; set; } = -1;
+    public int Turn { get; set; }
+}
+
+public enum WarEnd { None, KeyRegions, WarSupport, Armistice }
+
+public sealed class AiMemory
+{
+    /// <summary>The region it is gathering against, and the one it gathers in; -1 for none.</summary>
+    public int Target { get; set; } = -1;
+    public int From { get; set; } = -1;
+    /// <summary>Turns without an offensive.</summary>
+    public int Idle { get; set; }
 }
 
 /// <summary>Vehicles to go from a nation's pool to a region.</summary>
@@ -92,6 +161,8 @@ public sealed class Deployment
     public int Region { get; set; }
     public int Unit { get; set; }
     public int Count { get; set; }
+    /// <summary>The force they join, or are to be; 0 for whichever is there.</summary>
+    public int Force { get; set; }
 }
 
 /// <summary>Goods one nation has ordered from one place to another. Places are regions, or -1 for home.</summary>
@@ -113,10 +184,20 @@ public sealed class Flow
     public float Amount { get; set; }
 }
 
-/// <summary>What the next operation needs, and the region it is gathered in.</summary>
+public enum OperationKind { Buildup, Offensive, Raid }
+
+/// <summary>A nation's operation of the turn: what it needs, and the region it is gathered in.</summary>
 public sealed class OperationStore
 {
+    public OperationKind Kind { get; set; }
+    /// <summary>Where it starts from, or what is built up.</summary>
     public int Region { get; set; }
+    /// <summary>The region it goes into; -1 for a buildup.</summary>
+    public int Target { get; set; } = -1;
+    /// <summary>The forces committed to it, by id.</summary>
+    public List<int> Forces { get; set; } = new();
+    /// <summary>The share of them that stays behind to hold the region.</summary>
+    public float Leave { get; set; }
     /// <summary>By good.</summary>
     public float[] Goods { get; set; } = Array.Empty<float>();
 }
@@ -183,14 +264,39 @@ public sealed class ProductionLine
 /// <summary>Vehicles of one nation in one region.</summary>
 public sealed class Force
 {
+    public int Id { get; set; }
     public int Nation { get; set; }
     public int Region { get; set; }
     /// <summary>By unit type.</summary>
     public int[] Units { get; set; } = Array.Empty<int>();
+    /// <summary>The average health of each type, 0 to 1. Empty while everything is whole.</summary>
+    public float[] Health { get; set; } = Array.Empty<float>();
     /// <summary>The share of the fuel it needed last turn that it got.</summary>
     public float Fuel { get; set; } = 1;
-    /// <summary>The same for ammunition and drones.</summary>
+    /// <summary>The same for ammunition and drones, each counting for the strength that depends on it.</summary>
     public float Ammunition { get; set; } = 1;
+    /// <summary>It has moved this turn.</summary>
+    public bool Moved { get; set; }
+
+    public float HealthOf(int unit) => Health.Length == 0 ? 1 : Health[unit];
+
+    /// <summary>Puts in more of a type at some health.</summary>
+    public void Add(int unit, int count, float health)
+    {
+        if (count <= 0) return;
+        SetHealth(unit, (HealthOf(unit) * Units[unit] + health * count) / (Units[unit] + count));
+        Units[unit] += count;
+    }
+
+    public void SetHealth(int unit, float health)
+    {
+        if (Health.Length == 0)
+        {
+            if (health >= 1) return;
+            Health = Enumerable.Repeat(1f, Units.Length).ToArray();
+        }
+        Health[unit] = Math.Clamp(health, 0, 1);
+    }
 }
 
 /// <summary>Who is served first when inputs are short.</summary>

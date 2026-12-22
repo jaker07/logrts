@@ -1,0 +1,37 @@
+// Things that happen to a major nation, one at a time (CAMPAIGN.md, section 3). Conditions, all of which must hold:
+//   turn, warSupport, relation, money, homeStock, manpower, keyRegions: atLeast and atMost (homeStock names a good)
+//   neutral: the local nation has joined no side    attacked: the enemy has attacked it
+// relation, neutral and attacked are about a local nation: one that fits is drawn, and {local} is its name.
+// Effects: goods (at home), money, relation, warSupport, join (1 joins you, -1 the enemy), transit (1 allows, -1 denies),
+//   trade (1 opens, -1 stops). The first choice is what happens if none is made in time.
+[
+  {
+    "id": "call_for_help", "title": "A call for help", "weight": 4, "once": true,
+    "text": "{local} has been attacked by your enemy and asks to fight beside you. Its army would hold its own land and go no further.",
+    "conditions": [ { "kind": "neutral" }, { "kind": "attacked" }, { "kind": "relation", "atLeast": -20 } ],
+    "choices": [
+      { "text": "Accept them as an ally", "effects": [ { "kind": "join", "amount": 1 }, { "kind": "warSupport", "amount": 2 } ] },
+      { "text": "Send supplies only", "effects": [ { "kind": "relation", "amount": 25 }, { "kind": "transit", "amount": 1 }, { "kind": "goods", "good": "ammunition", "amount": -400 } ] },
+      { "text": "Stay out of it", "effects": [ { "kind": "relation", "amount": -20 } ] }
+    ]
+  },
+  {
+    "id": "border_tolls", "title": "New border tolls", "weight": 2,
+    "text": "{local} wants to be paid for the goods that cross its land, and will close its borders to you otherwise.",
+    "conditions": [ { "kind": "turn", "atLeast": 3 }, { "kind": "neutral" }, { "kind": "relation", "atLeast": 0, "atMost": 60 } ],
+    "choices": [
+      { "text": "Refuse", "effects": [ { "kind": "relation", "amount": -10 }, { "kind": "transit", "amount": -1 } ] },
+      { "text": "Pay the tolls", "effects": [ { "kind": "money", "amount": -1200 }, { "kind": "relation", "amount": 15 }, { "kind": "transit", "amount": 1 } ] }
+    ]
+  },
+  {
+    "id": "war_weariness", "title": "War weariness", "weight": 3,
+    "text": "Crowds at home ask what the war is for. The government can pay for relief, or call for patience.",
+    "conditions": [ { "kind": "warSupport", "atMost": 45 } ],
+    "choices": [
+      { "text": "Call for patience", "effects": [ { "kind": "warSupport", "amount": -2 } ] },
+      { "text": "Pay for relief", "effects": [ { "kind": "money", "amount": -2500 }, { "kind": "warSupport", "amount": 5 } ] },
+      { "text": "Release fuel to the public", "effects": [ { "kind": "goods", "good": "fuel", "amount": -1500 }, { "kind": "warSupport", "amount": 4 } ] }
+    ]
+  }
+]

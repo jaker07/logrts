@@ -1,0 +1,48 @@
+// The strategic AI (PHASE4.md, C5). Figures are starting points for Phase 4F.
+{
+  // "error" multiplies how wrong its counts of the enemy can be, "chance" is how good a forecast it wants before it
+  // attacks, and "goods" is what its home makes on top. Only hard gets more, and the player is told so.
+  "levels": {
+    "easy":   { "error": 1.6, "chance": 0.82, "goods": 0,   "blurb": "Often wrong about your strength, and attacks only when it feels safe." },
+    "normal": { "error": 1,   "chance": 0.68, "goods": 0,   "blurb": "Judges strength about as well as you can, and takes reasonable chances." },
+    "hard":   { "error": 0.5, "chance": 0.58, "goods": 0.1, "blurb": "Judges strength well and attacks early. Its home makes 10% more goods than yours." }
+  },
+  "economy": {
+    // Projects at once, and the turns of its needs a good must cover at home before it stops buying it.
+    "projects": 3, "coverTurns": 1.5,
+    // The most of its money it spends on goods in a turn, and what it keeps.
+    "spend": 0.5, "reserve": 1000,
+    // Sold down to this share of the home store.
+    "sellAbove": 0.4,
+    // The entry links are full enough to be worth widening.
+    "fullLink": 0.85
+  },
+  "army": {
+    // Strength in every entry and key region, front or not, and the share of the strongest enemy next door it answers with.
+    "least": 250, "guard": 0.7,
+    // How much more than the enemy it gathers where it means to attack.
+    "odds": 1.7,
+    // The most of a force left behind when it attacks.
+    "leave": 0.85,
+    // The part of the force it gathers whose attack it makes and buys goods for, on top of everyone's upkeep.
+    "attack": 0.6,
+    // The parts of a force it considers sending, largest first, and the supply below which it sends no more vehicles to a place.
+    "parts": [1, 0.6, 0.35, 0.2], "fed": 0.9,
+    // Unsent vehicles at which the plants stop, and at which they start again.
+    "poolFull": 150, "poolLow": 60,
+    // Recon vehicles for each hundred others.
+    "recon": 8,
+    // Turns of upkeep that count in what a vehicle costs.
+    "horizon": 6
+  },
+  "targets": {
+    "key": 10, "entry": 7, "deposit": 1.5, "facility": 1.5, "link": 0.5, "plain": 2,
+    // Its own land counts for more, and a local nation's for less: attacking one makes enemies.
+    "liberate": 4, "neutral": -7,
+    // What staying with the target it has been gathering against is worth.
+    "stay": 2,
+    // Each turn without an offensive while it is the stronger, it asks for this much less of a chance, down to the least.
+    "impatience": 0.05, "leastChance": 0.5,
+    "raidChance": 0.45
+  }
+}

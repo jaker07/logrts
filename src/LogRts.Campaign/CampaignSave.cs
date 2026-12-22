@@ -6,7 +6,7 @@ namespace LogRts.Campaign;
 /// <summary>Saves and loads a whole campaign as compressed JSON, the way <see cref="LogRts.Sim.SaveGame"/> does a battle.</summary>
 public sealed class CampaignSave
 {
-    public const int CurrentVersion = 2;
+    public const int CurrentVersion = 3;
 
     public int Version { get; set; } = CurrentVersion;
     /// <summary>The data ids the state's indices refer to. A save only loads with matching definitions.</summary>
@@ -20,6 +20,7 @@ public sealed class CampaignSave
             .Concat(d.Game.Techs.Select(t => "tech:" + t.Id))
             .Concat(d.Nations.Select(n => "nation:" + n.Def.Id))
             .Concat(d.Theater.Regions.Select(r => "region:" + r.Def.Id))
+            .Concat(d.Events.Select(e => "event:" + e.Id))
             .ToList();
 
     public static byte[] Write(CampaignSim sim)

@@ -27,7 +27,10 @@ public sealed partial class CampaignSim
         (_stats ??= new ResolvedStats[State.Nations.Count])[nation] ??=
             new ResolvedStats(Data.Game, State.Nations[nation].Techs.Select(t => Data.Game.Techs[t].Id));
 
-    /// <param name="playerNation">The id of one of the two major nations.</param>
+    /// <summary>What a nation knows.</summary>
+    public NationView View(int nation) => new(this, nation);
+
+    /// <param name="playerNation">The id of one of the two major nations. The computer plays the other.</param>
     public static CampaignSim New(CampaignData data, ulong seed, string playerNation, string difficulty)
     {
         int player = data.Nation(playerNation);
@@ -50,6 +53,13 @@ public sealed partial class CampaignSim
                 Techs = data.Nations[n].Def.Traits.Select(id => data.Game.Techs.FindIndex(t => t.Id == id)).ToList(),
                 Progress = new float[data.Game.Techs.Count],
                 Manpower = data.Nations[n].Def.Major ? data.Rules.Manpower.Start : 0,
+                Side = data.Nations[n].Def.Major ? n : -1,
+                Level = data.Nations[n].Def.Major && n != player ? difficulty : null,
+                Transit = new int[data.Nations.Count],
+                AttackedBy = new bool[data.Nations.Count],
+                Seen = data.Theater.Regions.Select(_ => new Sighting()).ToArray(),
+                WarSupport = data.Nations[n].Def.Major ? data.Rules.WarSupport.Start : 0,
+                EventTurns = Enumerable.Repeat(-1, data.Events.Count).ToArray(),
             });
         foreach (var r in data.Theater.Regions)
             state.Regions.Add(new RegionState
@@ -72,7 +82,10 @@ public sealed partial class CampaignSim
         state.Prices = Enumerable.Repeat(1f, goods).ToArray();
         var sim = new CampaignSim(data, state);
         sim.StockTheater();
+        for (int n = 0; n < data.Nations.Count; n++)
+            foreach (var (region, units) in data.StartingForces(n)) sim.NewForce(n, region).Units = units;
         sim.MakeOffers();
+        sim.Look();
         return sim;
     }
 
@@ -98,15 +111,21 @@ public sealed partial class CampaignSim
     /// <returns>Why it was refused, or null if it was taken.</returns>
     public string? Give(int nation, CampaignOrder order)
     {
+        if (State.Over) return "The war is over";
         if (nation < 0 || nation >= State.Nations.Count) return "There is no such nation";
         string? refusal = order.Refusal(this, nation);
         if (refusal == null) State.Orders.Add(new PendingOrder { Nation = nation, Order = order });
         return refusal;
     }
 
+    /// <summary>Does nothing once the war is over.</summary>
     public void EndTurn()
     {
+        if (State.Over) return;
+        // The computer plans by what it was told last turn, as the player does.
+        _told = State.Reports.ToList();
         State.Reports.Clear();
+        State.Results.Clear();
         _ran.Clear();
         Run(TurnStep.Orders, GiveAiOrders);
         Run(TurnStep.Production, Produce);
@@ -122,12 +141,14 @@ public sealed partial class CampaignSim
         State.Turn++;
     }
 
+    IReadOnlyList<TurnReport> _told = Array.Empty<TurnReport>();
+
     void Run(TurnStep step, Action work)
     {
         _ran.Add(step);
         // The AI's orders are given first, so that they are carried out along with everyone's.
         if (step == TurnStep.Orders) work();
-        foreach (var pending in State.Orders.Where(p => p.Order.Step == step))
+        foreach (var pending in State.Orders.Where(p => p.Order.Step == step).ToList())
         {
             // Asked again, because the turn may have changed things since the order was given.
             string? refusal = pending.Order.Refusal(this, pending.Nation);

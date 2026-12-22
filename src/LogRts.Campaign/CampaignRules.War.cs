@@ -1,0 +1,231 @@
+namespace LogRts.Campaign;
+
+// The sections of rules.json about forces, fights and the end of the war.
+
+public sealed class ForceRules
+{
+    /// <summary>Regions a force can cross in a turn along rail.</summary>
+    public int RailSteps { get; set; }
+    /// <summary>The most health mended in a turn, of 1.</summary>
+    public float RepairPerTurn { get; set; }
+    /// <summary>What making a wreck whole again would take, as a share of a new vehicle's cost.</summary>
+    public float RepairCost { get; set; }
+}
+
+public sealed class ViewRules
+{
+    /// <summary>How wrong a nation can be about the strength of forces next door, as a share.</summary>
+    public float Error { get; set; }
+    /// <summary>The error is divided by one plus this for each recon vehicle near them.</summary>
+    public float Recon { get; set; }
+}
+
+/// <summary>Auto-resolve (<see cref="AutoResolve"/>).</summary>
+public sealed class CombatRules
+{
+    /// <summary>The losses of two sides, as shares, differ by the ratio of their effect to this power.</summary>
+    public float Exponent { get; set; }
+    /// <summary>The effect of a side with no supply at all, of 1.</summary>
+    public float Unsupplied { get; set; }
+    /// <summary>What equal sides lose of what they have in a round.</summary>
+    public float RoundLoss { get; set; }
+    /// <summary>Rounds a fight goes on at most, and that a fully supplied side can fight.</summary>
+    public int Rounds { get; set; }
+    /// <summary>Rounds even a side without supply can fight.</summary>
+    public int LeastRounds { get; set; }
+    /// <summary>The loss at which a side retreats.</summary>
+    public float BreakAt { get; set; }
+    /// <summary>The spread of each side's luck for a whole fight.</summary>
+    public float Luck { get; set; }
+    /// <summary>What ground does for the defender's effect, by terrain.</summary>
+    public Dictionary<string, float> Terrain { get; set; } = new();
+    /// <summary>What each level of fortification adds to that.</summary>
+    public float Fortification { get; set; }
+    /// <summary>The part of the strength lost that is vehicles destroyed; the rest is damage to the others.</summary>
+    public float Destroyed { get; set; }
+    /// <summary>How hard unarmed vehicles are hit, against armed ones.</summary>
+    public float SupportLoss { get; set; }
+    /// <summary>What a side loses of what is left when it is driven off.</summary>
+    public float Pursuit { get; set; }
+    /// <summary>The most the winner may have lost for the win to be decisive.</summary>
+    public float Decisive { get; set; }
+    /// <summary>Fights played out for a forecast.</summary>
+    public int Forecasts { get; set; }
+}
+
+public sealed class OperationRules
+{
+    /// <summary>What an operation takes besides upkeep: full tanks and full loads.</summary>
+    public float Tanks { get; set; }
+    public float Loads { get; set; }
+    /// <summary>The share of a wreck's crew that is lost.</summary>
+    public float Casualties { get; set; }
+    public BuildupRules Buildup { get; set; } = new();
+    public RaidRules Raid { get; set; } = new();
+    public CaptureRules Capture { get; set; } = new();
+    public ClashRules Clashes { get; set; } = new();
+    public AggressionRules Aggression { get; set; } = new();
+}
+
+public sealed class BuildupRules
+{
+    /// <summary>What projects cost there, of 1.</summary>
+    public float Cost { get; set; }
+    /// <summary>How many turns' work they do in one.</summary>
+    public int Speed { get; set; }
+}
+
+public sealed class RaidRules
+{
+    /// <summary>The most that go.</summary>
+    public int Vehicles { get; set; }
+    /// <summary>The part of the defenders that meets them.</summary>
+    public float Met { get; set; }
+    /// <summary>How many facilities a raid that gets through damages, and how badly.</summary>
+    public int Facilities { get; set; }
+    public float Damage { get; set; }
+    /// <summary>The same for roads, rail and port.</summary>
+    public float Transport { get; set; }
+    /// <summary>The share of the stock that is burned.</summary>
+    public float Stock { get; set; }
+}
+
+public sealed class CaptureRules
+{
+    /// <summary>The least and most damage to each facility.</summary>
+    public float[] Damage { get; set; } = Array.Empty<float>();
+    public float Transport { get; set; }
+    /// <summary>The share of the stock that is taken whole.</summary>
+    public float Stock { get; set; }
+    /// <summary>The share of the enemy's wrecks a victor can use again.</summary>
+    public float Vehicles { get; set; }
+    /// <summary>Turns until a region gives its new controller all it can, and what it gives of that at first.</summary>
+    public int Turns { get; set; }
+    public float Yield { get; set; }
+}
+
+public sealed class ClashRules
+{
+    public int Least { get; set; }
+    public int Most { get; set; }
+    /// <summary>The part of each side's force that is in it.</summary>
+    public float Share { get; set; }
+    public int Rounds { get; set; }
+    /// <summary>What it uses of what an operation of the same size would.</summary>
+    public float Goods { get; set; }
+    /// <summary>The chance that a side beaten decisively at twice the odds loses its region.</summary>
+    public float Breakthrough { get; set; }
+}
+
+public sealed class AggressionRules
+{
+    /// <summary>What attacking one local nation does to relations with the others.</summary>
+    public int Relations { get; set; }
+    public float WarSupport { get; set; }
+}
+
+public sealed class GarrisonRules
+{
+    public float Regrow { get; set; }
+}
+
+public sealed class WarSupportRules
+{
+    public float Start { get; set; }
+    /// <summary>Where it drifts to when nothing happens, and how fast.</summary>
+    public float Middle { get; set; }
+    public float Drift { get; set; }
+    /// <summary>For each hundred people lost.</summary>
+    public float Casualties { get; set; }
+    /// <summary>For each of the goods that is at nothing at home.</summary>
+    public float Shortage { get; set; }
+    public List<string> Goods { get; set; } = new();
+    public float RegionLost { get; set; }
+    public float KeyLost { get; set; }
+    public float RegionTaken { get; set; }
+    public float KeyTaken { get; set; }
+    public float Win { get; set; }
+    public float DecisiveWin { get; set; }
+    public float Loss { get; set; }
+    public float DecisiveLoss { get; set; }
+}
+
+public sealed class VictoryRules
+{
+    /// <summary>Key regions to hold, and the turns in a row.</summary>
+    public int Keys { get; set; }
+    public int Turns { get; set; }
+    /// <summary>The turn after which an armistice ends the war.</summary>
+    public int LastTurn { get; set; }
+}
+
+public sealed class EventRules
+{
+    /// <summary>The chance each turn for each major nation.</summary>
+    public float Chance { get; set; }
+    /// <summary>Turns before the same event can come to a nation again.</summary>
+    public int Again { get; set; }
+}
+
+/// <summary>campaign/ai.json.</summary>
+public sealed class StrategicAiRules
+{
+    public Dictionary<string, LevelRules> Levels { get; set; } = new();
+    public EconomySection Economy { get; set; } = new();
+    public ArmySection Army { get; set; } = new();
+    public TargetSection Targets { get; set; } = new();
+
+    public sealed class LevelRules
+    {
+        public float Error { get; set; }
+        public float Chance { get; set; }
+        /// <summary>What home makes on top, as a share.</summary>
+        public float Goods { get; set; }
+        /// <summary>Said to the player when choosing a level.</summary>
+        public string Blurb { get; set; } = "";
+    }
+
+    public sealed class EconomySection
+    {
+        public int Projects { get; set; }
+        public float CoverTurns { get; set; }
+        public float Spend { get; set; }
+        public float Reserve { get; set; }
+        public float SellAbove { get; set; }
+        public float FullLink { get; set; }
+    }
+
+    public sealed class ArmySection
+    {
+        public float Least { get; set; }
+        public float Guard { get; set; }
+        public float Odds { get; set; }
+        public float Leave { get; set; }
+        /// <summary>The part of the force it gathers whose attack it makes and buys goods for.</summary>
+        public float Attack { get; set; }
+        /// <summary>The parts of a force it considers sending on an offensive, largest first.</summary>
+        public float[] Parts { get; set; } = Array.Empty<float>();
+        /// <summary>It sends no more vehicles to where forces had less supply than this.</summary>
+        public float Fed { get; set; }
+        public int PoolFull { get; set; }
+        public int PoolLow { get; set; }
+        public float Recon { get; set; }
+        public float Horizon { get; set; }
+    }
+
+    public sealed class TargetSection
+    {
+        public float Key { get; set; }
+        public float Entry { get; set; }
+        public float Deposit { get; set; }
+        public float Facility { get; set; }
+        public float Link { get; set; }
+        public float Plain { get; set; }
+        public float Liberate { get; set; }
+        public float Neutral { get; set; }
+        public float Stay { get; set; }
+        public float Impatience { get; set; }
+        public float LeastChance { get; set; }
+        public float RaidChance { get; set; }
+    }
+}

@@ -16,6 +16,10 @@ public static partial class Tests
         return sim;
     }
 
+    /// <summary>For Clash.cs: open ground, both sides under full rules, and a vehicle put down on it.</summary>
+    internal static BattleSim OpenGround() => Equal();
+    internal static int Drop(BattleSim sim, string type, int owner, Vector2 at) => Add(sim, type, owner, Open(sim, at));
+
     /// <summary>A finished enemy depot near a cell. Put up before it could be asked to pay, and filled.</summary>
     static Building EnemyDepot(BattleSim sim, int nearCell, float stock = 200)
     {

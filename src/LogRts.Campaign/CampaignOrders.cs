@@ -24,6 +24,14 @@ public enum TurnStep { Orders, Production, Research, Trade, Supply, Upkeep, Move
 [JsonDerivedType(typeof(Build), "build")]
 [JsonDerivedType(typeof(CancelProject), "cancelProject")]
 [JsonDerivedType(typeof(Keep), "keep")]
+[JsonDerivedType(typeof(FormForce), "form")]
+[JsonDerivedType(typeof(ReinforceForce), "reinforce")]
+[JsonDerivedType(typeof(MergeForces), "merge")]
+[JsonDerivedType(typeof(SplitForce), "split")]
+[JsonDerivedType(typeof(MoveForce), "move")]
+[JsonDerivedType(typeof(PlanOperation), "operation")]
+[JsonDerivedType(typeof(CancelOperation), "cancelOperation")]
+[JsonDerivedType(typeof(ChooseEvent), "choose")]
 public abstract class CampaignOrder
 {
     /// <summary>The step of the turn it is carried out in, before the step's own work.</summary>
@@ -32,6 +40,9 @@ public abstract class CampaignOrder
 
     /// <returns>Why the nation can't give the order, or null if it can.</returns>
     public abstract string? Refusal(CampaignSim sim, int nation);
+
+    private protected static string? NotYourForce(CampaignSim sim, int nation, int id) =>
+        sim.FindForce(id) is { } force && force.Nation == nation ? null : "There is no such force";
 
     /// <returns>Why a nation can't do something at a place, or null. Home is only a major nation's.</returns>
     private protected static string? NotYours(CampaignSim sim, int nation, int place)

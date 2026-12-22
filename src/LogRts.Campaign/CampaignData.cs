@@ -24,6 +24,14 @@ public sealed class CampaignRules
     public MoneyRules Money { get; set; } = new();
     public ConstructionRules Construction { get; set; } = new();
     public RepairRules Repair { get; set; } = new();
+    public ForceRules Forces { get; set; } = new();
+    public ViewRules View { get; set; } = new();
+    public CombatRules Combat { get; set; } = new();
+    public OperationRules Operations { get; set; } = new();
+    public GarrisonRules Garrison { get; set; } = new();
+    public WarSupportRules WarSupport { get; set; } = new();
+    public VictoryRules Victory { get; set; } = new();
+    public EventRules Events { get; set; } = new();
 }
 
 public sealed class ConstructionRules
@@ -195,6 +203,8 @@ public sealed class NationDef
     public Dictionary<string, float> Lines { get; set; } = new();
     /// <summary>What is to be kept in stock at home, by good id.</summary>
     public Dictionary<string, float> Keep { get; set; } = new();
+    /// <summary>What stands in its regions at the start: vehicles by unit id, by region id.</summary>
+    public Dictionary<string, Dictionary<string, int>> Forces { get; set; } = new();
 }
 
 /// <summary>A nation with its ids resolved to indices.</summary>
@@ -212,7 +222,7 @@ public sealed class Nation
 }
 
 /// <summary>The shared definitions plus the campaign's own, validated, with string ids resolved to indices.</summary>
-public sealed class CampaignData
+public sealed partial class CampaignData
 {
     const string RulesFile = "campaign/rules.json", NationsFile = "campaign/nations.json", TheaterFile = "campaign/theater.json";
     const string MarketFile = "campaign/market.json";
@@ -232,7 +242,7 @@ public sealed class CampaignData
     /// <summary>By good.</summary>
     public float[] BasePrice { get; }
 
-    CampaignData(GameData game, CampaignRules rules, List<NationDef> nations, TheaterDef theater, MarketDef market)
+    CampaignData(GameData game, CampaignRules rules, List<NationDef> nations, TheaterDef theater, MarketDef market, List<EventDef> events, StrategicAiRules ai)
     {
         Game = game;
         Rules = rules;
@@ -290,6 +300,8 @@ public sealed class CampaignData
 
         foreach (var recipe in game.Recipes) SetDepth(recipe, 0);
         MarkFuelChain(FuelGood);
+        LoadWar(events, ai);
+        for (int n = 0; n < Nations.Count; n++) _ = StartingForces(n).ToList(); // refuses what is written wrong
     }
 
     /// <summary>The generator whose fuel for its output says what power costs a facility.</summary>
@@ -330,7 +342,8 @@ public sealed class CampaignData
             try { return JsonSerializer.Deserialize<T>(read(file), GameData.Json) ?? throw Wrong(file, "file is empty"); }
             catch (JsonException e) { throw new InvalidDataException($"{file}: {e.Message}", e); }
         }
-        return new CampaignData(data, Get<CampaignRules>(RulesFile), Get<List<NationDef>>(NationsFile), Get<TheaterDef>(TheaterFile), Get<MarketDef>(MarketFile));
+        return new CampaignData(data, Get<CampaignRules>(RulesFile), Get<List<NationDef>>(NationsFile), Get<TheaterDef>(TheaterFile), Get<MarketDef>(MarketFile),
+            Get<List<EventDef>>(EventsFile), Get<StrategicAiRules>(AiFile));
     }
 
     /// <param name="directory">game/data.</param>
@@ -347,7 +360,7 @@ public sealed class CampaignData
 
         if (string.IsNullOrWhiteSpace(n.Name)) throw Bad("needs a name");
         if (n.Color is not ['#', _, _, _, _, _, _] || !n.Color.Skip(1).All(char.IsAsciiHexDigit)) throw Bad($"color '{n.Color}' is not #RRGGBB");
-        if (n.Goods == null || n.Deposits == null || n.Facilities == null || n.Relations == null || n.Traits == null || n.Lines == null) throw Bad("a list is null");
+        if (n.Goods == null || n.Deposits == null || n.Facilities == null || n.Relations == null || n.Traits == null || n.Lines == null || n.Forces == null) throw Bad("a list is null");
 
         var goods = new float[Game.Goods.Count];
         foreach (var (id, amount) in n.Goods)

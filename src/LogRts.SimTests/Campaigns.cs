@@ -5,56 +5,190 @@ using LogRts.Campaign;
 namespace LogRts.SimTests;
 
 /// <summary>
-/// Whole campaigns without a player, several seeds side by side (PHASE4.md, A4):
-///   -- campaigns [--seeds=1-8] [--turns=60] [--log=FOLDER]
+/// Whole campaigns between two computer players, several seeds side by side (PHASE4.md, A4 and C6):
+///   -- campaigns [--seeds=1-8] [--turns=80] [--a=normal] [--b=normal] [--log=FOLDER]
+///   -- campaigns --check    the limits of C6: 16 seeds at equal levels and 16 of hard against easy; use -c Release
+/// The levels are the west's and the east's; "none" leaves a nation without orders.
 /// </summary>
 static class Campaigns
 {
+    /// <summary>What the checks look at in one campaign.</summary>
+    sealed class Played
+    {
+        public int Seed;
+        public string A = "", B = "";
+        public CampaignSim? Sim;
+        public string? Failed;
+        public double Seconds;
+        /// <summary>The longest run of turns that an essential good was at nothing at home, and that one was piled up.</summary>
+        public int Empty, Piled;
+        public string EmptyGood = "", PiledGood = "";
+        /// <summary>Goods that left home in the first ten turns.</summary>
+        public float[] Shipped = Array.Empty<float>();
+        public int Clashes, Taken, Offensives, Raids, Buildups, Won;
+        public int[] LongestIdle = new int[2];
+    }
+
+    static readonly string[] Essential = { "fuel", "steel", "parts", "electronics", "ammunition" };
+
     public static int Run(string[] args)
     {
         string? Value(string name) => args.FirstOrDefault(a => a.StartsWith($"--{name}="))?[(name.Length + 3)..];
-        var range = (Value("seeds") ?? "1-8").Split('-');
+        bool check = args.Contains("--check");
+        var range = (Value("seeds") ?? (check ? "1-16" : "1-8")).Split('-');
         int first = int.Parse(range[0]), last = int.Parse(range[^1]);
-        int turns = int.Parse(Value("turns") ?? "60");
+        int turns = int.Parse(Value("turns") ?? "80");
+        string a = Value("a") ?? "normal", b = Value("b") ?? "normal";
         string? logs = Value("log");
         if (logs != null) Directory.CreateDirectory(logs);
-        var data = Tests.Campaign;
 
         var clock = Stopwatch.StartNew();
-        var seeds = Enumerable.Range(first, last - first + 1).ToList();
-        var results = new (CampaignSim? Sim, string? Failed)[seeds.Count];
-        Parallel.For(0, seeds.Count, i =>
+        var games = Enumerable.Range(first, last - first + 1).Select(seed => new Played { Seed = seed, A = a, B = b }).ToList();
+        int even = games.Count;
+        // Each side is the hard one half of the time, so that the map can't decide it.
+        if (check) games.AddRange(Enumerable.Range(first, even).Select(seed => new Played { Seed = seed, A = seed % 2 == 0 ? "hard" : "easy", B = seed % 2 == 0 ? "easy" : "hard" }));
+        Parallel.ForEach(games, game =>
         {
-            try
-            {
-                var sim = CampaignSim.New(data, (ulong)seeds[i], "west", "normal");
-                using var log = logs == null ? null : new StreamWriter(Path.Combine(logs, $"campaign-{seeds[i]}.log"));
-                for (int t = 0; t < turns; t++)
-                {
-                    string date = sim.DateText;
-                    sim.EndTurn();
-                    if (log == null) continue;
-                    foreach (var report in sim.State.Reports) log.WriteLine(Line(data, report, date));
-                }
-                results[i] = (sim, null);
-            }
-            catch (Exception e) { results[i] = (null, e.ToString()); }
+            try { Play(game, turns, logs); }
+            catch (Exception e) { game.Failed = e.ToString(); }
         });
 
-        Console.WriteLine("seed nation   turns regions  key    goods at home  goods in theater    money  vehicles  techs");
-        for (int i = 0; i < seeds.Count; i++)
+        var data = Tests.Campaign;
+        Console.WriteLine("seed nation level   turns regions  key support  people lost  goods at home  in theater    money   pool  forces  techs");
+        foreach (var game in games)
         {
-            if (results[i].Sim is not { } sim) { Console.WriteLine($"{seeds[i],4} FAILED {results[i].Failed}"); continue; }
+            if (game.Sim is not { } sim) { Console.WriteLine($"{game.Seed,4} FAILED {game.Failed}"); continue; }
             for (int n = 0; n < data.Nations.Count; n++)
             {
+                if (!data.Nations[n].Def.Major) continue;
+                var nation = sim.State.Nations[n];
                 var held = Enumerable.Range(0, sim.State.Regions.Count).Where(r => sim.State.Regions[r].Controller == n).ToList();
-                Console.WriteLine($"{seeds[i],4} {data.Nations[n].Def.Id,-8} {sim.State.Turn,5} {held.Count,7} {held.Count(r => data.Theater.Regions[r].Def.Key),4} "
-                    + $"{sim.State.Nations[n].Goods.Sum(),16:0} {held.Sum(r => sim.State.Regions[r].Stock.Sum()),17:0} "
-                    + $"{sim.State.Nations[n].Money,8:0} {sim.State.Nations[n].Pool.Sum(),9} {sim.State.Nations[n].Techs.Count,6}");
+                Console.WriteLine($"{game.Seed,4} {data.Nations[n].Def.Id,-6} {nation.Level ?? "none",-6} {sim.State.Turn,6} {held.Count,7} {sim.KeyRegions(n),4} {nation.WarSupport,7:0} {nation.Casualties,12:0} "
+                    + $"{nation.Goods.Sum(),14:0} {held.Sum(r => sim.State.Regions[r].Stock.Sum()),11:0} {nation.Money,8:0} {nation.Pool.Sum(),6} "
+                    + $"{sim.State.Forces.Where(f => f.Nation == n).Sum(f => f.Units.Sum()),7} {nation.Techs.Count,6}");
             }
+            string winner = sim.State.Winner < 0 ? "nobody" : data.Nations[sim.State.Winner].Def.Id;
+            Console.WriteLine($"     {winner} won ({sim.State.End}); offensives {game.Offensives} ({game.Won} won), raids {game.Raids}, buildups {game.Buildups}, regions taken {game.Taken}, "
+                + $"longest without an offensive {game.LongestIdle[0]} and {game.LongestIdle[1]}, none left: {game.EmptyGood} {game.Empty}, piled up: {game.PiledGood} {game.Piled}");
         }
-        Console.WriteLine($"{seeds.Count} campaigns of {turns} turns in {clock.Elapsed.TotalSeconds:0.0} s of real time");
-        return results.Any(r => r.Failed != null) ? 1 : 0;
+        Console.WriteLine($"{games.Count} campaigns of up to {turns} turns in {clock.Elapsed.TotalSeconds:0.0} s of real time");
+        if (games.Any(g => g.Failed != null)) return 1;
+        return check ? Check(games.Take(even).ToList(), games.Skip(even).ToList()) : 0;
+    }
+
+    /// <summary>Prints each limit of PHASE4.md, C6, with its figure.</summary>
+    static int Check(List<Played> even, List<Played> uneven)
+    {
+        int missed = 0;
+        void Line(string what, string figure, bool ok)
+        {
+            if (!ok) missed++;
+            Console.WriteLine($"{(ok ? "ok  " : "MISS")}  {what,-72} {figure}");
+        }
+        // The limits are written for 16; fewer seeds are held to the same share.
+        int Of(int limit) => (int)MathF.Ceiling(limit * even.Count / 16f);
+        int Count(Func<Played, bool> match) => even.Count(match);
+        string Share(int count, int limit, string word = "needs") => $"{count} of {even.Count} ({word} {Of(limit)})";
+
+        int timely = Count(g => g.Sim!.State.Winner >= 0 && g.Sim.State.End != WarEnd.Armistice && g.Sim.State.Turn is >= 25 and <= 60);
+        Line("Ends with a winner between turns 25 and 60", Share(timely, 12), timely >= Of(12));
+        int west = Tests.Campaign.Nation("west"), wins = Math.Max(Count(g => g.Sim!.State.Winner == west), Count(g => g.Sim!.State.Winner >= 0 && g.Sim.State.Winner != west));
+        Line("Neither nation wins too often at equal levels", Share(wins, 11, "at most"), wins <= Of(11));
+        int hard = uneven.Count(g => g.Sim!.State.Winner >= 0 && g.Sim.State.Nations[g.Sim.State.Winner].Level == "hard");
+        Line("Hard beats easy", Share(hard, 12), hard >= Of(12));
+        int stocked = Count(g => g.Empty <= 5);
+        Line("No essential good at nothing for more than 5 turns running", Share(stocked, 14), stocked >= Of(14));
+        int lean = Count(g => g.Piled <= 5);
+        Line("No good piled up beyond 10 turns of use for more than 5 turns", Share(lean, 12), lean >= Of(12));
+        int fuel = Tests.Data.Good("fuel"), fueled = Count(g => g.Shipped[fuel] > 0 && g.Shipped.Max() == g.Shipped[fuel]);
+        Line("Fuel is the largest good shipped into the theater in turns 1 to 10", Share(fueled, 12), fueled >= Of(12));
+        float clashes = even.Average(g => (float)g.Clashes / g.Sim!.State.Turn);
+        Line("Other fights per turn, on average", $"{clashes:0.0} (needs 1.5 to 3.5)", clashes is >= 1.5f and <= 3.5f);
+        Line("Regions change hands, per campaign", $"{even.Average(g => g.Taken):0.0} on average, {even.Min(g => g.Taken)} at least (needs 10)", even.All(g => g.Taken >= 10));
+        double slowest = even.Concat(uneven).Max(g => g.Seconds);
+        Line("Time for one campaign", $"{slowest:0.0} s at most (under 5)", slowest < 5);
+        Console.WriteLine(missed == 0 ? "All limits hold." : $"{missed} limit(s) not met.");
+        return missed == 0 ? 0 : 1;
+    }
+
+    static void Play(Played game, int turns, string? logs)
+    {
+        var data = Tests.Campaign;
+        var sim = CampaignSim.New(data, (ulong)game.Seed, "west", "normal");
+        int[] majors = { data.Nation("west"), data.Nation("east") };
+        sim.State.Nations[majors[0]].Level = game.A == "none" ? null : game.A;
+        sim.State.Nations[majors[1]].Level = game.B == "none" ? null : game.B;
+        using var log = logs == null ? null : new StreamWriter(Path.Combine(logs, $"campaign-{game.Seed}{(game.A == game.B ? "" : $"-{game.A}-{game.B}")}.log"));
+        var clock = Stopwatch.StartNew();
+        var empty = new Dictionary<(int, string), int>();
+        var piled = new Dictionary<(int, int), int>();
+        var idle = new int[2];
+        game.Shipped = new float[data.Game.Goods.Count];
+        for (int t = 0; t < turns && !sim.State.Over; t++)
+        {
+            string date = sim.DateText;
+            sim.EndTurn();
+            var reports = sim.State.Reports;
+            if (t < 10)
+                for (int g = 0; g < game.Shipped.Length; g++) game.Shipped[g] += sim.Shipped[g];
+            game.Clashes += reports.Count(r => r.Kind == ReportKind.Clash);
+            game.Taken += reports.Count(r => r.Kind == ReportKind.Taken);
+            game.Buildups += reports.Count(r => r.Kind == ReportKind.Buildup);
+            game.Raids += sim.State.Results.Count(r => !r.Minor && r.Kind == OperationKind.Raid);
+            game.Offensives += sim.State.Results.Count(r => !r.Minor && r.Kind == OperationKind.Offensive);
+            game.Won += sim.State.Results.Count(r => !r.Minor && r.Kind == OperationKind.Offensive && r.Outcome <= FightOutcome.Win);
+            for (int s = 0; s < 2; s++)
+            {
+                int n = majors[s];
+                idle[s] = sim.State.Results.Any(r => !r.Minor && r.Kind == OperationKind.Offensive && r.Attacker.Nation == n) ? 0 : idle[s] + 1;
+                game.LongestIdle[s] = Math.Max(game.LongestIdle[s], idle[s]);
+                var goods = sim.State.Nations[n].Goods;
+                foreach (string good in Essential)
+                {
+                    int run = empty[(n, good)] = goods[data.Game.Good(good)] < 1 ? empty.GetValueOrDefault((n, good)) + 1 : 0;
+                    if (run > game.Empty) (game.Empty, game.EmptyGood) = (run, good);
+                }
+                var view = sim.View(n);
+                var (_, takes) = view.Industry();
+                foreach (var force in view.Forces)
+                {
+                    var upkeep = view.Upkeep(force.Units);
+                    for (int g = 0; g < takes.Length; g++) takes[g] += upkeep[g];
+                }
+                foreach (var line in view.Lines.Where(l => l.Place == CampaignSim.Home && l.Share > 0))
+                {
+                    // About what the plants would take: a turn of one plant's time, by the shares.
+                    float made = data.Rules.TurnMinutes * 60 / data.Game.Units[line.Unit].BuildSeconds * line.Share / view.Lines.Where(l => l.Place == CampaignSim.Home).Sum(l => l.Share);
+                    for (int g = 0; g < takes.Length; g++) takes[g] += view.Stats.UnitCosts[line.Unit][g] * made;
+                }
+                for (int g = 0; g < goods.Length; g++)
+                {
+                    int run = piled[(n, g)] = goods[g] > 10 * takes[g] && goods[g] > 1000 ? piled.GetValueOrDefault((n, g)) + 1 : 0;
+                    if (run > game.Piled) (game.Piled, game.PiledGood) = (run, data.Game.Goods[g].Id);
+                }
+            }
+            if (log == null) continue;
+            foreach (var report in reports) log.WriteLine(Line(data, report, date));
+            if (t % 10 == 9)
+                foreach (int n in majors) Position(log, sim, n);
+        }
+        game.Seconds = clock.Elapsed.TotalSeconds;
+        game.Sim = sim;
+    }
+
+    /// <summary>Where a nation stands: each region with its strength there, how well that is supplied, and its roads.</summary>
+    static void Position(StreamWriter log, CampaignSim sim, int nation)
+    {
+        var view = sim.View(nation);
+        log.WriteLine($"  == {sim.Data.Nations[nation].Def.Name} after turn {sim.State.Turn}: pool {view.Own.Pool.Sum()}, money {view.Own.Money:0}, war support {view.Own.WarSupport:0}");
+        foreach (int r in view.Regions)
+        {
+            var forces = view.ForcesIn(r).ToList();
+            var region = view.Region(r)!;
+            string enemy = string.Join(", ", view.Map(r).Neighbors.Where(view.IsEnemy).Select(e => $"{view.Map(e).Def.Name} {view.Seen(e).Strength:0}"));
+            log.WriteLine($"     {view.Map(r).Def.Name,-16} strength {view.StrengthIn(r),6:0}  fuel {(forces.Count == 0 ? 1 : forces.Min(f => f.Fuel)):0.0}  ammunition {(forces.Count == 0 ? 1 : forces.Min(f => f.Ammunition)):0.0}"
+                + $"  road {region.Road} rail {region.Rail} port {region.Port} forts {region.Fortification} wrecked {region.TransportDamage:0.0}  {(enemy == "" ? "" : "faces " + enemy)}");
+        }
     }
 
     /// <summary>One report as one line of the log.</summary>
@@ -64,12 +198,12 @@ static class Campaigns
         if (r.Nation >= 0) parts.Add(data.Nations[r.Nation].Def.Name);
         if (r.Region >= 0) parts.Add(data.Theater.Regions[r.Region].Def.Name);
         else if (r.Kind is ReportKind.Short or ReportKind.Built or ReportKind.Completed or ReportKind.ProjectWaits or ReportKind.NoCrews) parts.Add("home");
-        if (r.Item >= 0)
+        if (r.Item >= 0 && r.Kind is not (ReportKind.Event or ReportKind.EventChoice)) // the note says it all
             parts.Add(r.Kind switch
             {
                 ReportKind.Researched => data.Game.Techs[r.Item].Name,
                 ReportKind.Built or ReportKind.NoCrews or ReportKind.ArmsOffered or ReportKind.ArmsBought or ReportKind.VehiclesSent or ReportKind.VehiclesLeft
-                    => data.Game.Units[r.Item].Name,
+                    or ReportKind.Destroyed => data.Game.Units[r.Item].Name,
                 _ => data.Game.Buildings[r.Item].Name,
             });
         if (r.Good >= 0) parts.Add(data.Game.Goods[r.Good].Name);

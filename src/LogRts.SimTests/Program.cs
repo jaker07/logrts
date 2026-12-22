@@ -12,6 +12,7 @@ using LogRts.SimTests;
 //   dotnet run --project src/LogRts.SimTests -- <text>...  tests whose name contains any of the texts
 if (args.Contains("bench")) { Bench.Run(); return 0; }
 if (args.Contains("duel")) return Duel.Run(args);
+if (args.Contains("campaigns") && args.Contains("--clash")) return Clash.Run(args);
 if (args.Contains("campaigns")) return Campaigns.Run(args);
 
 var tests = typeof(Tests).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)

@@ -1,9 +1,395 @@
+using LogRts.Sim;
+
 namespace LogRts.Campaign;
 
 public sealed partial class CampaignSim
 {
-    /// <summary>Step 8: operations, then the turn's other fights. Built in C3.</summary>
+    /// <summary>Whether an operation is planned by an order still waiting, among those given before this one.</summary>
+    internal bool PlannedBefore(int nation, CampaignOrder order)
+    {
+        bool planned = false;
+        foreach (var pending in State.Orders)
+        {
+            if (ReferenceEquals(pending.Order, order)) break;
+            if (pending.Nation != nation) continue;
+            if (pending.Order is PlanOperation) planned = true;
+            else if (pending.Order is CancelOperation) planned = false;
+        }
+        return planned;
+    }
+
+    /// <summary>The vehicles of some forces that would go on an operation, by type.</summary>
+    internal int[] Committed(OperationKind kind, IEnumerable<Force> forces, float leave)
+    {
+        var all = forces.ToList();
+        var units = new int[Data.Game.Units.Count];
+        foreach (var force in all)
+        {
+            var part = kind == OperationKind.Raid ? Raiders(force, all) : Staying(force, leave);
+            for (int u = 0; u < units.Length; u++) units[u] += kind == OperationKind.Raid ? part[u] : force.Units[u] - part[u];
+        }
+        return units;
+    }
+
+    static int[] Staying(Force force, float leave) => force.Units.Select(u => (int)MathF.Round(u * leave)).ToArray();
+
+    /// <summary>A raid is a small force: armed vehicles only, and no more than the rules allow from all that take part.</summary>
+    int[] Raiders(Force force, List<Force> all)
+    {
+        int armed = all.Sum(f => f.Units.Where((c, u) => StrengthOf(f.Nation, u) > 0).Sum());
+        float share = armed == 0 ? 0 : Math.Min(1, (float)Data.Rules.Operations.Raid.Vehicles / armed);
+        return force.Units.Select((c, u) => StrengthOf(force.Nation, u) <= 0 || c == 0 ? 0 : (int)MathF.Ceiling(c * share - 0.001f)).ToArray();
+    }
+
+    /// <summary>The fuel, ammunition and drones an operation uses besides upkeep, by good.</summary>
+    public float[] OperationNeeds(int nation, int[] units)
+    {
+        var rules = Data.Rules.Operations;
+        return Uses(nation, units, rules.Tanks, rules.Loads);
+    }
+
+    /// <summary>
+    /// Step 8: each nation's operation, in an order that is drawn, then the turn's smaller fights. What a fight changes is
+    /// applied at once, because the next one may be over the same ground; step 9 counts up what it all meant.
+    /// </summary>
     void Operate()
     {
+        var busy = new HashSet<int>();
+        var majors = Enumerable.Range(0, State.Nations.Count).Where(n => Data.Nations[n].Def.Major).ToList();
+        if (State.Rng.Chance(0.5f)) majors.Reverse();
+        foreach (int n in majors)
+            if (State.Nations[n].Operation is { } op)
+            {
+                if (op.Kind == OperationKind.Buildup)
+                {
+                    if (Holds(n, op.Region)) Report(ReportKind.Buildup, n, op.Region);
+                }
+                else if (Attack(n, op) is { } result)
+                {
+                    busy.Add(result.From);
+                    busy.Add(result.Target);
+                }
+                State.Nations[n].Operation = null;
+            }
+        OtherFights(busy);
+        foreach (var force in State.Forces) force.Moved = false;
+    }
+
+    /// <summary>Carries out an offensive or a raid.</summary>
+    /// <returns>Null when there was nothing left to do it with, or against.</returns>
+    OperationResult? Attack(int nation, OperationStore op)
+    {
+        var forces = op.Forces.Select(FindForce).OfType<Force>().Where(f => f.Nation == nation && f.Region == op.Region).ToList();
+        int holder = State.Regions[op.Target].Controller;
+        if (StrengthOf(forces) <= 0 || Friendly(holder, nation) || !Friendly(State.Regions[op.Region].Controller, nation))
+        {
+            Report(ReportKind.OrderDropped, nation, op.Target, note: "The operation could no longer be carried out");
+            return null;
+        }
+        if (!Data.Nations[holder].Def.Major && !AtWar(nation, holder)) Offend(nation, holder);
+
+        // Those who go are a force of their own while it lasts.
+        bool raid = op.Kind == OperationKind.Raid;
+        var parts = forces.Select(f => (Whole: f, Part: raid ? Raiders(f, forces) : Staying(f, op.Leave))).ToList();
+        var others = new List<(Force Whole, Force Part)>();
+        foreach (var (whole, part) in parts)
+            if (part.Sum() > 0 && part.Sum() < whole.Units.Sum()) others.Add((whole, Split(whole, part)));
+        var going = raid ? forces.Select(f => others.Find(o => o.Whole == f).Part ?? f).ToList() : forces;
+
+        var result = Resolve(op, nation, going);
+        Apply(result);
+        if (result.Captured)
+            foreach (var force in going.Where(f => State.Forces.Contains(f)))
+            {
+                force.Region = op.Target;
+                force.Moved = true;
+            }
+        else
+            foreach (var (whole, part) in others) Rejoin(whole, part);
+        State.Forces.RemoveAll(f => f.Units.All(u => u == 0));
+        return result;
+    }
+
+    void Rejoin(Force whole, Force part)
+    {
+        if (!State.Forces.Contains(part)) return;
+        if (State.Forces.Contains(whole)) Merge(whole, part);
+    }
+
+    /// <summary>Works out an operation without changing anything but the dice.</summary>
+    OperationResult Resolve(OperationStore op, int nation, List<Force> going)
+    {
+        bool raid = op.Kind == OperationKind.Raid;
+        var rules = Data.Rules;
+        var region = State.Regions[op.Target];
+        var defenders = State.Forces.Where(f => f.Region == op.Target && Friendly(f.Nation, region.Controller)).ToList();
+
+        var units = Sum(going);
+        var needs = OperationNeeds(nation, units);
+        var stock = State.Regions[op.Region].Stock;
+        var brought = needs.Select((_, g) => Math.Min(stock[g], op.Goods.Length > g ? op.Goods[g] : 0)).ToArray();
+        float Got(int good) => needs[good] <= 0 ? 1 : Math.Min(1, brought[good] / needs[good]);
+        float supply = Math.Min(SupplyOf(going), Math.Min(Got(Data.FuelGood), AmmunitionShare(nation, units, Got(Data.Ammunition), Got(Data.Drones))));
+
+        float met = raid ? rules.Operations.Raid.Met : 1;
+        var fight = AutoResolve.Fight(rules.Combat, new FightSide(StrengthOf(going), supply),
+            new FightSide(StrengthOf(defenders) * met, SupplyOf(defenders), CoverOf(op.Target, region.Fortification)), State.Rng);
+        bool won = fight.Outcome <= FightOutcome.Win;
+
+        // Half of what was brought is used on the way; the rest as the fight goes on.
+        float spent = Math.Min(1, 0.5f + (float)fight.Rounds / rules.Combat.Rounds);
+        var used = needs.Select((v, g) => Math.Min(brought[g], v * spent)).ToArray();
+        var result = new OperationResult
+        {
+            Kind = op.Kind, From = op.Region, Target = op.Target, Outcome = fight.Outcome, Captured = won && !raid,
+            Attacker = Losses(nation, going, fight.LossA),
+            Defenders = defenders.GroupBy(f => f.Nation).OrderBy(g => g.Key).Select(g => Losses(g.Key, g.ToList(), fight.LossB * met)).ToList(),
+            Damage = new float[Data.Game.Buildings.Count],
+            VehiclesCaptured = new int[Data.Game.Units.Count],
+        };
+        result.Attacker.GoodsUsed = used;
+        result.LeftoverGoods = brought.Select((v, g) => v - used[g]).ToArray();
+
+        if (raid && won)
+        {
+            // The largest facilities are what a raid is for.
+            foreach (int b in Enumerable.Range(0, region.Facilities.Length).Where(b => region.Facilities[b] > 0 && region.Damage[b] < 0.95f)
+                .OrderByDescending(b => region.Facilities[b] * (1 - region.Damage[b])).ThenBy(b => b).Take(rules.Operations.Raid.Facilities))
+                result.Damage[b] = rules.Operations.Raid.Damage;
+            result.TransportDamage = rules.Operations.Raid.Transport;
+            result.StockLost = rules.Operations.Raid.Stock;
+        }
+        if (result.Captured)
+        {
+            var capture = rules.Operations.Capture;
+            for (int b = 0; b < region.Facilities.Length; b++)
+                if (region.Facilities[b] > 0) result.Damage[b] = State.Rng.Range(capture.Damage[0], capture.Damage[1]);
+            result.TransportDamage = capture.Transport;
+            result.StockLost = 1 - capture.Stock;
+            foreach (var side in result.Defenders)
+                for (int u = 0; u < side.UnitsLost.Length; u++) result.VehiclesCaptured[u] += Dice(side.UnitsLost[u] * capture.Vehicles);
+        }
+        return result;
+    }
+
+    /// <summary>What ground and fortification do for whoever defends a region.</summary>
+    internal float CoverOf(int region, int fortification) => Data.Cover[region] * (1 + fortification * Data.Rules.Combat.Fortification);
+
+    int[] Sum(IEnumerable<Force> forces)
+    {
+        var units = new int[Data.Game.Units.Count];
+        foreach (var force in forces)
+            for (int u = 0; u < units.Length; u++) units[u] += force.Units[u];
+        return units;
+    }
+
+    /// <summary>A whole number whose average is the amount.</summary>
+    int Dice(float amount) => (int)amount + (State.Rng.Chance(amount - (int)amount) ? 1 : 0);
+
+    /// <summary>Turns a share of strength into wrecks and damage, by type.</summary>
+    SideResult Losses(int nation, List<Force> forces, float loss)
+    {
+        var rules = Data.Rules.Combat;
+        var units = Sum(forces);
+        var side = new SideResult
+        {
+            Nation = nation, Forces = forces.Select(f => f.Id).ToList(), UnitsLost = new int[units.Length], Wounds = new float[units.Length],
+            GoodsUsed = new float[Data.Game.Goods.Count],
+        };
+        for (int u = 0; u < units.Length; u++)
+        {
+            if (units[u] == 0) continue;
+            float part = StrengthOf(nation, u) > 0 ? loss : loss * rules.SupportLoss;
+            side.UnitsLost[u] = Math.Min(units[u], Dice(units[u] * part * rules.Destroyed));
+            // What is left after the wrecks has the rest of the loss as damage.
+            float health = forces.Sum(f => f.Units[u] * f.HealthOf(u));
+            float gone = health / units[u] * side.UnitsLost[u];
+            int left = units[u] - side.UnitsLost[u];
+            side.Wounds[u] = Math.Clamp(health * part - gone, 0, Math.Max(0, health - gone - left * 0.05f));
+            side.Casualties += side.UnitsLost[u] * Data.Game.Units[u].Crew * Data.Rules.Operations.Casualties;
+        }
+        return side;
+    }
+
+    /// <summary>
+    /// Brings what a fight left behind into the campaign: losses, goods, damage, and who holds the region. In Phase 5 the
+    /// result of a battle that was played comes in here too.
+    /// </summary>
+    internal void Apply(OperationResult result)
+    {
+        State.Results.Add(result);
+        int attacker = result.Attacker.Nation;
+        string kind = result.Minor ? "" : result.Kind.ToString() + ", ";
+        Report(result.Minor ? ReportKind.Clash : ReportKind.Operation, attacker, result.Target, note: kind + result.Outcome);
+        Suffer(result.Attacker, State.Regions[result.From].Stock);
+        foreach (var side in result.Defenders)
+        {
+            if (!result.Minor) Report(ReportKind.Attacked, side.Nation, result.Target, note: result.Outcome.ToString());
+            Suffer(side, State.Regions[result.Target].Stock);
+        }
+
+        var region = State.Regions[result.Target];
+        for (int b = 0; b < result.Damage.Length; b++) region.Damage[b] = Math.Min(1, region.Damage[b] + result.Damage[b]);
+        region.TransportDamage = Math.Min(1, region.TransportDamage + result.TransportDamage);
+        for (int g = 0; g < region.Stock.Length; g++) region.Stock[g] *= 1 - result.StockLost;
+
+        if (!result.Minor) ChangeSupport(result);
+        if (!result.Captured) return;
+        for (int u = 0; u < result.VehiclesCaptured.Length; u++)
+        {
+            int crew = Data.Game.Units[u].Crew;
+            int take = crew == 0 ? result.VehiclesCaptured[u] : Math.Min(result.VehiclesCaptured[u], (int)(State.Nations[attacker].Manpower / crew));
+            State.Nations[attacker].Pool[u] += take;
+            State.Nations[attacker].Manpower -= take * crew;
+        }
+        Take(result.Target, attacker);
+    }
+
+    /// <summary>One nation's losses in a fight, shared out over the forces it had there.</summary>
+    void Suffer(SideResult side, float[] stock)
+    {
+        var forces = side.Forces.Select(FindForce).OfType<Force>().ToList();
+        for (int g = 0; g < side.GoodsUsed.Length; g++) stock[g] = Math.Max(0, stock[g] - side.GoodsUsed[g]);
+        for (int u = 0; u < side.UnitsLost.Length; u++)
+        {
+            int lost = side.UnitsLost[u], all = forces.Sum(f => f.Units[u]);
+            if (lost > 0) Report(ReportKind.Destroyed, side.Nation, amount: lost, item: u);
+            foreach (var force in forces)
+            {
+                if (all == 0) break;
+                int count = force.Units[u];
+                int gone = Math.Min(count, (int)MathF.Ceiling((float)lost * count / all - 0.001f));
+                float wounds = side.Wounds[u] * count / all;
+                all -= count;
+                lost -= gone;
+                side.Wounds[u] -= wounds;
+                force.Units[u] -= gone;
+                if (force.Units[u] > 0 && wounds > 0) force.SetHealth(u, force.HealthOf(u) - wounds / force.Units[u]);
+            }
+        }
+        Bury(side.Nation, side.UnitsLost, side.Casualties);
+    }
+
+    /// <summary>Those of the lost vehicles' crews who live go back to the nation's manpower.</summary>
+    void Bury(int nation, int[] lost, float casualties)
+    {
+        var state = State.Nations[nation];
+        state.TurnCasualties += casualties;
+        state.Casualties += casualties;
+        if (Data.Nations[nation].Def.Major) state.Manpower += Math.Max(0, lost.Select((c, u) => c * Data.Game.Units[u].Crew).Sum() - casualties);
+    }
+
+    /// <summary>A region changes hands. The forces that lost it fall back; those with nowhere to go are lost.</summary>
+    void Take(int target, int by)
+    {
+        var region = State.Regions[target];
+        int before = region.Controller;
+        // Land taken back for an ally is his again.
+        int now = Friendly(region.Owner, by) ? region.Owner : by;
+        region.Controller = now;
+        region.Unsettled = now == region.Owner ? 0 : Data.Rules.Operations.Capture.Turns;
+        region.Fortification = Math.Max(0, region.Fortification - 1);
+        Array.Clear(region.Keep);
+        Array.Clear(region.Priorities);
+        State.Projects.RemoveAll(p => p.Place == target);
+        State.Shipments.RemoveAll(s => s.From == target || s.To == target);
+        Report(ReportKind.Taken, now, target);
+        CountRegion(target, before, now);
+
+        foreach (var force in State.Forces.Where(f => f.Region == target && !Friendly(f.Nation, by)).ToList())
+        {
+            int refuge = Data.Theater.Regions[target].Neighbors.Where(r => Friendly(State.Regions[r].Controller, force.Nation))
+                .OrderByDescending(r => StrengthOf(ForcesOf(force.Nation, r))).ThenBy(r => r).DefaultIfEmpty(-1).First();
+            if (refuge >= 0)
+            {
+                force.Region = refuge;
+                force.Moved = true;
+                continue;
+            }
+            var lost = (int[])force.Units.Clone();
+            Report(ReportKind.ForceLost, force.Nation, target, amount: lost.Sum());
+            Bury(force.Nation, lost, lost.Select((c, u) => c * Data.Game.Units[u].Crew).Sum() * Data.Rules.Operations.Casualties);
+            State.Forces.Remove(force);
+        }
+    }
+
+    /// <summary>What a nation that attacks a local one brings on itself.</summary>
+    void Offend(int nation, int local)
+    {
+        if (State.Nations[local].AttackedBy[nation]) return;
+        State.Nations[local].AttackedBy[nation] = true;
+        ChangeRelations(nation, local, -200);
+        State.Nations[local].Transit[nation] = 0;
+        State.Agreements.RemoveAll(a => a.Buyer == nation && a.Seller == local);
+        State.Nations[nation].SupportChange += Data.Rules.Operations.Aggression.WarSupport;
+        for (int n = 0; n < State.Nations.Count; n++)
+            if (n != local && !Data.Nations[n].Def.Major) ChangeRelations(nation, n, Data.Rules.Operations.Aggression.Relations);
+    }
+
+    /// <summary>Two or three smaller clashes where the two sides face each other. They wear both down and rarely move a border.</summary>
+    void OtherFights(HashSet<int> busy)
+    {
+        var rules = Data.Rules.Operations.Clashes;
+        var places = new List<(int A, int B, float Weight)>();
+        for (int a = 0; a < State.Regions.Count; a++)
+            foreach (int b in Data.Theater.Regions[a].Neighbors)
+            {
+                if (b < a || !AtWar(State.Regions[a].Controller, State.Regions[b].Controller)) continue;
+                float weight = Math.Min(StrengthOf(Garrison(a)), StrengthOf(Garrison(b)));
+                // Where there has just been an operation, everyone is busy enough.
+                if (weight > 0 && !busy.Contains(a) && !busy.Contains(b)) places.Add((a, b, weight));
+            }
+        int wanted = State.Rng.Int(rules.Least, rules.Most + 1);
+        for (int k = 0; k < wanted && places.Count > 0; k++)
+        {
+            float at = State.Rng.Float() * places.Sum(p => p.Weight);
+            int pick = 0;
+            while (pick < places.Count - 1 && (at -= places[pick].Weight) > 0) pick++;
+            var (a, b, _) = places[pick];
+            places.RemoveAt(pick);
+            if (State.Rng.Chance(0.5f)) (a, b) = (b, a);
+            Skirmish(a, b);
+        }
+    }
+
+    /// <summary>The forces that defend a region: its controller's side, major nations only when it is a clash.</summary>
+    List<Force> Garrison(int region) => ForcesOf(State.Regions[region].Controller, region)
+        .Where(f => Data.Nations[f.Nation].Def.Major).ToList(); // local nations hold their own land and go no further
+
+    void Skirmish(int from, int target)
+    {
+        var rules = Data.Rules.Operations.Clashes;
+        List<Force> a = Garrison(from), b = Garrison(target);
+        if (a.Count == 0 || b.Count == 0) return;
+        float strengthA = StrengthOf(a) * rules.Share, strengthB = StrengthOf(b) * rules.Share;
+        var fight = AutoResolve.Fight(Data.Rules.Combat, new FightSide(strengthA, SupplyOf(a)),
+            new FightSide(strengthB, SupplyOf(b), CoverOf(target, State.Regions[target].Fortification)), State.Rng, rules.Rounds);
+        // Nobody breaks in so short a fight, so whoever lost less came out better.
+        bool better = fight.LossA < fight.LossB;
+        var outcome = fight.Outcome != FightOutcome.Draw ? fight.Outcome : better ? FightOutcome.Win : FightOutcome.Loss;
+        var result = new OperationResult
+        {
+            Kind = OperationKind.Offensive, Minor = true, From = from, Target = target, Outcome = outcome,
+            Attacker = Losses(a[0].Nation, a, fight.LossA * rules.Share),
+            Defenders = b.GroupBy(f => f.Nation).OrderBy(g => g.Key).Select(g => Losses(g.Key, g.ToList(), fight.LossB * rules.Share)).ToList(),
+            Damage = new float[Data.Game.Buildings.Count], VehiclesCaptured = new int[Data.Game.Units.Count],
+        };
+        float[] Spent(int nation, List<Force> forces, int region)
+        {
+            var needs = OperationNeeds(nation, Sum(forces));
+            return needs.Select((v, g) => Math.Min(State.Regions[region].Stock[g], v * rules.Share * rules.Goods)).ToArray();
+        }
+        result.Attacker.GoodsUsed = Spent(a[0].Nation, a, from);
+        foreach (var side in result.Defenders) side.GoodsUsed = Spent(side.Nation, b.Where(f => f.Nation == side.Nation).ToList(), target);
+        // Now and then a weak place gives way altogether.
+        result.Captured = outcome == FightOutcome.DecisiveWin && strengthA > 2 * strengthB && State.Rng.Chance(rules.Breakthrough);
+        Apply(result);
+        if (result.Captured)
+        {
+            var lead = a.OrderByDescending(StrengthOf).First();
+            var part = lead.Units.Select(u => (int)MathF.Round(u * rules.Share)).ToArray();
+            if (part.Sum() > 0 && part.Sum() < lead.Units.Sum()) Split(lead, part).Region = target;
+        }
+        State.Forces.RemoveAll(f => f.Units.All(u => u == 0));
     }
 }
