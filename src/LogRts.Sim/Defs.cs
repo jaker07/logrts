@@ -155,6 +155,8 @@ public sealed class UnitDef
     public WeaponDef? Weapon { get; set; }
     public float BuildSeconds { get; set; } = 15;
     public Dictionary<string, float> Cost { get; set; } = new();
+    /// <summary>People it takes to man one. Only the strategic layer reads it so far.</summary>
+    public int Crew { get; set; }
 }
 
 public sealed class ModifierDef
@@ -171,6 +173,25 @@ public sealed class TechDef
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public List<ModifierDef> Modifiers { get; set; } = new();
+    /// <summary>The part of the tree it is in; not needed for a nation's trait.</summary>
+    public string Branch { get; set; } = "";
+    /// <summary>1 to 3, or 0 for a trait a nation starts with and nobody can research.</summary>
+    public int Tier { get; set; }
+    /// <summary>Research points.</summary>
+    public float Cost { get; set; }
+    /// <summary>Technologies that must come first.</summary>
+    public List<string> Needs { get; set; } = new();
+    public string Text { get; set; } = "";
+    /// <summary>What no nation can make until it has this.</summary>
+    public TechUnlocks Unlocks { get; set; } = new();
+
+    public static readonly string[] Branches = { "armor", "drones", "networks", "logistics", "energy", "industry" };
+}
+
+public sealed class TechUnlocks
+{
+    public List<string> Units { get; set; } = new();
+    public List<string> Buildings { get; set; } = new();
 }
 
 public sealed class CoverRules
@@ -345,6 +366,54 @@ public sealed class GameData
         if (string.IsNullOrEmpty(id) || !map.TryAdd(id, i)) throw new InvalidDataException($"Missing or duplicate {kind} id '{id}'");
     }
 
+    void ValidateTechs()
+    {
+        var ids = new HashSet<string>();
+        foreach (var t in Techs)
+        {
+            if (string.IsNullOrEmpty(t.Id) || !ids.Add(t.Id)) throw new InvalidDataException($"Missing or duplicate tech id '{t.Id}'");
+        }
+        foreach (var t in Techs)
+        {
+            InvalidDataException Bad(string what) => new($"Tech '{t.Id}': {what}");
+            if (t.Tier is < 0 or > 3) throw Bad($"tier must be 0 to 3, not {t.Tier}");
+            if (t.Tier > 0 && !TechDef.Branches.Contains(t.Branch)) throw Bad($"unknown branch '{t.Branch}'");
+            if (t.Tier > 0 && !(t.Cost > 0)) throw Bad("needs a cost");
+            foreach (var need in t.Needs)
+                if (!ids.Contains(need)) throw Bad($"needs unknown tech '{need}'");
+            foreach (var u in t.Unlocks.Units) Unit(u);
+            foreach (var b in t.Unlocks.Buildings) Building(b);
+            foreach (var m in t.Modifiers)
+                if (!Names(m.Target, m.Stat)) throw Bad($"there is no stat '{m.Stat}' on '{m.Target}'");
+        }
+        // Nothing may need itself, by however long a way.
+        var done = new HashSet<string>();
+        void Visit(TechDef t, HashSet<string> path)
+        {
+            if (done.Contains(t.Id)) return;
+            if (!path.Add(t.Id)) throw new InvalidDataException($"Tech '{t.Id}' needs itself");
+            foreach (var need in t.Needs) Visit(Techs.Find(o => o.Id == need)!, path);
+            path.Remove(t.Id);
+            done.Add(t.Id);
+        }
+        foreach (var t in Techs) Visit(t, new HashSet<string>());
+    }
+
+    /// <summary>Whether a modifier's target and stat are ones that are read.</summary>
+    bool Names(string target, string stat)
+    {
+        int colon = target.IndexOf(':');
+        if (colon < 0) return false;
+        string kind = target[..colon], id = target[(colon + 1)..];
+        return kind switch
+        {
+            "unit" => (id == "*" || _unit.ContainsKey(id)) && ResolvedStats.UnitStatNames.Contains(stat),
+            "building" => (id == "*" || _building.ContainsKey(id)) && ResolvedStats.BuildingStatNames.Contains(stat),
+            "campaign" => ResolvedStats.CampaignStatNames.Any(c => (id == "*" || c.Subject == id) && c.Stat == stat),
+            _ => false,
+        };
+    }
+
     static int Find(Dictionary<string, int> map, string id, string kind) =>
         map.TryGetValue(id, out int i) ? i : throw new InvalidDataException($"Unknown {kind} '{id}'");
 
@@ -369,6 +438,7 @@ public sealed class GameData
             Amounts(u.Cost);
             if (u.Size.Length != 3 || u.Speed <= 0) throw new InvalidDataException($"Unit '{u.Id}' needs size [w, h, l] and speed > 0");
         }
+        ValidateTechs();
         Amounts(Rules.Road.Cost);
         AiRules.Validate(this);
     }
@@ -398,6 +468,24 @@ public sealed class ResolvedStats
         public float[] Inputs, Outputs, Cost;
     }
 
+    /// <summary>What only the strategic layer uses, as multipliers of its own figures. Battles ignore these.</summary>
+    public struct CampaignStats
+    {
+        public float Road, Rail, Port, PowerFuel, Research;
+    }
+
+    // Every stat a technology can change. A name that isn't here is refused when the data is loaded.
+    public static readonly string[] UnitStatNames =
+    {
+        "speed", "offRoadFactor", "accel", "turnRate", "cargo", "fuelCapacity", "fuelPerKm", "fuelIdle", "sight", "network",
+        "droneCapacity", "health", "range", "damage", "fireRate", "armor", "concealment", "scouting", "piercing", "ammoCapacity",
+    };
+    public static readonly string[] BuildingStatNames =
+        { "health", "sight", "network", "productionSpeed", "throughput", "powerOutput", "powerUse", "fuelPerSecond", "storage" };
+    public static readonly (string Subject, string Stat)[] CampaignStatNames =
+        { ("road", "capacity"), ("rail", "capacity"), ("port", "capacity"), ("power_fuel", "fuel"), ("research", "points") };
+
+    public readonly CampaignStats Campaign;
     public readonly UnitStats[] Units;
     public readonly BuildingStats[] Buildings;
     public readonly float[][] UnitCosts;
@@ -415,6 +503,15 @@ public sealed class ResolvedStats
                 if (m.Stat == stat && (m.Target == $"{kind}:{id}" || m.Target == $"{kind}:*")) { add += m.Add; mul *= m.Multiply; }
             return (value + add) * mul;
         }
+
+        Campaign = new CampaignStats
+        {
+            Road = Apply("campaign", "road", "capacity", 1),
+            Rail = Apply("campaign", "rail", "capacity", 1),
+            Port = Apply("campaign", "port", "capacity", 1),
+            PowerFuel = Apply("campaign", "power_fuel", "fuel", 1),
+            Research = Apply("campaign", "research", "points", 1),
+        };
 
         Units = new UnitStats[data.Units.Count];
         UnitCosts = new float[data.Units.Count][];

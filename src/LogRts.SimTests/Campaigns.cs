@@ -41,7 +41,7 @@ static class Campaigns
             catch (Exception e) { results[i] = (null, e.ToString()); }
         });
 
-        Console.WriteLine("seed nation   turns regions  key    goods at home  goods in theater");
+        Console.WriteLine("seed nation   turns regions  key    goods at home  goods in theater    money  vehicles  techs");
         for (int i = 0; i < seeds.Count; i++)
         {
             if (results[i].Sim is not { } sim) { Console.WriteLine($"{seeds[i],4} FAILED {results[i].Failed}"); continue; }
@@ -49,7 +49,8 @@ static class Campaigns
             {
                 var held = Enumerable.Range(0, sim.State.Regions.Count).Where(r => sim.State.Regions[r].Controller == n).ToList();
                 Console.WriteLine($"{seeds[i],4} {data.Nations[n].Def.Id,-8} {sim.State.Turn,5} {held.Count,7} {held.Count(r => data.Theater.Regions[r].Def.Key),4} "
-                    + $"{sim.State.Nations[n].Goods.Sum(),16:0} {held.Sum(r => sim.State.Regions[r].Stock.Sum()),17:0}");
+                    + $"{sim.State.Nations[n].Goods.Sum(),16:0} {held.Sum(r => sim.State.Regions[r].Stock.Sum()),17:0} "
+                    + $"{sim.State.Nations[n].Money,8:0} {sim.State.Nations[n].Pool.Sum(),9} {sim.State.Nations[n].Techs.Count,6}");
             }
         }
         Console.WriteLine($"{seeds.Count} campaigns of {turns} turns in {clock.Elapsed.TotalSeconds:0.0} s of real time");
@@ -62,6 +63,15 @@ static class Campaigns
         var parts = new List<string> { $"turn {r.Turn + 1,3}", date, r.Kind.ToString() };
         if (r.Nation >= 0) parts.Add(data.Nations[r.Nation].Def.Name);
         if (r.Region >= 0) parts.Add(data.Theater.Regions[r.Region].Def.Name);
+        else if (r.Kind is ReportKind.Short or ReportKind.Built or ReportKind.Completed or ReportKind.ProjectWaits or ReportKind.NoCrews) parts.Add("home");
+        if (r.Item >= 0)
+            parts.Add(r.Kind switch
+            {
+                ReportKind.Researched => data.Game.Techs[r.Item].Name,
+                ReportKind.Built or ReportKind.NoCrews or ReportKind.ArmsOffered or ReportKind.ArmsBought or ReportKind.VehiclesSent or ReportKind.VehiclesLeft
+                    => data.Game.Units[r.Item].Name,
+                _ => data.Game.Buildings[r.Item].Name,
+            });
         if (r.Good >= 0) parts.Add(data.Game.Goods[r.Good].Name);
         if (r.Amount != 0) parts.Add(r.Amount.ToString("0.#", CultureInfo.InvariantCulture));
         if (r.Note != null) parts.Add(r.Note);

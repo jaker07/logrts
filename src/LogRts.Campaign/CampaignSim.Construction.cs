@@ -1,0 +1,117 @@
+namespace LogRts.Campaign;
+
+public sealed partial class CampaignSim
+{
+    public const int MaxTransportLevel = 3;
+
+    /// <summary>The highest level a facility can have in a place: the deposit's size for extraction.</summary>
+    public int MaxFacilityLevel(int nation, int place, int building)
+    {
+        var recipe = Stats(nation).Buildings[building].Recipe;
+        if (recipe?.Deposit == null) return Data.Rules.Construction.MaxLevel;
+        int[] deposits = place == Home ? Data.Nations[nation].Deposits : Data.Theater.Regions[place].Deposits;
+        return Math.Min(deposits[Data.Game.Good(recipe.Deposit)], Data.Rules.Construction.MaxLevel);
+    }
+
+    /// <summary>The level a place has of what a project builds.</summary>
+    public int LevelOf(int nation, int place, ProjectKind kind, int building) => kind switch
+    {
+        ProjectKind.Facility => FacilitiesAt(nation, place)[building],
+        ProjectKind.Road => State.Regions[place].Road,
+        ProjectKind.Rail => State.Regions[place].Rail,
+        ProjectKind.Port => State.Regions[place].Port,
+        _ => State.Regions[place].Fortification,
+    };
+
+    /// <summary>What a project takes each turn it goes forward, by good.</summary>
+    public float[] Instalment(Project project)
+    {
+        var rules = Data.Rules.Construction;
+        if (project.Kind == ProjectKind.Facility)
+            return Stats(project.Nation).Buildings[project.Building].Cost.Select(c => c * rules.Factor / rules.Turns).ToArray();
+        var works = rules.Works(project.Kind);
+        var cost = Data.Game.Amounts(works.Cost);
+        for (int g = 0; g < cost.Length; g++) cost[g] /= works.Turns;
+        return cost;
+    }
+
+    public int TurnsFor(ProjectKind kind) => kind == ProjectKind.Facility ? Data.Rules.Construction.Turns : Data.Rules.Construction.Works(kind).Turns;
+
+    /// <summary>What mending a place would take this turn, by good, and nothing where nothing is damaged.</summary>
+    float[] RepairNeeds(int nation, int place)
+    {
+        var needs = new float[Data.Game.Goods.Count];
+        if (place == Home) return needs;
+        var region = State.Regions[place];
+        var rules = Data.Rules.Repair;
+        for (int b = 0; b < region.Damage.Length; b++)
+        {
+            float part = Math.Min(region.Damage[b], rules.PerTurn);
+            if (part <= 0 || region.Facilities[b] == 0) continue;
+            var cost = Stats(nation).Buildings[b].Cost;
+            for (int g = 0; g < needs.Length; g++) needs[g] += cost[g] * Data.Rules.Construction.Factor * region.Facilities[b] * part;
+        }
+        float transport = Math.Min(region.TransportDamage, rules.PerTurn);
+        if (transport > 0)
+        {
+            var cost = Data.Game.Amounts(rules.Transport);
+            for (int g = 0; g < needs.Length; g++) needs[g] += cost[g] * transport;
+        }
+        return needs;
+    }
+
+    /// <summary>Damage is mended a part at a time, as far as the goods there allow.</summary>
+    void Repair()
+    {
+        for (int r = 0; r < State.Regions.Count; r++)
+        {
+            var region = State.Regions[r];
+            if (region.TransportDamage <= 0 && region.Damage.All(d => d <= 0)) continue;
+            var needs = RepairNeeds(region.Controller, r);
+            float part = 1;
+            for (int g = 0; g < needs.Length; g++)
+                if (needs[g] > 0) part = Math.Min(part, region.Stock[g] / needs[g]);
+            if (part <= 0) continue;
+            for (int g = 0; g < needs.Length; g++) region.Stock[g] = Math.Max(0, region.Stock[g] - needs[g] * part);
+            float step = Data.Rules.Repair.PerTurn;
+            for (int b = 0; b < region.Damage.Length; b++) region.Damage[b] = Math.Max(0, region.Damage[b] - Math.Min(region.Damage[b], step) * part);
+            region.TransportDamage = Math.Max(0, region.TransportDamage - Math.Min(region.TransportDamage, step) * part);
+        }
+    }
+
+    /// <summary>Each project takes a turn's goods and goes forward, or waits for them.</summary>
+    void Construct()
+    {
+        foreach (var project in State.Projects.ToList())
+        {
+            if (project.Place != Home && State.Regions[project.Place].Controller != project.Nation)
+            {
+                State.Projects.Remove(project); // what was built so far is lost with the region
+                continue;
+            }
+            var stock = StockAt(project.Nation, project.Place);
+            var needs = Instalment(project);
+            int lacking = -1;
+            for (int g = 0; g < needs.Length; g++)
+                if (stock[g] < needs[g] - 0.01f) lacking = g;
+            if (lacking >= 0)
+            {
+                Report(ReportKind.ProjectWaits, project.Nation, project.Place, lacking, item: project.Building, note: project.Kind.ToString());
+                continue;
+            }
+            for (int g = 0; g < needs.Length; g++) stock[g] = Math.Max(0, stock[g] - needs[g]);
+            if (--project.TurnsLeft > 0) continue;
+            State.Projects.Remove(project);
+            if (project.Kind == ProjectKind.Facility) FacilitiesAt(project.Nation, project.Place)[project.Building]++;
+            else
+            {
+                var region = State.Regions[project.Place];
+                if (project.Kind == ProjectKind.Road) region.Road++;
+                else if (project.Kind == ProjectKind.Rail) region.Rail++;
+                else if (project.Kind == ProjectKind.Port) region.Port++;
+                else region.Fortification++;
+            }
+            Report(ReportKind.Completed, project.Nation, project.Place, item: project.Building, note: project.Kind.ToString());
+        }
+    }
+}

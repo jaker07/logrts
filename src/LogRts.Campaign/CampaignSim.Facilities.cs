@@ -1,0 +1,73 @@
+using LogRts.Sim;
+
+namespace LogRts.Campaign;
+
+public sealed partial class CampaignSim
+{
+    /// <summary>The place that is a nation's home, off the map; every other place is a region index.</summary>
+    public const int Home = -1;
+
+    /// <summary>What one facility would use and make in a turn with everything it asks for.</summary>
+    /// <param name="Fuel">Burned for power, apart from what the recipe takes.</param>
+    /// <param name="Depth">How far down the chain it is: what makes a thing comes before what takes it.</param>
+    /// <param name="FuelChain">It makes fuel or what fuel is made of, so it never stops for want of it.</param>
+    internal readonly record struct FacilityPlan(int Building, Priority Priority, float Fuel, float[] Inputs, float[] Outputs, int Depth, bool FuelChain);
+
+    internal float[] StockAt(int nation, int place) => place == Home ? State.Nations[nation].Goods : State.Regions[place].Stock;
+    int[] FacilitiesAt(int nation, int place) => place == Home ? State.Nations[nation].Facilities : State.Regions[place].Facilities;
+    Priority[] PrioritiesAt(int nation, int place) => place == Home ? State.Nations[nation].Priorities : State.Regions[place].Priorities;
+    float DamageAt(int place, int building) => place == Home ? 0 : State.Regions[place].Damage[building];
+    float Storage(int place) => place == Home ? Data.Rules.Storage.Home : Data.Rules.Storage.Region;
+
+    float TurnSeconds => Data.Rules.TurnMinutes * 60;
+
+    /// <summary>The facilities of a place that are working, in the order of the chain.</summary>
+    internal List<FacilityPlan> Plans(int nation, int place)
+    {
+        var stats = Stats(nation);
+        int[] levels = FacilitiesAt(nation, place);
+        var plans = new List<FacilityPlan>();
+        for (int b = 0; b < levels.Length; b++)
+        {
+            var building = stats.Buildings[b];
+            var priority = PrioritiesAt(nation, place)[b];
+            if (levels[b] == 0 || building.Recipe == null || priority == Priority.Off) continue;
+            float working = levels[b] * (1 - DamageAt(place, b));
+            float cycles = working * TurnSeconds / building.Recipe.Seconds * building.ProductionSpeed;
+            plans.Add(new FacilityPlan(b, priority, working * PowerFuel(nation, b),
+                building.Inputs.Select(a => a * cycles).ToArray(), building.Outputs.Select(a => a * cycles).ToArray(),
+                Data.Depth(building.Recipe.Id), Data.IsFuelChain(building.Recipe.Id)));
+        }
+        return plans.OrderBy(p => p.Depth).ThenBy(p => p.Building).ToList();
+    }
+
+    /// <summary>
+    /// The fuel one level of a building burns in a turn for its power: what a diesel generator burns to make as much.
+    /// </summary>
+    internal float PowerFuel(int nation, int building)
+    {
+        // Local nations' industry runs on their own civil power: they have no home to ship them fuel.
+        if (!Data.Nations[nation].Def.Major) return 0;
+        var stats = Stats(nation);
+        var generator = stats.Buildings[Data.Generator];
+        return stats.Buildings[building].PowerUse / generator.PowerOutput * generator.FuelPerSecond * TurnSeconds * stats.Campaign.PowerFuel;
+    }
+
+    /// <summary>Shares an amount among those that want it: the higher priority first, and in proportion within one.</summary>
+    static float[] Share(float amount, IReadOnlyList<float> wanted, IReadOnlyList<Priority> priority)
+    {
+        var given = new float[wanted.Count];
+        foreach (var rank in new[] { Priority.High, Priority.Normal, Priority.Low })
+        {
+            float total = 0;
+            for (int i = 0; i < wanted.Count; i++)
+                if (priority[i] == rank) total += wanted[i];
+            if (total <= 0) continue;
+            float part = Math.Min(1, amount / total);
+            for (int i = 0; i < wanted.Count; i++)
+                if (priority[i] == rank) given[i] = wanted[i] * part;
+            amount = Math.Max(0, amount - total * part);
+        }
+        return given;
+    }
+}

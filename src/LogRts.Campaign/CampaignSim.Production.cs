@@ -2,8 +2,154 @@ namespace LogRts.Campaign;
 
 public sealed partial class CampaignSim
 {
-    /// <summary>Step 2: production, at home and in the theater. Built in B1.</summary>
-    void Produce()
+    /// <summary>Step 2: income, then production at home and in the theater, and what there is no room for is lost.</summary>
+    internal void Produce()
     {
+        Grow();
+        for (int n = 0; n < State.Nations.Count; n++)
+            if (Data.Nations[n].Def.Major) ProduceAt(n, Home);
+        for (int r = 0; r < State.Regions.Count; r++)
+            ProduceAt(State.Regions[r].Controller, r);
+        LoseOverflow();
+    }
+
+    /// <summary>Manpower comes in from home and from the people of the regions held.</summary>
+    void Grow()
+    {
+        var rules = Data.Rules.Manpower;
+        for (int n = 0; n < State.Nations.Count; n++)
+            if (Data.Nations[n].Def.Major)
+            {
+                int people = Held(n).Sum(r => Data.Theater.Regions[r].Def.Population);
+                State.Nations[n].Manpower += rules.Home + rules.PerPopulation * people;
+                State.Nations[n].Money += Data.Rules.Money.Home + Data.Rules.Money.PerPopulation * people;
+            }
+    }
+
+    /// <summary>Runs a place's facilities: power first, then what each takes, down the chain.</summary>
+    void ProduceAt(int nation, int place)
+    {
+        var plans = Plans(nation, place);
+        if (plans.Count == 0) return;
+        var stock = StockAt(nation, place);
+        var ratio = Burn(nation, place, plans, stock);
+
+        // Once to see what each could get, then again so that nobody is kept goods it couldn't use for want of another.
+        var first = Supplied((float[])stock.Clone(), plans, ratio, null);
+        var got = Supplied(stock, plans, ratio, first);
+
+        for (int i = 0; i < plans.Count; i++)
+        {
+            var plan = plans[i];
+            float run = ratio[i];
+            int lacking = -1;
+            for (int g = 0; g < stock.Length; g++)
+                if (plan.Inputs[g] > 0 && got.Alloc[i][g] / plan.Inputs[g] < run - 1e-4f)
+                {
+                    run = got.Alloc[i][g] / plan.Inputs[g];
+                    lacking = g;
+                }
+            if (run < 0.999f)
+                if (Data.Nations[nation].Def.Major)
+                    Report(ReportKind.Short, nation, place, lacking >= 0 ? lacking : Data.FuelGood, run, item: plan.Building);
+            for (int g = 0; g < stock.Length; g++)
+                stock[g] += got.Alloc[i][g] - plan.Inputs[g] * run + plan.Outputs[g] * run;
+        }
+        for (int g = 0; g < stock.Length; g++) stock[g] = Math.Max(0, stock[g]); // no more than rounding
+    }
+
+    /// <summary>
+    /// Takes each facility's fuel for power and says how much of its work that allows. The fuel chain goes first and runs
+    /// whatever there is, so that a shortage can never stop what would end it.
+    /// </summary>
+    float[] Burn(int nation, int place, List<FacilityPlan> plans, float[] stock)
+    {
+        int fuel = Data.FuelGood;
+        var ratio = new float[plans.Count];
+        for (int i = 0; i < plans.Count; i++)
+            if (plans[i].FuelChain)
+            {
+                stock[fuel] = Math.Max(0, stock[fuel] - plans[i].Fuel);
+                ratio[i] = 1;
+            }
+        var rest = Enumerable.Range(0, plans.Count).Where(i => !plans[i].FuelChain).ToList();
+        var given = Share(stock[fuel], rest.Select(i => plans[i].Fuel).ToList(), rest.Select(i => plans[i].Priority).ToList());
+        for (int k = 0; k < rest.Count; k++)
+        {
+            ratio[rest[k]] = plans[rest[k]].Fuel > 0 ? given[k] / plans[rest[k]].Fuel : 1;
+            stock[fuel] = Math.Max(0, stock[fuel] - given[k]);
+        }
+        return ratio;
+    }
+
+    /// <summary>
+    /// Sets each facility's inputs aside. A good is shared among all that take it when the first of them comes up, which is
+    /// after everything that makes it has run; what they make is added as they go. <paramref name="stock"/> is changed.
+    /// </summary>
+    /// <param name="before">A first try, to leave out of the sharing what a facility couldn't use.</param>
+    static (float[][] Alloc, float[] Run) Supplied(float[] stock, List<FacilityPlan> plans, float[] ratio, (float[][] Alloc, float[] Run)? before)
+    {
+        int goods = stock.Length;
+        var alloc = plans.Select(_ => new float[goods]).ToArray();
+        var run = new float[plans.Count];
+        var shared = new bool[goods];
+        var made = new float[goods];
+        for (int i = 0; i < plans.Count; i++)
+        {
+            for (int g = 0; g < goods; g++)
+            {
+                if (plans[i].Inputs[g] <= 0 || shared[g]) continue;
+                shared[g] = true;
+                var takers = Enumerable.Range(0, plans.Count).Where(k => plans[k].Inputs[g] > 0).ToList();
+                var wanted = takers.Select(k => plans[k].Inputs[g] * (before == null ? ratio[k] : Cap(plans[k], before.Value.Alloc[k], ratio[k], g))).ToList();
+                var given = Share(stock[g], wanted, takers.Select(k => plans[k].Priority).ToList());
+                for (int k = 0; k < takers.Count; k++)
+                {
+                    alloc[takers[k]][g] = given[k];
+                    stock[g] -= given[k];
+                }
+            }
+            run[i] = Cap(plans[i], alloc[i], ratio[i], -1);
+            // Its products are there for those further down the chain.
+            for (int g = 0; g < goods; g++)
+            {
+                stock[g] += plans[i].Outputs[g] * run[i];
+                made[g] += plans[i].Outputs[g] * run[i];
+            }
+        }
+        // The products are taken out again: the caller adds them once it has counted what each facility used. Until then
+        // the stock can be below zero, by what was set aside out of this turn's own products.
+        for (int g = 0; g < goods; g++) stock[g] -= made[g];
+        return (alloc, run);
+    }
+
+    /// <summary>The share of its work a facility can do with what it has of every input but one.</summary>
+    static float Cap(in FacilityPlan plan, float[] alloc, float ratio, int but)
+    {
+        float cap = ratio;
+        for (int g = 0; g < alloc.Length; g++)
+            if (g != but && plan.Inputs[g] > 0) cap = Math.Min(cap, alloc[g] / plan.Inputs[g]);
+        return cap;
+    }
+
+    void LoseOverflow()
+    {
+        for (int n = 0; n < State.Nations.Count; n++)
+        {
+            var lost = new float[Data.Game.Goods.Count];
+            void Trim(float[] stock, float room)
+            {
+                for (int g = 0; g < stock.Length; g++)
+                    if (stock[g] > room)
+                    {
+                        lost[g] += stock[g] - room;
+                        stock[g] = room;
+                    }
+            }
+            Trim(State.Nations[n].Goods, Storage(Home));
+            foreach (var region in State.Regions.Where(r => r.Controller == n)) Trim(region.Stock, Storage(0));
+            for (int g = 0; g < lost.Length; g++)
+                if (lost[g] >= 1 && Data.Nations[n].Def.Major) Report(ReportKind.Lost, n, good: g, amount: lost[g]);
+        }
     }
 }

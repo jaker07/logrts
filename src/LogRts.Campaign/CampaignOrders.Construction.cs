@@ -1,0 +1,52 @@
+namespace LogRts.Campaign;
+
+/// <summary>Raise a facility, or a region's road, rail, port or fortification, by one level.</summary>
+public sealed class Build : CampaignOrder
+{
+    /// <summary>A region, or -1 for home, which only has facilities.</summary>
+    public int Region { get; set; } = -1;
+    public ProjectKind Kind { get; set; }
+    /// <summary>The building, for a facility.</summary>
+    public int Building { get; set; } = -1;
+
+    public override string? Refusal(CampaignSim sim, int nation)
+    {
+        if (NotYours(sim, nation, Region) is { } no) return no;
+        int most = CampaignSim.MaxTransportLevel;
+        if (Kind == ProjectKind.Facility)
+        {
+            if (Building < 0 || Building >= sim.Data.Game.Buildings.Count) return "There is no such building";
+            var def = sim.Data.Game.Buildings[Building];
+            if (!def.Buildable || def.Recipe == null && def.Produces.Count == 0) return $"A {def.Name.ToLowerInvariant()} can't be built in the campaign";
+            if (!sim.Unlocked(nation, def.Id, true)) return "That hasn't been developed yet";
+            most = sim.MaxFacilityLevel(nation, Region, Building);
+            if (most == 0) return "There is no deposit there";
+        }
+        else
+        {
+            if (!Enum.IsDefined(Kind)) return "There is no such work";
+            if (Region == CampaignSim.Home) return "That is built in the theater";
+            if (Kind == ProjectKind.Port && !sim.Data.Theater.Regions[Region].Coastal) return "A port needs a coast";
+        }
+        int queued = sim.State.Projects.Count(p => p.Nation == nation && p.Place == Region && p.Kind == Kind && p.Building == ProjectBuilding);
+        return sim.LevelOf(nation, Region, Kind, Building) + queued < most ? null : "It can't be raised any further";
+    }
+
+    int ProjectBuilding => Kind == ProjectKind.Facility ? Building : -1;
+
+    internal override void Apply(CampaignSim sim, int nation) => sim.State.Projects.Add(new Project
+    {
+        Id = ++sim.State.LastId, Nation = nation, Place = Region, Kind = Kind, Building = ProjectBuilding, TurnsLeft = sim.TurnsFor(Kind),
+    });
+}
+
+/// <summary>Give up a project; what has gone into it is lost.</summary>
+public sealed class CancelProject : CampaignOrder
+{
+    public int Project { get; set; }
+
+    public override string? Refusal(CampaignSim sim, int nation) =>
+        sim.State.Projects.Any(p => p.Id == Project && p.Nation == nation) ? null : "There is no such project";
+
+    internal override void Apply(CampaignSim sim, int nation) => sim.State.Projects.RemoveAll(p => p.Id == Project && p.Nation == nation);
+}

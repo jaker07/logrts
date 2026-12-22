@@ -1,4 +1,26 @@
 [
-  { "id": "improved_trucks", "name": "Improved trucks", "modifiers": [ { "target": "unit:cargo_truck", "stat": "cargo", "multiply": 1.25 } ] },
-  { "id": "efficient_refining", "name": "Efficient refining", "modifiers": [ { "target": "building:refinery", "stat": "productionSpeed", "multiply": 1.2 } ] }
+  { "id": "improved_trucks", "name": "Improved trucks", "branch": "logistics", "tier": 1, "cost": 400,
+    "text": "Cargo trucks carry a quarter more.",
+    "modifiers": [ { "target": "unit:cargo_truck", "stat": "cargo", "multiply": 1.25 } ] },
+  { "id": "efficient_refining", "name": "Efficient refining", "branch": "industry", "tier": 1, "cost": 400,
+    "text": "Refineries work a fifth faster.",
+    "modifiers": [ { "target": "building:refinery", "stat": "productionSpeed", "multiply": 1.2 } ] },
+  { "id": "port_handling", "name": "Port handling", "branch": "logistics", "tier": 1, "cost": 400,
+    "text": "Ports move a quarter more goods.",
+    "modifiers": [ { "target": "campaign:port", "stat": "capacity", "multiply": 1.25 } ] },
+  { "id": "freight_scheduling", "name": "Freight scheduling", "branch": "logistics", "tier": 2, "cost": 800, "needs": [ "improved_trucks" ],
+    "text": "Roads and railways move more goods.",
+    "modifiers": [ { "target": "campaign:rail", "stat": "capacity", "multiply": 1.2 }, { "target": "campaign:road", "stat": "capacity", "multiply": 1.15 } ] },
+  { "id": "tactical_solar", "name": "Tactical solar", "branch": "energy", "tier": 1, "cost": 400,
+    "text": "Industry burns a quarter less fuel for its power.",
+    "modifiers": [ { "target": "campaign:power_fuel", "stat": "fuel", "multiply": 0.75 } ] },
+  { "id": "efficient_motors", "name": "Efficient motors", "branch": "energy", "tier": 2, "cost": 800, "needs": [ "tactical_solar" ],
+    "text": "Buildings draw less power.",
+    "modifiers": [ { "target": "building:*", "stat": "powerUse", "multiply": 0.85 } ] },
+  { "id": "composite_armor", "name": "Composite armor", "branch": "armor", "tier": 1, "cost": 500,
+    "text": "Main battle tanks take more damage before they are lost.",
+    "modifiers": [ { "target": "unit:main_battle_tank", "stat": "health", "multiply": 1.15 } ] },
+  { "id": "research_networks", "name": "Research networks", "branch": "networks", "tier": 1, "cost": 400,
+    "text": "Research goes a fifth faster.",
+    "modifiers": [ { "target": "campaign:research", "stat": "points", "multiply": 1.2 } ] }
 ]

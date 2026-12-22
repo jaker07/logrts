@@ -9,4 +9,8 @@
   <ItemGroup>
     <ProjectReference Include="../LogRts.Sim/LogRts.Sim.csproj" />
   </ItemGroup>
+  <!-- The tests run single steps of a turn. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="LogRts.SimTests" />
+  </ItemGroup>
 </Project>

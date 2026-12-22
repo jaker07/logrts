@@ -1,0 +1,30 @@
+// The world market, what local nations offer, and arms for sale. Figures are starting points for Phase 4F.
+{
+  // Base price of one unit of each good.
+  "prices": {
+    "crude_oil": 0.5, "fuel": 1, "chemicals": 1, "iron_ore": 0.5, "steel": 1.2, "parts": 2, "copper": 1, "rare_earths": 3,
+    "electronics": 5, "explosives": 2, "ammunition": 1.5, "strike_drones": 8
+  },
+  // How far one unit bought or sold moves the price, as a share of the base, and the share of the way back each turn.
+  "swing": 0.0001,
+  "settle": 0.25,
+  "lowest": 0.5,
+  "highest": 3,
+  // What a seller gets, as a share of the price a buyer pays.
+  "sellShare": 0.8,
+  // A local nation offers this share of what it has to spare in a turn, at this share of the market price.
+  "agreement": { "share": 0.75, "price": 0.9, "turns": 6, "least": 50 },
+  // The chance each turn that someone offers a major nation vehicles, how long the offer stands, and what they cost
+  // over the price of their goods.
+  "arms": {
+    "chance": 0.25,
+    "lasts": 3,
+    "markup": 1.5,
+    "offers": [
+      { "unit": "main_battle_tank", "count": 5 },
+      { "unit": "armed_robot", "count": 10 },
+      { "unit": "recon_vehicle", "count": 6 },
+      { "unit": "drone_launcher", "count": 3 }
+    ]
+  }
+}

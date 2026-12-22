@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status: **4A built (A2 to A5), waiting for the map check.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status: **4B done; 4C next.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -41,16 +41,16 @@ Sonnet for specified systems, Opus for planning behavior and tuning.
 Tick a task when its tests pass and the user has seen the result.
 
 - [x] A1 Project, campaign data and docs
-- [ ] A2 The theater
-- [ ] A3 Campaign state, orders and the turn
-- [ ] A4 Save, load and the campaign runner
-- [ ] A5 The map on screen
-- [ ] B1 Facilities and production
-- [ ] B2 The supply network
-- [ ] B3 Equipment, manpower and upkeep
-- [ ] B4 Research
-- [ ] B5 Trade and relations
-- [ ] B6 Construction and energy
+- [x] A2 The theater
+- [x] A3 Campaign state, orders and the turn
+- [x] A4 Save, load and the campaign runner
+- [x] A5 The map on screen
+- [x] B1 Facilities and production
+- [x] B2 The supply network
+- [x] B3 Equipment, manpower and upkeep
+- [x] B4 Research
+- [x] B5 Trade and relations
+- [x] B6 Construction and energy
 - [ ] C1 Forces, movement and what a nation knows
 - [ ] C2 Auto-resolve
 - [ ] C3 Operations and the turn's other fights
@@ -259,6 +259,22 @@ cheapest moment to change the map.
 # Phase 4B: Economy and supply (Sonnet 5.6, medium)
 
 Until 4C there is no fighting: both majors only produce, build and ship.
+
+**Built and checked.** Where the tasks below left something open, or a better way showed itself:
+
+- Vehicle lines work in step 6, after supply, not in step 2. Run first, they took all the steel at home before any could
+  be sent on.
+- Lines leave alone what a place is told to keep; each major starts by keeping some steel, parts and electronics.
+- Local nations' facilities burn no fuel: they have no home to ship it to them.
+- Vehicles bought as arms need crews, as built ones do.
+- Crews not named in B3 (recon 3, engineers 2, command post 4, drone launcher 3) are starting points.
+- No technology unlocks anything yet; D1 decides which should.
+- Vehicles go from the pool to a region by order (B2.2), weighing their steel, after goods sent by order. They join a
+  force there. C1 builds forming, moving and reinforcing on this.
+- Fuel is not yet "the largest thing shipped early" (B6.3): nothing leaves home in the first turns, because the theater's
+  own refinery, mines and mills cover its factories. Forces (C1) should change that; check it in F1.
+- Left alone, stores fill to their limits and about 3,000 unused vehicles pile up per side in 60 turns. Nothing spends
+  them before 4C and the AI's orders (C5); tune in F1 and F2.
 
 ## B1 Facilities and production
 

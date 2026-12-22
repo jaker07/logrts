@@ -61,7 +61,11 @@ public sealed class Region
     public bool AtMapEdge { get; internal set; }
     /// <summary>Regions that share a border with this one, by index.</summary>
     public int[] Neighbors { get; internal set; } = Array.Empty<int>();
-    /// <summary>Ports this one reaches by sea, by index.</summary>
+    /// <summary>The bodies of water this region borders.</summary>
+    internal HashSet<int> Seas { get; } = new();
+    /// <summary>Whether two regions lie on one body of water, so that ports in both can be linked by ship.</summary>
+    public bool SharesSea(Region other) => other != this && Seas.Overlaps(other.Seas);
+    /// <summary>Ports this one reaches by sea at the start, by index.</summary>
     public int[] SeaLinks { get; internal set; } = Array.Empty<int>();
     /// <summary>The smoothed edge of the region as a closed ring (the first point is not repeated), in cells.</summary>
     public Vector2[] Outline { get; internal set; } = Array.Empty<Vector2>();
@@ -198,21 +202,20 @@ public sealed class Theater
             r.Neighbors = Enumerable.Range(0, Regions.Count).Where(b => shared[r.Index, b] >= MinBorder).ToArray();
     }
 
-    /// <summary>Two ports are linked when they lie on the same body of water.</summary>
+    /// <summary>Two ports are linked when they lie on the same body of water. Ports built later link the same way.</summary>
     void FindSeaLinks()
     {
         var water = Pieces(c => c == Sea, out _);
-        var seas = Regions.Select(_ => new HashSet<int>()).ToArray();
         for (int y = 0; y < Height; y++)
             for (int x = 0; x < Width; x++)
             {
                 int a = At(x, y);
-                if (a == Sea || Regions[a].Def.Port < 1) continue;
+                if (a == Sea) continue;
                 foreach (var (dx, dy) in Sides)
-                    if (At(x + dx, y + dy) == Sea) seas[a].Add(water[x + dx + (y + dy) * Width]);
+                    if (At(x + dx, y + dy) == Sea) Regions[a].Seas.Add(water[x + dx + (y + dy) * Width]);
             }
         foreach (var r in Regions)
-            r.SeaLinks = Regions.Where(o => o != r && seas[o.Index].Overlaps(seas[r.Index])).Select(o => o.Index).ToArray();
+            r.SeaLinks = r.Def.Port < 1 ? Array.Empty<int>() : Regions.Where(o => o.Def.Port >= 1 && r.SharesSea(o)).Select(o => o.Index).ToArray();
     }
 
     /// <summary>The cell farthest from the region's edge; among equals, the one nearest its middle.</summary>

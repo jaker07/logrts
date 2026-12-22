@@ -56,7 +56,10 @@ from the menu. Each finished battle writes a result file to `%APPDATA%\Godot\app
 ## Campaign (early)
 
 `.\run.ps1 --campaign` opens the theater map in place of a battle (`--seed=N` for another campaign). So far the map
-shows who holds what, and **End turn** goes on two weeks; nothing is produced or fought yet ([PHASE4.md](PHASE4.md)).
+shows who holds what, and **End turn** goes on two weeks. Behind it both sides now produce, ship, research, trade and
+build, but there is no interface for any of that yet and nothing is fought ([PHASE4.md](PHASE4.md)); `campaigns --log`
+(under Tests) shows what happens. Its figures are in `game/data/campaign/`: `rules.json`, `nations.json`,
+`theater.json` and `market.json`.
 
 | Input | Action |
 |---|---|

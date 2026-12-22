@@ -10,6 +10,10 @@
       "munitions_factory": 1, "drone_factory": 1, "vehicle_plant": 1
     },
     "relations": { "east": -100, "local_a": 30, "local_b": -10, "local_c": 0 },
+    // What the home vehicle plant leaves in stock, for factories in the theater and for building.
+    "keep": { "steel": 500, "parts": 300, "electronics": 200 },
+    // What the home vehicle plant makes at the start, as shares of its time.
+    "lines": { "main_battle_tank": 4, "armed_robot": 2, "cargo_truck": 2, "supply_truck": 1, "fuel_tanker": 1 },
     "traits": []
   },
   {
@@ -22,6 +26,8 @@
       "munitions_factory": 1, "drone_factory": 1, "vehicle_plant": 1
     },
     "relations": { "local_a": -10, "local_b": 30, "local_c": 0 },
+    "keep": { "steel": 500, "parts": 300, "electronics": 200 },
+    "lines": { "main_battle_tank": 4, "armed_robot": 2, "cargo_truck": 2, "supply_truck": 1, "fuel_tanker": 1 },
     "traits": []
   },
   // Local nations have no home economy: what they make is in their regions (theater.json).

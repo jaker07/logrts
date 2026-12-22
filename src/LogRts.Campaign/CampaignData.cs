@@ -13,6 +13,162 @@ public sealed class CampaignRules
     public int TurnDays { get; set; }
     /// <summary>The day the first turn begins, as yyyy-mm-dd.</summary>
     public string StartDate { get; set; } = "";
+    public StorageRules Storage { get; set; } = new();
+    /// <summary>Turns of inputs and fuel that the theater's facilities have in stock when a campaign starts.</summary>
+    public float StartingStockTurns { get; set; }
+    public LinkRules Links { get; set; } = new();
+    public RelationRules Relations { get; set; } = new();
+    public UpkeepRules Upkeep { get; set; } = new();
+    public ManpowerRules Manpower { get; set; } = new();
+    public ResearchRules Research { get; set; } = new();
+    public MoneyRules Money { get; set; } = new();
+    public ConstructionRules Construction { get; set; } = new();
+    public RepairRules Repair { get; set; } = new();
+}
+
+public sealed class ConstructionRules
+{
+    /// <summary>A facility level costs its building's cost in a battle times this.</summary>
+    public float Factor { get; set; }
+    /// <summary>Turns a facility level takes.</summary>
+    public int Turns { get; set; }
+    public int MaxLevel { get; set; }
+    public WorksDef Road { get; set; } = new();
+    public WorksDef Rail { get; set; } = new();
+    public WorksDef Port { get; set; } = new();
+    public WorksDef Fortification { get; set; } = new();
+
+    public WorksDef Works(ProjectKind kind) => kind switch
+    {
+        ProjectKind.Road => Road,
+        ProjectKind.Rail => Rail,
+        ProjectKind.Port => Port,
+        ProjectKind.Fortification => Fortification,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    };
+}
+
+/// <summary>What one level of a road, rail, port or fortification costs in all, and the turns it takes.</summary>
+public sealed class WorksDef
+{
+    public Dictionary<string, float> Cost { get; set; } = new();
+    public int Turns { get; set; }
+}
+
+public sealed class RepairRules
+{
+    /// <summary>The most damage mended in a turn, of 1.</summary>
+    public float PerTurn { get; set; }
+    /// <summary>What mending a wholly wrecked region's roads, rail and port takes.</summary>
+    public Dictionary<string, float> Transport { get; set; } = new();
+}
+
+public sealed class ResearchRules
+{
+    /// <summary>What home gives a major nation each turn.</summary>
+    public float Points { get; set; }
+}
+
+/// <summary>What a force uses in a turn.</summary>
+public sealed class UpkeepRules
+{
+    /// <summary>Full tanks of fuel for each vehicle.</summary>
+    public float Tanks { get; set; }
+    /// <summary>Full loads of ammunition and drones for each vehicle that carries them.</summary>
+    public float Loads { get; set; }
+}
+
+public sealed class ManpowerRules
+{
+    /// <summary>What a major nation has at the start.</summary>
+    public float Start { get; set; }
+    /// <summary>What it gets from home each turn.</summary>
+    public float Home { get; set; }
+    /// <summary>What it gets each turn for each thousand people in the regions it holds.</summary>
+    public float PerPopulation { get; set; }
+}
+
+/// <summary>What can go along a link in a turn, by the level of the lesser end: four figures, for levels 0 to 3.</summary>
+public sealed class LinkRules
+{
+    public float[] Road { get; set; } = Array.Empty<float>();
+    public float[] Rail { get; set; } = Array.Empty<float>();
+    public float[] Sea { get; set; } = Array.Empty<float>();
+    /// <summary>From home into an entry region, by its port level.</summary>
+    public float[] EntryPort { get; set; } = Array.Empty<float>();
+    /// <summary>The same by its rail level, for one at the edge of the map.</summary>
+    public float[] EntryRail { get; set; } = Array.Empty<float>();
+}
+
+public sealed class RelationRules
+{
+    /// <summary>The relation at which a nation lets another's goods through.</summary>
+    public int Transit { get; set; }
+    /// <summary>The relation at which two nations will trade.</summary>
+    public int Trade { get; set; }
+    /// <summary>What a delivery, a broken agreement and an embargo do to relations.</summary>
+    public int ForDelivery { get; set; }
+    public int ForCancel { get; set; }
+    public int ForEmbargo { get; set; }
+}
+
+public sealed class MoneyRules
+{
+    /// <summary>What a major nation has at the start.</summary>
+    public float Start { get; set; }
+    /// <summary>What it gets from home each turn.</summary>
+    public float Home { get; set; }
+    /// <summary>What it gets each turn for each thousand people in the regions it holds.</summary>
+    public float PerPopulation { get; set; }
+}
+
+/// <summary>The world market, local nations' offers and arms for sale: market.json.</summary>
+public sealed class MarketDef
+{
+    public Dictionary<string, float> Prices { get; set; } = new();
+    /// <summary>How far one unit bought or sold moves the price, as a share of the base.</summary>
+    public float Swing { get; set; }
+    /// <summary>The share of the way back to the base price each turn.</summary>
+    public float Settle { get; set; }
+    public float Lowest { get; set; }
+    public float Highest { get; set; }
+    public float SellShare { get; set; }
+    public AgreementRules Agreement { get; set; } = new();
+    public ArmsRules Arms { get; set; } = new();
+}
+
+public sealed class AgreementRules
+{
+    /// <summary>The share of what a nation has to spare that it offers.</summary>
+    public float Share { get; set; }
+    /// <summary>The price as a share of the market's.</summary>
+    public float Price { get; set; }
+    public int Turns { get; set; }
+    /// <summary>Less than this each turn isn't worth offering.</summary>
+    public float Least { get; set; }
+}
+
+public sealed class ArmsRules
+{
+    public float Chance { get; set; }
+    /// <summary>Turns an offer stands.</summary>
+    public int Lasts { get; set; }
+    /// <summary>The price over what the goods in a vehicle would cost.</summary>
+    public float Markup { get; set; }
+    public List<ArmsDef> Offers { get; set; } = new();
+}
+
+public sealed class ArmsDef
+{
+    public string Unit { get; set; } = "";
+    public int Count { get; set; }
+}
+
+/// <summary>How much of each good a place holds. What doesn't fit is lost.</summary>
+public sealed class StorageRules
+{
+    public float Home { get; set; }
+    public float Region { get; set; }
 }
 
 /// <summary>A nation as it is written in nations.json.</summary>
@@ -35,6 +191,10 @@ public sealed class NationDef
     public Dictionary<string, int> Relations { get; set; } = new();
     /// <summary>Technologies the nation starts with: its bonuses.</summary>
     public List<string> Traits { get; set; } = new();
+    /// <summary>Shares of the home vehicle plant's time at the start, by unit id.</summary>
+    public Dictionary<string, float> Lines { get; set; } = new();
+    /// <summary>What is to be kept in stock at home, by good id.</summary>
+    public Dictionary<string, float> Keep { get; set; } = new();
 }
 
 /// <summary>A nation with its ids resolved to indices.</summary>
@@ -47,12 +207,15 @@ public sealed class Nation
     public required int[] Deposits { get; init; }
     /// <summary>Level of the home facility by building type; zero for none.</summary>
     public required int[] Facilities { get; init; }
+    /// <summary>What it keeps in stock at home from the start, by good.</summary>
+    public required float[] Keep { get; init; }
 }
 
 /// <summary>The shared definitions plus the campaign's own, validated, with string ids resolved to indices.</summary>
 public sealed class CampaignData
 {
     const string RulesFile = "campaign/rules.json", NationsFile = "campaign/nations.json", TheaterFile = "campaign/theater.json";
+    const string MarketFile = "campaign/market.json";
 
     public GameData Game { get; }
     public CampaignRules Rules { get; }
@@ -65,7 +228,11 @@ public sealed class CampaignData
 
     readonly Dictionary<string, int> _nation = new();
 
-    CampaignData(GameData game, CampaignRules rules, List<NationDef> nations, TheaterDef theater)
+    public MarketDef Market { get; }
+    /// <summary>By good.</summary>
+    public float[] BasePrice { get; }
+
+    CampaignData(GameData game, CampaignRules rules, List<NationDef> nations, TheaterDef theater, MarketDef market)
     {
         Game = game;
         Rules = rules;
@@ -74,6 +241,40 @@ public sealed class CampaignData
         if (!DateOnly.TryParseExact(rules.StartDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start))
             throw Wrong(RulesFile, $"startDate '{rules.StartDate}' is not a date written as yyyy-mm-dd");
         Start = start;
+        if (!(rules.Storage.Home > 0 && rules.Storage.Region > 0)) throw Wrong(RulesFile, "storage must be more than zero");
+        if (!(rules.Upkeep.Tanks >= 0 && rules.Upkeep.Loads >= 0)) throw Wrong(RulesFile, "upkeep can't be below zero");
+        if (!(rules.Manpower.Start >= 0 && rules.Manpower.Home >= 0 && rules.Manpower.PerPopulation >= 0)) throw Wrong(RulesFile, "manpower can't be below zero");
+        if (!(rules.Money.Start >= 0 && rules.Money.Home >= 0 && rules.Money.PerPopulation >= 0)) throw Wrong(RulesFile, "money can't be below zero");
+        Market = market;
+        BasePrice = new float[game.Goods.Count];
+        foreach (var (id, price) in market.Prices)
+        {
+            if (!(price > 0)) throw Wrong(MarketFile, $"the price of '{id}' must be more than zero");
+            BasePrice[Known(game.Good, id, what => Wrong(MarketFile, what))] = price;
+        }
+        for (int g = 0; g < BasePrice.Length; g++)
+            if (BasePrice[g] == 0) throw Wrong(MarketFile, $"'{game.Goods[g].Id}' has no price");
+        if (!(market.Swing >= 0 && market.Settle is >= 0 and <= 1 && market.Lowest > 0 && market.Lowest <= 1 && market.Highest >= 1 && market.SellShare is > 0 and <= 1))
+            throw Wrong(MarketFile, "swing, settle, lowest, highest or sellShare is out of range");
+        foreach (var arms in market.Arms.Offers)
+        {
+            Known(game.Unit, arms.Unit, what => Wrong(MarketFile, what));
+            if (arms.Count < 1) throw Wrong(MarketFile, $"an offer of '{arms.Unit}' needs a count");
+        }
+        var construction = rules.Construction;
+        if (!(construction.Factor > 0 && construction.Turns >= 1 && construction.MaxLevel >= 1)) throw Wrong(RulesFile, "construction needs a factor, turns and maxLevel above zero");
+        foreach (var works in new[] { construction.Road, construction.Rail, construction.Port, construction.Fortification })
+        {
+            if (works.Turns < 1) throw Wrong(RulesFile, "every work takes at least one turn");
+            foreach (var id in works.Cost.Keys) Known(game.Good, id, what => Wrong(RulesFile, what));
+        }
+        if (!(rules.Repair.PerTurn is > 0 and <= 1)) throw Wrong(RulesFile, "repair.perTurn must be above 0 and at most 1");
+        foreach (var id in rules.Repair.Transport.Keys) Known(game.Good, id, what => Wrong(RulesFile, what));
+        if (!(rules.Research.Points >= 0)) throw Wrong(RulesFile, "research points can't be below zero");
+        if (!(rules.StartingStockTurns >= 0)) throw Wrong(RulesFile, "startingStockTurns can't be below zero");
+        foreach (var (what, levels) in new[] { ("road", rules.Links.Road), ("rail", rules.Links.Rail), ("sea", rules.Links.Sea),
+            ("entryPort", rules.Links.EntryPort), ("entryRail", rules.Links.EntryRail) })
+            if (levels is not { Length: 4 } || levels.Any(v => !(v >= 0))) throw Wrong(RulesFile, $"links.{what} needs four figures, for levels 0 to 3");
 
         for (int i = 0; i < nations.Count; i++)
             if (string.IsNullOrEmpty(nations[i].Id) || !_nation.TryAdd(nations[i].Id, i))
@@ -82,6 +283,43 @@ public sealed class CampaignData
         Nations = nations.Select(Resolve).ToList();
         Relations = ResolveRelations(nations);
         Theater = ResolveTheater(theater);
+
+        Generator = game.Buildings.FindIndex(b => b.Power.Source == "diesel" && b.Power.Fuel != null && b.Power.Output > 0);
+        if (Generator < 0) throw new InvalidDataException("buildings.json: the campaign needs a diesel generator to work out what power costs");
+        FuelGood = game.Good(game.Buildings[Generator].Power.Fuel!);
+
+        foreach (var recipe in game.Recipes) SetDepth(recipe, 0);
+        MarkFuelChain(FuelGood);
+    }
+
+    /// <summary>The generator whose fuel for its output says what power costs a facility.</summary>
+    public int Generator { get; }
+    public int FuelGood { get; }
+
+    readonly Dictionary<string, int> _depth = new();
+    readonly HashSet<string> _fuelChain = new();
+
+    /// <summary>How far down the chain a recipe is: 0 for extraction, one more than whatever makes its inputs.</summary>
+    public int Depth(string recipe) => _depth[recipe];
+    /// <summary>Whether a recipe makes fuel or something fuel is made of.</summary>
+    public bool IsFuelChain(string recipe) => _fuelChain.Contains(recipe);
+
+    int SetDepth(RecipeDef recipe, int seen)
+    {
+        if (_depth.TryGetValue(recipe.Id, out int known)) return known;
+        if (seen > Game.Recipes.Count) throw new InvalidDataException($"recipes.json: '{recipe.Id}' needs its own product");
+        int depth = 0;
+        foreach (var input in recipe.Inputs.Keys)
+            foreach (var maker in Game.Recipes.Where(r => r.Outputs.ContainsKey(input)))
+                depth = Math.Max(depth, SetDepth(maker, seen + 1) + 1);
+        return _depth[recipe.Id] = depth;
+    }
+
+    void MarkFuelChain(int good)
+    {
+        foreach (var recipe in Game.Recipes.Where(r => r.Outputs.ContainsKey(Game.Goods[good].Id)))
+            if (_fuelChain.Add(recipe.Id))
+                foreach (var input in recipe.Inputs.Keys) MarkFuelChain(Game.Good(input));
     }
 
     /// <param name="read">Returns the text of a data file by its path under game/data, e.g. "campaign/rules.json".</param>
@@ -92,7 +330,7 @@ public sealed class CampaignData
             try { return JsonSerializer.Deserialize<T>(read(file), GameData.Json) ?? throw Wrong(file, "file is empty"); }
             catch (JsonException e) { throw new InvalidDataException($"{file}: {e.Message}", e); }
         }
-        return new CampaignData(data, Get<CampaignRules>(RulesFile), Get<List<NationDef>>(NationsFile), Get<TheaterDef>(TheaterFile));
+        return new CampaignData(data, Get<CampaignRules>(RulesFile), Get<List<NationDef>>(NationsFile), Get<TheaterDef>(TheaterFile), Get<MarketDef>(MarketFile));
     }
 
     /// <param name="directory">game/data.</param>
@@ -109,7 +347,7 @@ public sealed class CampaignData
 
         if (string.IsNullOrWhiteSpace(n.Name)) throw Bad("needs a name");
         if (n.Color is not ['#', _, _, _, _, _, _] || !n.Color.Skip(1).All(char.IsAsciiHexDigit)) throw Bad($"color '{n.Color}' is not #RRGGBB");
-        if (n.Goods == null || n.Deposits == null || n.Facilities == null || n.Relations == null || n.Traits == null) throw Bad("a list is null");
+        if (n.Goods == null || n.Deposits == null || n.Facilities == null || n.Relations == null || n.Traits == null || n.Lines == null) throw Bad("a list is null");
 
         var goods = new float[Game.Goods.Count];
         foreach (var (id, amount) in n.Goods)
@@ -122,9 +360,22 @@ public sealed class CampaignData
         var facilities = Facilities(n.Facilities, deposits, Bad);
 
         foreach (var id in n.Traits)
-            if (!Game.Techs.Any(t => t.Id == id)) throw Bad($"unknown tech '{id}'");
+            if (Game.Techs.Find(t => t.Id == id) is not { } trait) throw Bad($"unknown tech '{id}'");
+            else if (trait.Tier != 0) throw Bad($"a trait is a technology of tier 0, and '{id}' isn't");
+        foreach (var (unit, share) in n.Lines)
+        {
+            if (!Game.Units.Any(u => u.Id == unit)) throw Bad($"unknown unit '{unit}'");
+            if (!(share >= 0)) throw Bad($"the line for '{unit}' can't have a share below zero");
+        }
 
-        return new Nation { Def = n, Goods = goods, Deposits = deposits, Facilities = facilities };
+        var keep = new float[Game.Goods.Count];
+        foreach (var (id, amount) in n.Keep)
+        {
+            if (!float.IsFinite(amount) || amount < 0) throw Bad($"keep '{id}' can't be {amount}");
+            keep[Known(Game.Good, id, Bad)] = amount;
+        }
+
+        return new Nation { Def = n, Goods = goods, Deposits = deposits, Facilities = facilities, Keep = keep };
     }
 
     // GameData names the id it doesn't know; the file and what it is in are added here.

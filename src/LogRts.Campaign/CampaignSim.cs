@@ -21,6 +21,12 @@ public sealed partial class CampaignSim
         State = state;
     }
 
+    ResolvedStats[]? _stats;
+    /// <summary>A nation's vehicles and buildings with its technologies applied.</summary>
+    public ResolvedStats Stats(int nation) =>
+        (_stats ??= new ResolvedStats[State.Nations.Count])[nation] ??=
+            new ResolvedStats(Data.Game, State.Nations[nation].Techs.Select(t => Data.Game.Techs[t].Id));
+
     /// <param name="playerNation">The id of one of the two major nations.</param>
     public static CampaignSim New(CampaignData data, ulong seed, string playerNation, string difficulty)
     {
@@ -37,6 +43,13 @@ public sealed partial class CampaignSim
                 Facilities = (int[])data.Nations[n].Facilities.Clone(),
                 Priorities = new Priority[buildings],
                 Relations = Enumerable.Range(0, data.Nations.Count).Select(o => data.Relations[n, o]).ToArray(),
+                Embargoes = new bool[data.Nations.Count],
+                Keep = data.Nations[n].Keep.ToArray(),
+                Pool = new int[data.Game.Units.Count],
+                Money = data.Nations[n].Def.Major ? data.Rules.Money.Start : 0,
+                Techs = data.Nations[n].Def.Traits.Select(id => data.Game.Techs.FindIndex(t => t.Id == id)).ToList(),
+                Progress = new float[data.Game.Techs.Count],
+                Manpower = data.Nations[n].Def.Major ? data.Rules.Manpower.Start : 0,
             });
         foreach (var r in data.Theater.Regions)
             state.Regions.Add(new RegionState
@@ -47,12 +60,32 @@ public sealed partial class CampaignSim
                 Damage = new float[buildings],
                 Priorities = new Priority[buildings],
                 Stock = new float[goods],
+                Keep = new float[goods],
                 Road = r.Def.Road,
                 Rail = r.Def.Rail,
                 Port = r.Def.Port,
                 Fortification = r.Def.Fortification,
             });
-        return new CampaignSim(data, state);
+        for (int n = 0; n < data.Nations.Count; n++)
+            foreach (var (unit, share) in data.Nations[n].Def.Lines.OrderBy(l => data.Game.Unit(l.Key)))
+                state.Lines.Add(new ProductionLine { Nation = n, Place = Home, Unit = data.Game.Unit(unit), Share = share });
+        state.Prices = Enumerable.Repeat(1f, goods).ToArray();
+        var sim = new CampaignSim(data, state);
+        sim.StockTheater();
+        sim.MakeOffers();
+        return sim;
+    }
+
+    /// <summary>The theater's facilities begin with something to work on, before anything has been shipped to them.</summary>
+    void StockTheater()
+    {
+        for (int r = 0; r < State.Regions.Count; r++)
+            foreach (var plan in Plans(State.Regions[r].Controller, r))
+            {
+                var stock = State.Regions[r].Stock;
+                for (int g = 0; g < stock.Length; g++) stock[g] += plan.Inputs[g] * Data.Rules.StartingStockTurns;
+                stock[Data.FuelGood] += plan.Fuel * Data.Rules.StartingStockTurns;
+            }
     }
 
     /// <summary>The day the turn to come begins.</summary>
@@ -104,6 +137,6 @@ public sealed partial class CampaignSim
         if (step != TurnStep.Orders) work();
     }
 
-    void Report(ReportKind kind, int nation = -1, int region = -1, int good = -1, float amount = 0, string? note = null) =>
-        State.Reports.Add(new TurnReport { Kind = kind, Turn = State.Turn, Nation = nation, Region = region, Good = good, Amount = amount, Note = note });
+    void Report(ReportKind kind, int nation = -1, int region = -1, int good = -1, float amount = 0, string? note = null, int item = -1) =>
+        State.Reports.Add(new TurnReport { Kind = kind, Turn = State.Turn, Nation = nation, Region = region, Good = good, Amount = amount, Note = note, Item = item });
 }

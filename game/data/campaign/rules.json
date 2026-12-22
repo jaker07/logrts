@@ -1,5 +1,34 @@
 {
   "turnMinutes": 60,
   "turnDays": 14,
-  "startDate": "2035-03-05"
+  "startDate": "2035-03-05",
+  // Of each good. What doesn't fit is lost.
+  "storage": { "home": 15000, "region": 5000 },
+  "startingStockTurns": 1,
+  // What can go along a link in a turn, for levels 0 to 3 of its lesser end. Goods weigh 1 each. Road and rail add up.
+  "links": {
+    "road": [0, 1000, 2500, 4500],
+    "rail": [0, 1500, 3500, 6000],
+    "sea": [0, 1500, 3000, 5000],
+    "entryPort": [0, 2500, 5000, 8000],
+    "entryRail": [0, 2000, 4000, 7000]
+  },
+  // Relations run from -100 to 100. Each delivery warms them; breaking an agreement and embargoes cool them.
+  "relations": { "transit": 25, "trade": 0, "forDelivery": 1, "forCancel": -5, "forEmbargo": -20 },
+  "money": { "start": 5000, "home": 1000, "perPopulation": 0.5 },
+  // What a force uses in a turn: this many full tanks, and this many full loads of ammunition and drones.
+  "upkeep": { "tanks": 1, "loads": 0.5 },
+  // People to crew vehicles. Each region's population is in thousands.
+  "manpower": { "start": 600, "home": 100, "perPopulation": 0.05 },
+  // What home gives each turn, split between what is being researched. Tier 1 costs about 400.
+  "research": { "points": 100 },
+  // A facility level costs its building's battle cost times the factor, paid over its turns. The works are per level.
+  "construction": {
+    "factor": 10, "turns": 4, "maxLevel": 4,
+    "road": { "cost": { "steel": 300, "parts": 50 }, "turns": 2 },
+    "rail": { "cost": { "steel": 800, "parts": 200 }, "turns": 4 },
+    "port": { "cost": { "steel": 1000, "parts": 300 }, "turns": 4 },
+    "fortification": { "cost": { "steel": 600, "parts": 100 }, "turns": 2 }
+  },
+  "repair": { "perTurn": 0.25, "transport": { "steel": 400, "parts": 100 } }
 }
