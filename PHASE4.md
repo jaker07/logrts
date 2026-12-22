@@ -59,7 +59,7 @@ Tick a task when its tests pass and the user has seen the result.
 - [x] C6 Campaign checks
 - [x] D1 Technologies
 - [x] D2 Events
-- [x] D3 Nations, market and descriptions
+- [x] D3 Nations and market
 - [ ] E1 Shared interface parts
 - [ ] E2 Campaign screen, top bar and reports
 - [ ] E3 Regions and overlays
@@ -519,7 +519,7 @@ campaign with no fighting. The rest is F2's work.
 
 ---
 
-# Phase 4D: Content (Haiku 5.5, medium)
+# Phase 4D: Content (Haiku 5.5, medium) — complete
 
 Data only: **no code changes**, except a mistake in a data file's own test. The formats and their tests exist from 4B and
 4C. Keep sessions short, one task each, and read only the files named: Haiku costs five times as much once a prompt passes
@@ -544,9 +544,7 @@ After each task: the whole suite passes, and `-- campaigns --check` shows no che
   timing (5 of 16), piled-up goods (1 of 16), other fights (1.5, just under), regions changed hands (least 4). These are for F1 and F2.
 - **Local nations sell only, for now.** They offer what their regions make and buy nothing. Decided by the user; a `wants`
   list in `nations.json` (which trade would have to honour) is a later choice, not part of 4D. Revisit before F2.
-- **Still open, to decide before E2:** one-sentence descriptions for regions, facilities and orders. The format has no text
-  field for them. Options: a `descriptions.json` keyed by id (recommended), a `text` field in `theater.json` and
-  `buildings.json` with order text in code, or writing them in E1/E2.
+- **Descriptions** for regions, facilities and orders moved to E1, where the tooltips first need them.
 
 ## D1 Technologies
 
@@ -571,10 +569,10 @@ each, with no choice better in every way. Two or three sentences of neutral text
 
 **Tests:** `EveryEventEffectIsKnown`; `EveryEventCanHappen` (each condition is met in at least one of the 16 campaigns).
 
-## D3 Nations, market and descriptions
+## D3 Nations and market
 
-What each local nation makes, wants and offers; market prices in line with what a good takes to make; arms offers; one
-sentence for each region, facility and order, for tooltips. The user's chosen names from A1 are kept.
+What each local nation makes, wants and offers; market prices in line with what a good takes to make; arms offers. The
+user's chosen names from A1 are kept.
 
 **Tests:** `EveryLocalNationHasSomethingToOffer`; `NoGoodCanBeBoughtMadeAndSoldForAProfitWithoutLimit`.
 
@@ -591,6 +589,11 @@ SVG with their `.import` files, extends the `campaign` in-game section, and show
 
 `Pane`, `Pin`, `CostRow`, `StatRow`, `Corner`, the question dialog and the dropdown are private to `Hud` and partly tied to a
 battle. Move them to shared code, taking what they need as arguments. Battles look and work as before.
+
+**Descriptions for tooltips:** one plain sentence for each region, facility type and order. The data has no text field for
+them, so first choose how they are stored. Options: a `descriptions.json` keyed by id (recommended, no change to the loader
+for existing files), a `text` field in `theater.json` and `buildings.json` with order text in code, or the same sentences in
+code. **Test:** every region, facility and order has one.
 
 **In-game:** all sections, with screenshots before and after to compare.
 
