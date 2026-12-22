@@ -304,7 +304,7 @@ Add `repairSeconds` to `units.json`, the time from 0 to 100% **in the field**. T
 
 **As built (2026-12-22):** `TenderDef.Good2`, `Capacity2`, `RepairsTo`; saved `Unit.Store2` and `Unit.Patient`; `FieldRepair`, `IsRepairer`, `TenderEmpty`, `CanRefill` in `BattleSim.Tenders.cs`. It stays with a vehicle until done; two take
 different ones. It travels with its company and is never part of the company's supply convoy.
-- **Open for the user:** in a convoy it refills only at the ends of its line, as tankers do there, and doesn't leave for another base. "Decided" says the nearest base with both goods. Docked, it also repairs what is docked with it.
+- **Being changed with O2:** in a convoy it refills only at the ends of its line. The user confirmed "Decided": the nearest base with both goods, then back to the convoy. Docked, it also repairs what is docked with it.
 - **For O2:** repairs need both vehicles idle within 45 m, and the patient out of a fight for 10 seconds. No vehicle should drive to one that is empty (`TenderEmpty`) or away to refill (`Resupplying`). Where a Vehicle
   Repair Depot would take the same vehicle (`Idle` in `BattleSim.VehicleRepairs.cs`), one of the two has to win.
 - **For O3:** once a company has one, repairs and refills go by themselves; it only has to be built (`ai.json`).
