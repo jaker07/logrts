@@ -35,6 +35,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Shift+1 to Shift+0, or the + on its card | Add the selection to a company; the list with a minus beside the orders takes the selection out |
 | 1 to 0, or click its card | Select a company; the list button beside the cards opens its details |
 | Right-click a site or planned road | With engineering vehicles selected: work on it |
+| Click a planned road | Its length, cost and engineering vehicles, and a button to cancel it |
 | Click a deposit | What it is, how much is left in it (as last seen, if out of sight) and whether a base reaches it. A mine shows what is left under it |
 | F, then click a bridge | Shoot the bridge down, also on the minimap. A red ring marks it before you click; a plain right click only drives onto it |
 | Right-click a damaged bridge | With engineering vehicles selected: repair it (costs steel) |

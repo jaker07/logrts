@@ -27,7 +27,7 @@ public partial class Hud
             {
                 if (_category != id) _described = -1;
                 _category = id;
-                if (_input.BuildingId != 0 || _input.RouteId != 0 || _input.DepositCell >= 0) _input.Select(0);
+                if (_input.BuildingId != 0 || _input.RouteId != 0 || _input.DepositCell >= 0 || _input.RoadId != 0) _input.Select(0);
                 _nextUpdate = 0;
             }, name, toggle: true);
             _toolButtons.Add((b, () => _category == id && _buildPane.Key.StartsWith("palette")));
@@ -248,6 +248,50 @@ public partial class Hud
             rate.Visible = reach.Visible = deposit.Left >= 1;
             rate.Text = $"One {mine.Name.ToLowerInvariant()} digs up to {perMinute:0} a minute";
             reach.Text = deposit.Base is { } hub ? $"In reach of {PlaceName(hub.Id)}" : "Out of reach of your bases: trucks collect from a site here";
+        };
+    }
+
+    // ---- A selected planned road ----
+
+    /// <summary>How long it still is, what it will cost, who is on it, and a way to call it off.</summary>
+    Action ShowRoad(Container into, int id)
+    {
+        var main = Ui.Spaced(new VBoxContainer(), 7);
+        main.CustomMinimumSize = new Vector2(420, 0);
+        main.Alignment = BoxContainer.AlignmentMode.Center;
+        into.AddChild(main);
+        var head = Ui.Spaced(new HBoxContainer(), 14);
+        main.AddChild(head);
+        head.AddChild(Ui.Picture("road", 44));
+        var words = Ui.Spaced(new VBoxContainer(), 1);
+        words.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        head.AddChild(words);
+        words.AddChild(Ui.Text("Planned road", 19));
+        var length = Ui.Text("", 17);
+        length.Name = "RoadLength";
+        words.AddChild(length);
+        var cancel = Ui.Glyph("CancelRoad", "close", 24, () => { _sim.CancelRoad(id, Owners.Player); _nextUpdate = 0; }, "Cancel this road. What is laid already stays");
+        cancel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        head.AddChild(cancel);
+        var cost = Ui.Text("", 14, Ui.Dim);
+        cost.Name = "RoadCost";
+        main.AddChild(cost);
+        var crew = Ui.Text("", 14, Ui.Dim);
+        crew.Name = "RoadCrew";
+        main.AddChild(crew);
+        return () =>
+        {
+            if (_sim.FindRoad(id) is not { } road) return;
+            var cells = road.Queue.ToArray();
+            float left = _sim.RoadLength(cells);
+            length.Text = road.Length > left ? $"{left:0} m of {road.Length:0} m left to lay" : $"{left:0} m left to lay";
+            cost.Text = $"Still to pay: {CostText(_sim.RoadCost(cells).Select(MathF.Ceiling).ToArray())}{(road.Stalled ? ", waiting for it" : "")}";
+            cost.Modulate = road.Stalled ? Ui.Warn : Colors.White;
+            int on = Enumerable.Range(0, _sim.State.UnitCount).Count(i => _sim.State.Units[i].Owner == Owners.Player && _sim.RoadOf(_sim.State.Units[i]) == road);
+            int at = _sim.Builders(id, Owners.Player);
+            crew.Text = on == 0 ? "No engineering vehicle on it. Right-click it with one selected"
+                : $"{on} engineering vehicle{(on == 1 ? "" : "s")} on it, {at} at work";
+            crew.Modulate = on == 0 ? Ui.Warn : Colors.White;
         };
     }
 

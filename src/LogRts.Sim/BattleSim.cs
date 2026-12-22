@@ -330,17 +330,24 @@ public sealed partial class BattleSim
         return lack;
     }
 
-    /// <summary>A side's road building, started if it has none yet.</summary>
-    public RoadWork Roads(int owner)
+    /// <summary>A side's road jobs, oldest first.</summary>
+    public IEnumerable<RoadWork> Roads(int owner) => State.RoadWorks.Where(r => r.Owner == owner && r.Queue.Count > 0);
+
+    public RoadWork? FindRoad(int id) => State.RoadWorks.Find(r => r.Id == id && r.Queue.Count > 0);
+
+    /// <summary>Every cell a side has waiting to be built; one that two roads cross on appears once.</summary>
+    public HashSet<int> PlannedRoad(int owner) => Roads(owner).SelectMany(r => r.Queue).ToHashSet();
+
+    /// <summary>A side's road jobs with a cell waiting at or right beside a spot, those right under it first.</summary>
+    public List<RoadWork> RoadsAt(Vector2 at, int owner)
     {
-        if (State.RoadWorks.Find(r => r.Owner == owner) is { } roads) return roads;
-        roads = new RoadWork { Owner = owner };
-        State.RoadWorks.Add(roads);
-        return roads;
+        int cell = Map.CellAt(at);
+        float Away(RoadWork r) => r.Queue.Contains(cell) ? 0 : r.Queue.Min(c => Vector2.Distance(Map.Center(c), at));
+        return Roads(owner).Where(r => Away(r) <= MapState.CellSize).OrderBy(r => r.Queue.Contains(cell) ? 0 : 1).ThenBy(r => r.Id).ToList();
     }
 
-    /// <summary>Waiting in this side's road queue. The other side's plans are never looked at, so a refusal can't give them away.</summary>
-    bool Planned(int cell, int owner) => Roads(owner).Queue.Contains(cell);
+    /// <summary>Waiting to be built by this side. The other side's plans are never looked at, so a refusal can't give them away.</summary>
+    bool Planned(int cell, int owner) => State.RoadWorks.Exists(r => r.Owner == owner && r.Queue.Contains(cell));
 
     /// <summary>True for a cell that a diagonal road passes beside; building on it could cut the road.</summary>
     bool IsRoadCorner(int x, int z, int owner)
@@ -514,33 +521,47 @@ public sealed partial class BattleSim
         return _roadCost.Select(a => a * factor).ToArray();
     }
 
+    /// <summary>Orders a road, as a job of its own. A cell it shares with another job is in both, and paid for by whichever gets there first.</summary>
     public string? BuildRoad(int from, int to, int owner)
     {
         if (PlanRoad(from, to, owner) is not { } path) return "No way to build a road there";
-        var roads = Roads(owner);
-        var queued = roads.Queue.ToHashSet();
-        roads.Queue.AddRange(path.Where(c => !KnownRoad(c, owner) && !queued.Contains(c)));
-        roads.Order = State.NextId++;
+        var queue = path.Where(c => !KnownRoad(c, owner)).ToList();
+        var planned = PlannedRoad(owner);
+        // Nothing that isn't on order already.
+        if (queue.All(planned.Contains)) return null;
+        State.RoadWorks.Add(new RoadWork { Owner = owner, Id = State.NextId++, Queue = queue, Length = RoadLength(queue.ToArray()) });
         RoadQueueVersion++;
         return null;
     }
 
+    /// <summary>Calls off one road job; the others go on.</summary>
+    public void CancelRoad(int id, int owner)
+    {
+        if (FindRoad(id) is { } road && road.Owner == owner) EndRoad(road);
+    }
+
     public void CancelRoads(int owner)
     {
-        var roads = Roads(owner);
-        roads.Queue.Clear();
-        roads.Progress = 0;
+        foreach (var road in Roads(owner).ToList()) EndRoad(road);
+    }
+
+    /// <summary>A job is over. Its engineers go on to the nearest of the rest, if there is one.</summary>
+    void EndRoad(RoadWork road)
+    {
+        State.RoadWorks.Remove(road);
+        for (int i = 0; i < State.UnitCount; i++)
+            if (State.Units[i].BuildJob == road.Id) State.Units[i].BuildJob = RoadJob;
         RoadQueueVersion++;
     }
 
-    /// <summary>Is one of this side's engineers on road work close enough to lay this cell?</summary>
-    bool Workers(int cell, int owner)
+    /// <summary>Is one of the engineers on this road close enough to lay this cell?</summary>
+    bool Workers(int cell, RoadWork road)
     {
         float reach = Data.Rules.Construction.RoadRange;
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.BuildJob == RoadJob && u.Owner == owner && u.Health > 0 && Vector2.DistanceSquared(u.Pos, Map.Center(cell)) <= reach * reach) return true;
+            if (u.Health > 0 && RoadOf(u) == road && Vector2.DistanceSquared(u.Pos, Map.Center(cell)) <= reach * reach) return true;
         }
         return false;
     }
@@ -569,39 +590,51 @@ public sealed partial class BattleSim
     void TickRoads()
     {
         foreach (int owner in Sides)
-            if (FullSide(owner)) TickRoads(Roads(owner));
+            if (FullSide(owner))
+                foreach (var road in Roads(owner).ToList()) TickRoad(road);
     }
 
-    void TickRoads(RoadWork roads)
+    void TickRoad(RoadWork road)
     {
-        var queue = roads.Queue;
-        if (queue.Count == 0) { roads.Progress = 0; roads.Stalled = false; return; }
-        int builders = Builders(RoadJob, roads.Owner);
-        roads.Progress = MathF.Min(roads.Progress + Data.Rules.Road.CellsPerSecond * builders * TickSeconds, MathF.Max(1, builders));
-        int done = 0;
-        roads.Stalled = false;
-        while (roads.Progress >= 1 && done < queue.Count)
+        var queue = road.Queue;
+        // What it shares with a road that has been laid since needs no one.
+        int laid = 0;
+        while (laid < queue.Count && KnownRoad(queue[laid], road.Owner)) laid++;
+        if (laid > 0)
         {
-            if (Map.RoadCells[queue[done]] == 0 && Map.Occupant[queue[done]] != 0) GoRound(roads, done);
+            queue.RemoveRange(0, laid);
+            RoadQueueVersion++;
+            if (queue.Count == 0) { EndRoad(road); return; }
+        }
+        int builders = Builders(road.Id, road.Owner);
+        road.Progress = MathF.Min(road.Progress + Data.Rules.Road.CellsPerSecond * builders * TickSeconds, MathF.Max(1, builders));
+        int done = 0;
+        road.Stalled = false;
+        while (road.Progress >= 1 && done < queue.Count)
+        {
+            if (Map.RoadCells[queue[done]] == 0 && Map.Occupant[queue[done]] != 0) GoRound(road, done);
             if (done >= queue.Count) break;
             int cell = queue[done];
             // Already road (the other side may have laid it): nothing to do.
             if (Map.RoadCells[cell] == 0)
             {
                 // Someone has to be there to lay it.
-                if (!Workers(cell, roads.Owner)) break;
+                if (!Workers(cell, road)) break;
                 float factor = RoadCellCostFactor(cell) * RoadStretch(cell);
-                if (!PayFromNearestHub(Map.Center(cell), roads.Owner, _roadCost, factor)) { roads.Stalled = true; roads.Progress = 1; break; }
+                if (!PayFromNearestHub(Map.Center(cell), road.Owner, _roadCost, factor)) { road.Stalled = true; road.Progress = 1; break; }
                 Map.SetRoad(cell, RoadKind.Built);
-                LearnRoad(cell, roads.Owner);
-                if (roads.Owner == Owners.Player) State.RoadsBuilt++;
+                LearnRoad(cell, road.Owner);
+                if (road.Owner == Owners.Player) State.RoadsBuilt++;
             }
-            roads.Progress -= 1;
+            road.Progress -= 1;
             done++;
         }
-        if (done == 0) return;
-        SyncBridges();
-        queue.RemoveRange(0, done);
-        RoadQueueVersion++;
+        if (done > 0)
+        {
+            SyncBridges();
+            queue.RemoveRange(0, done);
+            RoadQueueVersion++;
+        }
+        if (queue.Count == 0) EndRoad(road);
     }
 }

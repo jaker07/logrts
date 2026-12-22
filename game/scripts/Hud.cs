@@ -504,8 +504,8 @@ public partial class Hud : CanvasLayer
         _nextUpdate = _now + 0.15;
 
         UpdateTopBar();
-        if (_sim.Roads(Owners.Player).Stalled && _message.Text == "") Message("Road building is waiting for steel");
-        else if (_sim.Roads(Owners.Player).Queue.Count > 0 && _message.Text == "" && !Enumerable.Range(0, _sim.State.UnitCount).Any(i => _sim.State.Units[i] is { Owner: Owners.Player, BuildJob: BattleSim.RoadJob }))
+        if (_sim.Roads(Owners.Player).Any(r => r.Stalled) && _message.Text == "") Message("Road building is waiting for steel");
+        else if (_sim.Roads(Owners.Player).Any() && _message.Text == "" && !Enumerable.Range(0, _sim.State.UnitCount).Any(i => _sim.State.Units[i].Owner == Owners.Player && _sim.RoadOf(_sim.State.Units[i]) != null))
             Message("The planned road is waiting for an engineering vehicle");
         if (_perf.Visible) _perf.Text = _main.PerformanceText();
         UpdateWarnings();

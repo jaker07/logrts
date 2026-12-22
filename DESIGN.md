@@ -188,6 +188,11 @@ it can't be done without them. Demolishing an unfinished building or taking a ve
 gives them back, and a finished building returns half its cost (`rules.json`, `demolishReturn`). Goods
 stored in a demolished building, and what the enemy destroys, are lost.
 
+**Engineers and roads.** Nothing is built without an engineering vehicle beside it. Each road ordered is a job of its own, paid for cell by cell as it is
+laid. A free engineering vehicle takes a building site or road that nobody is on; the player can send more to either by right-clicking it. One whose road
+is finished or called off goes on to the nearest of the others. Where two planned roads cross, the shared stretch is paid for once. Clicking a planned road
+shows how long it still is, what it will cost, who is on it, and a button to call it off.
+
 **Remote extraction.** Mines and oil wells may be built away from every base. They run on their own
 power, store their output on site, and a convoy route to the nearest base sets itself up, unless
 the player makes one from there to a base of their choice: a fuel tanker carries crude oil, cargo trucks carry everything solid. A road is needed. Once a base covers

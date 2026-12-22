@@ -53,6 +53,9 @@ public partial class PlayerInput : Node3D
     };
     (Vec2 Center, float Radius) _rangeShown;
     readonly Node3D _strike = new();
+    // The selected planned road, marked over its plan.
+    readonly Node3D _chosenRoad = new();
+    (int Road, int Version) _roadShown;
 
     public PlayerInput() { }
 
@@ -64,6 +67,7 @@ public partial class PlayerInput : Node3D
         _range.MaterialOverride = _rangeMaterial;
         AddChild(_range);
         AddChild(_strike);
+        AddChild(_chosenRoad);
         AddChild(_roadPreview);
     }
 
@@ -92,11 +96,14 @@ public partial class PlayerInput : Node3D
     void FollowSelection()
     {
         if (Units.Count > 0 || SelectedBuilding is { Owner: not Owners.Player }) _main.Hud.Mode = HudMode.Fight;
-        else if (BuildingId != 0 || RouteId != 0 || DepositCell >= 0) _main.Hud.Mode = HudMode.Build;
+        else if (BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0) _main.Hud.Mode = HudMode.Build;
     }
 
     /// <summary>The supply line selected, or 0.</summary>
     public int RouteId { get; private set; }
+
+    /// <summary>The planned road selected, or 0.</summary>
+    public int RoadId { get; private set; }
 
     /// <summary>A cell of the selected deposit, or -1.</summary>
     public int DepositCell { get; private set; } = -1;
@@ -112,6 +119,7 @@ public partial class PlayerInput : Node3D
     {
         RouteId = 0;
         DepositCell = -1;
+        RoadId = 0;
         Units.Clear();
         BuildingId = building;
     }
@@ -226,7 +234,7 @@ public partial class PlayerInput : Node3D
             case Key.Escape:
                 if (_main.Hud.OpenGood >= 0) _main.Hud.CloseStores();
                 else if (Tool != Tool.None) SetTool(Tool.None);
-                else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0 || DepositCell >= 0) Select(0);
+                else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0) Select(0);
                 else _main.Hud.ToggleMenu();
                 break;
             case Key.R: SetTool(Tool.Road); break;
@@ -359,9 +367,10 @@ public partial class PlayerInput : Node3D
 
     void SelectAt(Vector2 screen, int cell, Vec2 ground, bool add)
     {
-        int line = RouteId;
+        int line = RouteId, chosen = RoadId;
         RouteId = 0;
         DepositCell = -1;
+        RoadId = 0;
         int best = -1;
         float bestD = 26;
         for (int i = 0; i < _sim.State.UnitCount; i++)
@@ -369,7 +378,15 @@ public partial class PlayerInput : Node3D
         if (!add) Units.Clear();
         BuildingId = best < 0 && _sim.FindBuilding(_sim.Map.Occupant[cell]) is { } at && _sim.InSight(at) ? at.Id : 0;
         if (best >= 0 && !Units.Add(best)) Units.Remove(best);
-        // Nothing else there: perhaps a supply line.
+        // Nothing else there: perhaps a planned road. Where two cross, clicking again takes the other.
+        if (best < 0 && BuildingId == 0 && Units.Count == 0 && _sim.RoadsAt(ground, Owners.Player) is { Count: > 0 } roads)
+        {
+            RoadId = roads[(roads.FindIndex(r => r.Id == chosen) + 1) % roads.Count].Id;
+            FollowSelection();
+            Sound("ui_click");
+            return;
+        }
+        // Or a supply line.
         if (best < 0 && BuildingId == 0 && Units.Count == 0 && (RouteId = _main.Lines.Pick(ground, line)) != 0)
         {
             FollowSelection();
@@ -395,6 +412,7 @@ public partial class PlayerInput : Node3D
         BuildingId = 0;
         RouteId = 0;
         DepositCell = -1;
+        RoadId = 0;
         var engineers = new List<int>();
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
@@ -423,7 +441,7 @@ public partial class PlayerInput : Node3D
             string? assigned = damaged != null ? _sim.AssignBuild(engineers, damaged.Id, Owners.Player)
                 : _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: Owners.Player, Complete: false } site
                 ? _sim.AssignBuild(engineers, site.Id, Owners.Player)
-                : _sim.Roads(Owners.Player).Queue.Contains(cell) ? _sim.AssignRoads(engineers, Owners.Player) : "";
+                : _sim.RoadsAt(p, Owners.Player) is { Count: > 0 } roads ? _sim.AssignBuild(engineers, roads[0].Id, Owners.Player) : "";
             if (assigned == null)
             {
                 Sound("move_order");
@@ -546,6 +564,8 @@ public partial class PlayerInput : Node3D
         Units.RemoveWhere(id => _sim.UnitIndex(id) < 0); // destroyed
         if (SelectedBuilding is { } chosen && !_sim.InSight(chosen)) BuildingId = 0; // slipped out of sight
         if (Tool is Tool.AttackMove or Tool.Strike && Units.Count == 0) SetTool(Tool.None);
+        if (RoadId != 0 && _sim.FindRoad(RoadId) == null) RoadId = 0; // laid or called off
+        UpdateChosenRoad();
         var mouse = TestMouse ?? GetViewport().GetMousePosition();
         UpdateStrikeRings(mouse);
         DragBox = _pressed && Tool == Tool.None && IsDrag(mouse) ? BoxTo(mouse) : null;
@@ -598,6 +618,23 @@ public partial class PlayerInput : Node3D
             _strike.AddChild(new MeshInstance3D { Mesh = LogisticsOverlay.Ring(_sim.Map, at, radius), MaterialOverride = _rangeMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         foreach (var u in launchers) Ring(u.Pos, _sim.Data.Units[u.Type].Drones!.Range);
         if (launchers.Count > 0 && _rig.MapPoint(mouse) is { } p) Ring(p, _sim.Data.Units[launchers[0].Type].Drones!.Leash);
+    }
+
+    /// <summary>A band along what is still to be laid of the selected road.</summary>
+    void UpdateChosenRoad()
+    {
+        var shown = (RoadId, RoadId == 0 ? 0 : _sim.RoadQueueVersion);
+        if (shown == _roadShown) return;
+        _roadShown = shown;
+        foreach (var c in _chosenRoad.GetChildren()) c.QueueFree();
+        if (_sim.FindRoad(RoadId) is not { } road) return;
+        var cells = road.Queue.ToHashSet();
+        foreach (var run in RoadGeometry.Runs(_sim.Map.Size, cells.Contains))
+        {
+            var line = RoadGeometry.Smooth(run.ConvertAll(_sim.Map.Center));
+            if (line.Length == 1) line = new[] { line[0] - new Vec2(3.5f, 0), line[0] + new Vec2(3.5f, 0) };
+            _chosenRoad.AddChild(new MeshInstance3D { Mesh = LogisticsOverlay.Ribbon(_sim.Map, line, 3), MaterialOverride = _rangeMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
     }
 
     /// <summary>Shows the reach of the hub being placed, or else of the selected one.</summary>

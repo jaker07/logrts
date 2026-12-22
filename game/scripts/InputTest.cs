@@ -667,7 +667,7 @@ public sealed class InputTest
         await Press(Key.R);
         await Click(OnScreen(map.Center(map.Index(map.StartX, map.StartZ + 2))));
         await Click(OnScreen(map.Center(map.Index(depot.X + 1, depot.Z + depot.H))));
-        Check(Sim.Roads(Owners.Player).Queue.Count > 0, $"the road tool queues a road ({Sim.Roads(Owners.Player).Queue.Count} cells)");
+        Check(Sim.PlannedRoad(Owners.Player).Count > 0, $"the road tool queues a road ({Sim.PlannedRoad(Owners.Player).Count} cells)");
         await Press(Key.Escape);
         await Click(OnScreen(hq.Center));
         Check(_main.Input.BuildingId == hq.Id, "clicking the headquarters selects it");
@@ -1162,7 +1162,33 @@ public sealed class InputTest
         await Frames(5);
         await Click(OnScreen(site.Center), MouseButton.Right);
         Check(Sim.State.Units[Sim.UnitIndex(second)].BuildJob == site.Id, "right-clicking a site sends an engineer to it");
+
+        // A planned road is a job of its own: a right-click sends engineers to it, a click shows it.
+        var ahead = hq.Center + new System.Numerics.Vector2(70, 90);
+        int begin = map.Nearest(map.CellAt(ahead), 10, i => Sim.PlanRoad(i, i) != null && map.RoadCells[i] == 0);
+        int end = map.Nearest(map.CellAt(ahead + new System.Numerics.Vector2(120, 0)), 14, i => Sim.PlanRoad(begin, i) != null && map.RoadCells[i] == 0);
+        _main.Paused = true;
+        Sim.BuildRoad(begin, end, Owners.Player);
+        var road = Sim.Roads(Owners.Player).Single();
+        var far = map.Center(road.Queue[^2]);
+        _main.Rig.LookAtPoint(new Vector2(far.X, far.Y));
+        await Frames(5);
+        await Click(OnScreen(far), MouseButton.Right);
+        Check(Sim.State.Units[Sim.UnitIndex(second)].BuildJob == road.Id, "right-clicking a planned road sends an engineer to that road");
+        _main.Input.Select(0);
+        await Click(OnScreen(far));
+        await Frames(15);
+        string Said(string name) => (_main.Hud.FindChild(name, true, false) as Label)?.Text ?? "";
+        Check(_main.Input.RoadId == road.Id, "clicking a planned road selects it");
+        Check(Said("RoadLength").EndsWith("m left to lay") && Said("RoadCost").Contains("steel") && Said("RoadCrew").StartsWith("1 engineering vehicle on it"),
+            $"and shows its length, cost and engineers ({Said("RoadLength")}; {Said("RoadCost")}; {Said("RoadCrew")})");
+        await Snap("road_selected");
+        await ClickNamed("CancelRoad");
+        await Frames(15);
+        Check(!Sim.Roads(Owners.Player).Any() && _main.Input.RoadId == 0, "its button calls it off");
+        _main.Paused = false;
         if (!Looking) return;
+        Sim.AssignBuild(new[] { second }, site.Id, Owners.Player);
 
         await Until(() => Sim.Builders(site.Id, Owners.Player) == 2);
         await Snap("building");
@@ -1175,9 +1201,9 @@ public sealed class InputTest
         Sim.BuildRoad(from, to, Owners.Player);
         _main.Rig.LookAtPoint(new Vector2((map.Center(from).X + map.Center(to).X) / 2, (map.Center(from).Y + map.Center(to).Y) / 2));
         _main.Rig.Set(330, 0);
-        await Until(() => Sim.Roads(Owners.Player).Queue.Count <= 14);
+        await Until(() => Sim.PlannedRoad(Owners.Player).Count <= 14);
         await Snap("road_building");
-        await Until(() => Sim.Roads(Owners.Player).Queue.Count == 0);
+        await Until(() => Sim.PlannedRoad(Owners.Player).Count == 0);
         await Snap("road_built");
 
         // Badges and bars: low, empty, hurt and badly hurt.

@@ -60,6 +60,8 @@ Rules for modes:
 - A mode is a kind of work, not a kind of object. Add a mode only if the player would stay in it.
 - A deposit is selected like a building: a ring round it, and its kind and what is left in the bar. Vehicles, buildings and supply
   lines go before it. What the enemy digs out of sight doesn't show until someone looks.
+- A planned road is selected the same way: a band along its plan, and in the bar its length left, what it still costs, the engineering
+  vehicles on it and a button to cancel it. Vehicles and buildings go before it, and it goes before supply lines and deposits.
 - Selecting something switches to the mode that handles it. Clearing the selection doesn't switch.
 - Picking a tool switches to its mode. Switching mode keeps the selection.
 - New content goes into an existing part. If it doesn't fit, it needs a group, a tooltip or a window,
