@@ -8,6 +8,8 @@ namespace LogRts.SimTests;
 /// <summary>
 /// Whole battles between two commanders, several seeds side by side (AI_OPPONENT.md, section 14):
 ///   -- duel [--seeds=1-8] [--minutes=90] [--a=normal] [--b=normal] [--openings=x,y] [--log=FOLDER] [--raids] [--check=3]
+/// --check=3 without --seeds or --minutes plays seeds 1 to 80 to minute 20, and the first 8 of them to minute 90: the opening is over
+/// by minute 15 and needs many battles to judge, while rescues and refused orders need long ones.
 /// </summary>
 static class Duel
 {
@@ -34,6 +36,8 @@ static class Duel
         public Side[] Sides = { new(), new() };
         public BattleOutcome Outcome;
         public float Minutes;
+        /// <summary>When to stop, in minutes.</summary>
+        public float Limit;
         public string? Failed;
         public RaidReport[] Raids = Array.Empty<RaidReport>();
         /// <summary>For --log: each side's groups and wants every five minutes, with the tick they were taken at.</summary>
@@ -43,7 +47,8 @@ static class Duel
     public static int Run(string[] args)
     {
         string? Value(string name) => args.FirstOrDefault(a => a.StartsWith($"--{name}="))?[(name.Length + 3)..];
-        var range = (Value("seeds") ?? "1-8").Split('-');
+        bool openingCheck = Value("check") == "3" && Value("seeds") == null && Value("minutes") == null;
+        var range = (Value("seeds") ?? (openingCheck ? "1-80" : "1-8")).Split('-');
         int first = int.Parse(range[0]), last = int.Parse(range[^1]);
         float minutes = float.Parse(Value("minutes") ?? "90", System.Globalization.CultureInfo.InvariantCulture);
         string[] levels = { Value("a") ?? "normal", Value("b") ?? "normal" };
@@ -52,10 +57,10 @@ static class Duel
         if (logs != null) Directory.CreateDirectory(logs);
 
         var clock = Stopwatch.StartNew();
-        var battles = Enumerable.Range(first, last - first + 1).Select(seed => new Battle { Seed = seed }).ToList();
+        var battles = Enumerable.Range(first, last - first + 1).Select(seed => new Battle { Seed = seed, Limit = openingCheck && seed > 8 ? 20 : minutes }).ToList();
         Parallel.ForEach(battles, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, battle =>
         {
-            try { Play(battle, minutes, levels, openings, logs, args.Contains("--raids")); }
+            try { Play(battle, battle.Limit, levels, openings, logs, args.Contains("--raids")); }
             catch (Exception e) { battle.Failed = e.ToString(); }
         });
 
@@ -82,7 +87,13 @@ static class Duel
         if (sides.Count > 0)
         {
             var done = sides.Where(s => s.OpeningAt > 0).ToList();
-            Console.WriteLine($"averages: opening done {(done.Count == 0 ? 0 : done.Average(s => s.OpeningAt)):0.0} min ({done.Count} of {sides.Count}), "
+            Console.WriteLine($"openings done: {(done.Count == 0 ? 0 : done.Average(s => s.OpeningAt)):0.0} min on average ({done.Count} of {sides.Count})");
+            // What a battle adds up to only compares between battles of the same length.
+            sides = battles.Where(b => b.Failed == null && b.Limit == minutes).SelectMany(b => b.Sides).ToList();
+        }
+        if (sides.Count > 0)
+        {
+            Console.WriteLine($"averages of {sides.Count} sides: "
                 + $"buildings {sides.Average(s => s.Buildings):0.0}, vehicles built {sides.Average(s => s.Built):0.0}, lost {sides.Average(s => s.Lost):0.0}, "
                 + $"trucks lost {sides.Average(s => s.TrucksLost):0.0}, rescues {sides.Average(s => s.Rescues):0.0}");
             for (int m = 0; m < Marks.Length; m++)
@@ -319,7 +330,9 @@ static class Duel
         {
             if (have < need) failures.Add($"{what}: {have} of {battles.Count} battles, needs {need}");
         }
-        float rescues = sides.Count == 0 ? 0 : (float)sides.Average(s => s.Rescues);
+        // Over the long battles only: the short ones have had less time to need one.
+        float longest = battles.Max(b => b.Limit);
+        float rescues = (float)battles.Where(b => b.Limit == longest).SelectMany(b => b.Sides).Average(s => s.Rescues);
         switch (milestone)
         {
             case 3:

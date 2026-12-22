@@ -291,7 +291,7 @@ When the player returns to a region:
 - **Length:** ~30–50 operations per campaign, with battles of 30–90 minutes (roughly 20–60
   hours per campaign).
 - **Turn length:** two weeks per turn, so a campaign covers roughly one to two years.
-- **Victory and defeat:** win by holding most of the theater's key regions for several turns (5 of 7 for 6 turns), or by
+- **Victory and defeat:** win by holding most of the theater's key regions for several turns (5 of 7 for 8 turns), or by
   driving the enemy's war support to zero; lose the same way.
 - **War support:** a value for each major nation. It falls with casualties, lost regions and shortages
   at home, and rises with victories. The figures are in `game/data/campaign/rules.json`; how they were
@@ -315,7 +315,7 @@ When the player returns to a region:
 | War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit |
 | Turn length | Two weeks |
 | Victory and defeat | Hold most key regions for several turns, or drive the enemy's war support to zero |
-| Pace of a war | After a capture, three turns before an offensive can start from that region. Key regions are to be held for 8 turns (6 until that is built) |
+| Pace of a war | After a capture, three turns before an offensive can start from that region. Key regions are to be held for 8 turns |
 | Money | Pays crews, a little for every vehicle each turn, and buys extra supplies for a battle (decided 2026-12-22, not built yet) |
 | Battle time limits | 90 minutes for an attack, 45 for a defense, 30 for a raid; adjusted after the user has fought a few full battles |
 | Enemy raids | Can be played or left to the computer (not built yet); buildups stay worked out by the computer |

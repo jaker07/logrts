@@ -107,7 +107,7 @@ resources, industry, intelligence and the front lines on the map. **Shortages** 
 | `dotnet run --project src/LogRts.SimTests` | Simulation tests (`-- --times` also lists the slowest) |
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
 | `dotnet run --project src/LogRts.SimTests -c Release -- duel` | Whole battles between two computer opponents, with figures (`--seeds=1-8 --minutes=90 --a= --b= --openings= --log=FOLDER --raids --check=4`) |
-| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns` | Whole campaigns between two computer players (`--seeds=1-8 --turns=80 --a=hard --b=easy --log=FOLDER`); `--check` holds 32 of them to the limits in PHASE4.md, and `--even` with it leaves out hard against easy |
+| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns` | Whole campaigns between two computer players (`--seeds=1-8 --turns=80 --a=hard --b=easy --log=FOLDER`); `--check` holds 800 of them to the limits in PHASE4.md, in about a minute, and `--even` with it leaves out hard against easy |
 | `dotnet run --project src/LogRts.SimTests -c Release -- campaigns --clash` | Clashes in the real battle that auto-resolve is fitted to (`--seeds=1-16`) |
 | `dotnet run --project src/LogRts.SimTests -c Release -- campaigns --battles` | The battles a campaign leads to, between two computer commanders (`--seeds=1-12 --turn=1 --stop=50`) |
 | `.\run.ps1 --inputtest` | Plays through the controls with real input events |
