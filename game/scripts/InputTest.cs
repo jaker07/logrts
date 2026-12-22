@@ -1424,7 +1424,15 @@ public sealed class InputTest
         await Frames(5);
         Check(!Sim.Roads(Owners.Player).Any(), "and so does the Delete key");
         _main.Paused = false;
-        if (!Looking) return;
+        if (Looking) await EngineersAtWork(second, site);
+        await Repair(second);
+    }
+
+    /// <summary>Only to be looked at: a building and a road going up, then the status badges.</summary>
+    async Task EngineersAtWork(int second, Building site)
+    {
+        var hq = Sim.Hubs[0];
+        var map = Sim.Map;
         Sim.AssignBuild(new[] { second }, site.Id, Owners.Player);
 
         await Until(() => Sim.Builders(site.Id, Owners.Player) == 2);
@@ -1459,6 +1467,70 @@ public sealed class InputTest
         Sim.State.Units[tanks[0]].Health = 0.8f;
         await Frames(3);
         await Snap("badges");
+    }
+
+    /// <summary>A damaged building: right-clicked, an engineering vehicle repairs it with the steel it takes on; a headquarters can't be.</summary>
+    async Task Repair(int engineer)
+    {
+        var map = Sim.Map;
+        var hq = Sim.Hubs[0];
+        int type = Sim.Data.Building("vehicle_plant"), size = map.Size;
+        int spot = map.Nearest(map.Index(map.StartX + 9, map.StartZ - 8), 20, i => Sim.CheckPlacement(type, i % size, i / size, Owners.Player, paid: true) == null);
+        Sim.PlaceBuilding(type, spot % size, spot / size, Owners.Player);
+        var plant = Sim.State.Buildings[^1];
+        _main.Paused = true;
+        (plant.Complete, plant.Progress, plant.Health) = (true, 1, 0.3f);
+        Unit It() => Sim.State.Units[Sim.UnitIndex(engineer)];
+        string Said(string name) => (_main.Hud.FindChild(name, true, false) as Label)?.Text ?? "";
+        bool Shows(Func<string, bool> text) => _main.Hud.FindChildren("*", "Label", true, false).OfType<Label>().Any(l => l.IsVisibleInTree() && text(l.Text));
+
+        _main.Input.Select(0);
+        _main.Input.Units.Add(engineer);
+        _main.Rig.LookAtPoint(new Vector2(plant.Center.X, plant.Center.Y));
+        _main.Rig.Set(220, 0);
+        await Frames(10);
+        await Click(OnScreen(plant.Center), MouseButton.Right);
+        Check(It() is { Repairing: true } && It().BuildJob == plant.Id, $"right-clicking a damaged building sends an engineer to repair it ('{_main.Hud.MessageText}')");
+        // A click on it, so that the bar turns to it.
+        async Task SelectEngineer()
+        {
+            _main.Input.Select(0);
+            _main.Rig.LookAtPoint(new Vector2(It().Pos.X, It().Pos.Y));
+            await Frames(10);
+            await Click(OnScreen(It().Pos));
+            await Frames(20);
+        }
+        await SelectEngineer();
+        Check(_main.Input.Units.SetEquals(new[] { engineer }) && Shows(t => t.EndsWith("/20")), "the engineer's panel shows the steel aboard");
+
+        hq.Health = 0.5f;
+        _main.Rig.LookAtPoint(new Vector2(hq.Center.X, hq.Center.Y));
+        await Frames(10);
+        await Click(OnScreen(hq.Center), MouseButton.Right);
+        Check(_main.Hud.MessageText == "A headquarters can't be repaired" && It().BuildJob == plant.Id, $"the headquarters is refused, and says why ('{_main.Hud.MessageText}')");
+        hq.Health = 1;
+
+        _main.Paused = false;
+        await Until(() => plant.Health > 0.55f);
+        _main.Paused = true;
+        _main.Input.Select(0);
+        _main.Rig.LookAtPoint(new Vector2(plant.Center.X, plant.Center.Y));
+        _main.Rig.Set(170, 0);
+        await Frames(10);
+        await Click(OnScreen(plant.Center));
+        await Frames(20);
+        Check(Said("RepairSteel") == $"{MathF.Ceiling(Sim.RepairCost(plant)):0}" && Shows(t => t == "Being repaired, 1 on it"),
+            $"the building's panel shows the steel still needed and who is on it ({Said("RepairSteel")})");
+        await Snap("repairing");
+        if (Looking)
+        {
+            await SelectEngineer();
+            await Snap("repairing_engineer");
+        }
+        _main.Paused = false;
+        await Until(() => plant.Health >= 1);
+        _main.Paused = true;
+        _main.Input.Select(0);
     }
 
     /// <summary>Attack-move onto the bridge near the base, bring it down, and send an engineer to put it back.</summary>

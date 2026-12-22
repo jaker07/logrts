@@ -65,6 +65,7 @@ public sealed partial class BattleSim
             u.Cooldown = 60 / rack.FireRate;
             u.Drones = MathF.Max(0, u.Drones - 1);
             u.Salvo--;
+            u.LastFight = State.Tick;
             Launch(u.Type, u.Owner, u.Pos, u.StrikeAt);
         }
 

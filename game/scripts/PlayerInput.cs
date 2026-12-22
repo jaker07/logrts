@@ -471,9 +471,20 @@ public partial class PlayerInput : Node3D
         if (AttackAt(at, _sim.Map.CellAt(p))) return;
         var movers = Units.ToList();
         var engineers = movers.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsEngineer(_sim.State.Units[i])).ToList();
-        // Engineers sent onto a construction site, a damaged bridge or a planned road work on it; anyone else just drives there.
+        // Engineers sent onto a construction site, a damaged building or bridge, or a planned road work on it; anyone else just drives there.
         int cell = _sim.Map.CellAt(p);
-        if (engineers.Count > 0)
+        if (engineers.Count > 0 && _sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: Owners.Player, Complete: true, Health: < 1 } hurt)
+        {
+            // Where it can't be done they stay put, and say why.
+            if (ReportOrder(_sim.AssignBuild(engineers, hurt.Id, Owners.Player)))
+            {
+                Sound("move_order");
+                Say("work", engineers);
+            }
+            movers = movers.Except(engineers).ToList();
+            if (movers.Count == 0) return;
+        }
+        else if (engineers.Count > 0)
         {
             var damaged = _sim.BridgeAt(cell) is { Health: < 1 } broken ? broken : null;
             string? assigned = damaged != null ? _sim.AssignBuild(engineers, damaged.Id, Owners.Player)

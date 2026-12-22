@@ -156,6 +156,9 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **The top bar** shows the total of headquarters and Forward Operating Bases, labeled "All bases", with
   each place (and entry points apart) in the tooltip. With a base, or a building in its reach, selected
   it shows that base's stock under its name.
+- **A damaged building** shows, beside its health, a wrench and the steel a repair takes ("None" for the headquarters), with
+  the reason in the tooltip. While engineers are sent to it, the line under its name says how the repair stands. An engineering
+  vehicle shows the steel aboard as "12/20" among its bars.
 - **A hauling truck** shows its good's icon, name and "14/20" in the bar, and the icon above it while selected.
 - **Corner mark:** an object's product or role as a small icon at its top right.
 

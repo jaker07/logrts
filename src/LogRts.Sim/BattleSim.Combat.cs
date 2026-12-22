@@ -184,6 +184,7 @@ public sealed partial class BattleSim
             if (!has || u.Cooldown > 0) continue;
 
             u.Cooldown = s.Cooldown;
+            u.LastFight = State.Tick;
             if (UsesAmmo(u)) u.Ammo = MathF.Max(0, u.Ammo - s.AmmoPerShot);
             Events.Add(new BattleEvent(BattleEventKind.Shot, u.Type, u.Owner, u.Pos, aim));
             Damage(u.Target, cutOff ? s.Damage * network.UncoveredAccuracy : s.Damage, s.Piercing);
@@ -224,6 +225,7 @@ public sealed partial class BattleSim
         if (UnitIndex(targetId) is >= 0 and var i)
         {
             ref var o = ref State.Units[i];
+            o.LastFight = State.Tick;
             o.Health = MathF.Max(floor, o.Health - damage * ArmorFactor(Stats.Units[o.Type].Armor, piercing) / Stats.Units[o.Type].MaxHealth);
             // Only the player's losses are news.
             if (o.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.UnitHit, o.Type, o.Owner, o.Pos));
@@ -231,6 +233,7 @@ public sealed partial class BattleSim
         else if (FindBridge(targetId) is { } bridge) DamageBridge(bridge, damage, piercing);
         else if (FindBuilding(targetId) is { } b)
         {
+            b.LastHit = State.Tick;
             b.Health = MathF.Max(floor, b.Health - damage / Stats.Buildings[b.Type].MaxHealth);
             if (b.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.BuildingHit, b.Type, b.Owner, b.Center));
         }

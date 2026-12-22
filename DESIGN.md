@@ -194,6 +194,13 @@ laid. A free engineering vehicle takes a building site or road that nobody is on
 is finished or called off goes on to the nearest of the others. Where two planned roads cross, the shared stretch is paid for once. Clicking a planned road
 shows how long it still is, what it will cost, who is on it, and a button to call it off.
 
+**Repairs.** Every building but the headquarters can be repaired by engineering vehicles the player sends to it (a right click). A repair from nothing
+to whole takes the building's `repairSteel` (`buildings.json`), never more than half its steel price, or rebuilding would be cheaper; less damage takes
+less in proportion. An engineering vehicle carries 20 steel, takes it on inside the reach of a base that has some, and once empty drives to the nearest
+one and comes back. One takes the building's construction time over a whole repair, and more are faster as in construction (four at most). Nothing is
+repaired within 10 seconds of a hit. The figures are in `rules.json`, `construction`. The computer opponent doesn't repair buildings yet, and vehicles
+aren't repaired yet ([LOGISTICS_PLAN.md](LOGISTICS_PLAN.md)).
+
 **Remote extraction.** Mines and oil wells may be built away from every base. They run on their own
 power, store their output on site, and a convoy route to the nearest base sets itself up, unless
 the player makes one from there to a base of their choice: a fuel tanker carries crude oil, cargo trucks carry everything solid. A road is needed. Once a base covers

@@ -53,6 +53,9 @@ public sealed class BuildingDef
     public string Color { get; set; } = "#B5AEA2";
     public bool Buildable { get; set; } = true;
     public float BuildSeconds { get; set; } = 20;
+    /// <summary>The steel for repairing it from 0 to 100%; zero means it can't be repaired. At most half its steel price,
+    /// which demolishing returns.</summary>
+    public float RepairSteel { get; set; }
     public Dictionary<string, float> Cost { get; set; } = new();
     public string? Recipe { get; set; }
     /// <summary>Goods per second this building can exchange with its base network.</summary>
@@ -241,6 +244,12 @@ public sealed class ConstructionRules
     public float RoadRange { get; set; } = 20;
     /// <summary>Most vehicles that speed up one job.</summary>
     public int MaxBuilders { get; set; } = 4;
+    /// <summary>Repairs: the steel an engineering vehicle carries and how fast it takes it on; how long one of them takes over a
+    /// whole building, as a share of its build time; and how long after a hit it has to wait.</summary>
+    public float CarrySteel { get; set; } = 20;
+    public float SteelPerSecond { get; set; } = 10;
+    public float RepairTime { get; set; } = 1;
+    public float QuietSeconds { get; set; } = 10;
 }
 
 public sealed class RoadRules

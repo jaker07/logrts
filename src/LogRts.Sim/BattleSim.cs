@@ -219,6 +219,7 @@ public sealed partial class BattleSim
         TickSupply();
         TickConstruction();
         TickEngineers();
+        TickRepairs();
         TickBridges();
         TickRoads();
         TickEconomy();
