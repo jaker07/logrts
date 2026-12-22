@@ -606,12 +606,14 @@ public static class MapGenerator
         void EnsureReachable()
         {
             if (Even) { EnsureReachableFromBoth(); return; }
+            var field = new FlowField();
+            bool changed = true; // what can be reached stays the same until a road is laid
             foreach (var (x, z) in _deposits)
             {
                 _m.RebuildCosts();
-                var field = new FlowField();
-                field.Build(_m, RoadStart);
-                if (!field.Reaches(_m.Index(x, z))) LayRoad(_m.Index(x, z + 4), Connected(RoadStart));
+                if (changed) field.Build(_m, RoadStart);
+                changed = !field.Reaches(_m.Index(x, z));
+                if (changed) LayRoad(_m.Index(x, z + 4), Connected(RoadStart));
             }
         }
 

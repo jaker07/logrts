@@ -1061,10 +1061,11 @@ public static partial class Tests
         return sim;
     }
 
+    [Long]
     public static void ScoutsFindTheEnemyBase()
     {
         int found = 0;
-        for (int seed = 1; seed <= 5; seed++)
+        for (int seed = 1; seed <= 5 && found < 4; seed++) // four is enough, whatever the last would do
         {
             var (sim, _) = Planning(seed);
             Several(sim, "recon_vehicle", 2, Before(sim, Owners.Enemy, 70));
@@ -1334,6 +1335,7 @@ public static partial class Tests
         Check(LogText(sim).Contains("lost 4 of its"), "the reason doesn't say what was lost: " + LogText(sim));
     }
 
+    [Long]
     public static void StancesDontFlicker()
     {
         var sim = BaseAgainstBase();

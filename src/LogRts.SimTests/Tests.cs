@@ -24,6 +24,7 @@ public static partial class Tests
     //   for an empty map), and put several related checks in it rather than building it again.
     // - Name it as a sentence about the rule, with the feature's word in it, so it can be picked by name.
     // - Simulate only as long as the rule needs; anything over a second of real time needs a reason.
+    //   -- --times shows what each took. One of several seconds that can't be split gets [Long], so that it starts first.
     // - When a new test covers an old one, delete the old one.
 
     public static void EverythingHasItsInterfaceIcon()
@@ -1265,6 +1266,7 @@ public static partial class Tests
         Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
     }
 
+    [Long]
     public static void TrucksDontSnagOnDiagonalRoads()
     {
         var sim = BattleSim.New(Data, Setup("stress_1000"));

@@ -84,7 +84,7 @@ between two computers, with their reasons. Its figures are in `game/data/campaig
 
 | Command | What it does |
 |---|---|
-| `dotnet run --project src/LogRts.SimTests` | Simulation tests |
+| `dotnet run --project src/LogRts.SimTests` | Simulation tests (`-- --times` also lists the slowest) |
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
 | `dotnet run --project src/LogRts.SimTests -c Release -- duel` | Whole battles between two computer opponents, with figures (`--seeds=1-8 --minutes=90 --a= --b= --openings= --log=FOLDER --raids --check=4`) |
 | `dotnet run --project src/LogRts.SimTests -c Release -- campaigns` | Whole campaigns between two computer players (`--seeds=1-8 --turns=80 --a=hard --b=easy --log=FOLDER`); `--check` holds 32 of them to the limits in PHASE4.md |
