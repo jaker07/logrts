@@ -77,7 +77,7 @@ public sealed class RaidHandler : IOperationHandler
     public bool KnowsConvoys(out string what)
     {
         int remote = Targets().Count(t => t.Building != 0);
-        what = _state.Trucks.Count > 0 ? $"enemy trucks were seen in {_state.Trucks.Count} place(s)" : $"{remote} of their depots or remote mines are known";
+        what = _state.Trucks.Count > 0 ? $"enemy trucks were seen in {_state.Trucks.Count} place(s)" : $"{remote} of their forward operating bases or remote mines are known";
         return _state.Trucks.Count > 0 || remote > 0;
     }
 

@@ -42,7 +42,7 @@ public partial class Hud
     {
         if (_goalText == null || _goalTime == null || _sim.State.Setup.Goal is not { } goal) return;
         bool attacking = goal.Attacker == Owners.Player;
-        _goalText.Text = goal.Raid > 0 ? $"Destroy {_sim.RaidLeft} more enemy depot{(_sim.RaidLeft == 1 ? "" : "s")}"
+        _goalText.Text = goal.Raid > 0 ? $"Destroy {_sim.RaidLeft} more enemy forward operating base{(_sim.RaidLeft == 1 ? "" : "s")}"
             : attacking ? "Destroy the enemy headquarters" : "Hold your headquarters, or destroy theirs";
         if (_sim.SecondsLeft is not { } left) return;
         int seconds = (int)MathF.Ceiling(left);

@@ -109,7 +109,7 @@ public partial class CampaignScreen
         Side("They have", Palette.Enemy.Lightened(0.35f), Ui.Text(V.Seen(there).Turn < 0 || seen <= 0 ? "Nobody has seen how much" : raid ? "Part of the garrison, about " + $"{seen * Data.Rules.Operations.Raid.Met:0} strength"
             : $"About {seen:0} strength, against your {mine.Select((n, u) => n * V.StrengthOf(u)).Sum():0}", 16));
 
-        string goal = raid ? $"Destroy {rules.DepotsToDestroy} of their {rules.Depots} depots within {rules.Raid:0} minutes, or their headquarters."
+        string goal = raid ? $"Destroy {rules.DepotsToDestroy} of their {rules.Depots} forward operating bases within {rules.Raid:0} minutes, or their headquarters."
             : ours ? $"Destroy the enemy headquarters within {rules.Attack:0} minutes." : $"Hold your headquarters for {rules.Defense:0} minutes, or destroy theirs.";
         Side("To win", Ui.Dim, Ui.Text(goal, 16));
         Side("If you win", Ui.Dim, Ui.Text(raid ? "Their industry and roads there are damaged." : ours ? $"{NameOf(op.Target)} is yours." : $"You keep {NameOf(op.Target)}.", 16));

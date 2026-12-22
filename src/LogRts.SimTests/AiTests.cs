@@ -1544,7 +1544,7 @@ public static partial class Tests
         var op = AssaultOn(sim, depot, 4);
         Check(op.DepotSite is { } site && Vector2.Distance(site, depot.Center) < Data.AiRules.Assaults.DepotShort * 1.5f, $"no forward depot for a target this far: {OpText(sim, op)}");
         Run(sim, 5);
-        Check(LogText(sim).Contains($"a forward depot for assault {op.Id}"), "didn't ask for the depot");
+        Check(LogText(sim).Contains($"a forward operating base for assault {op.Id}"), "didn't ask for the depot");
         Building? Forward() => sim.State.Buildings.Find(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "depot" && b.Complete && Vector2.Distance(b.Center, op.DepotSite!.Value) < 150);
         Until(sim, Data.AiRules.Assaults.DepotSeconds, () => op.Phase != OperationPhase.Gather || Forward() != null, $"no depot: {OpText(sim, op)}");
         Check(op.Phase == OperationPhase.Gather, $"left before the depot stood: {OpText(sim, op)}");

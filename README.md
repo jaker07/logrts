@@ -27,7 +27,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | R, C | Build a road, create a convoy route |
 | Delete | Demolish the selected building, after a question that shows what you get back |
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
-| L | Supply view: depot ranges, convoy routes and shortages |
+| L | Supply view: base ranges, convoy routes and shortages |
 | J | Jump to the latest attack alert |
 | N | Network view: control network coverage |
 | G | Drone strike with the selected launch vehicles |
@@ -47,7 +47,7 @@ the settings are kept between runs. The music is turned down by 9 dB while a voi
 
 **Base against base** (in the menu) gives the enemy a headquarters, forces, goods and supplies like yours on an
 even map. Destroy theirs without losing yours. So far the enemy builds its base, hauls its goods and expands, scouts, keeps its vehicles in groups,
-defends itself, raids your depots, mines and convoy roads, and attacks with supplied assaults, sometimes after a
+defends itself, raids your forward operating bases, mines and convoy roads, and attacks with supplied assaults, sometimes after a
 feint from another direction. Choosing it in the menu asks how strong the enemy should be: **Easy**, **Normal** or
 **Hard** (which starts with 25% more goods and gets 25% more from home). The result screen says which level it was and
 lists what the enemy did, minute by minute, under **What the enemy was doing**; **Play again** keeps the level.

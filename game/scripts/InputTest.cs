@@ -460,7 +460,7 @@ public sealed class InputTest
         var enemy = Sim.State.Commanders.Single(c => c.Owner == Owners.Enemy);
         Check(!_main.Hud.LevelsOpen && Sim.State.Setup.Id == "base_vs_base" && enemy.Difficulty == "hard", $"choosing Hard starts base against base at Hard ({Sim.State.Setup.Id}, {enemy.Difficulty})");
         // The result tells what the enemy did, and at what level.
-        Sim.Commanders[0].Log.Moment("Attacked your depot; withdrew with 3 of 9 vehicles");
+        Sim.Commanders[0].Log.Moment("Attacked your forward operating base; withdrew with 3 of 9 vehicles");
         _main.ResultFolder = "user://test_results";
         Sim.Withdraw();
         await Frames(5);

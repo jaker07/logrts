@@ -158,11 +158,11 @@ public sealed class AssaultHandler : IOperationHandler
         if (Staging.Length(way) > Rules.ForwardMeters)
         {
             op.DepotSite = _staging.ForwardSite(way, target.At, _strength.Of(force));
-            if (op.DepotSite == null) op.Waiting = "no place for a forward depot";
+            if (op.DepotSite == null) op.Waiting = "no place for a forward operating base";
         }
         if (!target.Looked) _scouts.Request(target.At, "to look before an assault");
         _runner.Start(op);
-        if (op.DepotSite is { } site) _log.Write($"Assault {op.Id} needs a forward depot first: the way is {Staging.Length(way):0} m", site);
+        if (op.DepotSite is { } site) _log.Write($"Assault {op.Id} needs a forward operating base first: the way is {Staging.Length(way):0} m", site);
         Order(op, () => _orders.Move(Ids(Gathering(op)), op.Staging));
     }
 
@@ -304,9 +304,9 @@ public sealed class AssaultHandler : IOperationHandler
             return;
         }
         float limit = op.DepotSite != null ? Rules.DepotSeconds : Rules.ReadySeconds;
-        if (seconds > limit && op.Waiting != FeintWaiting || op.Waiting is "no place for a forward depot" or "the forward depot couldn't be begun")
+        if (seconds > limit && op.Waiting != FeintWaiting || op.Waiting is "no place for a forward operating base" or "the forward operating base couldn't be begun")
         {
-            if (op.Waiting == "the forward depot couldn't be begun" && op.DepotSite is { } failed) _staging.Failed(failed);
+            if (op.Waiting == "the forward operating base couldn't be begun" && op.DepotSite is { } failed) _staging.Failed(failed);
             Note(op, AssaultOutcome.NotReady);
             _runner.Advance(op, OperationPhase.Done, $"never got ready: {op.Waiting}");
             return;
@@ -403,15 +403,15 @@ public sealed class AssaultHandler : IOperationHandler
         if (!begun)
         {
             if (op.WaitSince == 0) op.WaitSince = _view.Tick;
-            if (_view.SecondsSince(op.WaitSince) > Rules.DepotBeginSeconds) { op.Waiting = "the forward depot couldn't be begun"; return null; }
+            if (_view.SecondsSince(op.WaitSince) > Rules.DepotBeginSeconds) { op.Waiting = "the forward operating base couldn't be begun"; return null; }
             if (!_state.Wants.Exists(w => w.Kind == WantKind.Depot && w.Near == site))
-                _quartermaster.Ask(new Want { Kind = WantKind.Depot, Type = type, Near = site, Reason = $"a forward depot for assault {op.Id}" }, first: true);
-            op.Waiting = "the forward depot to be begun";
+                _quartermaster.Ask(new Want { Kind = WantKind.Depot, Type = type, Near = site, Reason = $"a forward operating base for assault {op.Id}" }, first: true);
+            op.Waiting = "the forward operating base to be begun";
         }
         else
         {
             op.WaitSince = 0;
-            op.Waiting = "the forward depot to be built";
+            op.Waiting = "the forward operating base to be built";
         }
         Regather(op, going);
         return null;
@@ -440,8 +440,8 @@ public sealed class AssaultHandler : IOperationHandler
             return;
         }
         op.Staging = GuardPoint(depot);
-        op.Waiting = "on its way to guard the forward depot";
-        _log.Write($"Assault {op.Id} is filled up; it guards the forward depot while that is stocked", op.Staging);
+        op.Waiting = "on its way to guard the forward operating base";
+        _log.Write($"Assault {op.Id} is filled up; it guards the forward operating base while that is stocked", op.Staging);
         Order(op, () => _orders.Move(Ids(going), op.Staging));
     }
 
@@ -453,7 +453,7 @@ public sealed class AssaultHandler : IOperationHandler
     void MoveUp(Operation op, Building depot, List<Unit> going)
     {
         var home = _view.BaseNear(_view.Home);
-        string? wait = home != null && !_view.RoadConnected(home, depot) ? "a road to the forward depot"
+        string? wait = home != null && !_view.RoadConnected(home, depot) ? "a road to the forward operating base"
             : _staging.Stocked(depot, op.Companies.SelectMany(_squads.Members));
         if (wait != null)
         {
@@ -465,7 +465,7 @@ public sealed class AssaultHandler : IOperationHandler
         op.Base = depot.Id;
         op.Staging = Gathering(depot, op.Target);
         Route(op, op.Staging);
-        _log.Write($"Assault {op.Id}: the forward depot is stocked; it moves up and gathers there", depot.Center);
+        _log.Write($"Assault {op.Id}: the forward operating base is stocked; it moves up and gathers there", depot.Center);
         Order(op, () => _orders.Move(Ids(going), op.Staging));
     }
 

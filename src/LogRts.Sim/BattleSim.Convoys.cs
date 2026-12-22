@@ -11,7 +11,7 @@ public sealed partial class BattleSim
     {
         if (from == to) return "Pick two different places";
         if (FindBuilding(from) is not { } a || FindBuilding(to) is not { } b || a.Owner != owner || b.Owner != owner) return "No such building";
-        if (Def(a).Hub == null || Def(b).Hub == null) return "Convoys run between headquarters, depots and entry points";
+        if (Def(a).Hub == null || Def(b).Hub == null) return "Convoys run between headquarters, forward operating bases and entry points";
         if (Def(b).Id == "entry_point") return "Goods can't be sent back out of the region yet";
         if (good < 0 || good >= Data.Goods.Count) return "No such good";
         if (a.EntryPoint != null && a.Stock[good] < 1 && !Arrivals(a).Any(s => s.Good == good))

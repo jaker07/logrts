@@ -248,7 +248,7 @@ defender used, real leftover goods, what was really built, destroyed or captured
 
 - **A played battle** is on the region's own map, always the same for that region. Both sides start from a headquarters with the
   forces the campaign put there; the enemy is the AI commander at the campaign's level.
-- **Goals:** an attack must destroy the enemy headquarters within 90 minutes; a defense holds for 45; a raid destroys 3 of 4 depots
+- **Goals:** an attack must destroy the enemy headquarters within 90 minutes; a defense holds for 45; a raid destroys 3 of 4 forward operating bases
   within 30. When time runs out the defender wins. Either side's headquarters falling ends any of them.
 - **What comes back:** see section 9. Engineers, trucks and the command post are lent to the
   battle and not counted, and vehicles built in it only replace losses.
@@ -278,7 +278,7 @@ The terrain is the same each time now. Saving what was built is not done yet (Ph
 When the player returns to a region:
 
 - **Terrain** is regenerated from the region's fixed seed, so the geography is always the same.
-- **Player-built structures** (buildings, roads, depots, fortifications) are **saved exactly**
+- **Player-built structures** (buildings, roads, forward operating bases, fortifications) are **saved exactly**
   and restored, minus anything destroyed or captured since.
 - **Everything else** (neutral buildings, the enemy's facilities, scattered props) is
   regenerated from the region's current infrastructure and industry levels.

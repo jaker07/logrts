@@ -322,9 +322,9 @@ public sealed partial class BattleSim
         {
             foreach (var hub in _hubs)
                 if (hub.Owner == owner && Vector2.Distance(hub.Center, center) < Stats.Buildings[hub.Type].HubRadius + Stats.Buildings[type].HubRadius)
-                    return "Too close to another base or depot";
+                    return "Too close to another base or forward operating base";
         }
-        else if (!IsExtractor(type) && HubCovering(center, owner) == null) return "Must be near a headquarters or depot";
+        else if (!IsExtractor(type) && HubCovering(center, owner) == null) return "Must be near a headquarters or forward operating base";
         string? lack = null;
         if (FullSide(owner) && !paid) Payer(type, center, owner, out lack);
         return lack;

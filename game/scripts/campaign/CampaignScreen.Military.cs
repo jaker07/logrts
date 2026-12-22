@@ -306,7 +306,7 @@ public partial class CampaignScreen
         foreach (var (kind, tip) in new[]
         {
             (OperationKind.Offensive, "A battle for the region: destroy the enemy headquarters and it is yours"),
-            (OperationKind.Raid, "A short battle: destroy some depots and get out. Fewer defenders, but no ground is taken"),
+            (OperationKind.Raid, "A short battle: destroy some forward operating bases and get out. Fewer defenders, but no ground is taken"),
             (OperationKind.Buildup, "Stay here and hurry this region's works"),
         })
         {

@@ -100,7 +100,7 @@ public partial class CommanderView : Node3D
         WantKind.Building => $"{_sim.Data.Buildings[want.Type].Name} ×{want.Count}",
         WantKind.Unit => $"{_sim.Data.Units[want.Type].Name} ×{want.Count}",
         WantKind.Route => $"Route for {_sim.Data.Goods[want.Type].Name.ToLowerInvariant()}",
-        _ => "Depot",
+        _ => "Forward operating base",
     };
 
     void WritePanel(Commander commander)

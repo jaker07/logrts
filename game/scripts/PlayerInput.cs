@@ -326,7 +326,7 @@ public partial class PlayerInput : Node3D
 
     void ClickRoute(Building? b)
     {
-        if (b == null || _sim.Def(b).Hub == null) { Report("Click a headquarters, depot or entry point"); return; }
+        if (b == null || _sim.Def(b).Hub == null) { Report("Click a headquarters, forward operating base or entry point"); return; }
         if (Tool == Tool.RouteFrom) { _routeFrom = b.Id; Tool = Tool.RouteTo; return; }
         if (_sim.FindBuilding(_routeFrom) is not { } from) { SetTool(Tool.None); return; }
         if (b == from) { Report("Pick a different destination"); return; }

@@ -48,7 +48,7 @@ public sealed partial class BattleSim
             u.Engaged = false;
             any = true;
         }
-        return any ? null : launcher ? "No drones loaded: resupply at a depot that has some" : "Select a drone launch vehicle";
+        return any ? null : launcher ? "No drones loaded: resupply at a forward operating base that has some" : "Select a drone launch vehicle";
     }
 
     void TickDrones()

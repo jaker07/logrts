@@ -90,7 +90,7 @@ These applied from the first prototype and still do:
 
 ## 4. Game modes
 
-1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: raids on convoys and depots (scripted at first, now by the computer opponent in base-against-base battles), enemy outposts to clear, and neutral targets. In the campaign a buildup has no battle of its own so far.
+1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: raids on convoys and forward operating bases (scripted at first, now by the computer opponent in base-against-base battles), enemy outposts to clear, and neutral targets. In the campaign a buildup has no battle of its own so far.
 2. **Campaign (the main mode; playable).** The turn-based strategic war with real-time operations; see [CAMPAIGN.md](CAMPAIGN.md).
 3. **Custom battle.** Any operation type played on its own from a chosen battle setup (region type, forces, supplies, tech level). Not built. The campaign's battle setup it was waiting for now exists.
 
@@ -131,16 +131,16 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 
 - **Inside a base:** Abstract flow. Buildings connected to a base network exchange goods automatically, limited by throughput and storage.
 - **Between bases and to the front:** Visible convoys (trucks first; trains or other transport later) travel along player-built roads. Convoys can be raided, escorted, and rerouted.
-- **Forward depots** store goods near the front and act as resupply points.
+- **Forward operating bases** store goods near the front and act as resupply points.
 
 ### 8.2 Field supply: ammo, fuel, and charge
 
 - Combat units carry limited **ammunition** and **fuel**, or **charge** for battery-electric vehicles (section 8.5).
 - Out of ammo: the unit cannot fire (or fires at reduced effect; to be tuned).
 - Out of fuel or charge: the unit crawls, so a mistake is recoverable (the share of normal speed is in `rules.json`).
-- Vehicles within a headquarters' or depot's base radius refuel from its stock; docked trucks refuel
+- Vehicles within a headquarters' or forward operating base's base radius refuel from its stock; docked trucks refuel
   where they are docked. An enemy without a commander (sandbox, skirmish) uses no fuel.
-- Units resupply at depots or from supply trucks, or recharge at charging stations or from battery carrier trucks.
+- Units resupply at forward operating bases or from supply trucks, or recharge at charging stations or from battery carrier trucks.
 - Cutting enemy supply lines, and protecting your own, is a core part of play.
 
 ### 8.3 Production chains: medium depth (3–4 steps, ~8–12 goods)
@@ -170,7 +170,7 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 
 **Base networks as built in Phase 1:**
 
-- Each headquarters or depot is the hub of one base network, with one shared stock. Buildings inside its radius join it automatically.
+- Each headquarters or forward operating base is the hub of one base network, with one shared stock. Buildings inside its radius join it automatically.
 - Hubs can't overlap, so two bases never merge; goods only move between them by convoy, over connected roads.
 - A hub has a storage limit per good, raised by warehouses. Hubs and buildings each have a throughput limit.
 - **Minimums:** the player can set, per good and per place, how much to keep (default 0, set from the top bar's list of places). Processors and factories take nothing from a hub at or below its minimum, and a recipe won't start if it would take its own building below it, so production waits until there is more. Building, vehicle orders and generator fuel ignore minimums; convoys and vehicles resupplying aren't held back either.
@@ -206,7 +206,7 @@ the site, its goods move as for any building.
 ### 8.5 Energy: from diesel to electric
 
 **Starting point: everything runs on diesel.** Vehicles burn Fuel, and base power comes from
-diesel generators that also burn Fuel. Fuel demand comes from both, so tankers, depots, and
+diesel generators that also burn Fuel. Fuel demand comes from both, so tankers, forward operating bases, and
 the roads between them are critical, vulnerable lines. A base keeps two minutes of its generators' fuel
 for them alone: vehicles, tankers and trucks take only what is above that, so a fuel shortage never
 switches off the power that the refineries need to end it.
@@ -230,7 +230,7 @@ the player brings.
 
 **Charge logistics:**
 
-- **Charge** is drawn from the power grid at **charging stations** in bases and depots.
+- **Charge** is drawn from the power grid at **charging stations** in bases and forward operating bases.
 - **Battery carrier trucks** take charge to the front the way tankers take fuel. Later tech
   adds **battery swapping** for fast recharges.
 - Electric forces don't escape logistics: they move it from fuel lines to the power grid.
@@ -323,7 +323,7 @@ The scripts for steps 1–3 and 5 are in [tools/assets](tools/assets/README.md).
 **Sounds:** voices, music, and recorded engines, explosions, guns and ambience are in the game ([SOURCES.md](game/assets/audio/SOURCES.md)).
 What is still synthesized is listed in `game/assets/audio/synthesized.json`; the interface sounds among them are meant to stay.
 
-**Models:** the headquarters, refinery, forward depot and every vehicle in the game have generated
+**Models:** the headquarters, refinery, forward operating base and every vehicle in the game have generated
 models. The go/no-go of Phase 2 was never written down, but the pipeline has been used for every vehicle since. Further generation is
 deferred until the user asks, because units and buildings may still be added or removed; other
 buildings, and anything new, are drawn with gray-box models. Start from the notes in
@@ -337,7 +337,7 @@ buildings, and anything new, are drawn with gray-box models. Start from the note
 | 0. Design | Decisions, economy spec, art style guide, campaign design | This document, the style guide, and the campaign design exist | Done |
 | 1. Gray-box battle prototype | Camera, generated terrain from a seed, roads, building placement, economy simulation, in-base flow and convoys, pause and speed controls. Battle starts from a battle setup file and can be saved and loaded. | A 1,000-unit placeholder stress test runs smoothly on the target PC | Done |
 | 2. Asset pipeline test | 3 vehicles, 2 buildings, ~20 sounds taken fully into the game | Go/no-go decision on AI art quality | Done |
-| 3. Sandbox slice (buildup operation) | Full production chain (including strike drones), diesel generators burning fuel for base power, forward depots, ammo and fuel use, the control network, launched strike drones, raids and outposts, strategic supply at entry points, battle result written at the end | A satisfying sandbox session can be played start to finish | Built |
+| 3. Sandbox slice (buildup operation) | Full production chain (including strike drones), diesel generators burning fuel for base power, forward operating bases, ammo and fuel use, the control network, launched strike drones, raids and outposts, strategic supply at entry points, battle result written at the end | A satisfying sandbox session can be played start to finish | Built |
 | 3b. AI opponent | An AI commander that builds a base, uses its resources, scouts, raids and attacks under the player's rules, in a base-against-base battle. Design: [AI_OPPONENT.md](AI_OPPONENT.md); tasks: [AI_TASKS.md](AI_TASKS.md) | A 60–90 minute battle against it is a good fight on Easy, Normal and Hard | Built; three duel checks open, blocking nothing |
 | 4. Strategic layer prototype | 2D region map, turns, macro economy, tech tree skeleton, trade, auto-resolve, strategic AI. Mostly code and UI, so it can overlap phases 2–3. | A full campaign can be played with every battle auto-resolved, and headless simulations show a sensible economy | Built |
 | 5. Campaign integration | **Built early:** playing attacks, defenses and raids from the campaign, with goals, time limits and retreat. **Left:** technology, supply and what stands in the region carried into battles; battle damage, goods and buildings carried back; an enemy commander that knows the goal; battle-map persistence; custom battles; electronic warfare; the first energy tech (hybrid and electric variants, charging, tactical solar). Details: [PHASE4.md](PHASE4.md), F4 | A short campaign can be played with real-time operations that affect the map | First part built early, the rest not begun |

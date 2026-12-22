@@ -28,7 +28,7 @@ public partial class Hud
         {
             BattleOutcome.Victory when ranOut => "Victory: you held",
             BattleOutcome.Defeat when ranOut => "Defeat: time ran out",
-            BattleOutcome.Victory when _sim.State.Setup.Goal is { Raid: > 0 } && _sim.RaidLeft == 0 => "Victory: the depots are destroyed",
+            BattleOutcome.Victory when _sim.State.Setup.Goal is { Raid: > 0 } && _sim.RaidLeft == 0 => "Victory: the forward operating bases are destroyed",
             BattleOutcome.Withdrawn when _main.War != null => "You retreated",
             BattleOutcome.Victory => _sim.State.EnemyHeadquarters ? "Victory: the enemy headquarters fell" : "Victory: every outpost cleared",
             BattleOutcome.Defeat => _sim.State.EnemyHeadquarters ? "Defeat: your headquarters fell" : "Defeat: the headquarters is lost",

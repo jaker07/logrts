@@ -16,7 +16,7 @@ icons) are starting points to refine once they're seen in-game.
    but simplified surfaces, chunky silhouettes, and exaggerated proportions. Think
    "premium toy model under good lighting," not photoreal and not cartoon. This is for units
    and buildings. **The landscape aims to look real** (section 10).
-3. **Logistics you can see.** Goods, convoys, depots, and supply state are visible in the
+3. **Logistics you can see.** Goods, convoys, forward operating bases, and supply state are visible in the
    world, not just in menus. A player should be able to read the economy by looking at
    the map.
 4. **One shared finish.** Every unit and building goes through the same shader, palette,
@@ -173,7 +173,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 - **Read from above.** Roofs carry identity: rooftop machinery, tanks, chimneys, solar,
   helipads, and color-coded loading bays.
 - **Function is visible.** A refinery looks like it processes oil (tanks, pipes, flare
-  stack); a steel mill has a furnace glow and smoke; a depot shows stacked goods.
+  stack); a steel mill has a furnace glow and smoke; a forward operating base shows stacked goods.
 - **Input/output points** are marked with painted bays in the good's color so the player
   can see where trucks load and unload.
 - **Construction states:** Scaffold/frame → partially built → complete, driven by a shader
@@ -185,7 +185,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
 
 - **Trucks and convoys** visibly carry cargo: crates, containers, or tanks colored by the
   good they carry. Empty trucks look empty.
-- **Depots** show stockpile levels physically (stacks grow and shrink).
+- **Forward operating bases** show stockpile levels physically (stacks grow and shrink).
 - **Roads** are clean and clearly distinct from terrain.
 - **Unit status:** Nothing shows over a healthy, supplied vehicle. A bordered health bar
   (green, then yellow at half, red at a quarter) appears above it for one second after it is
@@ -195,7 +195,7 @@ Examples: `veh_mbt_heavy_lod0.glb`, `bld_steel_mill_lod1.glb`, `drn_recon_quad_l
   only, and buildings follow the same health rule.
 - **Electric vehicles** (later): show a charge bar in the power color (electric yellow) instead of a fuel bar.
 - **Logistics overlay** (toggle): dims the world and shows supply flows as animated
-  lines, depot ranges, convoy routes, and shortages as pulsing icons.
+  lines, base ranges, convoy routes, and shortages as pulsing icons.
 
 ## 9. Near-future systems readability
 
@@ -350,10 +350,10 @@ send. Change them together with this section.
 
 **Refinery:** the chunky prompt worked; it reads as a refinery at default zoom.
 
-**Forward depot:** kept in the game, but redo it when model generation resumes. Its
+**Forward operating base:** kept in the game, but redo it when model generation resumes. Its
 description was:
 
-> forward supply depot with a low open-fronted storage shed, a row of large cargo
+> forward operating base with a low open-fronted storage shed, a row of large cargo
 > containers, a few big stacked crates, an open loading yard and a short solid radio mast
 
 What was wrong with the result:

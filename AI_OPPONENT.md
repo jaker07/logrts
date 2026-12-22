@@ -14,7 +14,7 @@ Figures are starting values to tune, unless a section calls them a rule.
 
 | Question | Decision |
 |---|---|
-| Economy | Real but simplified: it builds real bases, mines, depots and convoys and pays real costs. It follows prepared build orders and gets a small, logged rescue when it stalls |
+| Economy | Real but simplified: it builds real bases, mines, forward operating bases and convoys and pays real costs. It follows prepared build orders and gets a small, logged rescue when it stalls |
 | Knowledge | Only what its own side has seen, plus a vague hint after a long time without finding anything |
 | Battle | Even start, base against base; in campaign battles, forces and goods come from the campaign. Destroying the enemy headquarters wins; losing yours loses |
 | Field rules | Fuel, ammunition, the control network and engineers bind it as they bind the player |
@@ -48,7 +48,7 @@ Figures are starting values to tune, unless a section calls them a rule.
 | Time | Behavior on Normal |
 |---|---|
 | 0–8 min | Builds its base from an opening, sends scouts, keeps its army at home |
-| 8–20 min | Raids convoys and remote mines with small groups; claims contested deposits with depots |
+| 8–20 min | Raids convoys and remote mines with small groups; claims contested deposits with forward operating bases |
 | 20–25 min | First assault, with its supply along; sometimes a feint |
 | 25–60 min | Larger assaults, changing approach when one fails; rebuilds what it loses |
 | 60–90 min | Commits most of its force to a decisive push |
@@ -222,7 +222,7 @@ From `units.json`, `buildings.json` and `recipes.json`. When those change, check
   robot's 400, a recon vehicle's 480, a launcher's rack 1,200. Killing a headquarters takes over eight
   full tank loads even if nobody defends it.
 - A supply truck carries 60 ammunition: 3,600 damage from tanks.
-- A depot has 800 health and most other buildings 500.
+- A forward operating base has 800 health and most other buildings 500.
 - A tank's range is 3 km. The headquarters are about 1 to 2 km apart in a straight line, and farther by
   road, so tanks arrive but often can't return without fuel.
 - A tank sees 190 m and shoots 220 m; a recon vehicle sees 400 m. Every attacking group needs a scout.
@@ -237,7 +237,7 @@ From `units.json`, `buildings.json` and `recipes.json`. When those change, check
 |---|---|
 | `standard` | Oil and iron, generator, refinery, steel mill, vehicle plant; then copper, rare earths, electronics; then ammunition |
 | `fast_armor` | Vehicle plant early, spends the starting electronics on tanks, electronics later |
-| `expander` | Depots and remote mines first, with fewer vehicles |
+| `expander` | Forward operating bases and remote mines first, with fewer vehicles |
 
 **Quartermaster.** It keeps a list of wants, most important first: the rest of the opening, then what the
 stance asks for. Every two seconds:
@@ -251,7 +251,7 @@ stance asks for. Every two seconds:
 5. Before anything that uses power, add a generator if use would pass 90% of supply.
 6. Keep a reserve: fuel 100 and steel 40, from the fifth minute on. Generators and the mill come first.
 
-**Upkeep of the chain:** wants for trucks, engineers (two, then three after the first depot), tankers
+**Upkeep of the chain:** wants for trucks, engineers (two, then three after the first forward operating base), tankers
 and supply trucks come from the same list, so they compete fairly with tanks.
 
 **Base planner.** It tries legal spots and scores them by rules, not by a drawn plan:
@@ -260,9 +260,9 @@ and supply trucks come from the same list, so they compete fairly with tanks.
 - mines where the most cells are on the deposit
 - one free cell around every building, and no building on the straight line between the headquarters'
   gate and the nearest road
-- depots beside contested deposits or along the approach to the enemy, on ground that isn't seen
+- forward operating bases beside contested deposits or along the approach to the enemy, on ground that isn't seen
 
-**Roads and convoys.** Connect every depot and remote mine with the shortest road it can afford. Such a
+**Roads and convoys.** Connect every forward operating base and remote mine with the shortest road it can afford. Such a
 road, and the repair of a bridge on a route, may use what the first want is saving for: a mine without its
 road wastes all it cost. Only the reserve is kept. Create one route for each good an entry point offers,
 one good at a time, most needed first. Add escorts to routes that have been raided. While a group waits for
@@ -292,7 +292,7 @@ the limit.
 - It remembers vehicles and buildings as last seen, as the player does. A remembered vehicle counts for
   less as time passes: full strength for 30 seconds, down to nothing at five minutes.
 - Two recon vehicles scout from the start: first its own deposits and the middle, then the enemy's likely
-  depot sites, then around the enemy base. They turn back when they see armed enemies.
+  forward operating base sites, then around the enemy base. They turn back when they see armed enemies.
 - Before an operation, a scout looks at the target. Without a look in the last three minutes it adds 30%
   to its estimate of the defense.
 - **Hint:** if it has found no enemy building by minute 10, or has lost sight of everything for six
@@ -342,20 +342,20 @@ Each one moves through gather, approach, strike, and withdraw or done. Rules for
 | Kind | Goal | Starts when |
 |---|---|---|
 | **Scout** | Look somewhere | All the time |
-| **Raid** | A convoy road, remote mine or depot seen or guessed | From minute 8, a raider group is ready, and 3–5 minutes since the last |
+| **Raid** | A convoy road, remote mine or forward operating base seen or guessed | From minute 8, a raider group is ready, and 3–5 minutes since the last |
 | **Defend** | Enemies near a base, mine or route | At once, with the nearest groups that are strong enough together |
-| **Assault** | A depot first, the headquarters when strong enough | Stance is Assault and the supply check passes |
+| **Assault** | A forward operating base first, the headquarters when strong enough | Stance is Assault and the supply check passes |
 | **Feint** | Be seen somewhere else | One assault in three, 60–90 seconds before it |
 
 ### Raids
 
-- **Targets**, by worth: trucks seen on a road in the last minutes (100), a depot (90), a remote mine (80),
+- **Targets**, by worth: trucks seen on a road in the last minutes (100), a forward operating base (90), a remote mine (80),
   and, as a guess, a point every 100 m along the enemy's supply road from its entry points to its
   headquarters (80). Minus 0.02 for each meter away, and 0.25 for each meter closer than 400 m to the
   enemy headquarters, whose guard is always near.
 - **Range.** Only the vehicles with the fuel to get there go, 1.4 times the straight distance. A group
   without its tanker and supply truck on its supply line must have the fuel to come back as well.
-- **The quiet way.** It gathers at its own waiting place and goes round the enemy headquarters, its depots
+- **The quiet way.** It gathers at its own waiting place and goes round the enemy headquarters, its forward operating bases
   and the guns seen lately, keeping 350 m clear where it can.
 - At an empty road it attacks trucks that come within 250 m. One that finds no trucks forgets that place.
 
@@ -368,7 +368,7 @@ All must hold before the group leaves staging:
   supply line has a convoy design
 - the base it draws on holds at least 150 fuel and 60 ammunition after filling everyone
 - if the way to the goal from its nearest base is over 1,800 m (`forwardMeters`; 1,200 until 2026-12-22), a forward
-  depot is built on the way first
+  forward operating base is built on the way first
 
 ### Danger map
 
@@ -395,11 +395,11 @@ that Defend can come at any time.
 | Stance | Chosen when | What it changes |
 |---|---|---|
 | **Open** | Until the opening is done or minute 12 | Follows the opening |
-| **Expand** | Income of a needed good is low, and the army isn't clearly weaker | Depots, mines and escorts first |
+| **Expand** | Income of a needed good is low, and the army isn't clearly weaker | Forward operating bases, mines and escorts first |
 | **Harass** | Enemy convoys or remote mines are known and raiders are ready | More raiders |
 | **BuildUp** | Economy is steady and the army is below what the next assault needs | Tanks, tankers and ammunition first |
 | **Assault** | Estimated strength is at least 1.7 times the defense, and the time allows it | Starts an assault |
-| **Defend** | An enemy force near a base that matters (a tank's strength or more) is stronger than what it has there: the home guard and groups waiting by it, or an assault gathering at a forward depot. A base matters if it is the headquarters, has plants or factories within 350 m (`defense.matters`: materials and arms), or is a forward depot an assault waits at or gathers by; a depot out on its own doesn't, and base defense meets enemies there without calling everyone home | All groups come home |
+| **Defend** | An enemy force near a base that matters (a tank's strength or more) is stronger than what it has there: the home guard and groups waiting by it, or an assault gathering at a forward operating base. A base matters if it is the headquarters, has plants or factories within 350 m (`defense.matters`: materials and arms), or is a forward operating base an assault waits at or gathers by; a forward operating base out on its own doesn't, and base defense meets enemies there without calling everyone home | All groups come home |
 | **Recover** | It has lost 40% of its army in five minutes, or the last assault failed | Fills up groups before anything else |
 
 Every assault needs more strength than the last: what the last target turned out to hold, times 1.7.
@@ -413,19 +413,19 @@ home guard shrinks to two vehicles, and the goal is always the headquarters.
   force before the raiders.
 - An assault gathers and fills up inside the reach of a base, so that everyone can refuel and rearm there: the base
   nearest the target that can fill the force, else the headquarters. The map's staging points serve as forward
-  depot sites.
-- A forward depot (changed 2026-12-21, after the duels showed forces emptying their own depots): the force fills up
-  at home, tankers and supply trucks loaded, while the depot is begun and built. Then it guards the depot from
+  forward operating base sites.
+- A forward operating base (changed 2026-12-21, after the duels showed forces emptying their own forward operating bases): the force fills up
+  at home, tankers and supply trucks loaded, while the forward operating base is begun and built. Then it guards the forward operating base from
   1.5 times its reach out, toward home, so that it doesn't fill up from it, while the convoys stock it. It moves up
-  only once the depot has a road home and holds what the whole force will take there (what it burns on the way,
+  only once the forward operating base has a road home and holds what the whole force will take there (what it burns on the way,
   what anyone lacks, and what its tankers and supply trucks give out) and its reserve (60 fuel, 40 ammunition), at
-  most 90% of what the depot can store. While an assault waits for a depot, that depot's routes get three trucks and
-  its road comes first, and routes to other depots stand down so that their trucks are free. The site is about
-  800 m short of the target (`depotShort`). It is chosen only where the base planner finds room for a depot, and
+  most 90% of what the forward operating base can store. While an assault waits for a forward operating base, that forward operating base's routes get three trucks and
+  its road comes first, and routes to other forward operating bases stand down so that their trucks are free. The site is about
+  800 m short of the target (`depotShort`). It is chosen only where the base planner finds room for a forward operating base, and
   armed enemies seen there count only if the force couldn't clear them at 1.3 to 1. A site that couldn't be begun
   within 90 seconds isn't chosen again within 150 m for ten minutes (`CommanderState.FailedSites`). Targets that
-  would need a forward depot are worth 30 less, so nearer ones come first.
-- An assault still filling up at a base, not yet moved up to its forward depot, isn't called off when the stance
+  would need a forward operating base are worth 30 less, so nearer ones come first.
+- An assault still filling up at a base, not yet moved up to its forward operating base, isn't called off when the stance
   turns to Defend: base defense takes the groups it needs from it, and the rest stay ready.
 - At the look-out it waits up to 90 seconds for a scout to look, when it can't see the target itself, and calls the
   nearest scout off its rounds for it.

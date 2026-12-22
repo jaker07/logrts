@@ -113,7 +113,7 @@ public sealed class Staging
         float fuelWant = MathF.Min(fuelNeed + fuelKeep, most), ammoWant = MathF.Min(ammoNeed + ammoKeep, most);
         float fuel = depot.Stock[Fuel], ammunition = depot.Stock[Ammunition];
         if (fuel >= fuelWant && ammunition >= ammoWant) return null;
-        return $"the forward depot to be stocked: it holds {fuel:0} fuel and {ammunition:0} ammunition, and the force will take {fuelWant:0} and {ammoWant:0} there";
+        return $"the forward operating base to be stocked: it holds {fuel:0} fuel and {ammunition:0} ammunition, and the force will take {fuelWant:0} and {ammoWant:0} there";
     }
 
     /// <summary>Whether the tankers and supply trucks of these groups are nearly full, or which aren't.</summary>

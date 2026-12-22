@@ -62,7 +62,7 @@ defense, cyber and separate rosters (Phase 6); taking over enemy buildings and r
   - temporarily hijack or crash enemy drones;
   - blind a radar or sensor;
   - stall an enemy convoy;
-  - lock a depot's stock for a time;
+  - lock a forward operating base's stock for a time;
   - cut power to part of an enemy base;
   - plant false contacts in the enemy's view.
 - **On the campaign map:** Cyber operations against enemy home production, trade, or theater

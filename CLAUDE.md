@@ -12,6 +12,7 @@ Built for one player on one PC; no multiplayer, no Mac/Linux.
 - `AI_OPPONENT.md`: the AI opponent in real-time battles: rules, code structure, figures
 - `AI_TASKS.md`: its build tasks (finished, a record) and the open duel checks
 - `PHASE4.md`: the current build plan: the strategic layer's tasks, rules and progress, and under F4 what of Phase 5 is already built and what is left
+- `LOGISTICS_PLAN.md`: the build plan for logistics and repairs (convoys, the Vehicle Repair Depot, field repair): task order, decisions and progress
 - `STYLE_GUIDE.md`: art and audio rules, asset specs, generation prompts
 - `UI_GUIDE.md`: interface rules for battles and the strategic layer: layout, colors, icons, components.
   Follow it for any interface change, and go through its checklist (section 12) before reporting
@@ -32,7 +33,7 @@ If code and docs disagree, raise it with the user; update the docs when a design
   changed and what to look at.
 - Work on a branch; the user approves merges to `main`.
 - Don't generate more 3D models until the user asks: gameplay comes first. Generated models exist for
-  the headquarters, refinery, forward depot and every vehicle; other buildings, and any new unit or
+  the headquarters, refinery, forward operating base and every vehicle; other buildings, and any new unit or
   building, use a gray-box model. Generation is paid (Tripo), so confirm the cost first.
 - Unit and faction designs are original. Never name real vehicles in generation prompts, and
   never copy content (names, units, art, maps) from existing games.

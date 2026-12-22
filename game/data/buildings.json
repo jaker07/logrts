@@ -3,7 +3,7 @@
     "hub": { "radius": 128, "storagePerGood": 600, "throughput": 40 }, "power": { "source": "built_in", "output": 8 }, "produces": ["cargo_truck", "engineering_vehicle", "fuel_tanker", "supply_truck"] },
   { "id": "entry_point", "name": "Entry point", "size": [3, 3], "height": 5, "color": "#9A968C", "buildable": false, "buildSeconds": 1, "health": 0,
     "hub": { "radius": 0, "storagePerGood": 400, "throughput": 40 } },
-  { "id": "depot", "name": "Forward depot", "category": "base", "size": [3, 3], "height": 6, "color": "#B5AEA2", "buildSeconds": 25, "cost": { "steel": 40, "parts": 10 }, "health": 800, "sight": 250,
+  { "id": "depot", "name": "Forward Operating Base", "category": "base", "size": [3, 3], "height": 6, "color": "#B5AEA2", "buildSeconds": 25, "cost": { "steel": 40, "parts": 10 }, "health": 800, "sight": 250,
     "hub": { "radius": 72, "storagePerGood": 250, "throughput": 25 }, "power": { "source": "built_in", "output": 4 } },
   { "id": "warehouse", "name": "Warehouse", "category": "base", "size": [3, 2], "height": 8, "color": "#ABA69A", "buildSeconds": 20, "cost": { "steel": 30 }, "extraStoragePerGood": 300 },
   { "id": "diesel_generator", "name": "Diesel generator", "category": "base", "size": [2, 2], "height": 5, "color": "#8F8C80", "buildSeconds": 15, "cost": { "steel": 15, "parts": 10 },

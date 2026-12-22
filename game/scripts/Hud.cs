@@ -214,7 +214,7 @@ public partial class Hud : CanvasLayer
             _toolButtons.Add((b, on));
             layers.AddChild(b);
         }
-        Layer("LayerSupply", "overlay_supply", () => _main.Overlay.Toggle(), () => _main.Overlay.Visible, "Supply (L): depot ranges, convoy routes and shortages", "L");
+        Layer("LayerSupply", "overlay_supply", () => _main.Overlay.Toggle(), () => _main.Overlay.Visible, "Supply (L): base ranges, convoy routes and shortages", "L");
         Layer("LayerNetwork", "overlay_network", () => _main.Network.Toggle(), () => _main.Network.Pinned, "Control network (N): where robots take orders", "N");
         Layer("LayerDeposits", "overlay_deposits", () => Minimap.Deposits = !Minimap.Deposits, () => Minimap.Deposits, "Ore and oil deposits, on the minimap");
 

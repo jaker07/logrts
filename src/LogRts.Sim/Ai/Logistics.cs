@@ -179,7 +179,7 @@ public sealed class Logistics
             {
                 int good = _view.Data.Good(id);
                 if (hq.Stock[good] < Rules.DepotKeep || _view.OwnRoutes.Any(r => r.To == depot.Id && r.Good == good)) continue;
-                if (_orders.CreateRoute(hq.Id, depot.Id, good, 1) == null) _log.Write($"Route to stock a depot with {Good(good)}", depot.Center);
+                if (_orders.CreateRoute(hq.Id, depot.Id, good, 1) == null) _log.Write($"Route to stock a forward operating base with {Good(good)}", depot.Center);
                 return;
             }
             // Ore and the like that remote mines leave here is wanted at the headquarters.
@@ -188,7 +188,7 @@ public sealed class Logistics
                 string id = _view.Data.Goods[good].Id;
                 if (depot.Stock[good] < Rules.DepotSurplus || Rules.DepotGoods.Contains(id) || Rules.BuildGoods.Contains(id)
                     || _view.OwnRoutes.Any(r => r.From == depot.Id && r.Good == good)) continue;
-                if (_orders.CreateRoute(depot.Id, hq.Id, good, 1) == null) _log.Write($"Route to bring {Good(good)} home from a depot", depot.Center);
+                if (_orders.CreateRoute(depot.Id, hq.Id, good, 1) == null) _log.Write($"Route to bring {Good(good)} home from a forward operating base", depot.Center);
                 return;
             }
         }
