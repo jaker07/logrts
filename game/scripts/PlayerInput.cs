@@ -250,6 +250,7 @@ public partial class PlayerInput : Node3D
         {
             case Key.Escape:
                 if (_main.Hud.OpenGood >= 0) _main.Hud.CloseStores();
+                else if (_main.Hud.ListOpen) _main.Hud.CloseList();
                 else if (Tool != Tool.None) SetTool(Tool.None);
                 else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0) Select(0);
                 else _main.Hud.ToggleMenu();

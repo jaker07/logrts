@@ -277,5 +277,13 @@ public sealed class Dropdown
         _panel.Position = new Vector2(Mathf.Min(at.Position.X - 8, _root.Size.X - _panel.Size.X), at.End.Y + 10);
     }
 
+    /// <summary>Puts the list above a control at the bottom of the screen, or below the point if there is no room above.</summary>
+    public void PlaceOver(Rect2 anchor)
+    {
+        _panel.ResetSize();
+        float above = anchor.Position.Y - 10 - _panel.Size.Y;
+        _panel.Position = new Vector2(Mathf.Clamp(anchor.Position.X - 8, 0, _root.Size.X - _panel.Size.X), above >= 0 ? above : anchor.End.Y + 10);
+    }
+
     public bool Contains(Vector2 point) => _panel.GetGlobalRect().HasPoint(point);
 }

@@ -100,7 +100,7 @@ public partial class Minimap : Control
         if (_main.Overlay.Visible)
             foreach (var (id, points) in _main.Lines.All)
                 if (_sim.State.Routes.Find(r => r.Id == id) is { } route)
-                    DrawPolyline(points.Select(At).ToArray(), route.Short ? Ui.Alarm : route.Company > 0 ? new Color(0.55f, 0.95f, 0.85f) : Ui.GoodColor(_sim.Data.Goods[route.Good]), 2, true);
+                    DrawPolyline(points.Select(At).ToArray(), route.Short ? Ui.Alarm : route.Company > 0 ? new Color(0.55f, 0.95f, 0.85f) : _main.Lines.ColorOf(route), 2, true);
 
         Color mine = Palette.Player.Lightened(0.35f), theirs = Palette.Enemy.Lightened(0.15f);
         // As on the ground: the player's own as they are, the enemy's as last seen.

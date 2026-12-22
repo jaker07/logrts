@@ -28,6 +28,7 @@ public partial class Hud
     void ToggleStores(int good)
     {
         if (OpenGood == good) { CloseStores(); return; }
+        CloseList();
         OpenGood = good;
         _storesKey = "";
         _storeRows.Clear();
@@ -44,7 +45,9 @@ public partial class Hud
     /// <summary>A press anywhere else puts the list away, and still does what it would have done.</summary>
     public override void _Input(InputEvent e)
     {
-        if (OpenGood < 0 || e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } press) return;
+        if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } press) return;
+        ListPressed(press.Position);
+        if (OpenGood < 0) return;
         if (!_stores.Contains(press.Position) && !_stock.Any(s => s.Cell.GetGlobalRect().HasPoint(press.Position))) CloseStores();
         // A press outside the number being typed ends the typing.
         else if (GetViewport().GuiGetFocusOwner() is LineEdit typing && !typing.GetGlobalRect().HasPoint(press.Position)) typing.ReleaseFocus();

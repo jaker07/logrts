@@ -20,6 +20,9 @@ public partial class RouteLines : Node3D
     string _drawn = "";
     readonly List<(int Route, List<Vec2> Points)> _lines = new();
 
+    static readonly Color Mixed = new(0.86f, 0.85f, 0.8f);
+    readonly List<(int Route, Vec2 At, List<int> Goods)> _marks = new();
+
     public RouteLines() { }
 
     public RouteLines(BattleSim sim, PlayerInput input)
@@ -50,11 +53,15 @@ public partial class RouteLines : Node3D
             else continue;
             if (points.Count > 1) _lines.Add((r.Id, points));
         }
+        // A line with several goods has no color of its own: their icons go halfway along it.
+        _marks.Clear();
+        foreach (var (id, points) in _lines)
+            if (routes.First(x => x.Id == id) is { Company: 0 } r && r.Goods.Count > 1) _marks.Add((id, points[points.Count / 2], r.Goods));
         // Rebuilding the meshes is only worth it when something they show has changed.
         string now = _input.RouteId + " " + string.Join(";", routes.Select(r => r.Company > 0
             // A company moves: its line is redrawn when its middle has shifted a few meters.
             ? $"{r.Id},{r.Short},{r.From},{Cell(r.Company)}"
-            : $"{r.Id},{r.Short},{r.To},{_sim.RouteCells(r)?.Length ?? 0}"));
+            : $"{r.Id},{r.Short},{r.To},{_sim.RouteCells(r)?.Length ?? 0},{string.Join(".", r.Goods)}"));
         if (now == _drawn) return;
         _drawn = now;
         foreach (var c in GetChildren()) c.QueueFree();
@@ -65,7 +72,8 @@ public partial class RouteLines : Node3D
             var color = r.Short ? ShortRed with { A = 0.85f }
                 : selected ? Colors.White with { A = 0.85f }
                 : r.Company > 0 ? new Color(0.55f, 0.95f, 0.85f, 0.35f)
-                : Color.FromHtml(_sim.Data.Goods[r.Good].Color).Lightened(0.25f) with { A = 0.4f };
+                : r.Goods.Count > 1 ? Mixed with { A = 0.45f }
+                : Color.FromHtml(_sim.Data.Goods[r.Goods[0]].Color).Lightened(0.25f) with { A = 0.4f };
             AddChild(new MeshInstance3D
             {
                 Mesh = LogisticsOverlay.Ribbon(_sim.Map, points, selected ? 3.5f : r.Short ? 2.5f : 1.6f),
@@ -78,6 +86,12 @@ public partial class RouteLines : Node3D
             });
         }
     }
+
+    /// <summary>Where the goods of the lines that carry several are shown.</summary>
+    public IReadOnlyList<(int Route, Vec2 At, List<int> Goods)> Marks => _marks;
+
+    /// <summary>A line's color on the minimap: its good's, or neutral where there are several.</summary>
+    public Color ColorOf(ConvoyRoute r) => r.Goods.Count > 1 ? Mixed : Ui.GoodColor(_sim.Data.Goods[r.Goods[0]]);
 
     (int, int) Cell(int company) => _sim.CompanyCentre(company) is { } c ? ((int)(c.X / 6), (int)(c.Y / 6)) : default;
 

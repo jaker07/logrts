@@ -71,6 +71,10 @@ public sealed partial class BattleSim
         return null;
     }
 
+    /// <summary>Why <see cref="SetLoad"/> would refuse these goods for a vehicle's place, or null.</summary>
+    public string? CantLoad(ConvoyRoute route, int place, int goodOut, int goodBack) =>
+        CantCarry(route, route.Places[place].Type, place, goodOut, goodBack);
+
     string? CantCarry(ConvoyRoute route, int type, int place, int goodOut, int goodBack)
     {
         if (goodOut < 0 && goodBack < 0) return "It has to carry something one way";

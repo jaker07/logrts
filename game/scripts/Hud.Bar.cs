@@ -92,7 +92,8 @@ public partial class Hud
         {
             if (b == null && _sim.State.Routes.Find(r => r.Id == _input.RouteId) is { } line)
             {
-                string key = $"r{line.Id} d{string.Join(",", line.Places.Select(p => $"{p.Type}:{p.Out}:{p.Back}"))} c{line.Convoys.Count} t{line.To}";
+                string key = $"r{line.Id} d{string.Join(",", line.Places.Select(p => $"{p.Type}:{p.Out}:{p.Back}"))} c{line.Convoys.Count} f{line.From} t{line.To}"
+                    + $" m{string.Join(",", line.Rules.Select(r => $"{r.Good}:{r.Max}:{r.Full}"))}";
                 _buildPane.Show(key, into => ShowRoute(into, line));
                 _sidePane.Show(key, into => ShowRouteCount(into, line));
             }

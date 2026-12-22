@@ -136,12 +136,23 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **An empty place** that can be filled is a slot with a plus, dim icon of what belongs there.
 - **Lists of places** (where a good is stored) open as a dropdown under what was clicked: icon, name,
   bar, amount, largest first, rows keeping their places while open. Choosing a row goes there and
-  closes the list. Each row ends with a **Keep** figure (minus, number to type, plus; 0 by default): the
+  closes the list. A list opened from the bar opens over what was pressed (below it has no room);
+  Esc, or pressing what opened it again, closes it. The goods of a new convoy route (at the mouse),
+  a vehicle's load and the vehicles that can join a convoy are lists of this kind (the `Dropdown` in
+  `Widgets.cs`). Each row of a store list ends with a **Keep** figure (minus, number to type, plus; 0 by default): the
   least of that good the place holds back from production. Enter or a click elsewhere ends typing.
 - **Pause** is a toggle glyph (pause icon, amber while on) beside a producing building's other tools. A
-  supply line's panel has a **Max** figure (minus, number, plus; 0 means no limit) under its status, and
-  the word buttons **Change destination** (then click a base) and **Delete line** (red; also the Delete
-  key). A company's line has neither. A mine without a line says so and has **Make supply line**.
+  mine without a line says so and has **Make supply line**.
+- **A supply line's panel:** name, from → to, status (which names what is waited for), and the word buttons
+  **Change destination** (then click a base) and **Delete line** (red; also the Delete key). Beside them
+  one column for each vehicle of a convoy: icon, what it takes there, what it brings back (each a slot that
+  opens the goods it could carry; a dim plus is nothing; an escort has the fight mark and a support vehicle its
+  good), and a cross that takes it out. A plus after the last adds a vehicle. In front of the two rows are
+  **→** and **←** with the goods that go each way; pressing one lists them with **Wait until full** and a
+  **Maximum** each (0 means no limit), and the slot shows a clock and the figure when set. The convoys
+  themselves are counted at the right end. A company's line has no rows to choose, buttons or rules.
+- **On the ground** a line has its good's color, or a neutral one with the goods' icons halfway along it
+  where it carries several.
 - **The top bar** shows the total of headquarters and Forward Operating Bases, labeled "All bases", with
   each place (and entry points apart) in the tooltip. With a base, or a building in its reach, selected
   it shows that base's stock under its name.
@@ -274,5 +285,4 @@ Parts that don't follow this guide yet. Fix them when working nearby; don't copy
 
 - Names over buildings and supply lines in the world (`Label3D`) use the engine's font, not Bahnschrift.
 - The battle result lists units and goods in words; they should be icons with counts.
-- The list of goods for a new convoy route is a plain popup menu, not a dropdown as in section 7.
 - Tooltips in the bar can cover the slots beside the one pointed at.

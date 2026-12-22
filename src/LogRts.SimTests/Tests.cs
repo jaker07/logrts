@@ -783,6 +783,18 @@ public static partial class Tests
         Near(home.Stock[rare], 90, 1, "rare earths brought back");
     }
 
+    public static void OneVehicleCanBeTakenOutOfAConvoyLine()
+    {
+        var (sim, _, _, line) = CopperLine(2);
+        int copper = Data.Good("copper"), chemicals = Data.Good("chemicals"), tank = Data.Unit("main_battle_tank");
+        Check(sim.SetLoad(line.Id, 1, chemicals, -1, Owners.Player) == null && sim.SetDesign(line.Id, tank, 1, Owners.Player) == null, "no convoy to take from");
+        Check(sim.CantLoad(line, 0, -1, -1) != null && sim.CantLoad(line, 0, copper, chemicals) != null && sim.CantLoad(line, 0, chemicals, -1) == null, "what a vehicle can't be told to carry");
+        // The very vehicle named goes, not the last of its type.
+        Check(sim.RemovePlace(line.Id, 0, Owners.Player) == null && line.Places.Count == 2 && line.Places[0].Out == chemicals, "the first truck stayed");
+        Check(sim.RemovePlace(line.Id, 0, Owners.Player) != null && line.Places.Count == 2, "an escort was left with nothing to guard");
+        Check(sim.RemovePlace(line.Id, 5, Owners.Player) != null, "a place that isn't there was taken out");
+    }
+
     public static void LinesNeverLockUpWaitingAtBothEnds()
     {
         // Nothing to take out: the trucks go empty for what waits at the other end, and stop driving once that is gone.

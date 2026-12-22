@@ -57,6 +57,13 @@ public sealed partial class BattleSim
         return SetPlaces(route, places);
     }
 
+    /// <summary>Takes one particular vehicle's place out of a line's convoys, from 0.</summary>
+    public string? RemovePlace(int routeId, int place, int owner)
+    {
+        if (FindRoute(routeId, owner) is not { } route || place < 0 || place >= route.Places.Count) return "No such supply line";
+        return SetPlaces(route, route.Places.Where((_, i) => i != place).ToList());
+    }
+
     string? SetPlaces(ConvoyRoute route, List<Place> places)
     {
         if (places.Count > ConvoyLimit && places.Count > route.Places.Count) return $"A convoy has at most {ConvoyLimit} vehicles";
