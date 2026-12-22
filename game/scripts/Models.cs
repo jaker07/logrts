@@ -186,6 +186,9 @@ public static class Models
                     .Box(0, 1.5f, -l * 0.36f, w * 0.85f, 1.4f, l * 0.24f, Palette.Paint)
                     .Box(0, 1.5f, l * 0.06f, w * 0.95f, 1.6f, l * 0.48f, Palette.Paint)
                     .Box(0, 3.1f, -l * 0.04f, 1.4f, 0.4f, 1.4f, Palette.Trim)
+                    // Its side's color on the cab's roof and in front of the spare wheels.
+                    .Box(0, 2.9f, -l * 0.36f, w * 0.6f, 0.08f, l * 0.15f, Palette.Paint, 1)
+                    .Box(0, 3.1f, -l * 0.145f, w * 0.7f, 0.08f, l * 0.05f, Palette.Paint, 1)
                     .Box(0, 1.5f, l * 0.40f, 0.8f, 2.4f, 0.8f, Palette.Hazard)
                     .Box(0, 3.9f, l * 0.24f, 0.45f, 0.45f, l * 0.40f, Palette.Hazard)
                     .Box(0, 2.9f, l * 0.06f, 0.2f, 1.0f, 0.2f, Palette.Trim)

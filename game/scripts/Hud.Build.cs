@@ -655,6 +655,7 @@ public partial class Hud
         var name = Ui.Text(place, 15);
         name.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         name.ClipText = true;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis; // the tooltip has it whole
         row.AddChild(name);
         row.AddChild(Ui.Picture("unit_cargo_truck", 14, Ui.Dim));
         var count = Ui.Text("", 15);
