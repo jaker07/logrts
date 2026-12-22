@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done. O1 to O4, S1 to S8 and H2 are merged on logistics-convoys and wait for the user to see them. O4 is finished once the user has played its two battles. Next: H3.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done. Every other task is built and merged on logistics-convoys, not in main, and waits for the user to see it. Next: the user plays the two battles under O4.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -50,7 +50,7 @@ Tick a task when its tests pass and the user has seen the result.
 
 - [x] H1 · [ ] S1, S2, S3, S4 (built, not yet seen by the user)
 - [ ] O1 (built, not yet seen by the user) · [ ] S5, S6, S7, S8 (built, not yet seen by the user)
-- [ ] O2, O3, H2 (built, not yet seen by the user) · [ ] O4 (measured, waits for the user's two battles) · [ ] H3
+- [ ] O2, O3, H2 (built, not yet seen by the user) · [ ] O4 (measured, waits for the user's two battles) · [ ] H3 (done, not yet seen by the user)
 
 ## How to run a task
 
@@ -195,11 +195,13 @@ Tune, in at most three rounds before the user decides: repair prices and times, 
 - Between computer opponents, battles are bigger only early on: with faster mills the opponent builds fewer of them. Production 50% faster, and repairs at a quarter of the price with a bigger, faster depot, made no difference larger than chance.
 - A truck with goods both ways carries 1.5 to 2 times as much as one way.
 - Three faults in where the opponent builds are fixed: it refused its own deposit when the drive was longer for it than for the enemy, took old roads through steep ground for impassable, and forgot a lost mine when an enemy drove by.
-- Still missing: `duel --check=3` at 6 of 8 (72 of 80 over more seeds, where the limit's share is 70); `campaigns --check` at 10 of 16 on time (needs 12), 9 regions at least (needs 10), hard beats easy 11 of 16 (needs 12).
-- Steel or ammunition runs out for more than five turns in 13.8% of wars, 8.0% with the old recipes. That check passes.
+- By the user's decision of 2026-12-22 the checks play more seeds. `duel --check=3` plays 80 battles and passes (72, needs 70). `campaigns --check` plays 400 wars each way and misses three limits: 299 end on time (needs 300), hard beats easy in
+  285 (needs 300), no essential good runs out for long in 339 (needs 350). See `PHASE4.md`, "Open campaign checks".
+- Steel or ammunition runs out for more than five turns in 13.8% of 600 wars, 8.0% with the old recipes (both with key regions held for 6 turns).
 - Open duel checks: 4 at 4 of 8, 5 at 10 and 1 of 16, 6 at 3 and 3 of 16.
 
-**For the user to decide:** whether the opening and campaign checks run on more seeds with the same limits (recommended); whether bigger early and the same later is enough. The 8-turn rule for key regions stays planned in `PHASE4.md`.
+**For the user to decide after the two battles:** whether bigger early and the same later is enough. If not, faster production won't change it: the opponent would have to keep building mills, or put more of its steel into vehicles.
+Key regions are now held for 8 turns, built with O4 on the user's word.
 
 **The two battles:**
 1. Base against base, Normal, about 60 minutes. Build a second steel mill and a machine shop early, a Vehicle Repair Depot by about minute 15, and one supply line with goods both ways. Does the army feel larger, is a repair worth it
@@ -409,3 +411,6 @@ rule itself is broken and not just a figure or the timing in the test, stop and 
 
 Go through `DESIGN.md`, `UNITS.md`, `AI_OPPONENT.md`, `UI_GUIDE.md`, `CAMPAIGN.md` and `README.md` (keys) and make them agree with what was built: convoys, repairs, the two new units, alerts, the top bar, the production table.
 Correct "Nothing repairs vehicles" where it still stands. Report contradictions between code and docs; don't decide them.
+
+**As built (2026-12-22):** the documents already agreed with the game but for three lines, corrected in `DESIGN.md`, `AI_OPPONENT.md` and `UNITS.md`. `CLAUDE.md` has two outdated statements, left to the user: generated models exist for every
+vehicle except the Field Maintenance Vehicle, and check 5's first assault is no longer on time (10 of 16, needs 12).
