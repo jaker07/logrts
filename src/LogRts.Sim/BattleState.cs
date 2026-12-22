@@ -76,7 +76,7 @@ public struct Unit
     // Drone launch vehicles: drones on the rack, how many of an order are still to go, and where.
     public float Drones;
 
-    // Engineering vehicles: the construction site worked on (-1 for roads, 0 for none), and the id below which
+    // Engineering vehicles: the construction site, bridge or road job worked on (-1 for whichever road job is nearest, 0 for none), and the id below which
     // work isn't picked up unasked, after the player has ordered the vehicle away.
     public int BuildJob, HeldBefore;
     public int Salvo;
@@ -296,7 +296,7 @@ public sealed class Convoy
     public float Waited { get; set; }
 }
 
-/// <summary>One side's road building: what is waiting to be laid and how far the engineers have got.</summary>
+/// <summary>One road a side has ordered: what is still to be laid and how far its engineers have got.</summary>
 public sealed class RoadWork
 {
     public int Owner { get; set; }
@@ -304,8 +304,11 @@ public sealed class RoadWork
     public List<int> Queue { get; set; } = new();
     public float Progress { get; set; }
     public bool Stalled { get; set; }
-    /// <summary>The id of the latest road order.</summary>
-    public int Order { get; set; }
+    /// <summary>Its own id, which engineers are assigned to. Saves from before roads were separate jobs hold one for each
+    /// side, under this name the id of its latest order.</summary>
+    [JsonPropertyName("Order")] public int Id { get; set; }
+    /// <summary>Meters to be laid when it was ordered; 0 if that isn't known.</summary>
+    public float Length { get; set; }
 }
 
 /// <summary>Goods a commander was given to get its economy going again. Kept here, beside the goods, so that the

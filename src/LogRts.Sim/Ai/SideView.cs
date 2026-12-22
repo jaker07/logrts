@@ -68,7 +68,7 @@ public sealed class SideView
     /// <summary>The road cells one of its routes runs along, or null.</summary>
     public int[]? RouteCells(ConvoyRoute route) => _sim.RouteCells(route);
     /// <summary>Road cells its engineers still have to lay.</summary>
-    public int RoadsPlanned => _sim.State.RoadWorks.Find(r => r.Owner == Owner)?.Queue.Count ?? 0;
+    public int RoadsPlanned => _sim.Roads(Owner).Sum(r => r.Queue.Count);
     /// <summary>Why another convoy can't be put on one of its lines just now, or null.</summary>
     public string? ConvoyShortfall(ConvoyRoute route) => _sim.ConvoyShortfall(route);
     /// <summary>Bridges that have fallen, as it last saw them.</summary>

@@ -624,12 +624,12 @@ public static partial class Tests
         Fill(sim, 400);
         int from = HqCell(sim) + 2 * sim.Map.Size, to = sim.Map.Nearest(from + 20, 10, i => sim.Map.GroundAt(i) == Ground.Grass && sim.Map.RoadCells[i] == 0);
         Check(sim.BuildRoad(from, to, Owners.Player) == null, "couldn't plan");
-        int cells = sim.Roads(Owners.Player).Queue.Count;
-        float price = sim.RoadCost(sim.Roads(Owners.Player).Queue.ToArray())[Data.Good("steel")];
+        int cells = sim.PlannedRoad(Owners.Player).Count;
+        float price = sim.RoadCost(sim.PlannedRoad(Owners.Player).ToArray())[Data.Good("steel")];
         Check(price >= cells * 0.5f && price <= cells * 0.5f * 1.42f, $"price {price} for {cells} cells");
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(from));
         Run(sim, cells * 2 + 20); // including the drive out to the work
-        Check(sim.Map.RoadCells[to] != 0 && sim.Roads(Owners.Player).Queue.Count == 0, "road not finished");
+        Check(sim.Map.RoadCells[to] != 0 && sim.PlannedRoad(Owners.Player).Count == 0, "road not finished");
         Near(400 - Hq(sim).Stock[Data.Good("steel")], price, 1, "steel spent");
     }
 
@@ -1993,8 +1993,8 @@ public static partial class Tests
         var east = Place(sim, "depot", map.Index(x + 24, z), 40);
         sim.BuildRoad(map.Index(map.StartX, map.StartZ + 2), map.Index(x - 8, z), Owners.Player);
         sim.BuildRoad(map.Index(x + 8, z), map.Index(east.X + 1, east.Z + east.H), Owners.Player);
-        foreach (int c in sim.Roads(Owners.Player).Queue) map.SetRoad(c, RoadKind.Built);
-        sim.Roads(Owners.Player).Queue.Clear();
+        foreach (int c in sim.PlannedRoad(Owners.Player)) map.SetRoad(c, RoadKind.Built);
+        sim.CancelRoads(Owners.Player);
         Check(sim.RoadConnected(Hq(sim), east), "the depot isn't joined");
         Shell(sim, bridge, Owners.Enemy);
         // Another way round may exist on this map; if so it mustn't use the fallen span.
@@ -2073,6 +2073,89 @@ public static partial class Tests
 
     static List<int> Engineers(BattleSim sim) =>
         Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.IsEngineer(sim.State.Units[i])).Select(i => sim.State.Units[i].Id).ToList();
+
+    /// <summary>A straight road, so many cells to the south of the headquarters or east of it.</summary>
+    static RoadWork Road(BattleSim sim, int x, int z, int dx, int dz)
+    {
+        int n = sim.Map.Size, from = HqCell(sim) + z * n + x;
+        Check(sim.BuildRoad(from, from + dz * n + dx, Owners.Player) == null, "couldn't plan a road");
+        return sim.Roads(Owners.Player).Last();
+    }
+
+    static int Left(BattleSim sim, RoadWork road) => sim.FindRoad(road.Id)?.Queue.Count ?? 0;
+
+    public static void EngineersSentToOneRoadBuildThatRoadAndThenHelpWithTheNearest()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var first = Road(sim, 3, 9, 12, 0);
+        var second = Road(sim, 3, 15, 12, 0);
+        Check(first.Id != second.Id && first.Length > 0, "not two roads of their own");
+        int cells = second.Queue.Count, other = first.Queue.Count;
+        int crew = Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(second.Queue[0]));
+        Check(sim.AssignBuild(new[] { crew }, second.Id, Owners.Player) == null, "couldn't send it to the second road");
+        int atSecond = 0, atFirst = 0;
+        for (int t = 0; t < 2.5f / BattleSim.TickSeconds; t++)
+        {
+            sim.Tick();
+            atSecond = Math.Max(atSecond, sim.Builders(second.Id, Owners.Player));
+            atFirst = Math.Max(atFirst, sim.Builders(first.Id, Owners.Player));
+        }
+        Check(Left(sim, second) > 0 && Left(sim, second) < cells && Left(sim, first) == other, $"second {Left(sim, second)} of {cells}, first {Left(sim, first)} of {other}");
+        Check(atSecond == 1 && atFirst == 0, "counted on the wrong road");
+
+        sim = SaveGame.Read(SaveGame.Write(sim), Data);
+        Check(Get(sim, crew).BuildJob == second.Id && sim.FindRoad(second.Id) != null, "the road or the assignment was lost in the save");
+        Run(sim, 60);
+        Check(Left(sim, second) == 0 && Left(sim, first) == 0, $"left {Left(sim, second)} and {Left(sim, first)}");
+        Check(Get(sim, crew).BuildJob == 0 && !sim.Roads(Owners.Player).Any(), "still on road work");
+    }
+
+    public static void TwoEngineersWorkOnTwoRoadsAtOnce()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var first = Road(sim, 3, 9, 12, 0);
+        var second = Road(sim, 3, 15, 12, 0);
+        int cells = first.Queue.Count;
+        int a = Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(first.Queue[0]));
+        int b = Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(second.Queue[0]));
+        // Free ones spread out by themselves, one to a road.
+        Run(sim, 4);
+        Check(Get(sim, a).BuildJob == first.Id && Get(sim, b).BuildJob == second.Id, $"jobs {Get(sim, a).BuildJob} and {Get(sim, b).BuildJob}");
+        Check(Left(sim, first) < cells && Left(sim, second) < cells, "not both under way");
+
+        // Calling one off leaves the other going, and its engineer goes to help there.
+        int left = Left(sim, second);
+        sim.CancelRoad(first.Id, Owners.Player);
+        Check(sim.FindRoad(first.Id) == null && sim.FindRoad(second.Id) != null, "called off the wrong road");
+        Run(sim, 3);
+        Check(Left(sim, second) < left, "the other road stopped");
+        Check(sim.RoadOf(Get(sim, a)) == sim.FindRoad(second.Id), "the freed engineer didn't go to the other road");
+    }
+
+    public static void ACellTwoRoadsCrossOnIsPaidForOnce()
+    {
+        var sim = Bare();
+        Fill(sim);
+        // East of the base's own road, which a plan would make use of.
+        var across = Road(sim, 3, 10, 10, 0);
+        var down = Road(sim, 8, 6, 0, 9);
+        var shared = across.Queue.Intersect(down.Queue).ToList();
+        Check(shared.Count == 1, $"{shared.Count} shared cells: each road keeps the crossing");
+        var union = sim.PlannedRoad(Owners.Player);
+        Check(union.Count == across.Queue.Count + down.Queue.Count - 1, "the crossing counted twice in the plan");
+        Check(sim.RoadsAt(sim.Map.Center(shared[0]), Owners.Player).Count == 2, "both roads should be found at the crossing");
+
+        float price = sim.RoadCost(across.Queue.ToArray())[Data.Good("steel")] / across.Queue.Count;
+        float before = Hq(sim).Stock[Data.Good("steel")];
+        foreach (var road in new[] { across, down })
+            sim.AssignBuild(new[] { Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(road.Queue[0])) }, road.Id, Owners.Player);
+        int cells = union.Count;
+        Run(sim, 60);
+        Check(!sim.Roads(Owners.Player).Any() && union.All(c => sim.Map.RoadCells[c] != 0), "not finished");
+        Near(before - Hq(sim).Stock[Data.Good("steel")], cells * price, 0.01f, "steel for the two roads");
+    }
 
     public static void OneFreeEngineerDrivesToANewSiteAndBuildsIt()
     {

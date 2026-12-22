@@ -133,13 +133,13 @@ public static partial class Tests
         float ours = hq.Stock[steel], enemys = depot.Stock[steel];
         Run(sim, 2);
         Check(hq.Stock[steel] < ours && depot.Stock[steel] < enemys, "a side didn't pay for its road");
-        int left = sim.Roads(Owners.Enemy).Queue.Count;
+        int left = sim.PlannedRoad(Owners.Enemy).Count;
         Check(left > 0, "too short a road to cancel");
         sim.CancelRoads(Owners.Enemy);
-        Check(sim.Roads(Owners.Player).Queue.Count > 0 && sim.Roads(Owners.Enemy).Queue.Count == 0, "canceled the wrong queue");
+        Check(sim.PlannedRoad(Owners.Player).Count > 0 && sim.PlannedRoad(Owners.Enemy).Count == 0, "canceled the wrong queue");
         float after = depot.Stock[steel];
         Run(sim, 30);
-        Check(sim.Roads(Owners.Player).Queue.Count == 0, "the player's road stopped too");
+        Check(sim.PlannedRoad(Owners.Player).Count == 0, "the player's road stopped too");
         Near(depot.Stock[steel], after, 0.01f, "the enemy's steel after canceling");
     }
 
@@ -148,7 +148,7 @@ public static partial class Tests
         var sim = Equal();
         int from = Gate(sim, Hq(sim)) + sim.Map.Size;
         Check(sim.BuildRoad(from, from + 4 * sim.Map.Size, Owners.Player) == null, "couldn't plan");
-        int cells = sim.Roads(Owners.Player).Queue.Count;
+        int cells = sim.PlannedRoad(Owners.Player).Count;
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(from));
         Run(sim, 30);
         Check(cells > 0 && sim.Result().RoadCellsBuilt == cells, $"{sim.Result().RoadCellsBuilt} of {cells} cells counted");
@@ -161,13 +161,13 @@ public static partial class Tests
         EnemyDepot(sim, HqCell(sim) + 60);
         Check(sim.BuildRoad(from, to, Owners.Player) == null, "couldn't plan");
         // The enemy doesn't know of the plan, and builds across it.
-        var plan = sim.Roads(Owners.Player).Queue;
+        var plan = sim.Roads(Owners.Player).Single().Queue;
         int across = plan[plan.Count / 2];
         Check(PlaceAt(sim, "depot", across, Owners.Enemy) is var refused && refused == null, $"couldn't build on the plan: {refused}");
-        Check(sim.Roads(Owners.Player).Queue.Any(c => sim.Map.Occupant[c] != 0), "nothing is in the way of the road");
+        Check(sim.PlannedRoad(Owners.Player).Any(c => sim.Map.Occupant[c] != 0), "nothing is in the way of the road");
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(from));
         Run(sim, 60);
-        Check(sim.Roads(Owners.Player).Queue.Count == 0, "not finished");
+        Check(sim.PlannedRoad(Owners.Player).Count == 0, "not finished");
         var seen = new HashSet<int> { from };
         var next = new Queue<int>(seen);
         while (next.TryDequeue(out int c))
@@ -291,7 +291,7 @@ public static partial class Tests
         var depot = EnemyDepot(sim, from);
         int a = Gate(sim, depot), b = a + 8 * n;
         Check(sim.BuildRoad(a, b, Owners.Enemy) == null, "couldn't plan");
-        var planned = sim.Roads(Owners.Enemy).Queue.ToArray();
+        var planned = sim.PlannedRoad(Owners.Enemy).ToArray();
         Add(sim, "engineering_vehicle", Owners.Enemy, sim.Map.Center(a));
         Run(sim, 30);
         Check(planned.Length > 0 && planned.All(c => sim.Map.RoadCells[c] != 0 && sim.KnownRoad(c, Owners.Enemy)), "not laid, or its builder doesn't know of it");

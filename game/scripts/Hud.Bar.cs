@@ -103,6 +103,11 @@ public partial class Hud
                     into => ShowBuilding(into, b, routes));
                 _sidePane.Show($"q{b.Id} {string.Join(",", b.Queue)}", into => ShowQueue(into, b));
             }
+            else if (b == null && _sim.FindRoad(_input.RoadId) is { } road)
+            {
+                _buildPane.Show($"road {road.Id}", into => ShowRoad(into, road.Id));
+                _sidePane.Show("none", _ => () => { });
+            }
             else if (_input.DepositCell >= 0)
             {
                 _buildPane.Show($"deposit {_input.DepositCell}", ShowDeposit);
