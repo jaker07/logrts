@@ -2812,6 +2812,140 @@ public static partial class Tests
         Check(Get(sim, id).Health > 0.55f, $"the truck waiting beside it wasn't repaired: {Get(sim, id).Health}");
     }
 
+    /// <summary>A line of copper with two trucks and an empty maintenance vehicle, and a third base with no road to it.
+    /// Neither end of the line has any steel or parts.</summary>
+    static (BattleSim Sim, Building Home, Building Far, Building Third, ConvoyRoute Line, int Fmv) DryLine(float copper = 200, float goods = 100)
+    {
+        var (sim, home, far, line) = CopperLine(2);
+        var third = Place(sim, "depot", HqCell(sim) - 40, 60);
+        third.Complete = true;
+        Check(Vector2.Distance(third.Center, home.Center) > 150 && Vector2.Distance(third.Center, far.Center) > 150, "the third base is at an end of the line");
+        home.Stock[Data.Good("copper")] = copper;
+        int fmv = Put(sim, Fmv, home.Center + new Vector2(40, 40));
+        foreach (string id in new[] { "steel", "parts" })
+        {
+            home.Stock[Data.Good(id)] = far.Stock[Data.Good(id)] = 0;
+            third.Stock[Data.Good(id)] = goods;
+        }
+        sim.State.Units[sim.UnitIndex(fmv)].Store = sim.State.Units[sim.UnitIndex(fmv)].Store2 = 0;
+        Check(sim.SetSupport(line.Id, Data.Unit(Fmv), Owners.Player) == null && Get(sim, fmv).Route == line.Id, "not in the support place");
+        return (sim, home, far, third, line, fmv);
+    }
+
+    static bool Until(BattleSim sim, float seconds, Func<bool> done)
+    {
+        for (int t = 0; t < seconds * 10 && !done(); t++) sim.Tick();
+        return done();
+    }
+
+    public static void AConvoysEmptyMaintenanceVehicleFillsUpAtTheNearestBaseWithBothGoodsAndRejoins()
+    {
+        var (sim, home, far, third, line, fmv) = DryLine();
+        int steel = Data.Good("steel"), parts = Data.Good("parts");
+        far.Stock[steel] = 100; // half of what it needs is no use to it
+        // Out of parts alone is enough, and it only ever leaves from an end of the line.
+        sim.State.Units[sim.UnitIndex(fmv)].Store = 20;
+        Check(!Get(sim, fmv).Resupplying, "left from the open");
+        Unit before = default;
+        Check(Until(sim, 60, () => { if (Get(sim, fmv).Resupplying) return true; before = Get(sim, fmv); return false; }), "it never left to fill up");
+        Check(before.Mode == UnitMode.Docked && before.Dock == home.Id, $"left from {before.Mode} at {before.Dock}");
+        Check(Until(sim, 240, () => Get(sim, fmv).Job == TruckJob.ToOrigin), "it never filled up");
+        Check(Get(sim, fmv) is { Store: > 29.9f, Store2: > 24.9f, Resupplying: true } && Vector2.Distance(Get(sim, fmv).Pos, third.Center) < 72, "not filled up at the third base");
+        Near(third.Stock[steel], 90, 0.1f, "steel left there");
+        Near(third.Stock[parts], 75, 0.1f, "parts left there");
+        Check(Until(sim, 240, () => !Get(sim, fmv).Resupplying), "it never came back");
+        Check(Get(sim, fmv) is { Mode: UnitMode.Docked } back && back.Dock == home.Id && back.Route == line.Id && back.Place == before.Place && back.Convoy == before.Convoy, "not back in its place");
+        Near(Get(sim, fmv).Pace, before.Pace, 0.01f, "the convoy's pace");
+        Check(Until(sim, 240, () => Get(sim, fmv) is { Mode: UnitMode.Docked } u && u.Dock == far.Id), "it doesn't travel with its convoy again");
+        Check(!Get(sim, fmv).Resupplying, "off again although it is full");
+    }
+
+    public static void AConvoyKeepsRunningWhileItsMaintenanceVehicleIsAway()
+    {
+        var (sim, _, far, third, line, fmv) = DryLine();
+        int copper = Data.Good("copper"), spare = Put(sim, Fmv, Hq(sim).Center + new Vector2(-40, 40));
+        Check(Until(sim, 60, () => Get(sim, fmv).Resupplying), "it never left to fill up");
+        // Kept away for as long as the test needs: never full, and always more to be had.
+        void Hold()
+        {
+            ref var u = ref sim.State.Units[sim.UnitIndex(fmv)];
+            u.Store = u.Store2 = 0;
+            third.Stock[Data.Good("steel")] = third.Stock[Data.Good("parts")] = 100;
+        }
+        bool counted = true;
+        Check(Until(sim, 400, () => { Hold(); counted &= !line.Short && sim.FullConvoys(line) == 1; return far.Stock[copper] >= 60; }), $"only {far.Stock[copper]} copper delivered without it");
+        Check(Get(sim, fmv).Resupplying && counted, "the line counted as short");
+        Check(Get(sim, spare).Route == 0, "its place was given away");
+        // An enemy where it is going is no threat to the convoy.
+        int gun = Add(sim, "main_battle_tank", Owners.Enemy, Get(sim, fmv).Pos + new Vector2(30, 0));
+        Hold();
+        sim.NoDeaths = true;
+        Run(sim, 2);
+        Check(sim.UnitIndex(gun) >= 0 && !line.Convoys[0].Threatened, "the convoy takes cover from an enemy that is nowhere near it");
+    }
+
+    public static void AConvoysMaintenanceVehicleStaysWithItWhenNoBaseHasBothGoods()
+    {
+        var (sim, home, far, third, line, fmv) = DryLine();
+        int copper = Data.Good("copper");
+        third.Stock[Data.Good("parts")] = 0;
+        home.Stock[Data.Good("parts")] = 0;
+        bool stayed = true;
+        Until(sim, 400, () => { stayed &= !Get(sim, fmv).Resupplying; return far.Stock[copper] >= 60; });
+        Check(stayed && far.Stock[copper] >= 60 && !line.Short, $"left its convoy for nothing, or held it up ({far.Stock[copper]} copper)");
+        // The base it was bound for runs out: back to the convoy.
+        third.Stock[Data.Good("parts")] = 100;
+        Check(Until(sim, 240, () => Get(sim, fmv).Resupplying), "it never left once there was a base with both");
+        Run(sim, 3);
+        third.Stock[Data.Good("parts")] = 0;
+        Check(Until(sim, 240, () => !Get(sim, fmv).Resupplying) && Get(sim, fmv) is { Mode: UnitMode.Docked } u && u.Dock == home.Id && u.Route == line.Id, "didn't go back to its convoy");
+    }
+
+    public static void AMaintenanceVehicleAwayFromALineThatIsGoneFillsUpAndStandsFree()
+    {
+        foreach (string how in new[] { "line deleted", "place removed", "convoy removed", "start lost" })
+            foreach (bool returning in new[] { false, true })
+            {
+                var (sim, home, far, third, line, fmv) = DryLine();
+                if (how == "start lost")
+                {
+                    // The headquarters can't go, so the line runs the other way.
+                    sim.DeleteRoute(line.Id, Owners.Player);
+                    far.Stock[Data.Good("copper")] = 100;
+                    Check(sim.CreateRoute(far.Id, home.Id, Data.Good("copper"), 1, Owners.Player) == null, "no line back");
+                    line = sim.State.Routes[^1];
+                    ref var u = ref sim.State.Units[sim.UnitIndex(fmv)];
+                    u.Store = u.Store2 = 0;
+                    u.Resupplying = false;
+                    Check(sim.SetSupport(line.Id, Data.Unit(Fmv), Owners.Player) == null && Get(sim, fmv).Route == line.Id, "not on the line back");
+                }
+                Check(Until(sim, 240, () => Get(sim, fmv).Resupplying && (!returning || Get(sim, fmv).Job == TruckJob.ToOrigin)), $"{how}: it never got that far");
+                Run(sim, 1);
+                switch (how)
+                {
+                    case "line deleted": sim.DeleteRoute(line.Id, Owners.Player); break;
+                    case "place removed": Check(sim.SetSupport(line.Id, -1, Owners.Player) == null, "couldn't take it out"); break;
+                    case "convoy removed": sim.RemoveConvoy(line.Id, Owners.Player); break;
+                    default: Check(sim.Demolish(far.Id, Owners.Player) == null, "couldn't demolish"); break;
+                }
+                Check(Get(sim, fmv) is { Route: 0, Convoy: 0, Job: TruckJob.None }, $"{how}: still on the line");
+                bool Free() => Get(sim, fmv) is { Resupplying: false, Mode: UnitMode.Idle, Store: > 29, Store2: > 24 } u && Vector2.Distance(u.Pos, third.Center) < 72;
+                Check(Until(sim, 240, Free), $"{how}, {(returning ? "returning" : "going")}: not free and full at the base it went to");
+                Check(sim.FreeCount(line, Data.Unit(Fmv)) == 1, $"{how}: can't join another convoy");
+            }
+    }
+
+    public static void SaveAndLoadWhileAMaintenanceVehicleIsAwayFromItsConvoy()
+    {
+        var (sim, _, _, _, _, fmv) = DryLine();
+        Check(Until(sim, 60, () => Get(sim, fmv).Resupplying), "it never left to fill up");
+        Run(sim, 2);
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        Run(sim, 90);
+        Run(loaded, 90);
+        Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded game diverged from the original");
+    }
+
     public static void NoBuildingsRepairCostsMoreSteelThanDemolishingItReturns()
     {
         foreach (var def in Data.Buildings)

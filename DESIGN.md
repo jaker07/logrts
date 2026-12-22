@@ -152,7 +152,8 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
   - Repairs only work out of the fight, so a vehicle goes to the far side of the maintenance vehicle from the enemy, and only if no enemy in sight could shoot
     at it there (nor it at them). Otherwise it stays and fights. If the fight comes to it there, it goes back into line.
   - A tanker or supply truck serves everyone within 45 m who drops below 50%, on the move too. In a supply line's convoy nobody leaves their place: the
-    support vehicle serves those in its reach on the way, and at a stop those waiting in the same building if that has none of the good.
+    support vehicle serves those in its reach on the way, and at a stop those waiting in the same building if that has none of the good. Only an empty
+    Field Maintenance Vehicle leaves its convoy for a while, from an end of the line, to fill up elsewhere (section 8.3).
   The figures are in `rules.json`, `fetch`.
 - Cutting enemy supply lines, and protecting your own, is a core part of play.
 
@@ -224,7 +225,10 @@ In the field they are repaired by a **Field Maintenance Vehicle** (14 steel, 12 
 parts, works on one vehicle at a time within 45 m, the worst damaged first, and only while both stand still; never on itself, nor on one bound for a
 depot. A repair takes the vehicle's `repairSeconds` and the same price. Out of steel or parts, it goes to the nearest base that has both and comes
 back; if none has, it waits and says so. A company may have two, and they are no part of its supply line. In a convoy it takes the support place: it
-fills up at the line's ends, and there also repairs what waits in the same base. Damaged vehicles of its company come to it by themselves (section 8.2).
+fills up at the line's ends, and there also repairs what waits in the same base. Out of steel or parts at an end that can't give it what it lacks, it
+leaves from there for the nearest base with both, across country, fills up and joins its convoy again at the start of the line. The convoy runs on without it
+meanwhile: it isn't waited for, doesn't make the line short, and nobody takes its place. If no base has both, it stays with the convoy. If its line or
+place is gone by then, it still fills up, and stands free at that base. Damaged vehicles of its company come to it by themselves (section 8.2).
 
 The computer opponent doesn't repair buildings or vehicles yet, and doesn't build the vehicle.
 

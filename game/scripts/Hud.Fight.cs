@@ -113,7 +113,10 @@ public partial class Hud
             return ($"Repairing {_sim.Data.Units[_sim.State.Units[i].Type].Name.ToLowerInvariant()}", Ui.Health);
         var t = _sim.Data.Units[u.Type].Tender!;
         bool empty = _sim.TenderEmpty(u);
-        if (u.Route != 0) return empty ? ("Out of goods: fills up at the line's ends", Ui.Warn) : null;
+        if (u.Route != 0)
+            return u.Resupplying ? (u.Job == TruckJob.ToHub ? "Off to refill" : "Going back to its convoy", Ui.Warn)
+                : !empty ? null
+                : (_sim.CanRefill(u) ? "Empty: refills from the line's next end" : $"Empty: no base has both {t.Good} and {t.Good2}", Ui.Warn);
         if ((empty || u.Resupplying) && !_sim.CanRefill(u))
             return ($"Waits: no base has both {t.Good} and {t.Good2}", Ui.Warn);
         if (u.Resupplying) return ("Off to refill", Ui.Warn);

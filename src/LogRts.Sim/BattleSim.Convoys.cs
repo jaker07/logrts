@@ -330,23 +330,25 @@ public sealed partial class BattleSim
 
     /// <summary>
     /// Sends off the part of a convoy that is at one end. All of it there has to be ready. With escorts it waits for the
-    /// whole convoy to leave the loading end; without, only a while for those still on their way.
+    /// whole convoy to leave the loading end; without, only a while for those still on their way. One that is away to fill
+    /// up is never waited for.
     /// </summary>
     void Leave(ConvoyRoute route, Convoy convoy, List<int> members, bool far, bool escorted)
     {
         var ready = far ? TruckJob.WaitingBack : TruckJob.Waiting;
         var busy = far ? TruckJob.Unloading : TruckJob.Loading;
-        int here = 0, coming = 0;
+        int here = 0, coming = 0, away = 0;
         float longest = 0;
         foreach (int i in members)
         {
             ref var u = ref State.Units[i];
+            if (u.Resupplying) { away++; continue; }
             if (u.Job == busy) return;
             if (u.Job == ready) { here++; longest = MathF.Max(longest, u.Timer); }
             else if (!far || u.Job == TruckJob.ToDestination) coming++;
         }
         if (here == 0) return;
-        if (escorted ? coming > 0 || !far && here < route.Places.Count : coming > 0 && longest < Data.Rules.ConvoyMaxWaitSeconds) return;
+        if (escorted ? coming > 0 || !far && here + away < route.Places.Count : coming > 0 && longest < Data.Rules.ConvoyMaxWaitSeconds) return;
 
         if (!WorthLeaving(route, members, ready, far, out bool empty))
         {
@@ -433,7 +435,7 @@ public sealed partial class BattleSim
             else
             {
                 place = route.Places[u.Place];
-                if (ReactToThreat(ref u, index, route)) return;
+                if (FillsUpElsewhere(ref u, index, route) || ReactToThreat(ref u, index, route)) return;
                 if (!place.Hauls) Support(ref u, route);
             }
         }
