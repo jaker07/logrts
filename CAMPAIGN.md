@@ -315,11 +315,14 @@ When the player returns to a region:
 | War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit |
 | Turn length | Two weeks |
 | Victory and defeat | Hold most key regions for several turns, or drive the enemy's war support to zero |
-| Pace of a war | After a capture, three turns before an offensive can start from that region (added in Phase 4F; to be confirmed by playtest) |
-| Local nations | Own regions, trade, allow or deny transit, can join a side through events, and defend themselves; they never attack |
+| Pace of a war | After a capture, three turns before an offensive can start from that region. Key regions are to be held for 8 turns (6 until that is built) |
+| Money | Pays crews, a little for every vehicle each turn, and buys extra supplies for a battle (decided 2026-12-22, not built yet) |
+| Battle time limits | 90 minutes for an attack, 45 for a defense, 30 for a raid; adjusted after the user has fought a few full battles |
+| Enemy raids | Can be played or left to the computer (not built yet); buildups stay worked out by the computer |
+| Local nations | Own regions, trade (also buying a few goods each; not built yet), allow or deny transit, can join a side through events, and defend themselves; they never attack |
 | Nations in the prototype | Both playable, with the existing vehicles, one shared tech tree and a few nation bonuses; separate rosters and trees in Phase 6 |
 
 ## 15. Remaining open questions
 
-The time limits of battles, the pace of a war, what money should buy, whether local nations buy, and whether enemy raids and buildups should be
-playable. They are kept in one list in [PHASE4.md](PHASE4.md), under F4.
+None at the moment. The last five were answered on 2026-12-22 (above); building them is in the list for Phase 5 in
+[PHASE4.md](PHASE4.md), under F4, group E.
