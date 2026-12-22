@@ -541,7 +541,7 @@ public static partial class Tests
             for (int i = 0; i < generators; i++) Place(sim, "diesel_generator", HqCell(sim));
             Run(sim, 120); // built, and input buffers filled
             float before = Hq(sim).Stock[Data.Good("iron_ore")];
-            Run(sim, 200);
+            Run(sim, 60);
             return before - Hq(sim).Stock[Data.Good("iron_ore")];
         }
         float low = Made(0), full = Made(1);

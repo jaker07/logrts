@@ -196,12 +196,12 @@ From `units.json`, `buildings.json` and `recipes.json`. When those change, check
 | Building | Uses | Makes |
 |---|---|---|
 | Oil well | | 30 crude oil |
-| Iron mine | | 30 iron ore |
+| Iron mine | | 37.5 iron ore |
 | Copper mine | | 24 copper |
 | Rare earth mine | | 8 rare earths |
 | Refinery | 30 crude oil | 24 fuel, 6 chemicals |
-| Steel mill | 30 iron ore | 18 steel |
-| Machine shop | 16 steel | 12 parts |
+| Steel mill | 37.5 iron ore | 22.5 steel |
+| Machine shop | 20 steel | 15 parts |
 | Electronics plant | 12 copper, 4 rare earths | 8 electronics |
 | Chemical plant | 12 chemicals | 9 explosives |
 | Munitions factory | 10 steel, 5 explosives | 20 ammunition |

@@ -183,9 +183,9 @@ recipes are the shared ones, so the chain keeps its proportions, and one turn's 
 
 | Good | One facility level, per turn | Home supply in a 60-minute battle today (average) |
 |---|---|---|
-| Steel | 1,080 (steel mill) | 1,200 |
+| Steel | 1,350 (steel mill) | 1,200 |
 | Fuel | 1,440 (refinery) | 1,200 |
-| Parts | 720 (machine shop) | 900 |
+| Parts | 900 (machine shop) | 900 |
 | Electronics | 480 (electronics plant) | 144 (4 a minute, arriving in 60% of battles) |
 
 Tech reaches the campaign through `ResolvedStats`, one per nation: a refinery that is 20% faster in battle is 20%

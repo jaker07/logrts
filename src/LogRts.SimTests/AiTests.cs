@@ -699,7 +699,7 @@ public static partial class Tests
         Check(CommanderOf(sim).Log.Count(e => e.Text.Contains("Vehicle plant has to wait: steel is 80 short")) == 1, LogText(sim));
         // Iron that takes steel to dig, for steel that takes iron to make.
         var circle = GameData.Load(f => File.ReadAllText(Path.Combine(DataDir, f))
-            .Replace("\"seconds\": 10, \"deposit\": \"iron_ore\",", "\"seconds\": 10, \"inputs\": { \"steel\": 1 },"));
+            .Replace("\"seconds\": 8, \"deposit\": \"iron_ore\",", "\"seconds\": 8, \"inputs\": { \"steel\": 1 },"));
         sim = Wanting(circle, new() { ["parts"] = 500 }, "vehicle_plant");
         Run(sim, 1);
         Check(Wants(sim) == "vehicle_plant" && LogText(sim).Contains("has to wait"), $"in a circle it wants {Wants(sim)}");
