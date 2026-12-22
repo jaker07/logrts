@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done. O1, S1 to S7 and H2 are merged on logistics-convoys and wait for the user to see them. Next: S8.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done. O1, S1 to S8 and H2 are merged on logistics-convoys and wait for the user to see them. Next: O2.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -49,7 +49,7 @@ too. Keep tasks 6 to 10 on one branch and merge them together, so your saves bre
 Tick a task when its tests pass and the user has seen the result.
 
 - [x] H1 · [ ] S1, S2, S3, S4 (built, not yet seen by the user)
-- [ ] O1 (built, not yet seen by the user) · [ ] S5, S6, S7 (built, not yet seen by the user) · [ ] S8
+- [ ] O1 (built, not yet seen by the user) · [ ] S5, S6, S7, S8 (built, not yet seen by the user)
 - [ ] O2 · [ ] H2 (built, not yet seen by the user) · [ ] O3 · [ ] O4 · [ ] H3
 
 ## How to run a task
@@ -301,6 +301,13 @@ Add `repairSeconds` to `units.json`, the time from 0 to 100% **in the field**. T
 - Icon `unit_field_maintenance_vehicle.svg` with its `.import`, drawn by the rules in UI_GUIDE.md, section 6; add it to the support vehicles in `campaign/rules.json`.
 
 **Tests:** stops at 75%; one at a time; a tank takes longer than a robot; refills and returns; no base has both, so it waits and says so; the company limit; a convoy with one. In-game, `companies`.
+
+**As built (2026-12-22):** `TenderDef.Good2`, `Capacity2`, `RepairsTo`; saved `Unit.Store2` and `Unit.Patient`; `FieldRepair`, `IsRepairer`, `TenderEmpty`, `CanRefill` in `BattleSim.Tenders.cs`. It stays with a vehicle until done; two take
+different ones. It travels with its company and is never part of the company's supply convoy.
+- **Open for the user:** in a convoy it refills only at the ends of its line, as tankers do there, and doesn't leave for another base. "Decided" says the nearest base with both goods. Docked, it also repairs what is docked with it.
+- **For O2:** repairs need both vehicles idle within 45 m, and the patient out of a fight for 10 seconds. No vehicle should drive to one that is empty (`TenderEmpty`) or away to refill (`Resupplying`). Where a Vehicle
+  Repair Depot would take the same vehicle (`Idle` in `BattleSim.VehicleRepairs.cs`), one of the two has to win.
+- **For O3:** once a company has one, repairs and refills go by themselves; it only has to be built (`ai.json`).
 
 ---
 
