@@ -903,12 +903,105 @@ public static partial class Tests
         Check(sim.CreateRoute(site.Id, Hq(sim).Id, Data.Good("copper"), 1, Owners.Player) != null, "copper from an iron mine");
         Check(sim.CreateRoute(site.Id, Hq(sim).Id, ore, 2, Owners.Player) == null, "a mine can't start a line");
         var line = sim.State.Routes.Single(r => r.From == site.Id);
-        Check(!line.Auto && sim.AddGood(line.Id, Data.Good("steel"), true, 1, Owners.Player) != null, "steel brought to a mine");
+        Check(line.Chosen && sim.AddGood(line.Id, Data.Good("steel"), true, 1, Owners.Player) != null, "steel brought to a mine");
         Run(sim, 200);
         Check(line.Delivered >= 10 && sim.State.Routes.Count(r => r.From == site.Id) == 1, $"delivered {line.Delivered}, {line.Status}");
-        sim.DeleteRoute(line.Id, Owners.Player);
+    }
+
+    /// <summary>A forward operating base out by a remote mine, nearer to it than the headquarters, with a road on to it.</summary>
+    static (BattleSim Sim, Building Site, Building Near) MineWithANearerBase()
+    {
+        var sim = Sandbox();
+        Fill(sim, 600);
+        var site = RemoteSite(sim, "iron_mine");
         Run(sim, 2);
-        Check(sim.CollectionRoute(site) != null, "the mine is left without a line");
+        var near = Place(sim, "depot", sim.Map.Index(site.X + 16, site.Z), 60);
+        var road = sim.PlanRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(near.X + 1, near.Z + near.H));
+        Check(road != null, "no way to the new base");
+        foreach (int c in road!) sim.Map.SetRoad(c, RoadKind.Built);
+        Check(sim.IsRemote(site), "the new base covers the mine");
+        Check(Vector2.Distance(near.Center, site.Center) < Vector2.Distance(Hq(sim).Center, site.Center), "the new base isn't nearer");
+        near.Complete = true;
+        return (sim, site, near);
+    }
+
+    public static void AMinesLineKeepsTheDestinationThePlayerPicked()
+    {
+        var (sim, site, near) = MineWithANearerBase();
+        Run(sim, 2);
+        var line = sim.CollectionRoute(site)!;
+        Check(line.To == near.Id && !line.Chosen, "a line of its own doesn't go to the nearest base");
+        Check(sim.SetRouteTarget(line.Id, Hq(sim).Id, Owners.Enemy) != null, "the other side moved a line");
+        Check(sim.SetRouteTarget(line.Id, site.Id, Owners.Player) != null, "a line sent to a mine");
+        Check(sim.SetRouteTarget(line.Id, sim.Hubs.First(h => h.EntryPoint != null).Id, Owners.Player) != null, "a line sent out of the region");
+        Check(sim.SetRouteTarget(line.Id, Hq(sim).Id, Owners.Player) == null, "couldn't send it to the headquarters");
+        Hq(sim).Stock[Data.Good("iron_ore")] = 0; // room to deliver into
+        Run(sim, 120);
+        Check(line.To == Hq(sim).Id && line.Delivered >= 10, $"it goes to {line.To}, {line.Delivered} delivered, {line.Status}");
+        // Losing the picked base makes the line pick again, and the player hears of it once.
+        Check(sim.SetRouteTarget(line.Id, near.Id, Owners.Player) == null, "couldn't send it to the new base");
+        Check(sim.Demolish(near.Id, Owners.Player) == null, "couldn't demolish");
+        Check(sim.State.Routes.Contains(line) && !line.Chosen && line.To == Hq(sim).Id, "the line didn't fall back on the headquarters");
+        int told = 0;
+        for (int t = 0; t < 40; t++) { sim.Tick(); told += sim.Events.Count(e => e.Kind == BattleEventKind.LineAutomatic); }
+        Check(told == 1, $"told {told} times");
+    }
+
+    public static void ALineSentElsewhereInMidRunKeepsItsLoads()
+    {
+        var (sim, site, near) = MineWithANearerBase();
+        Run(sim, 2);
+        var line = sim.CollectionRoute(site)!;
+        int ore = Data.Good("iron_ore");
+        Check(sim.SetRouteTarget(line.Id, near.Id, Owners.Player) == null, "couldn't pick the new base");
+        for (int t = 0; t < 3000 && !Members(sim, line).Any(u => u.Job == TruckJob.ToDestination && u.Cargo > 0 && u.Mode == UnitMode.Road); t++) sim.Tick();
+        float aboard = Members(sim, line).Sum(u => u.Cargo);
+        Check(aboard > 0, "nothing set out");
+        Hq(sim).Stock[ore] = near.Stock[ore] = 0;
+        Check(sim.SetRouteTarget(line.Id, Hq(sim).Id, Owners.Player) == null, "couldn't turn it round");
+        Run(sim, 120);
+        Check(near.Stock[ore] == 0 && Hq(sim).Stock[ore] >= aboard - 0.5f, $"{aboard} aboard, {Hq(sim).Stock[ore]} at headquarters, {near.Stock[ore]} at the old base");
+    }
+
+    public static void ADeletedMineLineStaysDeleted()
+    {
+        var sim = Sandbox();
+        Fill(sim, 300);
+        var site = RemoteSite(sim, "iron_mine");
+        int ore = Data.Good("iron_ore");
+        Run(sim, 2);
+        var line = sim.CollectionRoute(site)!;
+        for (int t = 0; t < 3000 && !Members(sim, line).Any(u => u.Cargo >= 5 && u.Mode == UnitMode.Road); t++) sim.Tick();
+        var truck = Members(sim, line).Single();
+        Hq(sim).Stock[ore] = 0;
+        sim.DeleteRoute(line.Id, Owners.Player);
+        Check(sim.State.Units[sim.UnitIndex(truck.Id)].Route == 0, "the truck wasn't freed");
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        foreach (var s in new[] { sim, loaded })
+        {
+            Run(s, 120);
+            Check(s.State.Routes.All(r => r.From != site.Id), "the mine got its line back");
+            Check(Hq(s).Stock[ore] >= truck.Cargo - 0.5f, $"the load of {truck.Cargo} didn't come home: {Hq(s).Stock[ore]}");
+        }
+        Check(sim.CreateRoute(site.Id, Hq(sim).Id, ore, 1, Owners.Player) == null && sim.CollectionRoute(site) is { Chosen: true } && !site.NoLine, "no new line");
+    }
+
+    public static void ARefusedPriceNamesTheBaseThatIsShort()
+    {
+        var sim = Sandbox();
+        Fill(sim, 600);
+        var far = Place(sim, "depot", HqCell(sim) + 30, 60);
+        Run(sim, 60);
+        Check(far.Complete, "the forward operating base isn't up");
+        int tank = Data.Unit("engineering_vehicle"), steel = Data.Good("steel");
+        var hq = Hq(sim);
+        hq.Stock[steel] = 0;
+        far.Stock[steel] = 600;
+        var why = sim.UnitShortfall(hq, tank);
+        Check(why != null && why.Contains("steel") && why.EndsWith("at the headquarters"), $"'{why}'");
+        far.Stock[steel] = 0;
+        why = sim.UnitShortfall(hq, tank);
+        Check(why != null && !why.Contains("at the"), $"with none anywhere: '{why}'");
     }
 
     public static void ASupportVehicleTopsUpItsConvoy()

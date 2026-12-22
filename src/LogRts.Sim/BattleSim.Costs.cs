@@ -30,7 +30,16 @@ public sealed partial class BattleSim
     {
         float Missing(Building h) => cost.Select((need, g) => MathF.Max(0, need - h.Stock[g])).Sum();
         var closest = _hubs.Where(h => IsBase(h, owner)).MinBy(Missing);
-        return Shortfall(closest, cost);
+        return ShortAt(closest, cost, owner);
+    }
+
+    /// <summary>A price is paid from one base. Where the bases together could pay it, the refusal names the one that is short.</summary>
+    string? ShortAt(Building? hub, float[] cost, int owner)
+    {
+        if (Shortfall(hub, cost) is not { } lack || hub == null) return Shortfall(hub, cost);
+        var bases = _hubs.Where(h => IsBase(h, owner)).ToList();
+        bool together = cost.Select((need, g) => need <= 0 || bases.Sum(h => h.Stock[g]) >= need).All(enough => enough);
+        return together ? $"{lack} at the {Def(hub).Name.ToLowerInvariant()}" : lack;
     }
 
     /// <summary>The goods a building can't be paid for with anywhere just now, by name; empty if one base can pay.</summary>
@@ -49,7 +58,7 @@ public sealed partial class BattleSim
 
     /// <summary>Why a vehicle can't be ordered here just now for want of goods, or null.</summary>
     public string? UnitShortfall(Building at, int unitType) =>
-        at.Hub == null ? "Not connected to a base" : Shortfall(at.Hub, Stats.UnitCosts[unitType]);
+        at.Hub == null ? "Not connected to a base" : ShortAt(at.Hub, Stats.UnitCosts[unitType], at.Owner);
 
     /// <summary>The base that pays for a building at a spot. A base of its own, or a remote site, takes the goods
     /// from the nearest base that has them; anything else from the base it will belong to.</summary>
@@ -59,7 +68,8 @@ public sealed partial class BattleSim
         var covering = Data.Buildings[type].Hub != null ? null : HubCovering(center, owner);
         if (covering != null)
         {
-            error = Shortfall(covering, cost) is { } lack ? $"{lack} at this base" : null;
+            var lack = ShortAt(covering, cost, owner);
+            error = lack == null || lack != Shortfall(covering, cost) ? lack : $"{lack} at this base";
             return error == null ? covering : null;
         }
         var payer = NearestBase(center, owner, h => CanPay(h, cost, 1));

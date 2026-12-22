@@ -438,9 +438,195 @@ public sealed class InputTest
         Check(_main.Speed == 2, "] speeds up");
         await Press(Key.Bracketleft);
 
+        var army = _main.Input.Units.ToList();
+        await TruckLoads(hq);
+        _main.Input.Select(0);
+        _main.Input.Units.UnionWith(army);
+        await Frames(10);
+
         await ModesAndMinimap();
         await OpponentView();
         await Levels();
+    }
+
+    /// <summary>A selected truck says what it has aboard, and shows the good above it.</summary>
+    async Task TruckLoads(Building hq)
+    {
+        _main.Paused = true;
+        int Put(string type, float offset, string good, float cargo)
+        {
+            var at = hq.Center + new System.Numerics.Vector2(offset, 70);
+            int index = Sim.AddUnit(Sim.Data.Unit(type), Owners.Player, at, 0);
+            Sim.State.Units[index].CargoGood = Sim.Data.Good(good);
+            Sim.State.Units[index].Cargo = cargo;
+            return Sim.State.Units[index].Id;
+        }
+        string Said(string name) => (_main.Hud.FindChildren(name, "Label", true, false).OfType<Label>().FirstOrDefault(l => l.IsVisibleInTree()))?.Text ?? "";
+        async Task Pick(int id)
+        {
+            _main.Input.Select(0);
+            _main.Input.Units.Add(id);
+            _main.Hud.Mode = HudMode.Fight;
+            await Frames(20);
+        }
+        int loaded = Put("cargo_truck", -40, "steel", 14), empty = Put("cargo_truck", 0, "steel", 0), tanker = Put("fuel_tanker", 40, "crude_oil", 22);
+        _main.Rig.LookAtPoint(new Vector2(hq.Center.X, hq.Center.Y + 70));
+        _main.Rig.Set(260, 0);
+        await Pick(loaded);
+        Check(Said("LoadName") == "Steel" && Said("LoadAmount") == "14/20", $"a selected truck says what it carries ('{Said("LoadName")} {Said("LoadAmount")}')");
+        Check(_main.Hud.CargoMarks.SequenceEqual(new[] { (loaded, Sim.Data.Good("steel")) }), "and shows the good's icon above it");
+        BarFits("a truck");
+        await Snap("truck_loaded");
+        await Pick(empty);
+        Check(Said("LoadName") == "Empty" && Said("LoadAmount") == "0/20" && _main.Hud.CargoMarks.Count == 0, $"an empty one says so ('{Said("LoadName")} {Said("LoadAmount")}')");
+        await Pick(tanker);
+        Check(Said("LoadName") == "Crude oil" && Said("LoadAmount") == "22/40", $"a hauling tanker shows its load ('{Said("LoadName")} {Said("LoadAmount")}')");
+        BarFits("a hauling tanker");
+        await Snap("truck_tanker");
+        _main.Rig.Set(420, 0);
+        _main.Paused = false;
+    }
+
+    /// <summary>The top bar: all bases together, or the base that is selected.</summary>
+    async Task TopBarTotals(Building hq, Building depot)
+    {
+        int steel = Sim.Data.Good("steel");
+        var rail = Sim.Hubs.First(h => h.EntryPoint == "south_rail");
+        _main.Paused = true;
+        bool built = depot.Complete;
+        float home = hq.Stock[steel];
+        depot.Complete = true;
+        depot.Stock[steel] = 30;
+        rail.Stock[steel] = 17;
+        _main.Input.Select(0);
+        await Frames(20);
+        string total = $"{home + 30:0}";
+        Check(_main.Hud.TopBarPlace == "All bases" && _main.Hud.TopBarAmount(steel) == total, $"with nothing selected the top bar totals the bases ({_main.Hud.TopBarPlace}, {_main.Hud.TopBarAmount(steel)} of {total})");
+        string tip = _main.Hud.TopBarTooltip(steel);
+        Check(tip.Contains("Headquarters:") && tip.Contains("Forward Operating Base: 30") && tip.IndexOf("entry points") > 0 && tip.IndexOf("South rail: 17") > tip.IndexOf("entry points"),
+            $"its tooltip lists each, and the entry points apart ('{tip.Replace("\n", " | ")}')");
+        await Snap("topbar_total");
+        _main.Input.Select(depot.Id);
+        await Frames(20);
+        Check(_main.Hud.TopBarPlace == "Forward Operating Base" && _main.Hud.TopBarAmount(steel) == "30", $"a selected base shows its own stock ({_main.Hud.TopBarPlace}, {_main.Hud.TopBarAmount(steel)})");
+        await Snap("topbar_base");
+        _main.Input.Select(0);
+        depot.Complete = built;
+        depot.Stock[steel] = rail.Stock[steel] = 0;
+        _main.Paused = false;
+    }
+
+    /// <summary>A mine's supply line: sending it elsewhere, deleting it and making a new one.</summary>
+    async Task MineLine(Building hq, Building depot)
+    {
+        var map = Sim.Map;
+        int mine = Sim.Data.Building("iron_mine");
+        _main.Paused = true;
+        hq.Stock[Sim.Data.Good("steel")] = 400;
+        hq.Stock[Sim.Data.Good("parts")] = 200;
+        int spot = map.Nearest(map.Index(map.StartX, map.StartZ), map.Size, i => Sim.CheckPlacement(mine, i % map.Size, i / map.Size, Owners.Player) == null
+            && map.DepositGood[i + 1 + map.Size] != 0 && System.Numerics.Vector2.Distance(map.Center(i), hq.Center) > 300);
+        Check(spot >= 0 && Sim.PlaceBuilding(mine, spot % map.Size, spot / map.Size, Owners.Player) == null, "a remote mine can be put up");
+        var site = Sim.State.Buildings[^1];
+        site.Complete = true;
+        depot.Complete = true;
+        for (int t = 0; t < 10; t++) Sim.Tick();
+        var line = Sim.CollectionRoute(site);
+        Check(line != null, "it gets a line of its own");
+        if (line == null) return;
+        var other = line.To == hq.Id ? depot : hq;
+        async Task ClickBuilding(Building b)
+        {
+            _main.Rig.LookAtPoint(new Vector2(b.Center.X, b.Center.Y));
+            _main.Rig.Set(420, 0);
+            await Frames(10);
+            await Click(OnScreen(b.Center));
+            await Frames(10);
+        }
+        _main.Input.SelectRoute(line.Id);
+        await Frames(20);
+        Check(Named("ChangeDestination") != null && Named("DeleteLine") != null, "a mine's line can be sent elsewhere or deleted");
+        BarFits("a mine's line");
+        await Snap("line_buttons");
+        await ClickNamed("ChangeDestination");
+        Check(_main.Input.Tool == Tool.LineTo, "Change destination asks for a base");
+        await ClickBuilding(other);
+        Check(line.To == other.Id && line.Chosen && _main.Input.Tool == Tool.None, "clicking one sends the line there");
+        Check(_main.Input.RouteId == line.Id, "and the line stays selected");
+        await Press(Key.Delete);
+        Check(!Sim.State.Routes.Contains(line) && site.NoLine && _main.Input.RouteId == 0, "Delete deletes the line");
+        await ClickBuilding(site);
+        Check(_main.Input.BuildingId == site.Id && Named("MakeLine") != null, "its mine then says it has none, and offers to make one");
+        await Snap("mine_no_line");
+        await ClickNamed("MakeLine");
+        Check(_main.Input.Tool == Tool.RouteTo, "the button asks where to");
+        await ClickBuilding(hq);
+        line = Sim.CollectionRoute(site);
+        Check(line != null && line.To == hq.Id && line.Chosen, "and a click makes the line");
+        // The convoy tool, starting at the mine.
+        _main.Input.Select(0);
+        await Press(Key.C);
+        await ClickBuilding(site);
+        await ClickBuilding(depot);
+        Check(line != null && line.To == depot.Id && !_main.Hud.GoodMenu.Visible && Sim.State.Routes.Count(r => r.From == site.Id) == 1,
+            "the convoy tool from a mine moves its line, with no good to choose");
+        _main.Input.Select(0);
+        Sim.Demolish(site.Id, Owners.Player);
+        _main.Paused = false;
+    }
+
+    /// <summary>A row for each fight out of sight, made by hand so that none depends on how a battle goes.</summary>
+    async Task FightRows()
+    {
+        await Start("skirmish");
+        _main.Paused = true;
+        float world = Sim.Map.WorldSize;
+        System.Numerics.Vector2 west = new(world * 0.12f, world * 0.15f), east = new(world * 0.88f, world * 0.85f), middle = new(world * 0.5f, world * 0.5f);
+        int tank = Sim.Data.Unit("main_battle_tank");
+        BattleEvent Hit(System.Numerics.Vector2 at) => new(BattleEventKind.UnitHit, tank, Owners.Player, at);
+        BattleEvent Shot(System.Numerics.Vector2 at) => new(BattleEventKind.Shot, tank, Owners.Player, at, at);
+        async Task Look(System.Numerics.Vector2 at)
+        {
+            _main.Rig.LookAtPoint(new Vector2(at.X, at.Y));
+            await Frames(20);
+        }
+        bool At(System.Numerics.Vector2 p) => new Vector2(_main.Rig.Focus.X, _main.Rig.Focus.Z).DistanceTo(new Vector2(p.X, p.Y)) < 5;
+        void Wait(int ticks)
+        {
+            for (int t = 0; t < ticks; t++) Sim.Tick();
+            _main.Alerts.Take(Array.Empty<BattleEvent>());
+        }
+        await Look(middle);
+        _main.Alerts.Take(new[] { Hit(west), Shot(east) });
+        _main.Alerts.Take(new[] { Hit(west), Shot(west), Shot(east) });
+        Check(_main.Alerts.Fights.Count == 2 && _main.Alerts.Sounds.Count == 2, $"each fight sounds once ({_main.Alerts.Fights.Count} fights, {_main.Alerts.Sounds.Count} sounds)");
+        await Frames(20);
+        Check(Named("Fight0")?.Text.Contains("under attack") == true && Named("Fight1")?.Text.Contains("firing") == true,
+            $"two fights give two rows ('{Named("Fight0")?.Text}', '{Named("Fight1")?.Text}')");
+        float second = Named("Fight1")?.GlobalPosition.Y ?? 0;
+        await Snap("fights");
+        await Look(west);
+        Check(Named("Fight0") == null && Named("Fight1")?.GlobalPosition.Y == second, "one on screen hides, and the other keeps its place");
+        await Look(middle);
+        Check(Named("Fight0") != null, "it comes back when the camera leaves");
+        await ClickNamed("Fight1");
+        Check(At(east), "a click on a row goes to its fight");
+        await Look(middle);
+        await Press(Key.J);
+        bool first = At(west);
+        await Frames(20);
+        await Press(Key.J);
+        Check(first ? At(east) : At(west), "J goes from one fight to the next");
+        await Look(middle);
+        Wait(150);
+        _main.Alerts.Take(new[] { Shot(east) });
+        Wait(60);
+        await Frames(20);
+        Check(Named("Fight0") == null && Named("Fight1") != null, "a fight is gone 20 seconds after its last shot");
+        Wait(150);
+        await Frames(20);
+        Check(Named("Fight1") == null && _main.Alerts.Fights.Count == 0, "and so is the other");
+        _main.Paused = false;
     }
 
     /// <summary>Base against base asks how strong the enemy is; the choice starts that battle, and Play again keeps it.</summary>
@@ -733,6 +919,8 @@ public sealed class InputTest
         await Snap("route_warning");
         Sim.DeleteRoute(dry.Id, Owners.Player);
 
+        await TopBarTotals(hq, depot);
+
         if (Looking)
         {
             await Until(() => Sim.State.Routes.Sum(r => r.Delivered) >= 40);
@@ -761,6 +949,7 @@ public sealed class InputTest
         await ClickButton("Resume");
 
         await ConvoyDesign();
+        await MineLine(hq, depot);
         if (!Looking) return;
         await VehiclePlant();
         await RemoteMine();
@@ -912,6 +1101,7 @@ public sealed class InputTest
     /// <summary>Attack-move and attack orders, in the skirmish.</summary>
     async Task Combat()
     {
+        await FightRows();
         await Start("skirmish");
         // The score: calm before any contact, urgent once the player is hit again and again.
         var music = MusicDirector.Current;
@@ -1103,16 +1293,18 @@ public sealed class InputTest
         Sim.AddUnit(Sim.Data.Unit("main_battle_tank"), Owners.Enemy, beside, 0);
         Sim.AddUnit(Sim.Data.Unit("armed_robot"), Owners.Enemy, beside + new System.Numerics.Vector2(14, 0), 0);
         _main.Speed = 3;
-        await Until(() => _main.Hud.AlertText != "");
-        Check(_main.Hud.AlertText.Contains("under attack"), $"an enemy attack raises an alert ('{_main.Hud.AlertText}')");
+        await Until(() => _main.Alerts.Fights.Any(f => f.Hit));
+        Check(_main.Alerts.Fights.Any(f => f.Hit && f.What == "Convoy"), $"an enemy attack on a convoy raises an alert ({string.Join(", ", _main.Alerts.Fights.Select(f => f.What))})");
         // Let the fight develop for a few seconds before looking.
         long seen = Sim.State.Tick;
         await Until(() => Sim.State.Tick >= seen + 60);
         await Press(Key.Space);
-        var at = _main.Alerts.Last ?? default;
-        _main.Rig.LookAtPoint(new Vector2(hq.Center.X, hq.Center.Y));
+        // Looking well away, so that every fight is out of sight.
+        _main.Rig.LookAtPoint(new Vector2(Sim.Map.WorldSize - 100, Sim.Map.WorldSize - 100));
+        await Frames(20);
+        await Snap("alerts");
         await Press(Key.J);
-        Check(new Vector2(_main.Rig.Focus.X, _main.Rig.Focus.Z).DistanceTo(new Vector2(at.X, at.Y)) < 1, "J jumps to the alert");
+        Check(_main.Alerts.Fights.Any(f => new Vector2(_main.Rig.Focus.X, _main.Rig.Focus.Z).DistanceTo(new Vector2(f.At.X, f.At.Y)) < 5), "J jumps to the fight");
         _main.Rig.Set(600, 0);
         await Snap("raid");
         _main.Rig.LookAtPoint(new Vector2((hq.Center.X + west.Center.X) / 2, hq.Center.Y));

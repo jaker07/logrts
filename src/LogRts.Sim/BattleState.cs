@@ -182,6 +182,8 @@ public sealed class Building
     public float[] Min { get; set; } = Array.Empty<float>();
     /// <summary>The player stopped this extractor or factory; it keeps its place in a cycle and takes no power or goods.</summary>
     public bool Paused { get; set; }
+    /// <summary>Remote mines and wells: the player took its supply line away, so it gets none until given one.</summary>
+    public bool NoLine { get; set; }
     public bool Working { get; set; }
     public float RecipeProgress { get; set; }
     public List<int> Queue { get; set; } = new();
@@ -244,6 +246,10 @@ public sealed class ConvoyRoute
     public RouteStatus Status { get; set; }
     /// <summary>Set up by itself to collect from a remote mine or well.</summary>
     public bool Auto { get; set; }
+    /// <summary>The player picked where it goes. A mine's line otherwise goes to the nearest base.</summary>
+    public bool Chosen { get; set; }
+    /// <summary>The base the player picked is gone, and they haven't been told yet.</summary>
+    public bool ChoiceLost { get; set; }
     /// <summary>Some convoy that can't go incomplete has places nothing is free to fill.</summary>
     public bool Short { get; set; }
     /// <summary>The company a line supplies, or 0. Such a line has no destination building and no goods of its own.</summary>

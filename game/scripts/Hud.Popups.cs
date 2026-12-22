@@ -164,7 +164,9 @@ public partial class Hud
         if (DemolishAsked == 0) return;
         if (_sim.FindBuilding(DemolishAsked) is not { } b) { CloseDemolish(); return; }
         var back = _sim.DemolitionReturns(b);
-        int lines = _sim.State.Routes.Count(r => r.From == b.Id || r.To == b.Id);
+        // A mine's line that was sent here goes elsewhere instead, if there is another base.
+        bool another = _sim.Hubs.Any(h => h != b && h.Owner == Owners.Player && h.Complete && h.EntryPoint == null);
+        int lines = _sim.State.Routes.Count(r => r.From == b.Id || r.To == b.Id && !(r.Chosen && another && _sim.FindBuilding(r.From) is { } from && _sim.IsRemote(from)));
         string key = $"{b.Complete} {lines} {Amounts(back)} {Amounts(b.Stock)}";
         if (key == _demolishKey) return;
         _demolishKey = key;

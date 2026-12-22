@@ -6,7 +6,7 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
-public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike }
+public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike, LineTo }
 
 /// <summary>Turns mouse and keyboard input into selection and orders, and draws the placement previews.</summary>
 public partial class PlayerInput : Node3D
@@ -27,6 +27,8 @@ public partial class PlayerInput : Node3D
     Vector2 _pressedAt;
     bool _pressed;
     int _roadFrom = -1, _hoverCell = -1, _routeFrom;
+    /// <summary>The line whose destination is being picked.</summary>
+    int _retarget;
 
     readonly MeshInstance3D _ghost = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D _ghostMaterial = new() { Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
@@ -106,6 +108,21 @@ public partial class PlayerInput : Node3D
         Select(0);
         RouteId = id;
         FollowSelection();
+    }
+
+    public void ChangeDestination(int route)
+    {
+        _retarget = route;
+        SetTool(Tool.LineTo);
+    }
+
+    public void DeleteLine(int route)
+    {
+        if (_sim.State.Routes.Find(r => r.Id == route) is not { Owner: Owners.Player, Company: 0 }) return;
+        _sim.DeleteRoute(route, Owners.Player);
+        if (Tool == Tool.LineTo) SetTool(Tool.None);
+        if (RouteId == route) Select(0);
+        Sound("ui_confirm");
     }
 
     public void Select(int building)
@@ -237,6 +254,7 @@ public partial class PlayerInput : Node3D
             case Key.G when Launchers().Count > 0: SetTool(Tool.Strike); break;
             case Key.Delete:
                 if (SelectedBuilding != null) AskDemolish(BuildingId);
+                else if (RouteId != 0) DeleteLine(RouteId);
                 break;
         }
     }
@@ -318,6 +336,13 @@ public partial class PlayerInput : Node3D
                 if (ReportOrder(_sim.LaunchStrike(Units.ToList(), p, Owners.Player))) { Sound("move_order"); Say("attack"); }
                 if (!shift) SetTool(Tool.None);
                 break;
+            case Tool.LineTo:
+                if (Report(_sim.SetRouteTarget(_retarget, _sim.Map.Occupant[cell], Owners.Player)))
+                {
+                    SetTool(Tool.None);
+                    Sound("ui_confirm");
+                }
+                break;
             case Tool.Demolish:
                 if (_sim.Map.Occupant[cell] != 0) AskDemolish(_sim.Map.Occupant[cell]);
                 break;
@@ -335,6 +360,17 @@ public partial class PlayerInput : Node3D
         if (Tool == Tool.RouteFrom) { _routeFrom = b.Id; Tool = Tool.RouteTo; return; }
         if (_sim.FindBuilding(_routeFrom) is not { } from) { SetTool(Tool.None); return; }
         if (b == from) { Report("Pick a different destination"); return; }
+        // A mine or well has one good and one line: a base clicked is where it goes from now on.
+        if (_sim.IsRemote(from))
+        {
+            if (Report(_sim.CreateRoute(from.Id, b.Id, _sim.MineGood(from), 1, Owners.Player)))
+            {
+                Select(from.Id);
+                Sound("ui_confirm");
+            }
+            SetTool(Tool.None);
+            return;
+        }
         bool asked = _main.Hud.AskForGood(from, good =>
         {
             // Another good between places that have a line already goes on that one, along with what it carries.
@@ -546,6 +582,7 @@ public partial class PlayerInput : Node3D
         Units.RemoveWhere(id => _sim.UnitIndex(id) < 0); // destroyed
         if (SelectedBuilding is { } chosen && !_sim.InSight(chosen)) BuildingId = 0; // slipped out of sight
         if (Tool is Tool.AttackMove or Tool.Strike && Units.Count == 0) SetTool(Tool.None);
+        if (Tool == Tool.LineTo && !_sim.State.Routes.Exists(r => r.Id == _retarget)) SetTool(Tool.None);
         var mouse = TestMouse ?? GetViewport().GetMousePosition();
         UpdateStrikeRings(mouse);
         DragBox = _pressed && Tool == Tool.None && IsDrag(mouse) ? BoxTo(mouse) : null;
@@ -566,6 +603,7 @@ public partial class PlayerInput : Node3D
             case Tool.RouteFrom: Hint = "Convoy route: click where the goods are loaded"; break;
             case Tool.RouteTo: Hint = "Convoy route: click where the goods go"; break;
             case Tool.Demolish: Hint = "Click a building to demolish it"; break;
+            case Tool.LineTo: Hint = "Change destination: click a headquarters or forward operating base"; break;
             case Tool.Strike:
                 Hint = "Drone strike: click the area to hunt (hold Shift for more salvos)";
                 break;

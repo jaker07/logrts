@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit, DroneStrike, BridgeDestroyed, ConvoyShort }
+public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit, DroneStrike, BridgeDestroyed, ConvoyShort, LineAutomatic }
 
 /// <summary>Something that happened in the last tick, for the view to draw and play. Never saved.</summary>
 public readonly record struct BattleEvent(BattleEventKind Kind, int Type, int Owner, Vector2 Pos, Vector2 To = default, float Heading = 0);

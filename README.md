@@ -25,10 +25,10 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Tab, or click Build or Fight | Switch the bar between build mode and fight mode; selecting something switches it too |
 | Click or drag on the minimap | Move the camera; right-click there to send the selected units |
 | R, C | Build a road, create a convoy route |
-| Delete | Demolish the selected building, after a question that shows what you get back |
+| Delete | Demolish the selected building, after a question that shows what you get back; delete the selected supply line |
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
 | L | Supply view: base ranges, convoy routes and shortages |
-| J | Jump to the latest attack alert |
+| J, or click a fight's row | Go to the next fight that is off screen; J also goes to the latest notice |
 | N | Network view: control network coverage |
 | G | Drone strike with the selected launch vehicles |
 | Ctrl+1 to Ctrl+0 | Make the selection a company |

@@ -84,12 +84,21 @@ public partial class Hud
                 () => r.Max, v => _sim.SetRouteMax(r.Id, v, Owners.Player));
             updates.Add(() => { if (!edit.HasFocus()) edit.Text = $"{r.Max:0}"; });
         }
-        // A collection line stands as long as its site does.
-        if (!r.Auto && !company)
+        // A company's line is run from its company.
+        if (!company)
         {
-            var remove = Ui.Glyph("RemoveLine", "demolish", 22, () => { _sim.DeleteRoute(r.Id, Owners.Player); _input.Select(0); }, "Remove this supply line");
-            remove.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
-            main.AddChild(remove);
+            var actions = Ui.Spaced(new HBoxContainer(), 6);
+            main.AddChild(actions);
+            var change = Ui.Button("Change destination", () => _input.ChangeDestination(r.Id), "Then click the base it is to deliver to");
+            change.Name = "ChangeDestination";
+            var remove = Ui.Button("Delete line", () => _input.DeleteLine(r.Id), "Delete this supply line (Delete)");
+            remove.Name = "DeleteLine";
+            remove.Modulate = Ui.Alarm;
+            foreach (var b in new[] { change, remove })
+            {
+                b.AddThemeFontSizeOverride("font_size", 13);
+                actions.AddChild(b);
+            }
         }
         into.AddChild(Ui.Rule());
 

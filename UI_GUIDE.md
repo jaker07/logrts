@@ -29,7 +29,7 @@ change them there and here together, never in one panel only.
 | Place | What goes there | Battle |
 |---|---|---|
 | Top center | Stocks and time, always visible | Base name, goods, power, clock, outposts left, speed, menu |
-| Below it | Warnings and alerts, only while they hold | Fuel, ammunition, network, bridges; "Convoy under attack" |
+| Below it | Warnings, fights off screen and notices, only while they hold | Fuel, ammunition, network, bridges; "Convoy under attack, 140 m south of the headquarters" |
 | Top right | What arrives from elsewhere | Supplies from home by entry point |
 | Bottom center | **The bar:** modes, the selection, and its actions | Build mode and fight mode |
 | Bottom right | Minimap with the overlay switches on its left | Supply, network, deposits |
@@ -137,7 +137,13 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   closes the list. Each row ends with a **Keep** figure (minus, number to type, plus; 0 by default): the
   least of that good the place holds back from production. Enter or a click elsewhere ends typing.
 - **Pause** is a toggle glyph (pause icon, amber while on) beside a producing building's other tools. A
-  supply line's panel has a **Max** figure (minus, number, plus; 0 means no limit) under its status.
+  supply line's panel has a **Max** figure (minus, number, plus; 0 means no limit) under its status, and
+  the word buttons **Change destination** (then click a base) and **Delete line** (red; also the Delete
+  key). A company's line has neither. A mine without a line says so and has **Make supply line**.
+- **The top bar** shows the total of headquarters and Forward Operating Bases, labeled "All bases", with
+  each place (and entry points apart) in the tooltip. With a base, or a building in its reach, selected
+  it shows that base's stock under its name.
+- **A hauling truck** shows its good's icon, name and "14/20" in the bar, and the icon above it while selected.
 - **Corner mark:** an object's product or role as a small icon at its top right.
 
 ## 8. States and feedback
@@ -148,12 +154,16 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   of the tooltip. Those that make no sense for the selection are left out.
 - **Nothing there** (a good with no stock) is dimmed, not hidden, so that places don't move.
 - **Warnings** are an icon and a count under the top bar, shown only while they hold. Pressing one
-  selects the units concerned or goes to the place. **Alerts** are events in a few words for 10 s.
+  selects the units concerned or goes to the place. **Notices** are events in a few words for 10 s.
+- **Fights** have a row each: contact is being hit or firing, not seeing. A row shows an icon, what is
+  fighting and where ("Tanks under attack, 300 m north of the headquarters"); pressing it or J goes there.
+  At most four, one for all that happens within 250 m, hidden while the fight is on screen and gone 20 s
+  after it ends. Rows keep their places. The sound plays once for a new fight, not for each hit.
 - **Refused orders** give their reason above the bar for 4 s, with the error sound.
 - **Sounds:** `ui_click` on every press (built in), `ui_confirm` when an order is accepted, `ui_error`
   when refused, `ui_alert` when a warning gets worse. Don't add others for single buttons.
 - Nothing blinks, bounces or slides; panels appear and go at once. The one exception is the ring that
-  pulses on the minimap where an attack was reported.
+  pulses on the minimap where a fight is going on or a notice points.
 
 ## 9. Tooltips, questions and windows
 

@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done (commit 8b31261 on logistics-convoys). Next: S1.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done (commit 8b31261 on logistics-convoys). O1 is committed (bb80416); S1, S2 and S3 are built but not committed. All four wait for the user to see them. Next: S4.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -48,7 +48,7 @@ too. Keep tasks 6 to 10 on one branch and merge them together, so your saves bre
 
 Tick a task when its tests pass and the user has seen the result.
 
-- [x] H1 · [ ] S1 · [ ] S2 · [ ] S3 · [ ] S4
+- [x] H1 · [ ] S1, S2, S3 (built, not yet seen by the user) · [ ] S4
 - [ ] O1 (built, not yet seen by the user) · [ ] S5 · [ ] S6 · [ ] S7 · [ ] S8
 - [ ] O2 · [ ] H2 · [ ] O3 · [ ] O4 · [ ] H3
 
@@ -183,6 +183,8 @@ Tune, in at most three rounds before the user decides: repair prices and times, 
 
 **Tests:** in-game, `base` and `controls`: totals with two bases, the switch on selection, a loaded truck, an empty one, a hauling tanker.
 
+**As built (2026-12-22):** `Hud.cs` (`UpdateTopBar`, `DrawCargoMarks`), `Hud.Fight.cs` (`Hauling`, `LoadRow`), `ShortAt` in `BattleSim.Costs.cs` names the base that is short.
+
 ## S2 Mine lines: delete, and choose the destination
 
 **The bug behind it:** `TickRemoteRoutes` (`BattleSim.Remote.cs`) sets every mine line to the nearest base again and again, by straight-line distance. A copper line meant for the
@@ -198,6 +200,10 @@ headquarters therefore goes to a nearer forward base.
 **Tests:** the choice survives a nearer base being built; the chosen base destroyed; deleted stays deleted, also after saving and loading; trucks of a deleted line are freed with their goods accounted for.
 The computer opponent's mine lines behave as before.
 
+**As built (2026-12-22):** a mine has exactly one line (`CreateRoute` from a mine moves it). `ConvoyRoute.Chosen` and `ChoiceLost`, `Building.NoLine`, `SendFromSite`,
+`SetRouteTarget`; the save version is unchanged.
+- **For S5:** keep the panel's `ChangeDestination` and `DeleteLine` buttons and `Tool.LineTo`.
+
 ## S3 Contact alerts
 
 **Read:** `Alerts.cs` (one latest alert, fights joined within 250 m), `Hud.cs` (`UpdateAlert`), `Main.cs` (the J key), `Minimap.cs` (the ring).
@@ -206,6 +212,9 @@ The computer opponent's mine lines behave as before.
 moves the camera there. Rows follow the decided rules, and keep their place while others come and go. J goes to the next one. The sound plays for a new fight, not for each hit.
 
 **Tests:** in-game, `combat`: two fights give two rows; one on screen hides; it comes back when the camera leaves; it goes 20 seconds after the last shot; a click lands on it.
+
+**As built (2026-12-22):** `Alerts.cs` (`Fights`), `Hud.Alerts.cs` (rows and J). Convoys short of vehicles, destroyed bridges and a mine line turning automatic stay one-line notices.
+- **For S6:** `Alerts` reads the battle's events; it does not need `LastHit` or `LastFight`.
 
 ## S4 Engineers on a chosen road
 

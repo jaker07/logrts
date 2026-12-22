@@ -122,7 +122,7 @@ public partial class Minimap : Control
         void Dot(Vec2 p, Color color) => DrawRect(new Rect2(At(p) - Vector2.One * 1.5f, Vector2.One * 3), color);
     }
 
-    /// <summary>What the camera sees, the latest alert, and the frame.</summary>
+    /// <summary>What the camera sees, a ring at each attack and the latest news, and the frame.</summary>
     void DrawView()
     {
         var camera = _main.Rig.Camera;
@@ -137,12 +137,11 @@ public partial class Minimap : Control
         }
         corners.Add(corners[0]);
         _view.DrawPolyline(corners.ToArray(), Colors.White with { A = 0.9f }, 1.5f, true);
-        float since = (_sim.State.Tick - _main.Alerts.Tick) * BattleSim.TickSeconds;
-        if (_main.Alerts.Last is { } alert && since < 10)
-        {
-            float pulse = Time.GetTicksMsec() % 1000 / 1000f;
-            _view.DrawArc(At(alert), 4 + pulse * 14, 0, Mathf.Tau, 24, Ui.Alarm with { A = 1 - pulse }, 2, true);
-        }
+        float pulse = Time.GetTicksMsec() % 1000 / 1000f;
+        void Ring(Vec2 at) => _view.DrawArc(At(at), 4 + pulse * 14, 0, Mathf.Tau, 24, Ui.Alarm with { A = 1 - pulse }, 2, true);
+        foreach (var fight in _main.Alerts.Fights)
+            if (fight.Hit) Ring(fight.At);
+        if (_main.Alerts.Last is { } news && (_sim.State.Tick - _main.Alerts.Tick) * BattleSim.TickSeconds < 10) Ring(news);
         _view.DrawRect(new Rect2(Vector2.Zero, Size), new Color(1, 1, 1, 0.45f), false, 2);
     }
 

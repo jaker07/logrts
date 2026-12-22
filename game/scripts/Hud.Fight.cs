@@ -71,8 +71,42 @@ public partial class Hud
             ("health", Ui.Health, () => Percent(u => true, u => u.Health, u => u.Health < 0.5f ? 1 : 0)),
             ("good_fuel", FuelColor, () => Percent(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u), u => _sim.FuelLevel(u))),
             _sim.Data.Units[type].Drones != null ? ("good_strike_drones", DroneColor, Drones)
-                : _sim.IsTender(type) ? ("overlay_supply", LoadColor, () => Percent(u => true, u => _sim.LoadShare(u), u => u.Store < 1 ? 2 : 0))
+                // What a tanker or supply truck hauls on a line is shown as its load, not what it carries for others.
+                : _sim.IsTender(type) ? ("overlay_supply", LoadColor, () => Percent(u => !Hauling(u), u => _sim.LoadShare(u), u => u.Store < 1 ? 2 : 0))
                 : ("good_ammunition", AmmoColor, () => Percent(u => _sim.UsesAmmo(u), u => _sim.AmmoShare(u), u => _sim.AmmoLevel(u))),
+        };
+    }
+
+    /// <summary>Carrying goods on a line, or with some still aboard.</summary>
+    bool Hauling(Unit u) => _sim.Stats.Units[u.Type].IsTruck || u.Cargo > 0
+        || u.Route != 0 && u.Place >= 0 && _sim.State.Routes.Find(r => r.Id == u.Route) is { Company: 0 } line && line.Places[u.Place].Hauls;
+
+    bool CanHaul(int type) => _sim.Stats.Units[type].IsTruck || _sim.Data.Units[type].Haul > 0;
+
+    /// <summary>What a type's selected haulers have aboard: the good, and how much of how much.</summary>
+    Action LoadRow(Container into, int type)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 8);
+        row.MouseFilter = Control.MouseFilterEnum.Stop;
+        into.AddChild(row);
+        var picture = Ui.Picture("overlay_supply", 16);
+        var name = Ui.Text("", 15);
+        name.Name = "LoadName";
+        var amount = Ui.Text("", 15);
+        amount.Name = "LoadAmount";
+        foreach (var c in new Control[] { picture, name, amount }) row.AddChild(c);
+        return () =>
+        {
+            var units = Group(type).Select(i => _sim.State.Units[i]).Where(Hauling).ToList();
+            row.Visible = units.Count > 0;
+            if (units.Count == 0) return;
+            var loads = units.Where(u => u.Cargo >= 0.5f).GroupBy(u => u.CargoGood).ToList();
+            var one = loads.Count == 1 ? _sim.Data.Goods[loads[0].Key] : null;
+            picture.Texture = Ui.Icon(one != null ? "good_" + one.Id : "overlay_supply", 16);
+            picture.Modulate = one != null ? Ui.GoodColor(one) : Ui.Dim;
+            name.Text = one?.Name ?? (loads.Count == 0 ? "Empty" : "Mixed load");
+            amount.Text = $"{units.Sum(u => u.Cargo):0}/{units.Sum(u => _sim.CarryCapacity(u)):0}";
+            row.TooltipText = "Aboard" + string.Concat(loads.Select(g => $"\n{_sim.Data.Goods[g.Key].Name}: {g.Sum(u => u.Cargo):0}"));
         };
     }
 
@@ -129,6 +163,7 @@ public partial class Hud
             right.AddChild(name);
             updates.Add(() => name.Text = (Group(type).Count > 1 ? $"{Group(type).Count} × " : "") + def.Name);
             foreach (var (icon, color, read) in Bars(type)) updates.Add(StatRow(right, icon, color, read));
+            if (CanHaul(type)) updates.Add(LoadRow(right, type));
             updates.Add(Notes(right, type));
             return all;
         }
@@ -164,6 +199,15 @@ public partial class Hud
                     if (now is { } value) meter.Set(value.Share, value.Level == 2 ? Ui.Alarm : color);
                 });
             }
+            if (!CanHaul(type)) continue;
+            var load = new Meter(LoadColor, 0, 4);
+            column.AddChild(load);
+            updates.Add(() =>
+            {
+                var units = Group(type).Select(i => _sim.State.Units[i]).Where(Hauling).ToList();
+                load.Visible = units.Count > 0;
+                if (units.Count > 0) load.Set(units.Sum(u => u.Cargo) / Mathf.Max(1, units.Sum(u => _sim.CarryCapacity(u))));
+            });
         }
         return all;
     }

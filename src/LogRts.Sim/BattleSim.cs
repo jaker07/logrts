@@ -429,7 +429,20 @@ public sealed partial class BattleSim
             }
         State.Buildings.Remove(b);
         _buildingById.Remove(id);
-        foreach (var r in State.Routes.Where(r => r.From == id || r.To == id).ToList()) DeleteRoute(r.Id, owner);
+        var moved = new HashSet<int>();
+        foreach (var r in State.Routes.Where(r => r.From == id || r.To == id).ToList())
+        {
+            // A mine's line that loses the base it was sent to goes back to picking its own.
+            if (r.Chosen && r.To == id && r.From != id && FindBuilding(r.From) is { } site && IsRemote(site)
+                && NearestBase(site.Center, r.Owner, h => h != b) is { } next)
+            {
+                r.Chosen = false;
+                r.ChoiceLost = true;
+                Redirect(r, next);
+                moved.Add(r.Id);
+            }
+            else DropRoute(r.Id, r.Owner);
+        }
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
@@ -438,7 +451,7 @@ public sealed partial class BattleSim
             if (u.Mode == UnitMode.Docked) { u.Mode = UnitMode.Idle; u.PrevPos = u.Pos; }
             u.Dock = 0;
             u.Path = null;
-            u.Job = TruckJob.None;
+            if (!moved.Contains(u.Route)) u.Job = TruckJob.None;
         }
         RefreshNetworks();
     }

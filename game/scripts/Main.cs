@@ -49,6 +49,8 @@ public partial class Main : Node3D
     public Hud Hud { get; private set; } = null!;
     public float Speed { get; set; } = 1;
     public bool Paused { get; set; }
+    /// <summary>How far the picture is between the last two ticks.</summary>
+    public float Blend => (float)(_accumulator / BattleSim.TickSeconds);
 
     // Recent tick times, for the F3 display and the benchmark.
     public readonly double[] TickMs = new double[256];
@@ -297,7 +299,7 @@ public partial class Main : Node3D
             case Key.F9: Load(); break;
             case Key.L: Overlay.Toggle(); break;
             case Key.N: Network.Toggle(); break;
-            case Key.J when Alerts.Last is { } at: Rig.LookAtPoint(new Vector2(at.X, at.Y)); break;
+            case Key.J: Hud.NextAlert(); break;
         }
     }
 

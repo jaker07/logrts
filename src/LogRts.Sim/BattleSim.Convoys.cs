@@ -19,9 +19,9 @@ public sealed partial class BattleSim
         if (!CanStartLine(a) || Def(b).Hub == null) return "Convoys run between headquarters, forward operating bases, entry points and remote mines";
         if (Def(b).Id == "entry_point") return "Goods can't be sent back out of the region yet";
         if (CantSend(a, good) is { } reason) return reason;
+        // A mine has one line: asking for another moves it.
+        if (IsRemote(a)) return SendFromSite(a, b, Math.Max(0, trucks), owner);
         if (State.Routes.Any(r => !r.Auto && r.From == from && r.To == to && r.Goods.Contains(good))) return "That route already exists";
-        // The player's own choice of where a mine's goods go takes the place of the line it was given.
-        if (CollectionRoute(a) is { } given) DeleteRoute(given.Id, owner);
         State.Routes.Add(NewRoute(a, b, good, Math.Max(0, trucks)));
         return null;
     }
@@ -195,7 +195,52 @@ public sealed partial class BattleSim
 
     const float HoldMargin = 22;
 
+    /// <summary>The player takes a line away. A mine left without one stays so until it is given another.</summary>
     public void DeleteRoute(int id, int owner)
+    {
+        if (State.Routes.Find(r => r.Id == id && r.Owner == owner) is not { } route) return;
+        if (FindBuilding(route.From) is { } site && IsExtractor(site.Type)) site.NoLine = true;
+        DropRoute(id, owner);
+    }
+
+    /// <summary>Sends a line somewhere else, as the player's choice. Its vehicles turn for the new base with what they carry.</summary>
+    public string? SetRouteTarget(int routeId, int baseId, int owner)
+    {
+        if (FindRoute(routeId, owner) is not { Company: 0 } route) return "No such supply line";
+        if (FindBuilding(baseId) is not { } to || to.Owner != owner || !Stores(to)) return "Click a headquarters or forward operating base";
+        if (to.Id == route.From) return "Pick a different destination";
+        if (State.Routes.Exists(r => r != route && !r.Auto && r.Owner == owner && r.From == route.From && r.To == to.Id && r.Goods.Intersect(route.Goods).Any()))
+            return "That route already exists";
+        Redirect(route, to);
+        route.Chosen = true;
+        route.ChoiceLost = false;
+        return null;
+    }
+
+    void Redirect(ConvoyRoute route, Building to)
+    {
+        if (route.To == to.Id) return;
+        route.To = to.Id;
+        if (route.Status is RouteStatus.DestinationFull or RouteStatus.AtMaximum or RouteStatus.NoRoad) route.Status = RouteStatus.Ok;
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Route != route.Id) continue;
+            // At the old base: what hasn't been delivered goes to the new one, anything else back to be loaded.
+            if (u.Job is TruckJob.Unloading or TruckJob.WaitingBack)
+            {
+                u.Job = u.Cargo > 0 && !route.IsBack(u.CargoGood) ? TruckJob.ToDestination : TruckJob.ToOrigin;
+                u.Timer = 0;
+            }
+            else if (u.Job == TruckJob.ToDestination && u.Mode == UnitMode.Road)
+            {
+                u.Path = null; // find the way again from here
+                u.Timer = 0;
+            }
+        }
+    }
+
+    void DropRoute(int id, int owner)
     {
         if (State.Routes.Find(r => r.Id == id && r.Owner == owner) is not { } route) return;
         State.Routes.Remove(route);

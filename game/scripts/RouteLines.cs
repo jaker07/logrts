@@ -54,7 +54,7 @@ public partial class RouteLines : Node3D
         string now = _input.RouteId + " " + string.Join(";", routes.Select(r => r.Company > 0
             // A company moves: its line is redrawn when its middle has shifted a few meters.
             ? $"{r.Id},{r.Short},{r.From},{Cell(r.Company)}"
-            : $"{r.Id},{r.Short},{_sim.RouteCells(r)?.Length ?? 0}"));
+            : $"{r.Id},{r.Short},{r.To},{_sim.RouteCells(r)?.Length ?? 0}"));
         if (now == _drawn) return;
         _drawn = now;
         foreach (var c in GetChildren()) c.QueueFree();

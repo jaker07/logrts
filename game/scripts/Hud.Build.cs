@@ -333,7 +333,16 @@ public partial class Hud
             var note = Ui.Text("", 14, Ui.Dim);
             list.AddChild(note);
             string carrier = _sim.Data.Goods[good].Carrier == null ? "cargo trucks" : "fuel tankers";
-            updates.Add(() => note.Text = $"Away from every base: {b.Stock[good]:0} waiting for {carrier}");
+            bool none = b.Complete && b.NoLine && routes.Count == 0;
+            updates.Add(() => note.Text = none ? $"No supply line: {b.Stock[good]:0} waiting" : $"Away from every base: {b.Stock[good]:0} waiting for {carrier}");
+            if (none)
+            {
+                var make = Ui.Button("Make supply line", () => _input.SetTool(Tool.RouteFrom), "Then click the base it is to deliver to (C)");
+                make.Name = "MakeLine";
+                make.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+                make.AddThemeFontSizeOverride("font_size", 14);
+                list.AddChild(make);
+            }
         }
         if (b.Complete) foreach (var r in routes) updates.Add(RouteRow(list, r, b));
         return all;
@@ -438,8 +447,7 @@ public partial class Hud
             row.AddChild(Ui.Glyph($"MoreTrucks{r.Id}", "plus", 14, () => { _sim.SetRouteTrucks(r.Id, r.Trucks + 1, Owners.Player); _nextUpdate = 0; }, "More trucks"));
         }
         row.AddChild(Ui.Glyph($"Convoy{r.Id}", "roster", 16, () => _input.SelectRoute(r.Id), "Design the convoys and escorts for this line"));
-        // A collection route stands as long as the site does; it can only be given fewer trucks.
-        if (!r.Auto) row.AddChild(Ui.Glyph($"RemoveRoute{r.Id}", "close", 14, () => _sim.DeleteRoute(r.Id, Owners.Player), "Remove route"));
+        row.AddChild(Ui.Glyph($"RemoveRoute{r.Id}", "close", 14, () => { _sim.DeleteRoute(r.Id, Owners.Player); _nextUpdate = 0; }, "Delete line"));
         return () =>
         {
             int working = _sim.CountTrucks(Owners.Player, u => u.Route == r.Id);

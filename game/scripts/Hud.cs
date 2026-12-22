@@ -24,6 +24,7 @@ public partial class Hud : CanvasLayer
     Label _hubName = null!, _power = null!, _clock = null!, _outposts = null!, _hint = null!, _message = null!, _perf = null!;
     TextureRect _hubIcon = null!;
     Meter _powerMeter = null!;
+    Control _powerCell = null!;
     (Control Cell, Label Amount, Meter Share)[] _stock = null!;
     readonly List<Action> _supplyRows = new();
     Button _pause = null!, _alert = null!;
@@ -35,7 +36,6 @@ public partial class Hud : CanvasLayer
     public Minimap Minimap { get; private set; } = null!;
     Action<int>? _onGood;
     Control _overlay = null!, _root = null!;
-    int _alerted;
     double _nextUpdate, _messageUntil, _now;
 
     public Hud() { }
@@ -49,6 +49,11 @@ public partial class Hud : CanvasLayer
     /// <summary>What the warnings below the top bar say in words.</summary>
     public string FuelWarning => string.Join("\n", _warnings.Where(w => w.Button.Visible).Select(w => w.Button.TooltipText));
     public string AlertText => _alert.Text;
+    public string TopBarPlace => _hubName.Text;
+    public string TopBarAmount(int good) => _stock[good].Amount.Text;
+    public string TopBarTooltip(int good) => _stock[good].Cell.TooltipText;
+    /// <summary>The selected vehicles that show their load above them, and the good.</summary>
+    public List<(int Unit, int Good)> CargoMarks { get; } = new();
 
     static void Outline(Label l, int fontSize)
     {
@@ -75,6 +80,7 @@ public partial class Hud : CanvasLayer
         _overlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _overlay.Draw += () =>
         {
+            DrawCargoMarks();
             if (_input.DragBox is not { } box) return;
             _overlay.DrawRect(box, new Color(0.8f, 0.9f, 1, 0.12f));
             _overlay.DrawRect(box, new Color(0.8f, 0.9f, 1, 0.9f), false, 1.5f);
@@ -170,7 +176,7 @@ public partial class Hud : CanvasLayer
             _toolButtons.Add(((Button)_stock[g].Cell, () => OpenGood == good));
         }
         row.AddChild(Ui.Rule());
-        (_, _power, _powerMeter) = Cell(Ui.Picture("power", 22, PowerColor), "Power used, of what the base makes", 42, PowerColor);
+        (_powerCell, _power, _powerMeter) = Cell(Ui.Picture("power", 22, PowerColor), "Power used, of what the base makes", 42, PowerColor);
         row.AddChild(Ui.Rule());
 
         row.AddChild(Ui.Picture("clock", 20, Ui.Dim));
@@ -197,6 +203,27 @@ public partial class Hud : CanvasLayer
             time.AddChild(b);
         }
         row.AddChild(Ui.Glyph("Menu", "menu", 18, ToggleMenu, "Menu (Esc)"));
+    }
+
+    /// <summary>Above each selected vehicle with something aboard, the good's icon.</summary>
+    void DrawCargoMarks()
+    {
+        CargoMarks.Clear();
+        var camera = _main.Rig.Camera;
+        foreach (int id in _input.Units)
+        {
+            if (_sim.UnitIndex(id) is not (>= 0 and var i)) continue;
+            var u = _sim.State.Units[i];
+            if (u.Mode == UnitMode.Docked || u.Cargo < 0.5f) continue;
+            var at = System.Numerics.Vector2.Lerp(u.PrevPos, u.Pos, _main.Blend);
+            var top = UnitsView.Ground(_sim.Map, at) + Vector3.Up * (_sim.Data.Units[u.Type].Size[1] * _sim.Data.Rules.VehicleScale + 2.5f);
+            if (camera.IsPositionBehind(top)) continue;
+            var screen = camera.UnprojectPosition(top) + new Vector2(0, -22);
+            var icon = Ui.Icon("good_" + _sim.Data.Goods[u.CargoGood].Id, 18);
+            _overlay.DrawCircle(screen, 13, Ui.Back with { A = 0.85f });
+            _overlay.DrawTexture(icon, (screen - icon.GetSize() / 2).Round(), Ui.GoodColor(_sim.Data.Goods[u.CargoGood]));
+            CargoMarks.Add((id, u.CargoGood));
+        }
     }
 
     void BuildMinimap(Control root)
@@ -447,6 +474,7 @@ public partial class Hud : CanvasLayer
         _alert.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         _alert.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Back, 12, 5, Colors.White));
         column.AddChild(_alert);
+        BuildFightRows(column);
     }
 
     delegate bool UnitTest(in Unit u);
@@ -482,16 +510,6 @@ public partial class Hud : CanvasLayer
         }
     }
 
-    void UpdateAlert()
-    {
-        var alerts = _main.Alerts;
-        if (alerts.Count > _alerted) AudioDirector.Current?.Alert(alerts.Voice);
-        _alerted = alerts.Count;
-        bool fresh = alerts.Count > 0 && (_sim.State.Tick - alerts.Tick) * BattleSim.TickSeconds < 10;
-        _alert.Text = fresh ? alerts.Text : "";
-        _alert.Visible = fresh;
-    }
-
     // ---- Updates ----
 
     public override void _Process(double delta)
@@ -518,25 +536,46 @@ public partial class Hud : CanvasLayer
         if (_company != 0) UpdateRoster();
     }
 
+    /// <summary>
+    /// The stock of the base that is selected, or in whose reach the selected building stands; otherwise the total of all
+    /// headquarters and forward operating bases. What waits at entry points can't be spent, and is only in the tooltips.
+    /// </summary>
     void UpdateTopBar()
     {
-        var hub = _input.SelectedBuilding is { Owner: Owners.Player, Hub: { } own } ? own : _sim.Hubs.First(h => h.Owner == Owners.Player);
-        _hubIcon.Texture = Ui.Icon(Ui.BuildingIcon(_sim.Def(hub), _sim.Data), 22);
-        _hubName.Text = PlaceName(hub.Id);
+        var picked = _input.SelectedBuilding is { Owner: Owners.Player, Hub: { } own } ? own : null;
+        var bases = picked != null ? new List<Building> { picked }
+            : _sim.Hubs.Where(h => h.Owner == Owners.Player && h.Complete && h.EntryPoint == null).ToList();
+        var entries = _sim.Hubs.Where(h => h.Owner == Owners.Player && h.EntryPoint != null).ToList();
+        _hubIcon.Texture = Ui.Icon(picked != null ? Ui.BuildingIcon(_sim.Def(picked), _sim.Data) : "bld_headquarters", 22);
+        _hubName.Text = picked != null ? PlaceName(picked.Id) : "All bases";
         for (int g = 0; g < _stock.Length; g++)
         {
             var (cell, amount, share) = _stock[g];
-            bool full = hub.Stock[g] >= hub.Capacity - 0.5f;
-            amount.Text = $"{hub.Stock[g]:0}";
+            float held = bases.Sum(b => b.Stock[g]), room = bases.Sum(b => b.Capacity);
+            bool full = room > 0 && held >= room - 0.5f;
+            amount.Text = $"{held:0}";
             amount.Modulate = full ? Ui.Warn : Colors.White;
-            share.Set(hub.Stock[g] / hub.Capacity);
-            cell.Modulate = hub.Stock[g] < 0.5f ? new Color(1, 1, 1, 0.4f) : Colors.White;
-            cell.TooltipText = $"{_sim.Data.Goods[g].Name}: {hub.Stock[g]:0} of {hub.Capacity:0}" + (full ? " (full)" : "") + "\nClick to see where it is stored";
+            share.Set(room > 0 ? held / room : 0);
+            cell.Modulate = held < 0.5f ? new Color(1, 1, 1, 0.4f) : Colors.White;
+            var lines = new List<string> { $"{_sim.Data.Goods[g].Name}: {held:0} of {room:0}" + (full ? " (full)" : "") };
+            if (picked == null)
+            {
+                lines.AddRange(bases.Select(b => $"{PlaceName(b.Id)}: {b.Stock[g]:0}"));
+                var waiting = entries.Where(e => e.Stock[g] >= 0.5f).ToList();
+                if (waiting.Count > 0) lines.Add("Not in the total, waiting at entry points:");
+                lines.AddRange(waiting.Select(e => $"{PlaceName(e.Id)}: {e.Stock[g]:0}"));
+            }
+            lines.Add("Click to see where it is stored");
+            cell.TooltipText = string.Join("\n", lines);
         }
-        bool overdrawn = hub.PowerDemand > hub.PowerSupply + 0.01f;
-        _power.Text = $"{hub.PowerDemand:0}/{hub.PowerSupply:0}";
+        float demand = bases.Sum(b => b.PowerDemand), supply = bases.Sum(b => b.PowerSupply);
+        // One base short of power is short, whatever the others have to spare.
+        bool overdrawn = bases.Any(b => b.PowerDemand > b.PowerSupply + 0.01f);
+        _power.Text = $"{demand:0}/{supply:0}";
         _power.Modulate = overdrawn ? Ui.Alarm : Colors.White;
-        _powerMeter.Set(hub.PowerSupply > 0 ? hub.PowerDemand / hub.PowerSupply : 0, overdrawn ? Ui.Alarm : PowerColor);
+        _powerMeter.Set(supply > 0 ? demand / supply : 0, overdrawn ? Ui.Alarm : PowerColor);
+        _powerCell.TooltipText = picked != null ? "Power used, of what the base makes"
+            : "Power used, of what is made" + string.Concat(bases.Select(b => $"\n{PlaceName(b.Id)}: {b.PowerDemand:0}/{b.PowerSupply:0}"));
         int seconds = (int)(_sim.State.Tick * BattleSim.TickSeconds);
         _clock.Text = $"{seconds / 60:00}:{seconds % 60:00}";
         _outposts.Text = $"{_sim.OutpostsLeft}";
