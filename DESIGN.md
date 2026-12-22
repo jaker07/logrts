@@ -368,7 +368,7 @@ The scripts for steps 1–3 and 5 are in [tools/assets](tools/assets/README.md).
 **Sounds:** voices, music, and recorded engines, explosions, guns and ambience are in the game ([SOURCES.md](game/assets/audio/SOURCES.md)).
 What is still synthesized is listed in `game/assets/audio/synthesized.json`; the interface sounds among them are meant to stay.
 
-**Models:** the headquarters, refinery, forward operating base and every vehicle in the game have generated
+**Models:** the headquarters, refinery, forward operating base and every vehicle in the game except the Field Maintenance Vehicle have generated
 models. The go/no-go of Phase 2 was never written down, but the pipeline has been used for every vehicle since. Further generation is
 deferred until the user asks, because units and buildings may still be added or removed; other
 buildings, and anything new, are drawn with gray-box models. Start from the notes in

@@ -106,7 +106,7 @@ shared vehicle bodies to keep the model count manageable. Target: ~30 unit types
 | **Electronic warfare** | Jammer vehicle; signals-detection vehicle; GPS spoofer |
 | **Cyber** | Cyber operations vehicle (and a fixed cyber center building) |
 | **Logistics** | Cargo truck; fuel tanker; ammunition carrier; battery carrier truck (charge, later with battery swapping); recovery vehicle |
-| **Engineering and support** | Engineering vehicle (builds, repairs, takes over buildings); bridging vehicle; mine layer; mobile diesel generator |
+| **Engineering and support** | Engineering vehicle (builds, repairs, takes over buildings); Field Maintenance Vehicle (repairs vehicles in the field, built); bridging vehicle; mine layer; mobile diesel generator |
 | **Energy** | Tactical solar array kit (deployed into a solar field with battery storage); reactor module transporter (delivers and sets up a small modular reactor, late tech) |
 | **Sensors** | Air-search radar; counter-artillery radar |
 
