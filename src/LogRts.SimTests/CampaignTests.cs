@@ -267,11 +267,11 @@ public static partial class Tests
 
     public static void AFacilityLevelMakesATurnsWorthOfItsBattleBuilding()
     {
-        // The table in PHASE4.md: steel 1,080, fuel 1,440, parts 720, electronics 480.
+        // The table in PHASE4.md: steel 1,350, fuel 1,440, parts 900, electronics 480.
         foreach (var (building, good, made, level) in new[]
         {
-            ("steel_mill", "steel", 1080f, 1), ("refinery", "fuel", 1440f, 1), ("machine_shop", "parts", 720f, 1), ("electronics_plant", "electronics", 480f, 1),
-            ("steel_mill", "steel", 2160f, 2), ("oil_well", "crude_oil", 1800f, 1),
+            ("steel_mill", "steel", 1350f, 1), ("refinery", "fuel", 1440f, 1), ("machine_shop", "parts", 900f, 1), ("electronics_plant", "electronics", 480f, 1),
+            ("steel_mill", "steel", 2700f, 2), ("oil_well", "crude_oil", 1800f, 1),
         })
         {
             var sim = Quiet();
@@ -290,8 +290,8 @@ public static partial class Tests
         foreach (string b in new[] { "iron_mine", "steel_mill", "machine_shop" }) Build(chain, b);
         Give(chain, CampaignSim.Home, ("fuel", 1000));
         chain.Produce();
-        Near(Home(chain, "parts"), 720, 0.5f, "parts from ore dug this turn");
-        Near(Home(chain, "steel"), 1080 - 960, 0.5f, "what the machine shop left");
+        Near(Home(chain, "parts"), 900, 0.5f, "parts from ore dug this turn");
+        Near(Home(chain, "steel"), 1350 - 1200, 0.5f, "what the machine shop left");
         Near(Home(chain, "iron_ore"), 0, 0.5f, "all the ore went into steel");
 
         // There is room for only so much.
@@ -305,7 +305,7 @@ public static partial class Tests
 
     public static void ShortInputsGoToHighPriorityFirst()
     {
-        // The machine shop wants 960 steel and the munitions factory 600. There is 600.
+        // The machine shop wants 1,200 steel and the munitions factory 600. There is 600.
         (float Parts, float Ammunition, CampaignSim Sim) Run(Priority shop, Priority munitions, float explosives = 3000)
         {
             var sim = Quiet();
@@ -325,8 +325,8 @@ public static partial class Tests
         Check(shortage.Item == Data.Building("machine_shop") && shortage.Good == Good("steel"), "the report names who was short of what");
 
         var even = Run(Priority.Normal, Priority.Normal);
-        Near(even.Parts, 720 * 600f / 1560, 0.5f, "even priority shares in proportion");
-        Near(even.Ammunition, 1200 * 600f / 1560, 0.5f, "even priority shares in proportion");
+        Near(even.Parts, 900 * 600f / 1800, 0.5f, "even priority shares in proportion");
+        Near(even.Ammunition, 1200 * 600f / 1800, 0.5f, "even priority shares in proportion");
 
         var low = Run(Priority.Low, Priority.High);
         Near(low.Parts, 0, 0.5f, "low comes after high");
@@ -349,8 +349,8 @@ public static partial class Tests
         sim.State.Regions[ironmoor].Damage[mill] = 0.5f;
         Give(sim, ironmoor, ("fuel", 1000), ("iron_ore", 1800));
         sim.Produce();
-        Near(sim.State.Regions[ironmoor].Stock[Good("steel")], 540, 0.5f, "half damaged makes half");
-        Near(sim.State.Regions[ironmoor].Stock[Good("iron_ore")], 900, 0.5f, "from half the ore");
+        Near(sim.State.Regions[ironmoor].Stock[Good("steel")], 675, 0.5f, "half damaged makes half");
+        Near(sim.State.Regions[ironmoor].Stock[Good("iron_ore")], 675, 0.5f, "from half the ore");
     }
 
     /// <summary>Gives the west these regions and a neutral that lets nobody through all the others.</summary>
@@ -981,11 +981,11 @@ public static partial class Tests
         Give(sim, CampaignSim.Home, ("fuel", 1000), ("iron_ore", 9000));
         sim.Produce();
         Near(Home(sim, "fuel"), 850, 0.5f, "two levels burned fuel for their power");
-        Near(Home(sim, "steel"), 2160, 0.5f, "and worked");
+        Near(Home(sim, "steel"), 2700, 0.5f, "and worked");
 
         Give(sim, CampaignSim.Home, ("fuel", 75), ("steel", 0));
         sim.Produce();
-        Near(Home(sim, "steel"), 1080, 0.5f, "with half the fuel they do half the work");
+        Near(Home(sim, "steel"), 1350, 0.5f, "with half the fuel they do half the work");
 
         // The refinery goes on whatever there is, or nothing could ever start again.
         var dry = Quiet();
