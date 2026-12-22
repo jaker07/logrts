@@ -53,6 +53,18 @@ lists what the enemy did, minute by minute, under **What the enemy was doing**; 
 The **Skirmish** (in the menu) is a combat test against a few scripted enemies and an outpost. End any battle early
 from the menu. Each finished battle writes a result file to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
 
+## Campaign (early)
+
+`.\run.ps1 --campaign` opens the theater map in place of a battle (`--seed=N` for another campaign). So far the map
+shows who holds what, and **End turn** goes on two weeks; nothing is produced or fought yet ([PHASE4.md](PHASE4.md)).
+
+| Input | Action |
+|---|---|
+| Mouse wheel | Zoom |
+| Middle mouse drag | Move the map |
+| Left click | Select a region |
+| Hover | Outline a region; after a moment, its owner, terrain, deposits and industry |
+
 ## Layout
 
 | Path | Contents |
@@ -71,8 +83,9 @@ from the menu. Each finished battle writes a result file to `%APPDATA%\Godot\app
 | `dotnet run --project src/LogRts.SimTests` | Simulation tests |
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
 | `dotnet run --project src/LogRts.SimTests -c Release -- duel` | Whole battles between two computer opponents, with figures (`--seeds=1-8 --minutes=90 --a= --b= --openings= --log=FOLDER --raids --check=4`) |
+| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns` | Whole campaigns without a player (`--seeds=1-8 --turns=60 --log=FOLDER`) |
 | `.\run.ps1 --inputtest` | Plays through the controls with real input events |
-| `.\run.ps1 --inputtest --only=combat+companies` | Only those sections: controls, base, combat, operation, engineers, companies |
+| `.\run.ps1 --inputtest --only=combat+companies` | Only those sections: controls, base, combat, operation, engineers, companies, campaign |
 | `.\run.ps1 --setup=stress_1000 --bench=30` | 1,000-unit benchmark with graphics |
 | `.\run.ps1 --showroom` | Art and sound review: gray boxes beside generated models, and a sound board |
 

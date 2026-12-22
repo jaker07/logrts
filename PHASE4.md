@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status: **In progress: 4A.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status: **4A built (A2 to A5), waiting for the map check.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -214,7 +214,7 @@ reference to `LogRts.Campaign`).
 4. Oil and rare earths lie mostly where they must be fought or traded for.
 5. `Theater`: neighbors by index, land and sea links, centers, and border lines for the map to draw.
 
-**Tests:** `EveryRegionIsOnePieceAndReachable`; `BothSidesStartEven` (key regions, deposits and infrastructure within 10%
+**Tests:** `EveryRegionIsOnePieceAndReachable`; `BothSidesStartEvenOnTheTheater` (key regions, deposits and infrastructure within 10%
 of each other); `EntryRegionsHaveARouteToTheFront`.
 
 ## A3 Campaign state, orders and the turn

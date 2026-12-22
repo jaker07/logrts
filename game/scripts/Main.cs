@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using Godot;
+using LogRts.Campaign;
 using LogRts.Sim;
 using FileAccess = Godot.FileAccess;
 
@@ -14,6 +15,9 @@ public partial class Main : Node3D
     public string SavePath { get; set; } = "user://quicksave.battle";
 
     GameData _data = null!;
+    CampaignData? _campaignData;
+    /// <summary>The campaign's screen while it is up; null in a battle.</summary>
+    public CampaignScreen? Campaign { get; private set; }
     Node3D? _battle;
     UnitsView _units = null!;
     BuildingsView _buildings = null!;
@@ -59,7 +63,8 @@ public partial class Main : Node3D
             _automation.Begin(showroom);
             return;
         }
-        StartSetup(_automation?.Setup ?? "sandbox", _automation?.Seed);
+        if (_automation?.InCampaign == true) StartCampaign((ulong)(_automation.Seed ?? 1));
+        else StartSetup(_automation?.Setup ?? "sandbox", _automation?.Seed);
         _automation?.Begin();
     }
 
@@ -108,8 +113,21 @@ public partial class Main : Node3D
         }
     }
 
+    /// <summary>Puts the campaign on screen in place of a battle, with a new campaign played as the western nation.</summary>
+    public void StartCampaign(ulong seed)
+    {
+        _campaignData ??= CampaignData.Load(f => ReadText("res://data/" + f), _data);
+        _battle?.QueueFree();
+        _battle = null;
+        Campaign?.QueueFree();
+        Campaign = new CampaignScreen(CampaignSim.New(_campaignData, seed, "west", "normal"));
+        AddChild(Campaign);
+    }
+
     void Show(BattleSim sim)
     {
+        Campaign?.QueueFree();
+        Campaign = null;
         _battle?.QueueFree();
         Sim = sim;
         _stress = sim.State.Setup.Operation == "stress_test" ? new StressDriver(sim) : null;
@@ -166,7 +184,7 @@ public partial class Main : Node3D
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (Sim == null || e is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (Sim == null || Campaign != null || e is not InputEventKey { Pressed: true, Echo: false } key) return;
         switch (key.Keycode)
         {
             case Key.Space: Paused = !Paused; break;
@@ -184,7 +202,7 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
-        if (Sim == null) { _automation?.Update(); return; } // the showroom
+        if (Sim == null || Campaign != null) { _automation?.Update(); return; } // the showroom or the campaign
         if (!Paused) Advance(delta * Speed);
         Terrain.Refresh();
         _fog.Refresh();

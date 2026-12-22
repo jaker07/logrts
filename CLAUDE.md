@@ -44,7 +44,7 @@ Run what the change can break, not everything every time.
 - While working: `dotnet run --project src/LogRts.SimTests -- <name> <name>` (tests whose names
   contain any of those). Before reporting: the whole set, which runs in parallel.
 - In-game test: `.\run.ps1 --inputtest --only=<section>+<section>` for the parts of the interface
-  that changed (controls, base, combat, operation, engineers, companies). Run all sections before
+  that changed (controls, base, combat, operation, engineers, companies, campaign). Run all sections before
   a commit or when input handling, `Main` or the HUD's shared parts changed.
 - Screenshots (`--inputtest=<folder>`) only when there is something new to look at; with them the
   test also plays slow steps that exist just to be photographed.

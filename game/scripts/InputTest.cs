@@ -43,7 +43,7 @@ public sealed class InputTest
     {
         (string Name, Func<Task> Play)[] sections =
         {
-            ("controls", Controls), ("base", Base), ("combat", Combat), ("operation", Operation), ("engineers", Engineers), ("companies", Companies),
+            ("controls", Controls), ("base", Base), ("combat", Combat), ("operation", Operation), ("engineers", Engineers), ("companies", Companies), ("campaign", CampaignMap),
         };
         var wanted = _only.Split(new[] { '+', ',' }, StringSplitOptions.RemoveEmptyEntries);
         foreach (string name in wanted)
@@ -61,6 +61,38 @@ public sealed class InputTest
         }
         GD.Print(_failed == 0 ? "Input test passed." : $"{_failed} input check(s) failed.");
         _main.GetTree().Quit(_failed == 0 ? 0 : 1);
+    }
+
+    /// <summary>The campaign's theater map: zooming and moving it, choosing a region, ending a turn.</summary>
+    async Task CampaignMap()
+    {
+        _main.StartCampaign(1);
+        await Frames(20);
+        var screen = _main.Campaign!;
+        var view = screen.View;
+        var theater = screen.Sim.Data.Theater;
+        Check(view.Unfilled.Count == 0, $"every region's shape can be filled ({string.Join(", ", view.Unfilled)})");
+        await Snap("campaign_map");
+
+        int valdoro = theater.Region("valdoro");
+        await Move(view.OnScreen(valdoro));
+        Check(view.Hovered == valdoro, "the region under the mouse is outlined");
+        Check(view._GetTooltip(view.OnScreen(valdoro)).StartsWith("Valdoro"), "and its tooltip names it");
+        await Click(view.OnScreen(valdoro));
+        Check(view.Selected == valdoro, "a click selects it");
+
+        var before = view.OnScreen(valdoro);
+        for (int i = 0; i < 3; i++) await Click(before, MouseButton.WheelUp);
+        Check(view.Zoom > 1.5f && view.OnScreen(valdoro).DistanceTo(before) < 2, $"the wheel zooms about the mouse ({view.Zoom:0.00})");
+        var looked = view.Looking;
+        await MiddleDrag(before, before + new Vector2(120, 40));
+        Check(view.Looking.X < looked.X && view.Looking.Y < looked.Y && view.Selected == valdoro, "dragging with the middle button moves the map");
+        await Snap("campaign_zoomed");
+
+        var end = (Control)screen.FindChild("CampaignEndTurn", true, false);
+        await Click(end.GetGlobalRect().GetCenter());
+        var turn = (Label)screen.FindChild("CampaignTurn", true, false);
+        Check(screen.Sim.State.Turn == 1 && turn.Text.StartsWith("Turn 2") && turn.Text.Contains("19 March 2035"), $"End turn goes on two weeks ({turn.Text})");
     }
 
     /// <summary>A fresh battle, running at normal speed with the camera on the base.</summary>

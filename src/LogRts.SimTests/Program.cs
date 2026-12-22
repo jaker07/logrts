@@ -8,9 +8,11 @@ using LogRts.SimTests;
 //   dotnet run --project src/LogRts.SimTests               all tests
 //   dotnet run --project src/LogRts.SimTests -- bench      headless 1,000-unit benchmark
 //   dotnet run --project src/LogRts.SimTests -c Release -- duel   whole battles between two commanders (Duel.cs)
+//   dotnet run --project src/LogRts.SimTests -- campaigns  whole campaigns without a player (Campaigns.cs)
 //   dotnet run --project src/LogRts.SimTests -- <text>...  tests whose name contains any of the texts
 if (args.Contains("bench")) { Bench.Run(); return 0; }
 if (args.Contains("duel")) return Duel.Run(args);
+if (args.Contains("campaigns")) return Campaigns.Run(args);
 
 var tests = typeof(Tests).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
     .Where(t => args.Length == 0 || args.Any(a => t.Name.Contains(a, StringComparison.OrdinalIgnoreCase))).ToList();

@@ -11,6 +11,7 @@ namespace LogRts.Game;
 ///   --setup=ID  --seed=N  --speed=X
 ///   --camera=X,Z,DISTANCE,YAW   in meters and degrees; "base" instead of X,Z keeps the headquarters in view
 ///   --demo                      builds a small working economy
+///   --campaign                  the campaign's theater map instead of a battle (--seed=N)
 ///   --showroom                  the art and sound review screen instead of a battle (camera=X,Z,DISTANCE,YAW)
 ///   --icons                     with --showroom: renders the build icons into assets/icons, then quits
 ///   --inputtest[=FOLDER] [--only=A+B]  plays through the controls with real input events, then quits
@@ -31,6 +32,7 @@ public sealed class Automation
     bool _done;
 
     public bool Showroom => _args.ContainsKey("showroom");
+    public bool InCampaign => _args.ContainsKey("campaign");
     public string? Setup => _args.GetValueOrDefault("setup");
     public int? Seed => _args.TryGetValue("seed", out var s) ? int.Parse(s) : null;
 
