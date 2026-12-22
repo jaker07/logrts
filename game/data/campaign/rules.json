@@ -82,7 +82,7 @@
     "start": 70, "middle": 50, "drift": 0.25, "casualties": -6, "shortage": -0.75, "goods": ["fuel", "steel", "parts", "ammunition"],
     "regionLost": -1.5, "keyLost": -4, "regionTaken": 0.5, "keyTaken": 2, "win": 1, "decisiveWin": 2, "loss": -1, "decisiveLoss": -2
   },
-  "victory": { "keys": 5, "turns": 6, "lastTurn": 80 },
+  "victory": { "keys": 5, "turns": 8, "lastTurn": 80 },
   // The chance of an event for each major nation each turn, and the turns before the same one can come again.
   "events": { "chance": 0.25, "again": 8 }
 }

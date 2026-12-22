@@ -530,11 +530,11 @@ Mistakes come from delay and misjudgment, never from random bad orders.
   must be identical.
 - **Debug view** (F4): its stance, wants, operations, what it knows, and its log, drawn over the map.
 
-**Limits for `duel` at the end of each milestone** (eight seeds, Normal against Normal):
+**Limits for `duel` at the end of each milestone** (Normal against Normal; eight seeds, 80 for milestone 3):
 
 | After | Must hold |
 |---|---|
-| 3 | The opening is finished by minute 15 in at least 7 of 8; at most one rescue a side on average; no refused order repeated more than 20 times |
+| 3 | The opening is finished by minute 15 in at least 70 of 80 (7 of 8 until 2026-12-22); at most one rescue a side on average; no refused order repeated more than 20 times |
 | 4 | Both sides lose trucks to raids in at least 6 of 8 |
 | 5 | The first assault leaves between minutes 18 and 28 in at least 6 of 8; at least 6 end with a headquarters destroyed by minute 120 |
 | 6 | Half the battles last 55–95 minutes; Hard beats Easy in at least 7 of 8 |
@@ -545,8 +545,9 @@ Mistakes come from delay and misjudgment, never from random bad orders.
   lost trucks, tanks, engineers or a mine again, two had a mine shot while it was being built, and one was short of steel. It raids more
   often before minute 20 than it did before the logistics changes (1.35 raids a side, 0.36 before), so more is lost by then. Production speed isn't behind
   it: with the slower mills, seeds 41 to 80 gave 34 of 40, not 38.
-- **Eight battles say little.** With the true rate at nine in ten, about one run of eight in five misses the limit of 7. Over seeds 1 to 80
-  (20 minutes, 2026-12-22) it was 72 of 80, against 74 before the logistics changes and 70 for the limit's share.
+- **`--check=3` plays 80 battles**, by the user's decision of 2026-12-22: with the true rate at nine in ten, about one run of eight in five
+  missed the limit of 7. Seeds 1 to 8 go to minute 90, for the rescues and refused orders, and seeds 9 to 80 stop at minute 20. It takes
+  five to six minutes and stands at 72 of 80 (74 before the logistics changes). With `--seeds` or `--minutes` all battles are the same length.
 
 ## 15. Accepted limits
 

@@ -439,7 +439,8 @@ patch around it in the planner. Write down the situation and take it to Opus.
 3. A row for each seed and side: opening finished at, buildings, vehicles built and lost, trucks lost, first
    raid, first assault, rescues, most repeated refusal, winner and time. Then averages, and real seconds used.
 4. `--log` writes each commander's log.
-5. `--check=3` to `--check=6` apply that milestone's limits from section 14, name each failure and return 1.
+5. `--check=3` to `--check=6` apply that milestone's limits from section 14, name each failure and return 1. `--check=3` plays 80 seeds
+   (since 2026-12-22), the others 8 unless `--seeds` says otherwise.
 
 **Tests:** none in the suite, beyond running it: `-- duel --seeds=1-2 --minutes=10`. Report how long it took.
 

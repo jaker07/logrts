@@ -482,7 +482,7 @@ Until 4C there is no fighting: both majors only produce, build and ship.
 **Build:**
 1. War support for each major nation, 0 to 100, starting at 70. It falls with casualties, lost regions (more for key ones) and
    shortages at home, rises with victories, and drifts slowly to its middle.
-2. **Won** by holding 5 of the 7 key regions for 3 turns in a row (6 since F2), or when the enemy's war support is zero. **Lost** the same
+2. **Won** by holding 5 of the 7 key regions for 3 turns in a row (6 since F2, 8 since 2026-12-22), or when the enemy's war support is zero. **Lost** the same
    way. After 80 turns the campaign ends in an armistice, decided by key regions.
 3. Events in `events.json`: a condition, a weight, a text, up to three choices, and effects from a **fixed list** (goods,
    money, relation, war support, joining a side, transit, trade). Three samples; D2 writes the rest.
@@ -509,8 +509,8 @@ Until 4C there is no fighting: both majors only produce, build and ship.
 
 ## C6 Campaign checks
 
-**Build:** `-- campaigns --check` over 16 seeds with the AI on both sides, run with `-c Release`, printing each line with its
-figure:
+**Build:** `-- campaigns --check` with the AI on both sides, run with `-c Release`, printing each line with its figure. It played 16 seeds
+until 2026-12-22 and plays 400 since, held to the same shares (12 of 16 is 300 of 400):
 
 | Check | Limit |
 |---|---|
@@ -521,7 +521,7 @@ figure:
 | No good piled up beyond 10 turns of use, for more than 5 turns | 12 of 16 |
 | Fuel is the largest good shipped into the theater in turns 1 to 10 | 12 of 16 |
 | Other fights per turn, on average | 1.5 to 3.5 |
-| Regions change hands, per campaign | at least 10 |
+| At least 10 regions change hands | 14 of 16 (every war until 2026-12-22, which no large set of wars can meet) |
 | Time for one campaign | under 5 seconds |
 
 **Report the figures; don't tune for them here.** Fix only what is plainly broken: a crash, a nation that does nothing, a
@@ -720,16 +720,28 @@ fortification, quicker breaking and less production didn't settle the pace eithe
 **These figures are from wars in which every fight is auto-resolved.** How the pace holds when the player fights their own battles is
 not measured. A player who wins battles that auto-resolve gives poor odds will move faster than the table says.
 
-### Open campaign check
+### Open campaign checks
 
-- **Regions change hands, at least 10 in every campaign:** the average is 20 and the least is 9. It asks for all 16, so one quiet war
-  fails it. Like the duel checks, it doesn't hold up the phase.
-- **Sixteen wars say little about either limit** (measured 2026-12-22 over seeds 1 to 600, `--check --even --seeds=1-600`, under a minute). Wars ending
-  between turns 25 and 60 were 69.0% before the logistics changes and 68.7% after them, with the faster mills or without: about 11 of 16, where the check needs 12.
-  Runs of 16 gave anything from 7 to 15. Hard beats easy in 139 of 192 (135 before them), where the check's share is 144.
-  Under 10 regions changed hands in 11 to 12% of the wars, so all 16 reach 10 in about one run of seven.
-- **Key regions held for 8 turns** (decided, F4 item 11, not built) gives 75.0% of 600 wars on time and 7.7% with under 10 regions, but steel is at nothing for
-  more than 5 turns in 12% of the wars instead of 10%. The faster mills took that from 5 to 10%.
+`-- campaigns --check` plays 400 wars at equal levels and 400 of hard against easy since 2026-12-22, by the user's decision: 16 wars gave
+anything from 7 to 15 for the first line. The limits kept their shares, and only "10 regions change hands" went from every war to 14 of 16.
+Like the open duel checks, a miss here doesn't hold up a phase. On the same seeds, with the key regions held for 6 turns and for 8:
+
+| Check | Limit | 6 turns | 8 turns (now) |
+|---|---|---|---|
+| Winner between turns 25 and 60 | 300 of 400 | **275** | **299** |
+| Neither nation wins too often | at most 275 | 227 | 227 |
+| Hard beats easy | 300 | **286** | **285** |
+| No essential good at zero | 350 | 350 | **339** |
+| No good piled up | 300 | 395 | 392 |
+| Fuel is the largest good shipped | 300 | 400 | 400 |
+| Other fights per turn | 1.5 to 3.5 | 1.7 | 1.7 |
+| At least 10 regions change hands | 350 | 362 | 374 |
+
+- **The pace is at its limit, not safely inside it:** over 600 wars it is 450, exactly the share asked for.
+- **Hard doesn't beat easy often enough.** The eight turns have no part in it, nor do the logistics changes (135 of 192 before them, 139 after).
+- **Steel, and sometimes ammunition, runs out** for more than 5 turns in 15% of the wars. The faster mills of the logistics plan (H2) and the
+  longer wars both add to it: 8% with the old recipes and 6 turns, over 600 wars. Look at it together with crew pay and battle supplies
+  (F4, items 12 and 13), which change the same stocks.
 - Not covered by a check: money still piles up (about 60,000 a side at the end), only more slowly. It needs something worth buying, which is a
   design question. The AI also still leaves land behind its main army thinly held.
 
@@ -818,9 +830,9 @@ Not yet split into tasks; do that when the phase starts, after F3. The order is 
 **D. New systems of Phase 5, not begun:** electronic warfare; the first energy technologies (hybrid and electric variants, charging,
 tactical solar).
 
-**E. Decided by the user on 2026-12-22, not built** (the decisions are at the end of this file)
+**E. Decided by the user on 2026-12-22, not built** except 11 (the decisions are at the end of this file)
 
-11. **Key regions held for 8 turns** (`victory.turns` in `campaign/rules.json`). In 96 wars, 76 ended between turns 25 and 60 instead of 71.
+11. **Key regions held for 8 turns: built on 2026-12-22** (`victory.turns` in `campaign/rules.json`). Its figures are under F2, "Open campaign checks".
 12. **Crew pay.** Each vehicle, in a force or waiting at home, costs money each turn. In a trial with 8 turns on the key regions, 2 a vehicle cut
     what is left at the end from about 58,000 to 35,500 a side, but slightly too many wars ran out of a good (82 of 96 stayed supplied, needs 84);
     3 or more was clearly worse. To decide: what happens when a nation can't pay.
@@ -835,7 +847,7 @@ versions weren't raised when battles were added, because the new fields are opti
 
 ### Decided by the user on 2026-12-22
 
-None of it is built yet; the changes are group E above.
+Only the 8 turns on the key regions are built; the other changes are group E above.
 
 | Question | Decision |
 |---|---|
