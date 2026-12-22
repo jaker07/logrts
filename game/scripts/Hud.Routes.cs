@@ -17,6 +17,10 @@ public partial class Hud
         return char.ToUpperInvariant(place[0]) + place[1..];
     }
 
+    string GoodNames(ConvoyRoute r) => string.Join(" and ", r.Goods.Select((g, i) => i == 0 ? _sim.Data.Goods[g].Name : _sim.Data.Goods[g].Name.ToLowerInvariant()));
+
+    string WaitText((int Good, float Have, float Want) w) => $"Waiting for {_sim.Data.Goods[w.Good].Name.ToLowerInvariant()}: {w.Have:0} of {w.Want:0}";
+
     static string CompanyRunText(ConvoyRoute r) => string.Join(", ", r.Convoys.Select(c => c.Phase switch
     {
         ConvoyPhase.Out => "on the way out",
@@ -36,13 +40,14 @@ public partial class Hud
         into.AddChild(main);
         var head = Ui.Spaced(new HBoxContainer(), 8);
         main.AddChild(head);
-        foreach (int good in company ? new[] { _sim.Data.Good("fuel"), _sim.Data.Good("ammunition") } : new[] { r.Good }) head.AddChild(GoodPicture(good, 26));
-        head.AddChild(Ui.Text(company ? $"Company {KeyName(r.Company)} supply" : $"{_sim.Data.Goods[r.Good].Name} line", 19));
+        foreach (int good in company ? new[] { _sim.Data.Good("fuel"), _sim.Data.Good("ammunition") } : r.Goods.ToArray()) head.AddChild(GoodPicture(good, 26));
+        head.AddChild(Ui.Text(company ? $"Company {KeyName(r.Company)} supply" : r.Goods.Count > 2 ? "Supply line" : $"{GoodNames(r)} line", 19));
         var ends = Ui.Spaced(new HBoxContainer(), 6);
         main.AddChild(ends);
         var from = Ui.Text("", 15);
         ends.AddChild(from);
         ends.AddChild(Ui.Picture("arrow", 16, Ui.Dim));
+        if (r.TwoWay) head.TooltipText = $"Brings back {string.Join(" and ", r.Goods.Where(r.IsBack).Select(g => _sim.Data.Goods[g].Name.ToLowerInvariant()))}";
         ends.AddChild(Ui.Text(company ? $"Company {KeyName(r.Company)}" : PlaceName(r.To), 15));
         // A company's line may move to another base.
         updates.Add(() => from.Text = PlaceName(r.From));
@@ -55,6 +60,7 @@ public partial class Hud
                 : company && r.Design.Count == 0 ? "Vehicles refill on their own until a convoy is designed"
                 : r.Design.Count > 0 && r.Convoys.Count == 0 ? "No convoys on this line yet"
                 : company ? CompanyRunText(r)
+                : _sim.WaitingFor(r) is { } w ? WaitText(w)
                 : r.Status switch
                 {
                     RouteStatus.NoTrucks => "No idle trucks",
@@ -136,7 +142,7 @@ public partial class Hud
         }
     }
 
-    /// <summary>How many convoys, or loose trucks, run on a line.</summary>
+    /// <summary>How many convoys run on a line.</summary>
     Action ShowRouteCount(Container into, ConvoyRoute r)
     {
         var updates = new List<Action>();
@@ -151,35 +157,26 @@ public partial class Hud
         // The whole reason is in the button's tooltip.
         note.MaxLinesVisible = 3;
         note.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        if (r.Design.Count == 0 && company) note.Text = "Add a tanker or a supply truck to start a convoy";
+        if (r.Design.Count == 0) note.Text = company ? "Add a tanker or a supply truck to start a convoy" : "Add a vehicle that carries the load";
         else
         {
-            bool loose = r.Design.Count == 0;
             var amount = Ui.Spaced(new HBoxContainer(), 8);
             amount.Alignment = BoxContainer.AlignmentMode.Center;
             side.AddChild(amount);
-            var fewer = Ui.Glyph(loose ? "FewerTrucks" : "FewerConvoys", "minus", 18, () =>
+            var fewer = Ui.Glyph("FewerConvoys", "minus", 18, () =>
             {
-                if (loose) _sim.SetRouteTrucks(r.Id, r.Trucks - 1, Owners.Player);
-                else _sim.RemoveConvoy(r.Id, Owners.Player);
+                _sim.RemoveConvoy(r.Id, Owners.Player);
                 _nextUpdate = 0;
-            }, loose ? "Fewer trucks" : "Stand a convoy down");
+            }, "Stand a convoy down");
             var number = Ui.Text("", 24);
-            var another = Ui.Glyph(loose ? "MoreTrucks" : "MoreConvoys", "plus", 18, () =>
+            var another = Ui.Glyph("MoreConvoys", "plus", 18, () =>
             {
-                if (loose) _sim.SetRouteTrucks(r.Id, r.Trucks + 1, Owners.Player);
-                else if (_sim.AddConvoy(r.Id, Owners.Player) is { } error) Message(error);
+                if (_sim.AddConvoy(r.Id, Owners.Player) is { } error) Message(error);
                 _nextUpdate = 0;
-            }, "More trucks");
+            }, "Another convoy");
             foreach (var c in new Control[] { fewer, number, another }) amount.AddChild(c);
             updates.Add(() =>
             {
-                if (loose)
-                {
-                    number.Text = $"{_sim.CountTrucks(Owners.Player, u => u.Route == r.Id)}/{r.Trucks}";
-                    note.Text = "unescorted trucks";
-                    return;
-                }
                 number.Text = $"{r.Convoys.Count}";
                 fewer.Disabled = r.Convoys.Count == 0;
                 var reason = _sim.ConvoyShortfall(r);

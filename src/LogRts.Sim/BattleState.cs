@@ -23,7 +23,7 @@ public enum UnitMode : byte
 
 public enum UnitOrder : byte { None, Attack, AttackMove }
 
-public enum TruckJob : byte { None, ToOrigin, Loading, Waiting, ToDestination, Unloading, ToHub }
+public enum TruckJob : byte { None, ToOrigin, Loading, Waiting, ToDestination, Unloading, ToHub, WaitingBack }
 
 /// <summary>One unit. Kept as a flat struct in a dense array so 1,000 of them stay cheap to update.</summary>
 public struct Unit
@@ -85,8 +85,9 @@ public struct Unit
     // Trucks
     public TruckJob Job;
     public int Route, Dock, CargoGood;
-    /// <summary>Which of its line's designed convoys it belongs to, or 0; and whether it is backing away from an attack.</summary>
-    public int Convoy;
+    /// <summary>Which of its line's convoys it belongs to, or 0; its place in that convoy, or -1 once there is none for it any
+    /// more and it is only finishing its trip; and whether it is backing away from an attack.</summary>
+    public int Convoy, Place;
     public bool Retreating;
     public float Cargo, Timer;
     public int[]? Path;
@@ -205,28 +206,73 @@ public sealed class Building
 
 public enum RouteStatus : byte { Ok, NoTrucks, NoRoad, OriginEmpty, DestinationFull, AtMaximum }
 
-/// <summary>A standing convoy order: carry one good from one hub to another, over roads.</summary>
+/// <summary>One vehicle's place in a line's convoys: its type, and the goods it carries on the way out and on the way back,
+/// -1 for nothing. An escort or a support vehicle carries nothing either way.</summary>
+public sealed class Place
+{
+    public int Type { get; set; }
+    public int Out { get; set; } = -1;
+    public int Back { get; set; } = -1;
+    [JsonIgnore] public bool Hauls => Out >= 0 || Back >= 0;
+}
+
+/// <summary>What the player wants of one good on a line. A line carries a good one way only, so the good says which way.</summary>
+public sealed class CargoRule
+{
+    public int Good { get; set; }
+    /// <summary>Delivery stops while the destination holds this much, 0 for no limit.</summary>
+    public float Max { get; set; }
+    /// <summary>The convoy waits until every vehicle with this good is full.</summary>
+    public bool Full { get; set; }
+}
+
+/// <summary>A standing convoy order between two places, over roads. Every convoy on it is made up alike.</summary>
 public sealed class ConvoyRoute
 {
     public int Id { get; set; }
     public int Owner { get; set; }
     public int From { get; set; }
     public int To { get; set; }
+    /// <summary>The good the line was made for: what vehicles added to it carry out unless told otherwise. -1 for a company's line.</summary>
     public int Good { get; set; }
-    /// <summary>Delivery stops while the destination holds this much of the good, 0 for no limit. Loaded vehicles wait outside.</summary>
-    public float Max { get; set; }
-    public int Trucks { get; set; }
+    /// <summary>The vehicles of one convoy, those that carry first.</summary>
+    public List<Place> Places { get; set; } = new();
+    public List<Convoy> Convoys { get; set; } = new();
+    public List<CargoRule> Rules { get; set; } = new();
+    /// <summary>Everything brought to where it was going, both ways together.</summary>
     public float Delivered { get; set; }
     public RouteStatus Status { get; set; }
     /// <summary>Set up by itself to collect from a remote mine or well.</summary>
     public bool Auto { get; set; }
-    /// <summary>The vehicle types of one convoy, one entry per vehicle. Empty for a line run by plain trucks.</summary>
-    public List<int> Design { get; set; } = new();
-    public List<Convoy> Convoys { get; set; } = new();
-    /// <summary>Some convoy has places nothing is free to fill.</summary>
+    /// <summary>Some convoy that can't go incomplete has places nothing is free to fill.</summary>
     public bool Short { get; set; }
-    /// <summary>The company a line supplies, or 0. Such a line has no destination building and no single good.</summary>
+    /// <summary>The company a line supplies, or 0. Such a line has no destination building and no goods of its own.</summary>
     public int Company { get; set; }
+
+    /// <summary>The types of one convoy's vehicles.</summary>
+    [JsonIgnore] public List<int> Design => Places.ConvertAll(p => p.Type);
+    /// <summary>How many vehicles of a convoy carry goods.</summary>
+    [JsonIgnore] public int Trucks => Places.Count(p => p.Hauls);
+    /// <summary>Has vehicles along that carry nothing: such a convoy never sets out incomplete.</summary>
+    [JsonIgnore] public bool Escorted => Company == 0 && Places.Exists(p => !p.Hauls);
+    [JsonIgnore] public bool TwoWay => Places.Exists(p => p.Back >= 0);
+    /// <summary>The maximum of the good the line was made for.</summary>
+    [JsonIgnore] public float Max => MaxOf(Good);
+
+    /// <summary>The goods it carries, out first; the one it was made for while it has no vehicles.</summary>
+    [JsonIgnore] public List<int> Goods
+    {
+        get
+        {
+            var goods = Places.Select(p => p.Out).Concat(Places.Select(p => p.Back)).Where(g => g >= 0).Distinct().ToList();
+            if (goods.Count == 0 && Good >= 0) goods.Add(Good);
+            return goods;
+        }
+    }
+
+    public bool IsBack(int good) => Places.Exists(p => p.Back == good);
+    public float MaxOf(int good) => Rules.Find(r => r.Good == good)?.Max ?? 0;
+    public bool WaitsUntilFull(int good) => Rules.Find(r => r.Good == good)?.Full ?? false;
 }
 
 /// <summary>How far a company's convoy has got on its run.</summary>

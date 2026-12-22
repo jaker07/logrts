@@ -2,51 +2,192 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-// Convoy routes between hubs. Trucks load together, leave together, and drive only on connected roads.
+// Supply lines between two places. A line's convoys are all made up alike: vehicles that each carry one good out and one
+// good back (either may be nothing), and any escorts. They load together, leave together, and drive only on connected
+// roads. They load until the stock runs out and then go, but never with nothing to do at the other end.
 public sealed partial class BattleSim
 {
     const float RetrySeconds = 3;
+    /// <summary>How long a good has to have run out before a vehicle stops loading, and how long it tries to unload where there is no room.</summary>
+    const float DrySeconds = 5, FullSeconds = 3;
 
+    /// <summary>A line for one good, with this many vehicles that carry it. More than fit in one convoy make several.</summary>
     public string? CreateRoute(int from, int to, int good, int trucks, int owner)
     {
         if (from == to) return "Pick two different places";
         if (FindBuilding(from) is not { } a || FindBuilding(to) is not { } b || a.Owner != owner || b.Owner != owner) return "No such building";
-        if (Def(a).Hub == null || Def(b).Hub == null) return "Convoys run between headquarters, forward operating bases and entry points";
+        if (!CanStartLine(a) || Def(b).Hub == null) return "Convoys run between headquarters, forward operating bases, entry points and remote mines";
         if (Def(b).Id == "entry_point") return "Goods can't be sent back out of the region yet";
-        if (good < 0 || good >= Data.Goods.Count) return "No such good";
-        if (a.EntryPoint != null && a.Stock[good] < 1 && !Arrivals(a).Any(s => s.Good == good))
-            return $"No {Data.Goods[good].Name.ToLowerInvariant()} arrives at this entry point";
-        if (State.Routes.Any(r => r.From == from && r.To == to && r.Good == good)) return "That route already exists";
-        State.Routes.Add(new ConvoyRoute { Id = State.NextId++, Owner = owner, From = from, To = to, Good = good, Trucks = Math.Max(0, trucks) });
+        if (CantSend(a, good) is { } reason) return reason;
+        if (State.Routes.Any(r => !r.Auto && r.From == from && r.To == to && r.Goods.Contains(good))) return "That route already exists";
+        // The player's own choice of where a mine's goods go takes the place of the line it was given.
+        if (CollectionRoute(a) is { } given) DeleteRoute(given.Id, owner);
+        State.Routes.Add(NewRoute(a, b, good, Math.Max(0, trucks)));
         return null;
     }
 
-    public void SetRouteTrucks(int id, int trucks, int owner)
+    /// <summary>A base or an entry point, or a mine or well that belongs to no base.</summary>
+    public bool CanStartLine(Building b) => Def(b).Hub != null || IsRemote(b);
+
+    /// <summary>Whether a good can be loaded at a place at all: anything a base stores, what a mine digs, what home sends to an entry point.</summary>
+    public bool Sends(Building from, int good) => CantSend(from, good) == null;
+
+    ConvoyRoute NewRoute(Building from, Building to, int good, int trucks)
     {
-        if (State.Routes.Find(r => r.Id == id && r.Owner == owner) is { } route) route.Trucks = Math.Max(0, trucks);
+        var route = new ConvoyRoute { Id = State.NextId++, Owner = from.Owner, From = from.Id, To = to.Id, Good = good };
+        int convoys = Math.Max(1, (trucks + ConvoyLimit - 1) / ConvoyLimit), each = (trucks + convoys - 1) / convoys;
+        for (int i = 0; i < each; i++) route.Places.Add(new Place { Type = HaulerFor(good), Out = good });
+        for (int i = 0; i < convoys; i++) route.Convoys.Add(new Convoy { Id = State.NextId++ });
+        return route;
     }
 
-    /// <summary>Sets how much of its good the destination may hold before the line stops delivering. Zero is no limit.</summary>
-    public void SetRouteMax(int id, float max, int owner)
+    /// <summary>The type that usually carries a good: the ordinary truck, or the tanker for what only that can take.</summary>
+    int HaulerFor(int good) => Enumerable.Range(0, Data.Units.Count).First(t => CanHaul(t, good));
+
+    /// <summary>Why a good can't be sent on from a place, or null.</summary>
+    string? CantSend(Building from, int good)
     {
-        if (State.Routes.Find(r => r.Id == id && r.Owner == owner && r.Company == 0) is { } route) route.Max = MathF.Max(0, MathF.Floor(max));
+        if (good < 0 || good >= Data.Goods.Count) return "No such good";
+        if (Def(from).Hub == null) return good == SiteGood(from) ? null : $"Only {Data.Goods[SiteGood(from)].Name.ToLowerInvariant()} comes from here";
+        return from.EntryPoint != null && from.Stock[good] < 1 && !Arrivals(from).Any(s => s.Good == good)
+            ? $"No {Data.Goods[good].Name.ToLowerInvariant()} arrives at this entry point" : null;
+    }
+
+    /// <summary>The line the player set up between two places, whichever way round, or null.</summary>
+    public ConvoyRoute? LineBetween(int a, int b, int owner) => State.Routes.Find(r => r.Owner == owner && r.Company == 0 && !r.Auto
+        && (r.From == a && r.To == b || r.From == b && r.To == a));
+
+    /// <summary>
+    /// Sets what one vehicle of a line's convoys carries out and back, -1 for nothing. A good goes one way only on a line,
+    /// since otherwise it would be driven round in circles.
+    /// </summary>
+    public string? SetLoad(int routeId, int place, int goodOut, int goodBack, int owner)
+    {
+        if (FindRoute(routeId, owner) is not { Company: 0 } route || place < 0 || place >= route.Places.Count) return "No such supply line";
+        if (!route.Places[place].Hauls) return "An escort carries nothing";
+        if (CantCarry(route, route.Places[place].Type, place, goodOut, goodBack) is { } reason) return reason;
+        route.Places[place].Out = goodOut;
+        route.Places[place].Back = goodBack;
+        return null;
+    }
+
+    string? CantCarry(ConvoyRoute route, int type, int place, int goodOut, int goodBack)
+    {
+        if (goodOut < 0 && goodBack < 0) return "It has to carry something one way";
+        if (goodOut == goodBack) return "It can't bring back what it takes there";
+        var from = _buildingById[route.From];
+        if (goodOut >= 0 && CantSend(from, goodOut) is { } reason) return reason;
+        if (goodBack >= Data.Goods.Count) return "No such good";
+        if (goodBack >= 0 && !Stores(from)) return from.EntryPoint != null ? "Goods can't be sent back out of the region yet" : "Nothing can be brought to a mine";
+        foreach (int good in new[] { goodOut, goodBack })
+            if (good >= 0 && !CanHaul(type, good)) return $"{Data.Units[type].Name} can't carry {Data.Goods[good].Name.ToLowerInvariant()}";
+        for (int i = 0; i < route.Places.Count; i++)
+            if (i != place && (goodOut >= 0 && route.Places[i].Back == goodOut || goodBack >= 0 && route.Places[i].Out == goodBack))
+                return $"{Data.Goods[route.Places[i].Back == goodOut && goodOut >= 0 ? goodOut : goodBack].Name} already goes the other way on this line";
+        return null;
+    }
+
+    /// <summary>
+    /// Puts one more good on a line: on the vehicles that have nothing yet for that way, or if there are none, on this
+    /// many more of them.
+    /// </summary>
+    public string? AddGood(int routeId, int good, bool back, int trucks, int owner)
+    {
+        if (FindRoute(routeId, owner) is not { Company: 0 } route) return "No such supply line";
+        if (good < 0 || good >= Data.Goods.Count) return "No such good";
+        if (route.Places.Exists(p => (back ? p.Back : p.Out) == good)) return "That route already exists";
+        int type = HaulerFor(good);
+        if (CantCarry(route, type, -1, back ? -1 : good, back ? good : -1) is { } reason) return reason;
+        var free = route.Places.Where(p => p.Hauls && (back ? p.Back : p.Out) < 0 && CanHaul(p.Type, good)).ToList();
+        if (free.Count == 0)
+        {
+            int room = Math.Min(trucks, ConvoyLimit - route.Places.Count);
+            if (room <= 0) return $"A convoy has at most {ConvoyLimit} vehicles";
+            for (int i = 0; i < room; i++) free.Add(new Place { Type = type });
+            Reseat(route, route.Places.Concat(free));
+        }
+        foreach (var p in free)
+            if (back) p.Back = good; else p.Out = good;
+        StaffRoute(route);
+        return null;
+    }
+
+    /// <summary>Sets how many vehicles of each convoy carry what the line was made for. Those left over finish their trip.</summary>
+    public void SetRouteTrucks(int id, int trucks, int owner)
+    {
+        if (FindRoute(id, owner) is not { Company: 0 } route) return;
+        var plain = route.Places.Where(p => p.Hauls && p.Back < 0 && p.Out == route.Good).ToList();
+        var others = route.Places.Except(plain).ToList();
+        trucks = Math.Clamp(trucks, 0, ConvoyLimit - others.Count);
+        // Escorts with nothing to guard would only stand about.
+        if (trucks == 0 && !others.Exists(p => p.Hauls)) others.Clear();
+        var kept = plain.Take(trucks).ToList();
+        while (kept.Count < trucks) kept.Add(new Place { Type = HaulerFor(route.Good), Out = route.Good });
+        if (route.Convoys.Count == 0) route.Convoys.Add(new Convoy { Id = State.NextId++ });
+        Reseat(route, kept.Concat(others));
+    }
+
+    CargoRule RuleFor(ConvoyRoute route, int good)
+    {
+        if (route.Rules.Find(r => r.Good == good) is { } rule) return rule;
+        rule = new CargoRule { Good = good };
+        route.Rules.Add(rule);
+        return rule;
+    }
+
+    /// <summary>Sets how much of a good its destination may hold before the line stops delivering it. Zero is no limit.
+    /// Without a good, it is the one the line was made for.</summary>
+    public void SetRouteMax(int id, float max, int owner, int good = -1)
+    {
+        if (FindRoute(id, owner) is { Company: 0 } route) RuleFor(route, good < 0 ? route.Good : good).Max = MathF.Max(0, MathF.Floor(max));
+    }
+
+    /// <summary>Whether the line's convoys wait until every vehicle carrying a good is full of it.</summary>
+    public void SetWaitUntilFull(int id, int good, bool wait, int owner)
+    {
+        if (FindRoute(id, owner) is { Company: 0 } route && good >= 0 && good < Data.Goods.Count) RuleFor(route, good).Full = wait;
     }
 
     /// <summary>The goods home sends to an entry point, and how many a minute.</summary>
     public IEnumerable<(int Good, float PerMinute)> Arrivals(Building entry) =>
         _supply.Where(s => s.Entry == entry).Select(s => (s.Good, s.PerTick / TickSeconds * 60));
 
-    /// <summary>The destination holds as much as the line was told to deliver.</summary>
-    public bool AtMaximum(ConvoyRoute route) =>
-        route is { Max: > 0, Company: 0 } && _buildingById.TryGetValue(route.To, out var to) && to.Stock[route.Good] >= route.Max;
+    /// <summary>A base, where goods can be put down. Not a mine, and not an entry point.</summary>
+    bool Stores(Building b) => Def(b).Hub != null && b.EntryPoint == null;
 
-    /// <summary>A loaded vehicle waits this far from the destination's center while it is at its maximum.</summary>
+    /// <summary>More than one good, or goods both ways. Its vehicles bring back what there is no room for, since waiting
+    /// with it would hold up the rest.</summary>
+    static bool Mixed(ConvoyRoute route)
+    {
+        int only = -1;
+        foreach (var p in route.Places)
+        {
+            if (p.Back >= 0 || p.Out >= 0 && only >= 0 && p.Out != only) return true;
+            if (p.Out >= 0) only = p.Out;
+        }
+        return false;
+    }
+
+    /// <summary>How much of a good a line may still put down at one of its ends.</summary>
+    float Room(ConvoyRoute route, Building at, int good)
+    {
+        if (!Stores(at)) return 0;
+        float room = at.Capacity - at.Stock[good];
+        bool ends = at.Id == (route.IsBack(good) ? route.From : route.To);
+        return ends && route.MaxOf(good) is > 0 and var max ? MathF.Min(room, max - at.Stock[good]) : room;
+    }
+
+    /// <summary>The destination of a good holds as much as the line was told to deliver.</summary>
+    bool AtMaximum(ConvoyRoute route, int good) => route.Company == 0 && route.MaxOf(good) is > 0 and var max
+        && _buildingById.TryGetValue(route.IsBack(good) ? route.From : route.To, out var to) && to.Stock[good] >= max;
+
+    /// <summary>On a line for a single good, a loaded vehicle waits this far from the destination's center while it is at its maximum.</summary>
     bool HoldsOutside(in Unit u)
     {
-        if (u.Job != TruckJob.ToDestination || u.Route == 0) return false;
+        if (u.Job != TruckJob.ToDestination || u.Route == 0 || u.Cargo <= 0) return false;
         int id = u.Route;
         var route = State.Routes.Find(r => r.Id == id);
-        if (route == null || !AtMaximum(route)) return false;
+        if (route == null || !AtMaximum(route, u.CargoGood) || Mixed(route)) return false;
         var to = _buildingById[route.To];
         float reach = MathF.Max(to.W, to.H) * MapState.CellSize * 0.5f + HoldMargin;
         return Vector2.DistanceSquared(u.Pos, to.Center) < reach * reach;
@@ -110,8 +251,7 @@ public sealed partial class BattleSim
         if (State.Tick % 5 == 0)
             foreach (var r in State.Routes)
                 if (r.Company > 0) DispatchCompany(r);
-                else if (r.Design.Count > 0) DispatchDesigned(r);
-                else DispatchConvoy(r);
+                else DispatchLine(r);
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
@@ -119,65 +259,113 @@ public sealed partial class BattleSim
         }
     }
 
-    /// <summary>Adds idle trucks to a route, or releases extra ones once they are back in a hub.</summary>
-    void StaffRoute(ConvoyRoute route)
+    /// <summary>Whether there is anything at all for a line to carry, either way.</summary>
+    bool HasLoads(ConvoyRoute route)
     {
-        if (route.Design.Count > 0) { StaffConvoys(route); return; }
-        route.Short = false;
-        // A company's line has no plain trucks: its tenders see to themselves until a convoy is designed.
-        if (route.Company > 0) { route.Status = RouteStatus.NoTrucks; return; }
-        int assigned = 0;
-        for (int i = 0; i < State.UnitCount; i++)
-        {
-            ref var u = ref State.Units[i];
-            if (u.Route != route.Id) continue;
-            if (assigned >= route.Trucks && (u.Mode == UnitMode.Docked || !Stats.Units[u.Type].IsTruck)) Release(ref u);
-            else assigned++;
-        }
-        var from = _buildingById[route.From];
-        // Its trucks gave up for want of anything to load: none are sent again until there is some.
-        bool dry = route.Status == RouteStatus.OriginEmpty && Spare(from, route.Good) < 1;
-        while (assigned < route.Trucks && !dry)
-        {
-            int best = -1;
-            float bestD = float.MaxValue;
-            for (int i = 0; i < State.UnitCount; i++)
-            {
-                ref var u = ref State.Units[i];
-                if (!FreeFor(u, route)) continue;
-                float d = Vector2.DistanceSquared(u.Pos, from.Center);
-                if (d < bestD) { best = i; bestD = d; }
-            }
-            if (best < 0) break;
-            State.Units[best].Route = route.Id;
-            State.Units[best].Job = TruckJob.ToOrigin;
-            State.Units[best].Timer = 0;
-            assigned++;
-        }
-        if (assigned == 0 && !dry) route.Status = RouteStatus.NoTrucks;
-        else if (route.Status == RouteStatus.NoTrucks) route.Status = RouteStatus.Ok;
+        Building from = _buildingById[route.From], to = _buildingById[route.To];
+        return route.Goods.Exists(g => Spare(route.IsBack(g) ? to : from, g) >= 1);
     }
 
-    /// <summary>Sends the waiting trucks off together, once the whole convoy is loaded or has waited long enough.</summary>
-    void DispatchConvoy(ConvoyRoute route)
+    /// <summary>Sends each convoy off from whichever end it is at, once it is ready there.</summary>
+    void DispatchLine(ConvoyRoute route)
     {
-        int total = 0, waiting = 0;
+        bool twoWay = route.TwoWay, escorted = route.Escorted;
+        foreach (var convoy in route.Convoys)
+        {
+            if (convoy.Threatened) continue;
+            var members = ConvoyMembers(route, convoy).ConvertAll(UnitIndex);
+            Leave(route, convoy, members, false, escorted);
+            if (twoWay) Leave(route, convoy, members, true, escorted);
+        }
+    }
+
+    /// <summary>
+    /// Sends off the part of a convoy that is at one end. All of it there has to be ready. With escorts it waits for the
+    /// whole convoy to leave the loading end; without, only a while for those still on their way.
+    /// </summary>
+    void Leave(ConvoyRoute route, Convoy convoy, List<int> members, bool far, bool escorted)
+    {
+        var ready = far ? TruckJob.WaitingBack : TruckJob.Waiting;
+        var busy = far ? TruckJob.Unloading : TruckJob.Loading;
+        int here = 0, coming = 0;
         float longest = 0;
-        for (int i = 0; i < State.UnitCount; i++)
+        foreach (int i in members)
         {
             ref var u = ref State.Units[i];
-            if (u.Route != route.Id) continue;
-            total++;
-            if (u.Job != TruckJob.Waiting) continue;
-            waiting++;
-            longest = MathF.Max(longest, u.Timer);
+            if (u.Job == busy) return;
+            if (u.Job == ready) { here++; longest = MathF.Max(longest, u.Timer); }
+            else if (!far || u.Job == TruckJob.ToDestination) coming++;
         }
-        if (waiting == 0 || (waiting < total && longest < Data.Rules.ConvoyMaxWaitSeconds)) return;
-        for (int i = 0; i < State.UnitCount; i++)
+        if (here == 0) return;
+        if (escorted ? coming > 0 || !far && here < route.Places.Count : coming > 0 && longest < Data.Rules.ConvoyMaxWaitSeconds) return;
+
+        if (!WorthLeaving(route, members, ready, far, out bool empty))
+        {
+            route.Status = empty ? RouteStatus.OriginEmpty : RouteStatus.DestinationFull;
+            // Nothing to carry for a long time: plain trucks go back to a base, free for other work.
+            if (!empty || escorted || longest < Data.Rules.ConvoyGiveUpSeconds) return;
+            foreach (int i in members)
+            {
+                ref var u = ref State.Units[i];
+                if (u.Job != ready || !Stats.Units[u.Type].IsTruck) continue;
+                Release(ref u);
+                u.Job = TruckJob.ToHub;
+            }
+            return;
+        }
+        if (route.Status is RouteStatus.OriginEmpty or RouteStatus.DestinationFull or RouteStatus.AtMaximum) route.Status = RouteStatus.Ok;
+        foreach (int i in members)
         {
             ref var u = ref State.Units[i];
-            if (u.Route == route.Id && u.Job == TruckJob.Waiting) { u.Job = TruckJob.ToDestination; u.Timer = 0; }
+            if (u.Job != ready) continue;
+            u.Job = far ? TruckJob.ToOrigin : TruckJob.ToDestination;
+            u.Timer = 0;
         }
+    }
+
+    /// <summary>Something aboard that can be put down at the other end, or something there to fetch. Without this rule a
+    /// line with nothing to carry would drive to and fro, and one that waited for loads here would never fetch those there.</summary>
+    bool WorthLeaving(ConvoyRoute route, List<int> members, TruckJob ready, bool far, out bool empty)
+    {
+        Building here = _buildingById[far ? route.To : route.From], there = _buildingById[far ? route.From : route.To];
+        bool mixed = Mixed(route);
+        empty = true;
+        foreach (int i in members)
+        {
+            ref var u = ref State.Units[i];
+            if (u.Job != ready || u.Cargo < 1) continue;
+            empty = false;
+            if (!mixed || Room(route, there, u.CargoGood) >= 1) return true;
+        }
+        if (!mixed) return false;
+        foreach (var p in route.Places)
+        {
+            int good = far ? p.Out : p.Back;
+            if (good >= 0 && Spare(there, good) >= 1 && Room(route, here, good) >= 1) return true;
+        }
+        return false;
+    }
+
+    /// <summary>What a line's convoys are held up for by "wait until full": the good, how much is aboard and how much there has to be.</summary>
+    public (int Good, float Have, float Want)? WaitingFor(ConvoyRoute route)
+    {
+        if (route.Company > 0 || !route.Rules.Exists(r => r.Full)) return null;
+        foreach (var convoy in route.Convoys)
+        {
+            var members = ConvoyMembers(route, convoy).Select(id => State.Units[UnitIndex(id)]).ToList();
+            foreach (bool far in new[] { false, true })
+            {
+                TruckJob loading = far ? TruckJob.Unloading : TruckJob.Loading, ready = far ? TruckJob.WaitingBack : TruckJob.Waiting;
+                int Load(in Unit u) => far ? route.Places[u.Place].Back : route.Places[u.Place].Out;
+                foreach (int good in route.Goods.Where(g => route.IsBack(g) == far && route.WaitsUntilFull(g)))
+                {
+                    var with = members.Where(u => (u.Job == loading || u.Job == ready) && Load(u) == good && (u.Cargo <= 0 || u.CargoGood == good)).ToList();
+                    float have = with.Sum(u => u.Cargo), want = with.Sum(u => CarryCapacity(u));
+                    if (have < want - 0.5f && with.Exists(u => u.Job == loading)) return (good, have, want);
+                }
+            }
+        }
+        return null;
     }
 
     void TickTruck(ref Unit u, int index)
@@ -186,11 +374,17 @@ public sealed partial class BattleSim
         var route = routeId == 0 ? null : State.Routes.Find(r => r.Id == routeId);
         if (route is { Company: > 0 }) { TickCompanyConvoy(ref u, route); return; }
         float load = Data.Rules.TruckLoadPerSecond * TickSeconds;
-        bool escort = false;
-        if (route != null && u.Convoy != 0)
+        Place? place = null;
+        if (route != null)
         {
-            if (ReactToThreat(ref u, index, route)) return;
-            escort = !CanHaul(u.Type, route.Good);
+            // No place for it any more: it takes its load to where it was going, and stands down there.
+            if (u.Place < 0) { if (u.Mode == UnitMode.Docked) { Release(ref u); return; } }
+            else
+            {
+                place = route.Places[u.Place];
+                if (ReactToThreat(ref u, index, route)) return;
+                if (!place.Hauls) Support(ref u, route);
+            }
         }
         switch (u.Job)
         {
@@ -214,54 +408,75 @@ public sealed partial class BattleSim
                 break;
 
             case TruckJob.Loading:
-                if (escort) { u.Job = TruckJob.Waiting; u.Timer = 0; break; }
-                var from = _buildingById[route!.From];
-                if (u.Cargo > 0 && u.CargoGood != route.Good) { Unload(ref u, from, load); break; }
-                u.CargoGood = route.Good;
-                float space = CarryCapacity(u) - u.Cargo;
-                float take = MathF.Min(MathF.Min(space, load), Spare(from, route.Good));
-                from.Stock[route.Good] -= take;
-                u.Cargo += take;
-                u.Timer = take > 0 ? 0 : u.Timer + TickSeconds;
-                if (space - take <= 1e-3f) { u.Job = TruckJob.Waiting; u.Timer = 0; route.Status = RouteStatus.Ok; }
-                else if (u.Timer > 5)
-                {
-                    route.Status = RouteStatus.OriginEmpty;
-                    // Part loads still go, but only after a fair wait for more goods.
-                    if (u.Cargo >= 1 && u.Timer > Data.Rules.ConvoyMaxWaitSeconds) { u.Job = TruckJob.Waiting; u.Timer = 0; }
-                    // Nothing at all to load: it stops waiting and goes back to a base, free for other work.
-                    else if (u.Cargo < 1 && u.Timer > Data.Rules.ConvoyGiveUpSeconds && route.Design.Count == 0 && Stats.Units[u.Type].IsTruck)
-                    {
-                        Release(ref u);
-                        u.Job = TruckJob.ToHub;
-                    }
-                }
+                if (!place!.Hauls || WorkAt(ref u, route!, place, false, load)) { u.Job = TruckJob.Waiting; u.Timer = 0; }
                 break;
 
-            case TruckJob.Waiting:
-                u.Timer += TickSeconds;
+            case TruckJob.Waiting or TruckJob.WaitingBack:
+                // Goods that turn up meanwhile still go aboard, and what found no room may find it now.
+                float waited = u.Timer + TickSeconds;
+                if (place!.Hauls) WorkAt(ref u, route!, place, u.Job == TruckJob.WaitingBack, load);
+                u.Timer = waited;
                 break;
 
             case TruckJob.ToDestination:
                 if (Drive(ref u, index, _buildingById[route!.To], route)) { u.Job = TruckJob.Unloading; u.Timer = 0; }
                 else if (u.Mode == UnitMode.Road && HoldsOutside(u)) route.Status = RouteStatus.AtMaximum;
-                else if (route.Status == RouteStatus.AtMaximum && !AtMaximum(route)) route.Status = RouteStatus.Ok;
+                else if (route.Status == RouteStatus.AtMaximum && !AtMaximum(route, u.CargoGood)) route.Status = RouteStatus.Ok;
                 break;
 
             case TruckJob.Unloading:
-                // Escorts wait for the loads to be off before starting back.
-                if (escort)
-                {
-                    if (!CarriersStillDelivering(route!, u.Convoy)) u.Job = TruckJob.ToOrigin;
-                    break;
-                }
-                float moved = Unload(ref u, _buildingById[route!.To], load, route.Max);
-                route.Delivered += moved;
-                u.Timer = moved > 0 ? 0 : u.Timer + TickSeconds;
-                if (u.Cargo <= 0) { u.Job = TruckJob.ToOrigin; u.Timer = 0; route.Status = RouteStatus.Ok; }
-                else if (u.Timer > 3) route.Status = AtMaximum(route) ? RouteStatus.AtMaximum : RouteStatus.DestinationFull;
+                // Where nothing is fetched each goes home by itself, and the escorts once the loads are off. Otherwise they go together.
+                bool done = place!.Hauls ? WorkAt(ref u, route!, place, true, load) : route!.TwoWay || !CarriersStillDelivering(route, u.Convoy);
+                if (done) { u.Job = route!.TwoWay ? TruckJob.WaitingBack : TruckJob.ToOrigin; u.Timer = 0; }
                 break;
         }
+    }
+
+    /// <summary>
+    /// One tick of a vehicle's work at an end of its line: first off with what it brought, then on with what it takes
+    /// along. True once it is ready to leave.
+    /// </summary>
+    bool WorkAt(ref Unit u, ConvoyRoute route, Place place, bool far, float load)
+    {
+        Building here = _buildingById[far ? route.To : route.From], there = _buildingById[far ? route.From : route.To];
+        int want = far ? place.Back : place.Out;
+        bool mixed = Mixed(route);
+        if (u.Cargo > 0 && u.CargoGood != want)
+        {
+            // A load it can't put down here, left from before its orders changed, goes along to where it can.
+            if (!Stores(here)) return true;
+            int good = u.CargoGood;
+            bool arrived = far != route.IsBack(good);
+            float moved = Unload(ref u, here, load, arrived ? route.MaxOf(good) : 0);
+            if (arrived) route.Delivered += moved;
+            u.Timer = moved > 0 ? 0 : u.Timer + TickSeconds;
+            if (u.Cargo > 0)
+            {
+                if (u.Timer <= FullSeconds) return false;
+                route.Status = AtMaximum(route, good) ? RouteStatus.AtMaximum : RouteStatus.DestinationFull;
+                return mixed;
+            }
+            u.Timer = 0;
+            route.Status = RouteStatus.Ok;
+            return want < 0;
+        }
+        if (want < 0) return true;
+        // On a line with other goods to see to, what there is no room for at the other end isn't waited for. What is already
+        // aboard goes back into store, or there would be no space for the load the other way.
+        if (mixed && Room(route, there, want) < 1)
+        {
+            if (u.Cargo <= 0 || !Stores(here)) return true;
+            u.Timer = Unload(ref u, here, load) > 0 ? 0 : u.Timer + TickSeconds;
+            return u.Cargo <= 0 || u.Timer > FullSeconds;
+        }
+        u.CargoGood = want;
+        float space = CarryCapacity(u) - u.Cargo;
+        float take = MathF.Max(0, MathF.Min(MathF.Min(space, load), Spare(here, want)));
+        here.Stock[want] -= take;
+        u.Cargo += take;
+        if (space - take <= 1e-3f) return true;
+        u.Timer = Spare(here, want) < 1 ? u.Timer + TickSeconds : 0;
+        return u.Timer > DrySeconds && !route.WaitsUntilFull(want);
     }
 
     static float Unload(ref Unit u, Building hub, float amount, float max = 0)

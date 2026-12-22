@@ -92,14 +92,14 @@ public partial class Hud
         {
             if (b == null && _sim.State.Routes.Find(r => r.Id == _input.RouteId) is { } line)
             {
-                string key = $"r{line.Id} d{string.Join(",", line.Design)} c{line.Convoys.Count}";
+                string key = $"r{line.Id} d{string.Join(",", line.Places.Select(p => $"{p.Type}:{p.Out}:{p.Back}"))} c{line.Convoys.Count}";
                 _buildPane.Show(key, into => ShowRoute(into, line));
                 _sidePane.Show(key, into => ShowRouteCount(into, line));
             }
             else if (b is { Owner: Owners.Player })
             {
                 var routes = _sim.State.Routes.Where(r => r.Company == 0 && (r.From == b.Id || r.To == b.Id)).ToList();
-                _buildPane.Show($"b{b.Id} {b.Complete} {b.Hub == null} {string.Join(",", routes.Select(r => $"{r.Id}:{r.Design.Count}"))}",
+                _buildPane.Show($"b{b.Id} {b.Complete} {b.Hub == null} {string.Join(",", routes.Select(r => $"{r.Id}:{r.Escorted}:{string.Join(".", r.Goods)}"))}",
                     into => ShowBuilding(into, b, routes));
                 _sidePane.Show($"q{b.Id} {string.Join(",", b.Queue)}", into => ShowQueue(into, b));
             }

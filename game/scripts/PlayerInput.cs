@@ -78,7 +78,7 @@ public partial class PlayerInput : Node3D
         BuildType = buildType;
         _roadFrom = -1;
         _hoverCell = -1;
-        if (tool == Tool.RouteFrom && SelectedBuilding is { Owner: Owners.Player } b && _sim.Def(b).Hub != null) { _routeFrom = b.Id; Tool = Tool.RouteTo; }
+        if (tool == Tool.RouteFrom && SelectedBuilding is { Owner: Owners.Player } b && _sim.CanStartLine(b)) { _routeFrom = b.Id; Tool = Tool.RouteTo; }
         _ghost.Visible = tool == Tool.Build;
         if (tool == Tool.Build) _ghost.Mesh = Models.Building(_sim.Data.Buildings[buildType], _sim.Data, Owners.Player);
         _roadPreview.Mesh = null;
@@ -326,13 +326,20 @@ public partial class PlayerInput : Node3D
 
     void ClickRoute(Building? b)
     {
-        if (b == null || _sim.Def(b).Hub == null) { Report("Click a headquarters, forward operating base or entry point"); return; }
+        bool start = Tool == Tool.RouteFrom;
+        if (b == null || !(start ? _sim.CanStartLine(b) : _sim.Def(b).Hub != null))
+        {
+            Report(start ? "Click a base, an entry point or a remote mine" : "Click a headquarters or forward operating base");
+            return;
+        }
         if (Tool == Tool.RouteFrom) { _routeFrom = b.Id; Tool = Tool.RouteTo; return; }
         if (_sim.FindBuilding(_routeFrom) is not { } from) { SetTool(Tool.None); return; }
         if (b == from) { Report("Pick a different destination"); return; }
         bool asked = _main.Hud.AskForGood(from, good =>
         {
-            if (Report(_sim.CreateRoute(from.Id, b.Id, good, 2, Owners.Player)))
+            // Another good between places that have a line already goes on that one, along with what it carries.
+            var line = _sim.LineBetween(from.Id, b.Id, Owners.Player);
+            if (Report(line != null ? _sim.AddGood(line.Id, good, line.From != from.Id, 2, Owners.Player) : _sim.CreateRoute(from.Id, b.Id, good, 2, Owners.Player)))
             {
                 Select(from.Id);
                 Sound("ui_confirm");

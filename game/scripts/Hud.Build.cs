@@ -420,7 +420,7 @@ public partial class Hud
         row.MouseFilter = Control.MouseFilterEnum.Stop;
         into.AddChild(row);
         bool outgoing = r.From == shownFor.Id;
-        row.AddChild(GoodPicture(r.Good, 20));
+        foreach (int good in r.Goods.Take(3)) row.AddChild(GoodPicture(good, 20));
         var way = Ui.Picture("arrow", 14, Ui.Dim);
         way.FlipH = !outgoing;
         row.AddChild(way);
@@ -432,7 +432,7 @@ public partial class Hud
         row.AddChild(Ui.Picture("unit_cargo_truck", 14, Ui.Dim));
         var count = Ui.Text("", 15);
         row.AddChild(count);
-        if (r.Design.Count == 0)
+        if (!r.Escorted)
         {
             row.AddChild(Ui.Glyph($"FewerTrucks{r.Id}", "minus", 14, () => { _sim.SetRouteTrucks(r.Id, r.Trucks - 1, Owners.Player); _nextUpdate = 0; }, "Fewer trucks"));
             row.AddChild(Ui.Glyph($"MoreTrucks{r.Id}", "plus", 14, () => { _sim.SetRouteTrucks(r.Id, r.Trucks + 1, Owners.Player); _nextUpdate = 0; }, "More trucks"));
@@ -452,9 +452,9 @@ public partial class Hud
                 RouteStatus.AtMaximum => "destination at its maximum",
                 _ => $"{r.Delivered:0} delivered",
             };
-            count.Text = r.Design.Count == 0 ? $"{working}/{r.Trucks}" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count}";
+            count.Text = !r.Escorted ? $"{working}/{r.Places.Count * Math.Max(1, r.Convoys.Count)}" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count}";
             name.Modulate = count.Modulate = r.Short ? Ui.Alarm : r.Status == RouteStatus.Ok ? Colors.White : Ui.Warn;
-            row.TooltipText = $"{_sim.Data.Goods[r.Good].Name} {(outgoing ? "to" : "from")} {place}: {count.Text} {(r.Design.Count == 0 ? "trucks" : "convoys")}, {state}";
+            row.TooltipText = $"{GoodNames(r)} {(outgoing ? "to" : "from")} {place}: {count.Text} {(r.Escorted ? "convoys" : "trucks")}, {(_sim.WaitingFor(r) is { } w ? WaitText(w) : state)}";
         };
     }
 }

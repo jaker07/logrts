@@ -86,8 +86,8 @@ public partial class LogisticsOverlay : Node3D
                 RouteStatus.AtMaximum => ", destination at its maximum",
                 _ => "",
             };
-            string count = r.Design.Count == 0 ? $"{working}/{r.Trucks} trucks" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count} convoys";
-            AddLabel(points[points.Count * (i % 2 + 1) / 3], $"{good.Name}: {count}{state}", color, 4, -40);
+            string count = !r.Escorted ? $"{working}/{r.Trucks} trucks" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count} convoys";
+            AddLabel(points[points.Count * (i % 2 + 1) / 3], $"{string.Join(" + ", r.Goods.Select(g => _sim.Data.Goods[g].Name))}: {count}{state}", color, 4, -40);
         }
     }
 

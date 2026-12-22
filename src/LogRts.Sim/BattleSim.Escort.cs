@@ -2,10 +2,9 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-// Convoy designs. A supply line with a design is served only by whole convoys made to it: the vehicles that carry
-// the load, and armed escorts. A convoy travels together; attacked, the escorts turn on the attacker while the
-// carriers get out of the way. Losses are replaced from vehicles standing free at a base, and a convoy that can't
-// be made whole again doesn't set out.
+// What a line's convoys are made of: the vehicles that carry the loads, armed escorts, and at most one support vehicle.
+// With escorts or support a convoy travels whole: losses are replaced from vehicles standing free at a base, and one that
+// can't be made whole again doesn't set out. Attacked, the escorts turn on the attacker while the others get out of the way.
 public sealed partial class BattleSim
 {
     public const int ConvoyLimit = 7;
@@ -21,6 +20,9 @@ public sealed partial class BattleSim
 
     public bool IsEscort(ConvoyRoute route, int type) => !Carries(route, type) && Stats.Units[type].Range > 0;
 
+    /// <summary>A tanker or the like that comes along to look after an ordinary line's convoy, rather than to carry.</summary>
+    bool IsSupportPlace(Place place) => !place.Hauls && IsTender(place.Type);
+
     /// <summary>The types a line's convoys can be made of: carriers first.</summary>
     public List<int> ConvoyTypes(ConvoyRoute route) =>
         Enumerable.Range(0, Data.Units.Count).Where(t => Carries(route, t) || IsEscort(route, t))
@@ -28,57 +30,90 @@ public sealed partial class BattleSim
 
     ConvoyRoute? FindRoute(int id, int owner) => State.Routes.Find(r => r.Id == id && r.Owner == owner);
 
+    /// <summary>Sets how many of a type each convoy has. More carriers take what the last of their type does, or the good the line is for.</summary>
     public string? SetDesign(int routeId, int type, int count, int owner)
     {
         if (FindRoute(routeId, owner) is not { } route) return "No such supply line";
         if (!Carries(route, type) && !IsEscort(route, type)) return $"{Data.Units[type].Name} can't serve in this convoy";
-        count = Math.Max(0, count);
-        var design = route.Design.Where(t => t != type).ToList();
-        design.AddRange(Enumerable.Repeat(type, count));
-        if (design.Count > ConvoyLimit) return $"A convoy has at most {ConvoyLimit} vehicles";
-        if (design.Count > 0 && !design.Any(t => Carries(route, t))) return route.Company > 0 ? "A convoy needs a fuel tanker or a supply truck"
-            : $"A convoy needs a vehicle that can carry {Data.Goods[route.Good].Name.ToLowerInvariant()}";
-        bool first = route.Design.Count == 0;
-        route.Design = design.OrderByDescending(t => Carries(route, t)).ThenBy(t => t).ToList();
-        if (design.Count == 0) route.Convoys.Clear();
-
-        // Whoever the new design has no place for stands down; on the first design, that is the line's plain trucks.
-        var places = new Dictionary<(int Convoy, int Type), int>();
-        float pace = Pace(route);
-        for (int i = 0; i < State.UnitCount; i++)
+        bool Counts(Place p) => p.Type == type && (route.Company > 0 || !IsSupportPlace(p));
+        var same = route.Places.Where(Counts).ToList();
+        var places = route.Places.Where(p => !Counts(p)).Concat(same.Take(Math.Max(0, count))).ToList();
+        for (int i = same.Count; i < count; i++)
         {
-            ref var u = ref State.Units[i];
-            if (u.Route != route.Id) continue;
-            int type_ = u.Type;
-            var key = (u.Convoy, type_);
-            places[key] = places.GetValueOrDefault(key) + 1;
-            if (first || design.Count == 0 || places[key] > design.Count(t => t == type_)) Release(ref u);
-            else u.Pace = pace;
+            var like = same.Count > 0 ? same[^1] : null;
+            bool hauls = route.Company == 0 && Carries(route, type);
+            places.Add(new Place { Type = type, Out = like?.Out ?? (hauls ? route.Good : -1), Back = like?.Back ?? -1 });
         }
+        return SetPlaces(route, places);
+    }
+
+    /// <summary>Gives a line's convoys a support vehicle, or with -1 takes it away. One a convoy, among its seven.</summary>
+    public string? SetSupport(int routeId, int type, int owner)
+    {
+        if (FindRoute(routeId, owner) is not { Company: 0 } route) return "No such supply line";
+        if (type >= 0 && (type >= Data.Units.Count || !IsTender(type))) return "That isn't a support vehicle";
+        var places = route.Places.Where(p => !IsSupportPlace(p)).ToList();
+        if (type >= 0) places.Add(new Place { Type = type });
+        return SetPlaces(route, places);
+    }
+
+    string? SetPlaces(ConvoyRoute route, List<Place> places)
+    {
+        if (places.Count > ConvoyLimit && places.Count > route.Places.Count) return $"A convoy has at most {ConvoyLimit} vehicles";
+        if (places.Count > 0 && !places.Exists(p => route.Company > 0 ? IsTender(p.Type) : p.Hauls)) return route.Company > 0 ? "A convoy needs a fuel tanker or a supply truck"
+            : $"A convoy needs a vehicle that can carry {Data.Goods[route.Good].Name.ToLowerInvariant()}";
+        Reseat(route, places);
+        if (places.Count == 0 && route.Company > 0) route.Convoys.Clear();
         StaffRoute(route);
         return null;
     }
 
+    /// <summary>Changes the places of a line's convoys and finds each vehicle its new one. Of those there is none for,
+    /// the ones out on a trip finish it first, so that no load ends up in the wrong place.</summary>
+    void Reseat(ConvoyRoute route, IEnumerable<Place> places)
+    {
+        var old = route.Places;
+        route.Places = places.OrderByDescending(p => p.Hauls || route.Company > 0 && IsTender(p.Type)).ToList();
+        float pace = Pace(route);
+        foreach (var convoy in route.Convoys)
+        {
+            var members = ConvoyMembers(route, convoy).ConvertAll(UnitIndex);
+            var taken = new HashSet<int>();
+            // The very place it had if that is still there, otherwise one for its type.
+            var seats = members.ToDictionary(i => i, i => route.Places.IndexOf(old[State.Units[i].Place]));
+            foreach (int seat in seats.Values) if (seat >= 0) taken.Add(seat);
+            foreach (int i in members)
+            {
+                ref var u = ref State.Units[i];
+                int type = u.Type, seat = seats[i];
+                if (seat < 0) seat = route.Places.FindIndex(p => p.Type == type && !taken.Contains(route.Places.IndexOf(p)));
+                if (seat >= 0) { taken.Add(seat); u.Place = seat; u.Pace = pace; }
+                else if (route.Company == 0 && u.Mode != UnitMode.Docked && (Stats.Units[type].IsTruck || u.Cargo > 0)) { u.Place = -1; u.Retreating = false; }
+                else Release(ref u);
+            }
+        }
+    }
+
     /// <summary>A convoy keeps to the speed of its slowest vehicle.</summary>
-    float Pace(ConvoyRoute route) => route.Design.Count == 0 ? 0 : route.Design.Min(t => Stats.Units[t].Speed);
+    float Pace(ConvoyRoute route) => route.Places.Count == 0 ? 0 : route.Places.Min(p => Stats.Units[p.Type].Speed);
 
     /// <summary>
     /// Ready to join a convoy. For a company's line, any of the company's vehicles not already on it; for any other,
     /// one standing idle at a base and in no company.
     /// </summary>
-    bool Available(in Unit u, ConvoyRoute route)
+    bool Available(in Unit u, ConvoyRoute route, int load)
     {
         if (u.Owner != route.Owner || u.Route != 0 || u.BuildJob != 0) return false;
         if (route.Company > 0) return u.Company == route.Company && u.Order == UnitOrder.None;
-        return u.Job == TruckJob.None && u.Company == 0 && !u.Resupplying && !u.Serving && (u.Cargo <= 0 || u.CargoGood == route.Good)
+        return u.Job == TruckJob.None && u.Company == 0 && !u.Resupplying && !u.Serving && (u.Cargo <= 0 || u.CargoGood == load)
             && (u.Mode == UnitMode.Docked || u.Mode == UnitMode.Idle && u.Order == UnitOrder.None && u.Target == 0 && HubCovering(u.Pos, u.Owner) != null);
     }
 
     public int FreeCount(ConvoyRoute route, int type)
     {
-        int n = 0;
+        int n = 0, load = route.Places.Find(p => p.Type == type)?.Out ?? route.Good;
         for (int i = 0; i < State.UnitCount; i++)
-            if (State.Units[i].Type == type && Available(State.Units[i], route)) n++;
+            if (State.Units[i].Type == type && Available(State.Units[i], route, load)) n++;
         return n;
     }
 
@@ -111,20 +146,21 @@ public sealed partial class BattleSim
         StaffRoute(route);
     }
 
+    /// <summary>The vehicles in a convoy's places.</summary>
     public List<int> ConvoyMembers(ConvoyRoute route, Convoy convoy)
     {
         var ids = new List<int>();
         for (int i = 0; i < State.UnitCount; i++)
-            if (State.Units[i].Route == route.Id && State.Units[i].Convoy == convoy.Id) ids.Add(State.Units[i].Id);
+            if (State.Units[i].Route == route.Id && State.Units[i].Convoy == convoy.Id && State.Units[i].Place >= 0) ids.Add(State.Units[i].Id);
         return ids;
     }
 
-    bool IsFull(ConvoyRoute route, Convoy convoy) => ConvoyMembers(route, convoy).Count >= route.Design.Count;
+    bool IsFull(ConvoyRoute route, Convoy convoy) => ConvoyMembers(route, convoy).Count >= route.Places.Count;
 
     public int FullConvoys(ConvoyRoute route) => route.Convoys.Count(c => IsFull(route, c));
 
-    /// <summary>Fills every convoy's empty places with whatever is free, and raises the alarm if some stay empty.</summary>
-    void StaffConvoys(ConvoyRoute route)
+    /// <summary>Fills every convoy's empty places with whatever is free, and raises the alarm if one that can't go incomplete keeps some.</summary>
+    void StaffRoute(ConvoyRoute route)
     {
         var from = _buildingById[route.From];
         float pace = Pace(route);
@@ -132,26 +168,34 @@ public sealed partial class BattleSim
         if (route.Company > 0)
             for (int i = 0; i < State.UnitCount; i++)
                 if (State.Units[i].Route == route.Id && State.Units[i].Company != route.Company) Release(ref State.Units[i]);
-        bool shortNow = false;
+        bool whole = route.Company > 0 || route.Escorted, shortNow = false;
+        // Its trucks gave up for want of anything to load: none are sent again until there is some.
+        bool dry = !whole && route.Status == RouteStatus.OriginEmpty && !HasLoads(route);
+        int assigned = 0;
         foreach (var convoy in route.Convoys)
         {
-            var have = ConvoyMembers(route, convoy).Select(id => State.Units[UnitIndex(id)].Type).ToList();
-            foreach (int type in route.Design)
+            var members = ConvoyMembers(route, convoy);
+            assigned += members.Count;
+            if (members.Count == route.Places.Count || dry) continue;
+            var seated = members.Select(id => State.Units[UnitIndex(id)].Place).ToHashSet();
+            for (int k = 0; k < route.Places.Count; k++)
             {
-                if (have.Remove(type)) continue;
+                if (seated.Contains(k)) continue;
+                var place = route.Places[k];
                 int best = -1;
                 float bestD = float.MaxValue;
                 for (int i = 0; i < State.UnitCount; i++)
                 {
                     ref var u = ref State.Units[i];
-                    if (u.Type != type || !Available(u, route)) continue;
+                    if (u.Type != place.Type || !Available(u, route, place.Out)) continue;
                     float d = Vector2.DistanceSquared(u.Pos, from.Center);
                     if (d < bestD) { best = i; bestD = d; }
                 }
-                if (best < 0) { shortNow = true; continue; }
+                if (best < 0) { shortNow = whole; continue; }
                 ref var joining = ref State.Units[best];
                 joining.Route = route.Id;
                 joining.Convoy = convoy.Id;
+                joining.Place = k;
                 joining.Job = TruckJob.ToOrigin;
                 joining.Timer = 0;
                 joining.Pace = pace;
@@ -159,29 +203,27 @@ public sealed partial class BattleSim
                 joining.Resupplying = false;
                 joining.Mode = joining.Mode == UnitMode.Docked ? joining.Mode : UnitMode.Idle;
                 joining.Arrayed = false;
+                assigned++;
             }
         }
         if (shortNow && !route.Short) Events.Add(new BattleEvent(BattleEventKind.ConvoyShort, route.Company > 0 ? -route.Company : route.Good, route.Owner, from.Center));
         route.Short = shortNow;
-        if (route.Convoys.Count == 0) route.Status = RouteStatus.NoTrucks;
+        if (assigned == 0 && !dry) route.Status = RouteStatus.NoTrucks;
         else if (route.Status == RouteStatus.NoTrucks) route.Status = RouteStatus.Ok;
     }
 
-    /// <summary>A whole convoy sets off once every one of its vehicles is ready at the loading end.</summary>
-    void DispatchDesigned(ConvoyRoute route)
+    /// <summary>A support vehicle on an ordinary line: it fills up while it is inside a base, and tops up its convoy on the way.</summary>
+    void Support(ref Unit u, ConvoyRoute route)
     {
-        foreach (var convoy in route.Convoys)
-        {
-            if (convoy.Threatened) continue;
-            var members = ConvoyMembers(route, convoy);
-            if (members.Count < route.Design.Count || members.Any(id => State.Units[UnitIndex(id)].Job != TruckJob.Waiting)) continue;
-            foreach (int id in members)
-            {
-                ref var u = ref State.Units[UnitIndex(id)];
-                u.Job = TruckJob.ToDestination;
-                u.Timer = 0;
-            }
-        }
+        if (Data.Units[u.Type].Tender is not { } t) return;
+        int good = TenderGood(t);
+        u.Serving = false;
+        if (u.Mode != UnitMode.Docked) { if (u.Store > 0) Serve(ref u, t, good == _fuel); return; }
+        var dock = _buildingById[u.Dock];
+        if (!Stores(dock)) return;
+        float take = MathF.Max(0, MathF.Min(MathF.Min(t.LoadPerSecond * TickSeconds, t.Capacity - u.Store), Spare(dock, good)));
+        u.Store += take;
+        dock.Stock[good] -= take;
     }
 
     /// <summary>Whether the player's vehicle at a spot belongs to a convoy.</summary>
@@ -201,6 +243,8 @@ public sealed partial class BattleSim
         foreach (var route in State.Routes)
             foreach (var convoy in route.Convoys)
             {
+                // Without escorts to deal with an attacker, turning back would only leave the line standing: the trucks drive on.
+                if (route.Company == 0 && !route.Escorted) { convoy.Threatened = false; continue; }
                 var members = ConvoyMembers(route, convoy).Select(id => State.Units[UnitIndex(id)]).Where(u => u.Mode != UnitMode.Docked).ToList();
                 Vector2 near = default, attacked = default;
                 float best = float.MaxValue;
@@ -214,7 +258,7 @@ public sealed partial class BattleSim
                     {
                         // Once the fight is on, the escorts going after someone doesn't make it last for ever.
                         float d = Vector2.DistanceSquared(e.Pos, m.Pos);
-                        bool shoots = d <= reach * reach && (!convoy.Threatened || Carries(route, m.Type));
+                        bool shoots = d <= reach * reach && (!convoy.Threatened || !Fights(route, m));
                         if ((shoots || follows) && d < best) { best = d; near = e.Pos; attacked = m.Pos; }
                     }
                     if (follows && members.Count == 0) near = e.Pos;
@@ -237,14 +281,14 @@ public sealed partial class BattleSim
     {
         int id = u.Convoy;
         if (route.Convoys.Find(c => c.Id == id) is not { } convoy) return false;
-        if (!CanHaul(u.Type, route.Good)) return EscortFights(ref u, convoy);
+        if (Fights(route, u)) return EscortFights(ref u, convoy);
 
         if (!convoy.Threatened)
         {
             if (u.Retreating) { u.Retreating = false; u.Path = null; u.Timer = 0; }
             return false;
         }
-        bool outbound = u.Job is TruckJob.ToDestination or TruckJob.Unloading;
+        bool outbound = u.Job is TruckJob.ToDestination or TruckJob.Unloading or TruckJob.WaitingBack;
         if (!u.Retreating)
         {
             // Turns back only if the road ahead leads closer to the attacker; otherwise it is already getting away.
@@ -283,13 +327,16 @@ public sealed partial class BattleSim
         return closest < now - 20 && closest < 260;
     }
 
+    /// <summary>One of a convoy's armed escorts, not something that carries or supports.</summary>
+    bool Fights(ConvoyRoute route, in Unit u) => route.Company > 0 ? !IsTender(u.Type) : u.Place >= 0 && !route.Places[u.Place].Hauls && !IsTender(u.Type);
+
     /// <summary>Whether any carrier in an escort's convoy still has its load to deliver.</summary>
     bool CarriersStillDelivering(ConvoyRoute route, int convoy)
     {
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Route == route.Id && u.Convoy == convoy && Carries(route, u.Type) && u.Job is TruckJob.ToDestination or TruckJob.Unloading) return true;
+            if (u.Route == route.Id && u.Convoy == convoy && u.Place >= 0 && route.Places[u.Place].Hauls && u.Job is TruckJob.ToDestination or TruckJob.Unloading) return true;
         }
         return false;
     }

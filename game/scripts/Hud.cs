@@ -277,7 +277,7 @@ public partial class Hud : CanvasLayer
                 row.AddChild(truck);
                 _supplyRows.Add(() =>
                 {
-                    bool hauled = _sim.State.Routes.Any(r => r.From == hub.Id && r.Good == good);
+                    bool hauled = _sim.State.Routes.Any(r => r.From == hub.Id && r.Goods.Contains(good));
                     waiting.Text = $"{hub.Stock[good]:0}";
                     waiting.Modulate = hub.Stock[good] >= hub.Capacity - 0.5f ? Ui.Warn : Colors.White;
                     meter.Set(hub.Stock[good] / hub.Capacity);
@@ -343,7 +343,7 @@ public partial class Hud : CanvasLayer
     {
         var arriving = origin.EntryPoint == null ? null
             : _sim.Arrivals(origin).GroupBy(a => a.Good).ToDictionary(a => a.Key, a => a.Sum(x => x.PerMinute));
-        var goods = Enumerable.Range(0, _sim.Data.Goods.Count).Where(g => arriving == null || arriving.ContainsKey(g) || origin.Stock[g] >= 1)
+        var goods = Enumerable.Range(0, _sim.Data.Goods.Count).Where(g => _sim.Sends(origin, g))
             .OrderByDescending(g => origin.Stock[g]).ToList();
         if (goods.Count == 0)
         {
@@ -437,7 +437,7 @@ public partial class Hud : CanvasLayer
                 && _sim.CountTrucks(Owners.Player, u => u.Route == r.Id) == 0).ToList();
             if (idle.Count > 0 && _sim.FindBuilding(idle[0].From) is { } from) w.At = from.Center;
             return (idle.Count, false, string.Join("\n", idle.Select(r =>
-                $"Nothing to load: the {_sim.Data.Goods[r.Good].Name.ToLowerInvariant()} line from the {PlaceName(r.From).ToLowerInvariant()} waits, and its trucks went back")));
+                $"Nothing to load: the {GoodNames(r).ToLowerInvariant()} line from the {PlaceName(r.From).ToLowerInvariant()} waits, and its trucks went back")));
         });
 
         _alert = Ui.Button("", () => { if (_main.Alerts.Last is { } at) _main.Rig.LookAtPoint(new Vector2(at.X, at.Y)); }, "Go there (J)");

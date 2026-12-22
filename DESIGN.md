@@ -175,9 +175,10 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 - A hub has a storage limit per good, raised by warehouses. Hubs and buildings each have a throughput limit.
 - **Minimums:** the player can set, per good and per place, how much to keep (default 0, set from the top bar's list of places). Processors and factories take nothing from a hub at or below its minimum, and a recipe won't start if it would take its own building below it, so production waits until there is more. Building, vehicle orders and generator fuel ignore minimums; convoys and vehicles resupplying aren't held back either.
 - **Pausing:** any extractor or factory (including a base's own vehicle building) can be paused from its panel. A paused building keeps its place in a cycle, draws no power and pulls no goods; what it holds can still be collected.
-- **Maximums on supply lines:** a line can be given a maximum (0 means none). While the destination holds that much of the good, deliveries stop: loaded vehicles still load at the origin, drive to just outside the destination and wait there, and unload as soon as the stock falls below the maximum. A vehicle already unloading when the limit is reached waits where it is. Lines to a company have none.
-- A convoy route carries one good from one hub to another. Its trucks load, leave, and travel together.
-- A route may be given a **convoy design** of up to 7 vehicles: at least one that carries the good, the rest armed escorts. The player then puts whole convoys of that design on the route. See PHASE3.md, "Convoys and escorts".
+- **Maximums on supply lines:** a line can be given a maximum (0 means none). While the destination holds that much of the good, deliveries stop: loaded vehicles still load at the origin, drive to just outside the destination and wait there, and unload as soon as the stock falls below the maximum. A vehicle already unloading when the limit is reached waits where it is. Lines to a company have none. On a line with several goods each has its own maximum, and vehicles bring the surplus back instead of waiting outside.
+- **A supply line is two places and a list of vehicles** (at most 7 in a convoy). It can start at a base, an entry point or a remote mine, and ends at a base. Each vehicle that carries has one good for the way out and one for the way back; either may be nothing, and goods are never mixed in one vehicle. A good goes one way only on a line. The rest of the list are armed escorts and at most one support vehicle (a fuel tanker or supply truck that tops up the convoy). Every convoy on a line is made up alike. Goods can't leave through an entry point.
+- **Leaving.** Vehicles load until they are full or the stock has run out for 5 seconds, and leave together. They go if anything aboard can be put down at the other end, or anything there can be fetched, but never with nothing to do at either. A convoy with escorts or support always leaves the loading end whole; plain trucks wait at most 45 seconds for the others. "Wait until full" can be set for each good, and the line then says what it waits for ("Waiting for copper: 12 of 40").
+- A vehicle taken off a line on its way finishes the trip first, so that no goods are lost. Setting up a line between two places that already have one adds the good to that line.
 - If one product of a recipe has no storage left, the building keeps running and the excess is lost, so a full chemicals store can't stop fuel production.
 
 Open questions: storage limits per building; how much of the chain the player micromanages versus automates.
@@ -188,8 +189,8 @@ gives them back, and a finished building returns half its cost (`rules.json`, `d
 stored in a demolished building, and what the enemy destroys, are lost.
 
 **Remote extraction.** Mines and oil wells may be built away from every base. They run on their own
-power, store their output on site, and a convoy route to the nearest base sets itself up: a fuel
-tanker carries crude oil, cargo trucks carry everything solid. A road is needed. Once a base covers
+power, store their output on site, and a convoy route to the nearest base sets itself up, unless
+the player makes one from there to a base of their choice: a fuel tanker carries crude oil, cargo trucks carry everything solid. A road is needed. Once a base covers
 the site, its goods move as for any building.
 
 ### 8.4 Strategic supply in battles

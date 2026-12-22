@@ -87,7 +87,7 @@ public sealed class Logistics
                 _log.Write($"Lost {lost} from the route for {Good(route.Good)}", Own(route.From)?.Center);
             }
             note.Vehicles = now;
-            bool shortNow = route.Design.Count > 0 ? route.Short : now.Count < route.Trucks;
+            bool shortNow = route.Escorted ? route.Short : now.Count < route.Trucks;
             if (!shortNow) note.ShortSince = 0;
             else if (note.ShortSince == 0) note.ShortSince = Math.Max(1, _view.Tick);
         }
@@ -111,7 +111,7 @@ public sealed class Logistics
                     _log.Write($"Route for {Good(line.Good)} from home", line.Entry.Center);
                 continue;
             }
-            if (!adjust || route.Design.Count > 0 || Note(route.Id).Paused) continue;
+            if (!adjust || route.Escorted || Note(route.Id).Paused) continue;
             // A truck with nothing to fetch, or nowhere to put it, is wanted elsewhere.
             if (route.Status is RouteStatus.DestinationFull or RouteStatus.OriginEmpty && route.Trucks > 1) _orders.SetRouteTrucks(route.Id, route.Trucks - 1);
             else if (GroupsWaitFor(Hauler(route))) continue;
@@ -149,7 +149,7 @@ public sealed class Logistics
     {
         foreach (var route in _view.OwnRoutes.ToList())
         {
-            if (route.Company > 0 || route.Design.Count > 0 || route.Good < 0 || Note(route.Id).Paused || !GroupsWaitFor(Hauler(route))) continue;
+            if (route.Company > 0 || route.Escorted || route.Good < 0 || Note(route.Id).Paused || !GroupsWaitFor(Hauler(route))) continue;
             int there = _view.Own.Count(u => u.Route == route.Id);
             if (route.Trucks > there) _orders.SetRouteTrucks(route.Id, there);
         }
@@ -164,7 +164,7 @@ public sealed class Logistics
         bool awaited = _view.Bases.Any(b => b != hq && Awaited(b));
         foreach (var route in _view.OwnRoutes.ToList())
         {
-            if (route.Company > 0 || route.From != hq.Id || Note(route.Id).Paused) continue;
+            if (route.Company > 0 || route.Escorted || route.From != hq.Id || Note(route.Id).Paused) continue;
             bool stocking = Own(route.To) is { } to && Awaited(to);
             int trucks = hq.Stock[route.Good] < Rules.DepotKeep ? 0 : stocking ? Rules.ForwardTrucks : awaited ? 0 : 1;
             if (route.Trucks != trucks) _orders.SetRouteTrucks(route.Id, trucks);
@@ -283,12 +283,12 @@ public sealed class Logistics
             if (route.Company > 0 || route.Auto) continue;
             var note = Note(route.Id);
             bool raided = Raided(note) || Dangerous(route);
-            if (route.Design.Count > 0)
+            if (route.Escorted)
             {
                 if (!raided)
                 {
-                    // Escorts first: a convoy of escorts alone isn't allowed.
-                    foreach (int type in route.Design.Distinct().Reverse().ToList()) _orders.SetDesign(route.Id, type, 0);
+                    _orders.SetDesign(route.Id, escort, 0);
+                    _orders.SetRouteTrucks(route.Id, Math.Min(route.Trucks, Rules.TrucksPerRoute));
                     _log.Write($"The route for {Good(route.Good)} has been quiet: plain trucks again");
                 }
                 else

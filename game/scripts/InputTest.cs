@@ -789,10 +789,27 @@ public sealed class InputTest
         await ClickNamed("Morecargo_truck");
         await ClickNamed("Moremain_battle_tank");
         await ClickNamed("MoreConvoys");
+        Check(line.Convoys.Count == 2, "plus puts another convoy on the line");
+        await ClickNamed("FewerConvoys");
         Check(line.Design.Count == 2 && line.Convoys.Count == 1 && Sim.ConvoyMembers(line, line.Convoys[0]).Count == 2,
             $"the panel designs a convoy and puts it on the line ({line.Design.Count} vehicles, {line.Convoys.Count} convoys)");
         BarFits("a convoy");
         await Snap("convoy_panel");
+        // The convoy tool used the other way round gives the same line a load to bring back.
+        Building near = Sim.FindBuilding(line.From)!, far = Sim.FindBuilding(line.To)!;
+        int copper = Sim.Data.Good("copper"), lines = Sim.State.Routes.Count;
+        far.Stock[copper] = 90;
+        _main.Input.Select(far.Id);
+        await Press(Key.C);
+        await Click(OnScreen(near.Center));
+        await Frames(10);
+        await Click((Vector2)_main.Hud.GoodMenu.Position + new Vector2(_main.Hud.GoodMenu.Size.X / 2f, 16));
+        await Frames(10);
+        Check(Sim.State.Routes.Count == lines && line.TwoWay && line.IsBack(copper), "a route back along a line becomes its load for the way back");
+        _main.Input.SelectRoute(line.Id);
+        await Frames(15);
+        BarFits("a line with loads both ways");
+        await Snap("convoy_two_way");
         if (!Looking) return;
         // With every other tank spoken for, losing the escort leaves the line short.
         var tank = Sim.Data.Unit("main_battle_tank");

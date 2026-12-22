@@ -178,7 +178,7 @@ public sealed class DefendHandler : IOperationHandler
     {
         foreach (var route in _view.OwnRoutes.ToList())
         {
-            if (route.Company > 0 || route.Design.Count > 0) continue;
+            if (route.Company > 0 || route.Escorted) continue;
             var cells = _view.RouteCells(route);
             bool threatened = cells != null && threats.Exists(t => cells.Any(c => Vector2.Distance(_view.Center(c), t.At) <= Rules.RoadReach));
             _logistics.Hold(route, threatened);

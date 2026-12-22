@@ -3,8 +3,8 @@ using System.Numerics;
 namespace LogRts.Sim;
 
 // Remote mines and wells. What they make waits on site until a truck of the right kind takes it, by road, to the
-// nearest base: a fuel tanker for crude oil, a cargo truck for anything solid. The route is set up by itself; the
-// player decides how many trucks it gets.
+// nearest base: a fuel tanker for crude oil, a cargo truck for anything solid. The route is set up by itself, unless the
+// player has made one from there; the player decides how many trucks it gets.
 public sealed partial class BattleSim
 {
     /// <summary>The unit role that carries a good away from where it is extracted, if it isn't an ordinary truck.</summary>
@@ -21,36 +21,27 @@ public sealed partial class BattleSim
 
     public ConvoyRoute? CollectionRoute(Building site) => State.Routes.Find(r => r.Auto && r.From == site.Id);
 
-    /// <summary>Keeps one route from each remote site to the nearest base with a road to it.</summary>
+    /// <summary>Keeps one route from each remote site to the nearest base with a road to it, if it has no other.</summary>
     void TickRemoteRoutes()
     {
         foreach (var b in State.Buildings)
         {
             if (!FullSide(b.Owner) || !b.Complete || !IsExtractor(b.Type)) continue;
-            var route = CollectionRoute(b);
             if (!IsRemote(b))
             {
                 // A base has grown around it: the goods move by themselves now.
-                if (route != null) DeleteRoute(route.Id, b.Owner);
+                foreach (var idle in State.Routes.Where(r => r.From == b.Id).ToList()) DeleteRoute(idle.Id, b.Owner);
                 continue;
             }
+            if (State.Routes.Exists(r => r.From == b.Id && !r.Auto)) continue;
+            var route = CollectionRoute(b);
             var bases = _hubs.Where(h => IsBase(h, b.Owner)).OrderBy(h => Vector2.DistanceSquared(h.Center, b.Center)).ToList();
             if (bases.Count == 0) continue;
             var to = bases.Find(h => RoadConnected(b, h)) ?? bases[0];
-            if (route == null) State.Routes.Add(new ConvoyRoute { Id = State.NextId++, Owner = b.Owner, From = b.Id, To = to.Id, Good = SiteGood(b), Trucks = 1, Auto = true });
-            else route.To = to.Id;
+            if (route == null) State.Routes.Add(route = NewRoute(b, to, SiteGood(b), 1));
+            route.Auto = true;
+            route.To = to.Id;
         }
-    }
-
-    /// <summary>Whether a vehicle that isn't at work for someone can be taken for a route.</summary>
-    bool FreeFor(in Unit u, ConvoyRoute route)
-    {
-        if (u.Owner != route.Owner || u.Job != TruckJob.None || u.Route != 0 || (u.Cargo > 0 && u.CargoGood != route.Good)) return false;
-        if (route.Auto && Carrier(route.Good) is { } role)
-            // Only one standing idle at a base: not one out with the army, or in a company.
-            return Data.Units[u.Type].Role == role && Data.Units[u.Type].Haul > 0 && u.Company == 0 && u.Mode == UnitMode.Idle
-                && !u.Resupplying && !u.Serving && HubCovering(u.Pos, u.Owner) != null;
-        return Stats.Units[u.Type].IsTruck && u.Mode == UnitMode.Docked && u.Cargo == 0;
     }
 
     /// <summary>Stands a vehicle down from its route. Trucks wait inside a base; anything else stays in the open.</summary>
@@ -58,6 +49,7 @@ public sealed partial class BattleSim
     {
         u.Route = 0;
         u.Convoy = 0;
+        u.Place = 0;
         u.Serving = false;
         u.Retreating = false;
         u.Pace = 0;

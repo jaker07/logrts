@@ -83,7 +83,7 @@ public sealed partial class BattleSim
             switch (convoy.Phase)
             {
                 case ConvoyPhase.AtBase:
-                    bool gathered = !convoy.Threatened && members.Count >= route.Design.Count
+                    bool gathered = !convoy.Threatened && members.Count >= route.Places.Count
                         && members.All(i => Vector2.Distance(State.Units[i].Pos, from.Center) <= yard + 30);
                     convoy.Waited = gathered ? convoy.Waited + 5 * TickSeconds : 0;
                     // A company camped at the base fills up there without help.

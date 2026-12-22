@@ -304,7 +304,7 @@ public static partial class Tests
         var sim = Sandbox();
         var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
         entry.Stock[Data.Good("steel")] = 400;
-        Check(sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 2, Owners.Player) == null, "no route");
+        Check(sim.CreateRoute(entry.Id, Hq(sim).Id, Data.Good("steel"), 0, Owners.Player) == null, "no route");
         var line = sim.State.Routes[0];
         foreach (var (type, count) in design)
             Check(sim.SetDesign(line.Id, Data.Unit(type), count, Owners.Player) == null, $"couldn't design in {count} {type}");
@@ -323,9 +323,8 @@ public static partial class Tests
         Check(sim.SetDesign(line.Id, truck, 2, Owners.Player) == null && sim.SetDesign(line.Id, tank, 1, Owners.Player) == null, "couldn't design");
         Check(sim.SetDesign(line.Id, truck, 7, Owners.Player) != null, "eight vehicles allowed");
         Check(sim.SetDesign(line.Id, truck, 0, Owners.Player) != null, "left an escort with nothing to carry");
-        Run(sim, 2);
-        Check(Members(sim, line).Count == 0, "plain trucks kept serving a designed line");
-        int spare = sim.FreeCount(line, tank), added = 0;
+        Check(Members(sim, line).Count == 3, "the line's first convoy wasn't filled");
+        int spare = sim.FreeCount(line, tank) + 1, added = 1;
         while (sim.AddConvoy(line.Id, Owners.Player) == null) added++;
         Check(added == Math.Min(spare, 4) && Members(sim, line).Count == added * 3, $"{added} convoys from {spare} tanks and 8 trucks");
         Check(sim.ConvoyShortfall(line)!.Contains(spare <= 4 ? "main battle tank" : "cargo truck"), $"no reason: {sim.ConvoyShortfall(line)}");
@@ -338,7 +337,6 @@ public static partial class Tests
     public static void ConvoysAreReplacedOrShownShort()
     {
         var (sim, line) = SteelLine(("cargo_truck", 1), ("main_battle_tank", 1));
-        Check(sim.AddConvoy(line.Id, Owners.Player) == null, "no convoy");
         int tank = Data.Unit("main_battle_tank");
         void Lose()
         {
@@ -362,7 +360,6 @@ public static partial class Tests
     public static void ConvoysTravelWholeAndDeliver()
     {
         var (sim, line) = SteelLine(("cargo_truck", 2), ("main_battle_tank", 1));
-        sim.AddConvoy(line.Id, Owners.Player);
         for (int t = 0; t < 3000 && Members(sim, line).All(u => u.Job != TruckJob.ToDestination); t++) sim.Tick();
         Check(Members(sim, line).Count(u => u.Job == TruckJob.ToDestination) == 3, "didn't leave together");
         Run(sim, 200);
@@ -372,7 +369,6 @@ public static partial class Tests
     public static void AttackedConvoyEscortsFightAndTrucksGetClear()
     {
         var (sim, line) = SteelLine(("cargo_truck", 2), ("main_battle_tank", 2));
-        Check(sim.AddConvoy(line.Id, Owners.Player) == null, "no convoy");
         var road = sim.RouteCells(line)!;
         var trucks = Members(sim, line).Where(u => u.Type == Data.Unit("cargo_truck")).Select(u => u.Id).ToList();
         Unit Truck(int id) => sim.State.Units[sim.UnitIndex(id)];
@@ -746,6 +742,192 @@ public static partial class Tests
         sim.SetRouteMax(route.Id, 0, Owners.Player);
         Run(sim, 200);
         Check(depot.Stock[steel] > 40, "no limit didn't let deliveries go past the old maximum");
+    }
+
+    /// <summary>A headquarters and a forward operating base joined by road, with empty stores, and a line between them that
+    /// takes copper out: chosen, like the other goods here, because nothing makes or uses it.</summary>
+    static (BattleSim Sim, Building Home, Building Far, ConvoyRoute Line) CopperLine(int trucks)
+    {
+        var sim = Sandbox();
+        Fill(sim);
+        var far = Place(sim, "depot", HqCell(sim) + 30, 60);
+        sim.BuildRoad(HqCell(sim) + 2 * sim.Map.Size, sim.Map.Index(far.X + 1, far.Z + far.H), Owners.Player);
+        for (int t = 0; t < 3000 && !sim.RoadConnected(Hq(sim), far); t++) sim.Tick();
+        foreach (var b in new[] { Hq(sim), far })
+            foreach (string id in new[] { "copper", "chemicals", "rare_earths" }) b.Stock[Data.Good(id)] = 0;
+        Check(sim.CreateRoute(Hq(sim).Id, far.Id, Data.Good("copper"), trucks, Owners.Player) == null, "no line");
+        return (sim, Hq(sim), far, sim.State.Routes[^1]);
+    }
+
+    /// <summary>All there is of a good: in stores and aboard.</summary>
+    static float Total(BattleSim sim, int good) => sim.State.Buildings.Sum(b => b.Stock[good])
+        + Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.State.Units[i].CargoGood == good).Sum(i => sim.State.Units[i].Cargo);
+
+    public static void OneLineCarriesTwoGoodsOutAndOneBackWithoutLosingAny()
+    {
+        var (sim, home, far, line) = CopperLine(1);
+        int copper = Data.Good("copper"), chemicals = Data.Good("chemicals"), rare = Data.Good("rare_earths"), truck = Data.Unit("cargo_truck");
+        Check(sim.SetDesign(line.Id, truck, 2, Owners.Player) == null && sim.SetLoad(line.Id, 1, chemicals, -1, Owners.Player) == null, "no second good");
+        Check(sim.AddGood(line.Id, rare, true, 1, Owners.Player) == null && line.Places.Count == 2 && line.Places.All(p => p.Back == rare), "no load back on the trucks there are");
+        Check(sim.SetLoad(line.Id, 0, copper, chemicals, Owners.Player) != null, "a good goes both ways");
+        Check(sim.SetLoad(line.Id, 0, Data.Good("crude_oil"), -1, Owners.Player) != null, "a cargo truck takes crude oil");
+        home.Stock[copper] = 70; home.Stock[chemicals] = 45; far.Stock[rare] = 90;
+        for (int t = 0; t < 9000; t++)
+        {
+            sim.Tick();
+            if (t % 50 == 0)
+                foreach (var (good, all) in new[] { (copper, 70f), (chemicals, 45f), (rare, 90f) }) Near(Total(sim, good), all, 0.05f, Data.Goods[good].Id + " in all");
+        }
+        Near(far.Stock[copper], 70, 1, "copper brought out");
+        Near(far.Stock[chemicals], 45, 1, "chemicals brought out");
+        Near(home.Stock[rare], 90, 1, "rare earths brought back");
+    }
+
+    public static void LinesNeverLockUpWaitingAtBothEnds()
+    {
+        // Nothing to take out: the trucks go empty for what waits at the other end, and stop driving once that is gone.
+        var (sim, home, far, line) = CopperLine(2);
+        int copper = Data.Good("copper"), rare = Data.Good("rare_earths");
+        Check(sim.AddGood(line.Id, rare, true, 1, Owners.Player) == null, "no load back");
+        Run(sim, 60);
+        Check(Members(sim, line).All(u => u.Job != TruckJob.ToDestination), "drove off with nothing to do at either end");
+        far.Stock[rare] = 60;
+        Run(sim, 300);
+        Near(home.Stock[rare], 60, 1, "fetched by trucks that went out empty");
+        // A load out for a full store doesn't hold up the load back.
+        far.Stock[copper] = far.Capacity;
+        home.Stock[copper] = 100;
+        far.Stock[rare] = 60;
+        Run(sim, 400);
+        Near(home.Stock[rare], 120, 1, "fetched although the other end is full of copper");
+        // And both ways full at once, then room again.
+        far.Stock[rare] = 60; home.Stock[rare] = home.Capacity;
+        Run(sim, 300);
+        far.Stock[copper] = 0; home.Stock[rare] = 0;
+        Run(sim, 500);
+        Check(far.Stock[copper] >= 60 && home.Stock[rare] >= 59, $"never got going again: {far.Stock[copper]:0} copper, {home.Stock[rare]:0} rare earths, {line.Status}");
+    }
+
+    public static void TrucksBringBackWhatThereIsNoRoomForOnATwoWayLine()
+    {
+        var (sim, home, far, line) = CopperLine(2);
+        int copper = Data.Good("copper"), rare = Data.Good("rare_earths");
+        sim.AddGood(line.Id, rare, true, 1, Owners.Player);
+        sim.SetRouteMax(line.Id, 10, Owners.Player);
+        sim.SetRouteMax(line.Id, 50, Owners.Player, rare);
+        home.Stock[copper] = 100; far.Stock[rare] = 200;
+        Run(sim, 600);
+        Near(far.Stock[copper], 10, 0.01f, "copper at its maximum");
+        Near(home.Stock[rare], 50, 0.01f, "rare earths at theirs");
+        Near(Total(sim, copper), 100, 0.05f, "copper in all");
+        Near(Total(sim, rare), 200, 0.05f, "rare earths in all");
+    }
+
+    public static void EscortedConvoysLeaveWithAnEmptyTruckButNotAllEmpty()
+    {
+        var (sim, home, far, line) = CopperLine(3);
+        int copper = Data.Good("copper");
+        Check(sim.SetDesign(line.Id, Data.Unit("main_battle_tank"), 1, Owners.Player) == null, "no escort");
+        Run(sim, 120);
+        Check(Members(sim, line).Count == 4 && Members(sim, line).All(u => u.Job != TruckJob.ToDestination), "left with nothing aboard");
+        home.Stock[copper] = 25; // one truck's load and a bit
+        Run(sim, 240);
+        Near(far.Stock[copper], 25, 0.5f, "copper brought by a part-empty convoy");
+    }
+
+    public static void ALineThatWaitsUntilFullSaysWhatItWaitsFor()
+    {
+        var (sim, home, far, line) = CopperLine(2);
+        int copper = Data.Good("copper");
+        sim.SetWaitUntilFull(line.Id, copper, true, Owners.Player);
+        home.Stock[copper] = 12;
+        Run(sim, 200);
+        float full = 2 * sim.Stats.Units[Data.Unit("cargo_truck")].Cargo;
+        Check(sim.WaitingFor(line) is { } w && w.Good == copper && MathF.Abs(w.Have - 12) < 0.1f && w.Want == full, $"waits for {sim.WaitingFor(line)}, not 12 of {full}");
+        Check(far.Stock[copper] == 0, "left part-full");
+        home.Stock[copper] = 100;
+        Run(sim, 200);
+        Check(far.Stock[copper] >= full - 0.5f, "didn't leave once full");
+        sim.SetWaitUntilFull(line.Id, copper, false, Owners.Player);
+        Check(sim.WaitingFor(line) == null, "still says it waits");
+    }
+
+    public static void GoodsAboardSurviveChangedDeletedAndCutOffLines()
+    {
+        foreach (string how in new[] { "deleted", "base demolished", "convoy removed", "fewer trucks", "other good" })
+        {
+            var (sim, home, far, line) = CopperLine(3);
+            int copper = Data.Good("copper"), rare = Data.Good("rare_earths");
+            sim.AddGood(line.Id, rare, true, 1, Owners.Player);
+            home.Stock[copper] = 60;
+            for (int t = 0; t < 3000 && Members(sim, line).Count(u => u.Job == TruckJob.ToDestination && u.Mode == UnitMode.Road) < 3; t++) sim.Tick();
+            Check(Members(sim, line).Sum(u => u.Cargo) > 50, "the trucks never set out");
+            switch (how)
+            {
+                case "deleted": sim.DeleteRoute(line.Id, Owners.Player); break;
+                case "base demolished": Check(sim.Demolish(far.Id, Owners.Player) == null, "couldn't demolish"); break;
+                case "convoy removed": sim.RemoveConvoy(line.Id, Owners.Player); break;
+                case "fewer trucks": Check(sim.SetDesign(line.Id, Data.Unit("cargo_truck"), 1, Owners.Player) == null, "couldn't"); break;
+                case "other good": for (int i = 0; i < 3; i++) sim.SetLoad(line.Id, i, Data.Good("chemicals"), -1, Owners.Player); break;
+            }
+            Run(sim, 400);
+            Near(home.Stock[copper] + (sim.FindBuilding(far.Id)?.Stock[copper] ?? 0), 60, 0.05f, $"copper back in store after: {how}");
+            Check(sim.CountTrucks(Owners.Player, u => u.Cargo > 0) == 0, $"a truck kept its load after: {how}");
+        }
+    }
+
+    public static void SavingInMidRunKeepsLoadsAndPlaces()
+    {
+        var (sim, home, far, line) = CopperLine(2);
+        int copper = Data.Good("copper"), rare = Data.Good("rare_earths");
+        sim.AddGood(line.Id, rare, true, 1, Owners.Player);
+        sim.SetRouteMax(line.Id, 70, Owners.Player, rare);
+        sim.SetWaitUntilFull(line.Id, copper, true, Owners.Player);
+        home.Stock[copper] = 200; far.Stock[rare] = 200;
+        for (int t = 0; t < 3000 && Members(sim, line).All(u => u.Job != TruckJob.ToOrigin || u.Cargo <= 0); t++) sim.Tick();
+        var loaded = SaveGame.Read(SaveGame.Write(sim), Data);
+        var same = loaded.State.Routes.Find(r => r.Id == line.Id)!;
+        Check(same.Places.Count == 2 && same.Places.All(p => p.Back == rare) && same.MaxOf(rare) == 70 && same.WaitsUntilFull(copper), "the line's orders weren't kept");
+        Run(sim, 120); Run(loaded, 120);
+        Check(SaveGame.Write(loaded).SequenceEqual(SaveGame.Write(sim)), "the loaded battle diverged");
+    }
+
+    public static void ThePlayerChoosesWhereAMinesGoodsGo()
+    {
+        var sim = Sandbox();
+        Fill(sim, 300);
+        var site = RemoteSite(sim, "iron_mine");
+        int ore = Data.Good("iron_ore");
+        Run(sim, 2);
+        Check(sim.CollectionRoute(site) != null, "no line of its own");
+        Check(sim.CreateRoute(site.Id, Hq(sim).Id, Data.Good("copper"), 1, Owners.Player) != null, "copper from an iron mine");
+        Check(sim.CreateRoute(site.Id, Hq(sim).Id, ore, 2, Owners.Player) == null, "a mine can't start a line");
+        var line = sim.State.Routes.Single(r => r.From == site.Id);
+        Check(!line.Auto && sim.AddGood(line.Id, Data.Good("steel"), true, 1, Owners.Player) != null, "steel brought to a mine");
+        Run(sim, 200);
+        Check(line.Delivered >= 10 && sim.State.Routes.Count(r => r.From == site.Id) == 1, $"delivered {line.Delivered}, {line.Status}");
+        sim.DeleteRoute(line.Id, Owners.Player);
+        Run(sim, 2);
+        Check(sim.CollectionRoute(site) != null, "the mine is left without a line");
+    }
+
+    public static void ASupportVehicleTopsUpItsConvoy()
+    {
+        var (sim, home, far, line) = CopperLine(2);
+        int tanker = Data.Unit("fuel_tanker"), fuel = Data.Good("fuel");
+        Check(sim.SetSupport(line.Id, Data.Unit("main_battle_tank"), Owners.Player) != null, "a tank as support");
+        Check(sim.SetSupport(line.Id, tanker, Owners.Player) == null && line.Places.Count == 3 && line.Escorted, "no support vehicle");
+        Check(sim.SetSupport(line.Id, tanker, Owners.Player) == null && line.Places.Count == 3, "two support vehicles");
+        home.Stock[Data.Good("copper")] = 200;
+        for (int t = 0; t < 3000 && Members(sim, line).Any(u => u.Job != TruckJob.ToDestination || u.Mode != UnitMode.Road); t++) sim.Tick();
+        Check(Members(sim, line).Count == 3 && Members(sim, line).All(u => u.Job == TruckJob.ToDestination), "didn't leave together");
+        int truck = sim.UnitIndex(Members(sim, line).First(u => u.Type != tanker).Id);
+        sim.State.Units[truck].Fuel *= 0.1f;
+        float low = sim.State.Units[truck].Fuel;
+        for (int t = 0; t < 200 && sim.State.Units[truck].Mode == UnitMode.Road; t++) sim.Tick();
+        Check(sim.State.Units[truck].Fuel > low, "the truck wasn't topped up on the road");
+        Run(sim, 200);
+        Check(far.Stock[Data.Good("copper")] >= 40, $"{far.Stock[Data.Good("copper")]:0} copper arrived, {line.Status}");
     }
 
     public static void PausedExtractorsAndFactoriesMakeNothing()
