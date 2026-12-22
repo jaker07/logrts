@@ -813,6 +813,24 @@ public static partial class Tests
         }
     }
 
+    public static void EveryStartHasAPlaceForTheMinesOfItsOpening()
+    {
+        // On 11 and 52 one side's own patch is a longer drive for it than for the enemy; on 40 half the map is reached only
+        // by an old road cut through steep ground.
+        Parallel.ForEach(new[] { 11, 40, 52 }, seed =>
+        {
+            var (sim, commander) = Planning(seed);
+            foreach (int owner in new[] { Owners.Player, Owners.Enemy })
+            {
+                var view = new SideView(sim, owner);
+                var map = new MapAnalysis(view);
+                var planner = new BasePlanner(view, () => map, commander.Log);
+                foreach (string id in new[] { "copper_mine", "rare_earth_mine" })
+                    Check(planner.Site(Data.Building(id), null) != null, $"seed {seed}: side {owner} has no place for a {id}");
+            }
+        });
+    }
+
     public static void ABaseLeavesRoomToDrive()
     {
         string[] ids =
@@ -1004,6 +1022,44 @@ public static partial class Tests
             if (sim.State.Units[i].Id == tank) sim.State.Units[i].Health = 0;
         Run(sim, 200);
         Check(Refinery() != null, $"never rebuilt; {LogText(sim)}");
+    }
+
+    public static void ALostMineIsntForgottenWhileItsPlaceIsUnsafe()
+    {
+        var setup = Steady();
+        setup.Commanders[0].Opening = "test";
+        var sim = BattleSim.New(Data, setup);
+        Run(sim, 90);
+        Building? Mine() => sim.State.Buildings.Find(b => b.Owner == Owners.Enemy && sim.Def(b).Id == "iron_mine");
+        var lost = Mine()!;
+        var patch = sim.Commanders[0].Map.Sites.Where(s => s.Good == Data.Good("iron_ore")).MinBy(s => Vector2.Distance(s.Center, lost.Center))!;
+        // Far enough from the mine for it to be wanted again, and too near its deposit for the planner.
+        int cell = Enumerable.Range(0, sim.Map.Cost.Length).Where(c => sim.Map.Passable(c) && Vector2.Distance(sim.Map.Center(c), lost.Center) > 201
+            && Vector2.Distance(sim.Map.Center(c), patch.Center) < 199).MinBy(c => Vector2.Distance(sim.Map.Center(c), HqOf(sim, Owners.Enemy).Center));
+        Check(cell > 0, "nowhere to stand");
+        int tank = Add(sim, "main_battle_tank", Owners.Player, sim.Map.Center(cell));
+        sim.NoDeaths = true;
+        Destroy(sim, lost);
+        Run(sim, 80);
+        Check(Mine() == null, $"rebuilt with the enemy beside it; {LogText(sim)}");
+        Check(CommanderOf(sim).Standing.Exists(l => l.Type == lost.Type && l.Awaited()), $"the mine is forgotten; {LogText(sim)}");
+        sim.NoDeaths = false;
+        for (int i = 0; i < sim.State.UnitCount; i++)
+            if (sim.State.Units[i].Id == tank) sim.State.Units[i].Health = 0;
+        Run(sim, 200);
+        Check(Mine() != null, $"never rebuilt; {LogText(sim)}");
+        Check(!CommanderOf(sim).Standing.Exists(l => l.Id == lost.Id), "still on the list once it is put up again");
+        // Asked for, and then the want is dropped because somebody drives by: it is asked for again.
+        lost = Mine()!;
+        Destroy(sim, lost);
+        // It can't pay, and has ore enough not to want a mine for other reasons.
+        void Poor() { var stock = HqOf(sim, Owners.Enemy).Stock; Array.Clear(stock); stock[Data.Good("iron_ore")] = 600; }
+        bool Wanted() => CommanderOf(sim).Wants.Exists(w => w.Type == lost.Type && w.Reason.StartsWith("rebuilding"));
+        for (int t = 0; t < 1500 && !Wanted(); t++) { Poor(); sim.Tick(); }
+        Check(Wanted(), $"not asked for the second time; {LogText(sim)}");
+        CommanderOf(sim).Wants.RemoveAll(w => w.Type == lost.Type);
+        for (int t = 0; t < 50 && !Wanted(); t++) { Poor(); sim.Tick(); }
+        Check(Wanted(), $"forgotten once its want was dropped; {LogText(sim)}");
     }
 
     public static void RescuesAreLimitedAndLogged()

@@ -133,6 +133,8 @@ public sealed class AiRules
         public float Plenty { get; set; } = 150;
         public float RebuildSeconds { get; set; } = 60;
         public float RebuildSafeMeters { get; set; } = 200;
+        /// <summary>How long a lost mine or base waits for its place to be free before it is given up.</summary>
+        public float RebuildWaitSeconds { get; set; } = 600;
     }
 
     public sealed class RescueRules

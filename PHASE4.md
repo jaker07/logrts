@@ -724,6 +724,12 @@ not measured. A player who wins battles that auto-resolve gives poor odds will m
 
 - **Regions change hands, at least 10 in every campaign:** the average is 20 and the least is 9. It asks for all 16, so one quiet war
   fails it. Like the duel checks, it doesn't hold up the phase.
+- **Sixteen wars say little about either limit** (measured 2026-12-22 over seeds 1 to 600, `--check --even --seeds=1-600`, under a minute). Wars ending
+  between turns 25 and 60 were 69.0% before the logistics changes and 68.7% after them, with the faster mills or without: about 11 of 16, where the check needs 12.
+  Runs of 16 gave anything from 7 to 15. Hard beats easy in 139 of 192 (135 before them), where the check's share is 144.
+  Under 10 regions changed hands in 11 to 12% of the wars, so all 16 reach 10 in about one run of seven.
+- **Key regions held for 8 turns** (decided, F4 item 11, not built) gives 75.0% of 600 wars on time and 7.7% with under 10 regions, but steel is at nothing for
+  more than 5 turns in 12% of the wars instead of 10%. The faster mills took that from 5 to 10%.
 - Not covered by a check: money still piles up (about 60,000 a side at the end), only more slowly. It needs something worth buying, which is a
   design question. The AI also still leaves land behind its main army thinly held.
 

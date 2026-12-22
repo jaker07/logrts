@@ -19,6 +19,9 @@ static class Duel
         public int Buildings, Built, Lost, TrucksLost, Rescues, Refused;
         /// <summary>Vehicles built, lost and alive at each of the minutes in Marks that the battle reached.</summary>
         public List<(int Built, int Lost, int Alive)> At = new();
+        /// <summary>When each step of the opening was first met, 0 for never, and which weren't met at minute 15.</summary>
+        public float[] Steps = Array.Empty<float>();
+        public string Missing = "";
         /// <summary>Steel and parts used: on vehicles, on buildings, on repairs at a depot, by a maintenance vehicle, and of buildings.</summary>
         public float[] Vehicles = new float[2], Sites = new float[2], Depot = new float[2], Field = new float[2], Walls = new float[2];
     }
@@ -68,6 +71,10 @@ static class Duel
             string winner = battle.Outcome == BattleOutcome.None ? "nobody" : battle.Outcome == BattleOutcome.Victory ? "A" : "B";
             Console.WriteLine($"     winner: {winner} at {battle.Minutes:0} min");
         }
+        // A late opening either wasn't built in time or lost something again before all of it stood at once.
+        foreach (var battle in battles.Where(b => b.Failed == null))
+            foreach (var s in battle.Sides.Where(s => s.Missing != ""))
+                Console.WriteLine($"seed {battle.Seed} {(s == battle.Sides[0] ? "A" : "B")} at minute 15 lacks {s.Missing}; {(s.Steps.All(t => t > 0) ? $"had each part once by {s.Steps.Max():0.0}" : "never had every part")}");
         if (args.Contains("--raids"))
             foreach (var battle in battles.Where(b => b.Failed == null))
                 for (int s = 0; s < 2; s++) battle.Raids[s].Print($"{battle.Seed}-{(s == 0 ? "A" : "B")}");
@@ -80,7 +87,7 @@ static class Duel
                 + $"trucks lost {sides.Average(s => s.TrucksLost):0.0}, rescues {sides.Average(s => s.Rescues):0.0}");
             for (int m = 0; m < Marks.Length; m++)
                 if (sides.Where(s => s.At.Count > m).Select(s => s.At[m]).ToList() is { Count: > 0 } at)
-                    Console.WriteLine($"minute {Marks[m]} ({at.Count} sides): built {at.Average(a => a.Built):0.0}, lost {at.Average(a => a.Lost):0.0}, alive {at.Average(a => a.Alive):0.0}");
+                    Console.WriteLine($"minute {Marks[m]} ({at.Count} sides): built {Spread(at.Select(a => a.Built))}, lost {Spread(at.Select(a => a.Lost))}, alive {Spread(at.Select(a => a.Alive))}");
             for (int g = 0; g < 2; g++)
             {
                 float vehicles = sides.Average(s => s.Vehicles[g]), sites = sides.Average(s => s.Sites[g]);
@@ -97,6 +104,14 @@ static class Duel
         foreach (string f in failures) Console.WriteLine("FAIL  " + f);
         Console.WriteLine(failures.Count == 0 ? $"The limits for milestone {check} hold." : $"{failures.Count} limit(s) not met.");
         return failures.Count == 0 ? 0 : 1;
+    }
+
+    /// <summary>The average, and how uncertain it is: two figures closer together than about twice this are the same.</summary>
+    static string Spread(IEnumerable<int> of)
+    {
+        var all = of.Select(n => (double)n).ToList();
+        double mean = all.Average();
+        return $"{mean:0.0} ±{Math.Sqrt(all.Sum(n => (n - mean) * (n - mean)) / Math.Max(1, all.Count - 1) / all.Count):0.0}";
     }
 
     static string Minute(float at) => at <= 0 ? "-" : at.ToString("0.0");
@@ -142,7 +157,16 @@ static class Duel
                 for (int s = 0; s < 2; s++) battle.Snapshots[s].AddRange(Snapshot(sim, sim.State.Commanders[s]).Select(t => (sim.State.Tick, t)));
             float now = sim.State.Tick * BattleSim.TickSeconds / 60;
             for (int s = 0; s < 2; s++)
-                if (battle.Sides[s].OpeningAt == 0 && Stands(sim, sim.State.Commanders[s])) battle.Sides[s].OpeningAt = now;
+            {
+                var side = battle.Sides[s];
+                if (side.OpeningAt > 0) continue;
+                var met = Steps(sim, sim.State.Commanders[s]);
+                if (side.Steps.Length == 0) side.Steps = new float[met.Count];
+                for (int i = 0; i < met.Count; i++)
+                    if (side.Steps[i] == 0 && met[i].Have >= met[i].Need) side.Steps[i] = now;
+                if (met.All(m => m.Have >= m.Need)) side.OpeningAt = now;
+                else if (sim.State.Tick == 9000) side.Missing = string.Join(", ", met.Where(m => m.Have < m.Need).Select(m => $"{m.Need - m.Have} of {m.Need} {m.What}"));
+            }
             for (int s = 0; s < 2; s++)
             {
                 foreach (var op in sim.State.Commanders[s].Operations)
@@ -271,19 +295,19 @@ static class Duel
         if (hq != null) yield return "stock: " + string.Join(", ", new[] { "fuel", "ammunition", "steel", "parts", "electronics" }.Select(g => $"{g} {hq.Stock[Tests.Data.Good(g)]:0}"));
     }
 
-    /// <summary>Everything its opening asks for is built and there, not merely ordered.</summary>
-    static bool Stands(BattleSim sim, CommanderState state) => Tests.Data.AiRules.Openings[state.Opening].Steps.All(step =>
+    /// <summary>What its opening asks for, and how many of each are built and there, not merely ordered.</summary>
+    static List<(string What, int Have, int Need)> Steps(BattleSim sim, CommanderState state) => Tests.Data.AiRules.Openings[state.Opening].Steps.Select(step =>
     {
         if (step.Building != null)
         {
             int type = Tests.Data.Building(step.Building);
-            return sim.State.Buildings.Count(b => b.Owner == state.Owner && b.Type == type && b.Complete) >= step.Count;
+            return (step.Building, sim.State.Buildings.Count(b => b.Owner == state.Owner && b.Type == type && b.Complete), step.Count);
         }
         int unit = Tests.Data.Unit(step.Unit!), have = 0;
         for (int i = 0; i < sim.State.UnitCount; i++)
             if (sim.State.Units[i].Owner == state.Owner && sim.State.Units[i].Type == unit) have++;
-        return have >= step.Count;
-    });
+        return (step.Unit!, have, step.Count);
+    }).ToList();
 
     /// <summary>The limits of AI_OPPONENT.md, section 14.</summary>
     static List<string> Check(int milestone, List<Battle> battles)

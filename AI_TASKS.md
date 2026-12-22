@@ -877,6 +877,15 @@ assault is met, and 2 of 16; check 6 is at 2 and 3 of 16. Check 3 holds.
   the map, which PHASE3.md asks for). More steel and parts alone: 5 and 2 of 16. Less fuel and the longer distance alone: 7 and 5.
 - Still open: armies grow and lose more (111 of 143 vehicles), so headquarters rarely fall. That is about how assaults fight, not about figures.
 
+**2026-12-22, after the logistics and repair changes** (LOGISTICS_PLAN.md; same seeds): check 4 at 4 of 8, check 5 at 10 and 1 of 16, check 6 at
+3 and 3 of 16. Repairs take 2 to 3% of the steel and parts, and losses are as before.
+
+- Battles aren't larger after minute 20. Over seeds 1 to 24, a side has built 22 vehicles by minute 20 (18.5 before) but 84 by minute 60 (83), and has
+  60 alive then, as before. With faster mills the opponent builds fewer of them (1.1 working instead of 1.4), since it adds one only when it is short.
+  Mills 50% faster gave 87, which is within the chance from seed to seed (about 3).
+- Three faults in where it builds were fixed: it refused its own copper or rare earth deposit when the drive was longer for it than for the enemy (2 of 200
+  starts), took old roads cut through steep ground for impassable (which cut off a deposit in 1 of 200), and forgot a lost mine for good when an enemy passed before the new one was begun.
+
 ---
 
 # Playtest notes

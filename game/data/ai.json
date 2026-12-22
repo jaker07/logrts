@@ -15,7 +15,7 @@
     "engineers": 2, "engineersWithDepot": 3, "tankers": 1, "supplyTrucks": 1, "mostTrucks": 24, "mostTankers": 4
   },
   "expansion": {
-    "emptyShare": 0.6, "everySeconds": 60, "minesPerGood": 3, "plenty": 150, "rebuildSeconds": 60, "rebuildSafeMeters": 200,
+    "emptyShare": 0.6, "everySeconds": 60, "minesPerGood": 3, "plenty": 150, "rebuildSeconds": 60, "rebuildSafeMeters": 200, "rebuildWaitSeconds": 600,
     "made": { "fuel": { "below": 300, "most": 5, "mines": 5 }, "ammunition": { "below": 100, "most": 1 } }
   },
   "rescue": { "stuckSeconds": 180, "perGood": 60, "gapSeconds": 300, "most": 4 },

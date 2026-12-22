@@ -195,7 +195,7 @@ public sealed class Staging
     void AskForMore(int good)
     {
         if (!_view.Rules.Expansion.Made.TryGetValue(_view.Data.Goods[good].Id, out var made)) return;
-        var awaited = _state.Standing.Where(s => s.LostAt > 0).Select(s => s.Type).ToHashSet();
+        var awaited = _state.Standing.Where(s => s.Awaited()).Select(s => s.Type).ToHashSet();
         _quartermaster.AskForMore(good, made.Most, made.Mines ?? _view.Rules.Expansion.MinesPerGood, awaited);
     }
 

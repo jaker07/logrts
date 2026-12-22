@@ -114,8 +114,9 @@ public sealed class SideView
     /// <summary>The good in the ground, or -1.</summary>
     public int Deposit(int cell) => Map.DepositGood[cell] - 1;
     public IReadOnlyList<EntryPointState> EntryPoints => Map.EntryPoints;
-    /// <summary>Ground a vehicle could cross as the battle began, leaving buildings out: what a map tells anyone.</summary>
-    public bool Crossable(int cell) => Map.Blocked[cell] == 0 && (Map.Deck[cell] != MapState.NoDeck || Map.GroundAt(cell) is not (Ground.Water or Ground.Rock))
+    /// <summary>Ground a vehicle could cross as the battle began, leaving buildings out: what a map tells anyone. An old road
+    /// may be cut through ground too steep to drive on elsewhere.</summary>
+    public bool Crossable(int cell) => Map.Blocked[cell] == 0 && (Map.Deck[cell] != MapState.NoDeck || OldRoad(cell) || Map.GroundAt(cell) is not (Ground.Water or Ground.Rock))
         && !Reshaped.Contains(cell);
     /// <summary>How slow it is to cross, 1 for open ground.</summary>
     public float GroundCost(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing ? 0.7f : Map.GroundAt(cell) == Ground.Forest ? 1.8f : 1;
