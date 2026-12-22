@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done. O1, S1 to S8 and H2 are merged on logistics-convoys and wait for the user to see them. Next: O2.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done. O1, O2, S1 to S8 and H2 are merged on logistics-convoys and wait for the user to see them. Next: O3.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -50,7 +50,7 @@ Tick a task when its tests pass and the user has seen the result.
 
 - [x] H1 · [ ] S1, S2, S3, S4 (built, not yet seen by the user)
 - [ ] O1 (built, not yet seen by the user) · [ ] S5, S6, S7, S8 (built, not yet seen by the user)
-- [ ] O2 · [ ] H2 (built, not yet seen by the user) · [ ] O3 · [ ] O4 · [ ] H3
+- [ ] O2, H2 (built, not yet seen by the user) · [ ] O3 · [ ] O4 · [ ] H3
 
 ## How to run a task
 
@@ -138,6 +138,13 @@ and limits as decided. A tanker's own 45 m reach stays, and starts below 50% ins
 refill; support vehicles drawn into a fight; escorts leaving a moving convoy.
 
 **Tests:** each threshold, in and out of combat; the quarter limit; an order cancels it; none on a march; back in place afterwards. `-- bench`, `-- duel`.
+
+**As built (2026-12-22):** `BattleSim.Supplies.cs`; the figures are in `rules.json`, `fetch`. Only a company vehicle standing idle goes, to a support vehicle standing with the same company. A quarter of the company, and of its
+fighting vehicles, at least one. Any order ends the trip, and it isn't sent again until its company marches or it is no longer short.
+- For a repair in a fight it goes to the far side of the maintenance vehicle, and only if no visible enemy reaches that place: the vehicle has to stand more than about 215 m from the nearest enemy tank to be of use.
+- A Vehicle Repair Depot wins over a maintenance vehicle whenever it would take the vehicle. Tankers and supply trucks start at 50%. Convoy vehicles never leave their place for supplies.
+- **For O3:** the opponent's handlers give orders again every 4 to 15 seconds, and each ends a trip: leave vehicles with `SupplyNeed != None` out, and don't count them as moving where a check waits for a group to stand.
+- **For O4:** `duel --check=3` still 6 of 8; open checks 4 at 4 of 8, 5 at 9 and 3 of 16, 6 at 0 and 1 of 16. The in-game test takes 2 min 9 s: S5 to O2 added about 23 s, and `campaign` was 30 s before.
 
 ## O3 The computer opponent repairs
 
@@ -304,7 +311,8 @@ Add `repairSeconds` to `units.json`, the time from 0 to 100% **in the field**. T
 
 **As built (2026-12-22):** `TenderDef.Good2`, `Capacity2`, `RepairsTo`; saved `Unit.Store2` and `Unit.Patient`; `FieldRepair`, `IsRepairer`, `TenderEmpty`, `CanRefill` in `BattleSim.Tenders.cs`. It stays with a vehicle until done; two take
 different ones. It travels with its company and is never part of the company's supply convoy.
-- **Being changed with O2:** in a convoy it refills only at the ends of its line. The user confirmed "Decided": the nearest base with both goods, then back to the convoy. Docked, it also repairs what is docked with it.
+- In a convoy it fills up at the ends of its line. Where an end can't give it what it is out of, it goes from there to the nearest base with both goods and back to the start of the line, while the convoy runs on without it (built with
+  O2, `FillsUpElsewhere`). Docked, it also repairs what is docked with it.
 - **For O2:** repairs need both vehicles idle within 45 m, and the patient out of a fight for 10 seconds. No vehicle should drive to one that is empty (`TenderEmpty`) or away to refill (`Resupplying`). Where a Vehicle
   Repair Depot would take the same vehicle (`Idle` in `BattleSim.VehicleRepairs.cs`), one of the two has to win.
 - **For O3:** once a company has one, repairs and refills go by themselves; it only has to be built (`ai.json`).
