@@ -25,7 +25,7 @@
       "tarn": { "main_battle_tank": 12, "armed_robot": 8, "recon_vehicle": 3 },
       "gullstrand": { "main_battle_tank": 5, "armed_robot": 4, "recon_vehicle": 1 }
     },
-    "traits": []
+    "traits": [ "networked_command", "heavy_crewed_tanks", "precision_optics" ]
   },
   {
     "id": "east", "name": "People's Asiatic Union", "major": true, "color": "#A8834F",
@@ -50,7 +50,7 @@
       "mallow": { "main_battle_tank": 12, "armed_robot": 8, "recon_vehicle": 3 },
       "ambercoast": { "main_battle_tank": 5, "armed_robot": 4, "recon_vehicle": 1 }
     },
-    "traits": []
+    "traits": [ "mass_firepower", "cheap_relays", "swarm_drones" ]
   },
   // Local nations have no home economy: what they make is in their regions (theater.json).
   { "id": "local_a", "name": "Ursa Federation", "major": false, "color": "#8C7A9E", "goods": { "fuel": 300, "steel": 200 },

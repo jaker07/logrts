@@ -31,7 +31,7 @@ public static partial class Tests
         Refused(nations, "\"oil_well\"", "\"oil_wall\"", "west", "oil_wall");
         Refused(nations, "\"crude_oil\":", "\"crude_gold\":", "west", "crude_gold");
         Refused(nations, "\"local_c\": 0", "\"local_z\": 0", "west", "local_z");
-        Refused(nations, "\"traits\": []", "\"traits\": [\"warp_drive\"]", "west", "warp_drive");
+        Refused(nations, "\"traits\": [ \"networked_command\"", "\"traits\": [ \"warp_drive\"", "west", "warp_drive");
         Refused(nations, "\"iron_mine\": 2", "\"iron_mine\": 3", "west", "iron_mine", "iron_ore");
         Refused(nations, "\"refinery\": 2", "\"refinery\": 0", "west", "refinery");
         Refused(nations, "\"refinery\": 2", "\"depot\": 2", "west", "depot");
@@ -729,6 +729,82 @@ public static partial class Tests
         Check(known.Count == Data.Techs.Count, "a technology can't be reached");
     }
 
+    public static void TheTechTreeHasItsShape()
+    {
+        var tree = Data.Techs.Where(t => t.Tier > 0).ToList();
+        int Count(int tier, string branch) => tree.Count(t => t.Tier == tier && t.Branch == branch);
+        int InTier(int tier) => tree.Count(t => t.Tier == tier);
+        // Twelve in the first tier, twelve in the second and six in the third: two, two and one in each of the six branches.
+        Check(InTier(1) == 12 && InTier(2) == 12 && InTier(3) == 6, $"the tiers hold {InTier(1)}, {InTier(2)} and {InTier(3)}");
+        foreach (string branch in TechDef.Branches)
+            Check(Count(1, branch) == 2 && Count(2, branch) == 2 && Count(3, branch) == 1, $"{branch} holds {Count(1, branch)}, {Count(2, branch)} and {Count(3, branch)}");
+
+        // Within a tier the costs are close, and each tier costs about double the one before.
+        foreach (int tier in new[] { 1, 2, 3 })
+        {
+            var costs = tree.Where(t => t.Tier == tier).Select(t => t.Cost).ToList();
+            Check(costs.Max() <= costs.Min() * 1.3f, $"tier {tier} costs {costs.Min()} to {costs.Max()}");
+        }
+        float Average(int tier) => tree.Where(t => t.Tier == tier).Average(t => t.Cost);
+        foreach (int tier in new[] { 2, 3 })
+        {
+            float ratio = Average(tier) / Average(tier - 1);
+            Check(ratio is >= 1.6f and <= 2.4f, $"tier {tier} costs {ratio:0.00} times the one before");
+        }
+
+        foreach (var tech in tree)
+        {
+            // Tier 1 needs nothing or one technology; later ones need one or two.
+            int needs = tech.Needs.Count;
+            Check(tech.Tier == 1 ? needs <= 1 : needs is >= 1 and <= 2, $"{tech.Id} needs {needs}");
+            Check(tech.Text.Length > 0, $"{tech.Id} has no text");
+            // One or two stats, each changed by a tenth to a quarter.
+            Check(tech.Modifiers.Select(m => (m.Target, m.Stat)).Distinct().Count() is 1 or 2, $"{tech.Id} changes more than two stats");
+            Check(tech.Modifiers.All(m => m.Multiply is (>= 0.75f and <= 0.9f) or (>= 1.1f and <= 1.25f)), $"{tech.Id} changes a stat by less than a tenth or more than a quarter");
+        }
+
+        // Each major nation starts with three bonuses, and each bonus has a cost as well as a gain.
+        foreach (var nation in Campaign.Nations.Where(n => n.Def.Major))
+        {
+            var traits = nation.Def.Traits.Select(id => Data.Techs.Single(t => t.Id == id)).ToList();
+            Check(traits.Count == 3 && traits.All(t => t.Tier == 0 && t.Modifiers.Count == 2), $"{nation.Def.Id} has {traits.Count} traits");
+        }
+    }
+
+    public static void EveryLocalNationHasSomethingToOffer()
+    {
+        // A local nation offers what its regions make: a region it holds needs a working facility to make anything.
+        foreach (var nation in Campaign.Nations.Where(n => !n.Def.Major))
+        {
+            int index = Campaign.Nation(nation.Def.Id);
+            var held = Campaign.Theater.Regions.Where(r => r.Owner == index).ToList();
+            Check(held.Any(r => r.Facilities.Any(level => level > 0)), $"{nation.Def.Id} has no facility to offer anything from");
+        }
+    }
+
+    public static void NoGoodCanBeBoughtMadeAndSoldForAProfitWithoutLimit()
+    {
+        // Making a good from bought inputs adds value, but no more than doubles it: the price is in line with what it takes.
+        float Value(Dictionary<string, float> goods) => goods.Sum(kv => kv.Value * Campaign.BasePrice[Data.Good(kv.Key)]);
+        foreach (var recipe in Data.Recipes.Where(r => r.Inputs.Count > 0))
+        {
+            float ratio = Value(recipe.Outputs) / Value(recipe.Inputs);
+            Check(ratio is >= 1 and <= 2, $"{recipe.Id} is worth {ratio:0.00} times its inputs");
+        }
+        // Nothing is made from nothing: every good comes from a deposit through recipes that come before it, so no loop makes
+        // goods without limit. The deposits themselves are finite.
+        var known = new HashSet<string>(Data.Recipes.Where(r => r.Inputs.Count == 0).SelectMany(r => r.Outputs.Keys));
+        bool grew = true;
+        while (grew)
+        {
+            grew = false;
+            foreach (var recipe in Data.Recipes.Where(r => r.Inputs.Count > 0 && r.Inputs.Keys.All(known.Contains)))
+                foreach (string good in recipe.Outputs.Keys) grew |= known.Add(good);
+        }
+        var unmade = Data.Goods.Select(g => g.Id).Where(id => !known.Contains(id)).ToList();
+        Check(unmade.Count == 0, $"no way to make {string.Join(", ", unmade)} from deposits");
+    }
+
     /// <summary>Carries out the orders given, without the rest of a turn.</summary>
     static void Carry(CampaignSim sim)
     {
@@ -1062,7 +1138,11 @@ public static partial class Tests
     {
         var battle = OpenGround();
         var strength = new LogRts.Sim.Ai.Strength(new LogRts.Sim.Ai.SideView(battle, Owners.Enemy));
-        var sim = Quiet();
+        // The battle has no technology, so East's bonuses are left out of this campaign: the test is about the one formula.
+        const string file = "campaign/nations.json";
+        string plain = DataFile(file).Replace("\"traits\": [ \"mass_firepower\", \"cheap_relays\", \"swarm_drones\" ]", "\"traits\": []");
+        var sim = CampaignSim.New(CampaignData.Load(f => f == file ? plain : DataFile(f), Data), 1, "west", "normal");
+        sim.State.Forces.Clear();
         for (int u = 0; u < Data.Units.Count; u++)
             Near(sim.StrengthOf(East, u), strength.Full(u), 0.001f, $"{Data.Units[u].Id} counts differently in the campaign");
         var force = Army(sim, East, "ashfields", 4);
@@ -1371,6 +1451,27 @@ public static partial class Tests
         Refused("\"kind\": \"join\"", "\"kind\": \"conquer\"", "conquer");
         Refused("\"kind\": \"neutral\"", "\"kind\": \"asleep\"", "asleep");
         Refused("\"good\": \"fuel\"", "\"good\": \"cake\"", "cake");
+    }
+
+    public static void EveryEventCanHappen()
+    {
+        // Sixteen campaigns with the computer on both sides, as the check plays them: each event must come up in at least one.
+        var came = new System.Collections.Concurrent.ConcurrentDictionary<int, bool>();
+        Parallel.For(1, 17, seed =>
+        {
+            var sim = CampaignSim.New(Campaign, (ulong)seed, "west", "normal");
+            sim.State.Nations[Campaign.Nation("west")].Level = "normal";
+            sim.State.Nations[Campaign.Nation("east")].Level = "normal";
+            for (int t = 0; t < 80 && !sim.State.Over; t++)
+            {
+                sim.EndTurn();
+                foreach (var r in sim.State.Reports)
+                    if (r.Kind == ReportKind.Event) came[r.Item] = true;
+                if (came.Count == Campaign.Events.Count) break; // every event has come up: no need to play on
+            }
+        });
+        var missing = Enumerable.Range(0, Campaign.Events.Count).Where(e => !came.ContainsKey(e)).Select(e => Campaign.Events[e].Id).ToList();
+        Check(missing.Count == 0, $"never came up in 16 campaigns: {string.Join(", ", missing)}");
     }
 
     /// <summary>The orders the computer would give for a nation now, and why, without giving them.</summary>

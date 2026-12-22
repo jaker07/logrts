@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status: **4C done; 4D next.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status: **4C done; 4D built, waiting for your check.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -526,6 +526,24 @@ Data only: **no code changes**, except a mistake in a data file's own test. The 
 100,000 tokens. If something can't be said in the format, stop and ask rather than adding a field.
 
 After each task: the whole suite passes, and `-- campaigns --check` shows no check clearly worse than before the task.
+
+**Built and checked.** Where the tasks below left something open, or a better way showed itself:
+
+- **Technologies:** 30 in the tree, 12 in the first tier, 12 in the second and 6 in the third, two and two and one in each
+  branch. Six nation bonuses, three for each major nation. No technology unlocks a vehicle yet: `drone_launcher` is not in
+  any starting line, and locking it would change what the arms offers can be used for. Revisit with Phase 6 units.
+- **A bonus's cost** is a stat that hurts: fuel per kilometre, speed, health. Campaign power use is not one of them, since
+  it changes the economy of the nation that has the bonus. Cheap relays therefore costs building health, not power.
+- **Events:** twelve in all. Four on trade, three with the neutrals, three on the home front, two on accidents. The effects
+  list has no weather, so the two accidents are a flood and a refinery fire, costed in goods and money. The fuel price rise
+  needed its threshold raised from 2,000 to 4,000: home fuel starts at 3,000 and rarely fell that low, so the event never came up.
+- **Market:** every recipe's output is worth 1 to 2 times its inputs at the base prices, and every good comes from a deposit.
+  No price needed to change.
+- **Campaign checks** before and after 4D (16 seeds): winning between turns 25 and 60 went 3 → 5, hard beats easy 11 → 12,
+  everything else as before. Regions changed hands 16.4 → 15.6 on average, and the least 4 → 4. Still missed, as before: winner
+  timing (5 of 16), piled-up goods (1 of 16), other fights (1.5, just under), regions changed hands (least 4). These are for F1 and F2.
+- **Not done, for you to decide:** the one-sentence descriptions for regions, facilities and orders (the format has no text
+  field for them), and what local nations *want* (no field for it; they offer what their regions make).
 
 ## D1 Technologies
 

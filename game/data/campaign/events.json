@@ -4,6 +4,7 @@
 // relation, neutral and attacked are about a local nation: one that fits is drawn, and {local} is its name.
 // Effects: goods (at home), money, relation, warSupport, join (1 joins you, -1 the enemy), transit (1 allows, -1 denies),
 //   trade (1 opens, -1 stops). The first choice is what happens if none is made in time.
+// Twelve: four on trade, three with the neutrals, three on the home front, two on weather or accidents.
 [
   {
     "id": "call_for_help", "title": "A call for help", "weight": 4, "once": true,
@@ -25,6 +26,15 @@
     ]
   },
   {
+    "id": "pact_offer", "title": "A pact of mutual help", "weight": 2, "once": true,
+    "text": "{local} offers a pact: its roads open to you if you sign, and it asks for nothing else. Its neighbours may take offence.",
+    "conditions": [ { "kind": "turn", "atLeast": 5 }, { "kind": "neutral" }, { "kind": "relation", "atLeast": -20, "atMost": 80 } ],
+    "choices": [
+      { "text": "Let the offer lapse", "effects": [ { "kind": "relation", "amount": -5 } ] },
+      { "text": "Sign the pact", "effects": [ { "kind": "relation", "amount": 20 }, { "kind": "transit", "amount": 1 } ] }
+    ]
+  },
+  {
     "id": "war_weariness", "title": "War weariness", "weight": 3,
     "text": "Crowds at home ask what the war is for. The government can pay for relief, or call for patience.",
     "conditions": [ { "kind": "warSupport", "atMost": 45 } ],
@@ -32,6 +42,78 @@
       { "text": "Call for patience", "effects": [ { "kind": "warSupport", "amount": -2 } ] },
       { "text": "Pay for relief", "effects": [ { "kind": "money", "amount": -2500 }, { "kind": "warSupport", "amount": 5 } ] },
       { "text": "Release fuel to the public", "effects": [ { "kind": "goods", "good": "fuel", "amount": -1500 }, { "kind": "warSupport", "amount": 4 } ] }
+    ]
+  },
+  {
+    "id": "steel_strike", "title": "Steelworkers' strike", "weight": 2,
+    "text": "The steelworks stop for a week over pay. The government can meet the claim, or hold firm and wait for the men to return.",
+    "conditions": [ { "kind": "turn", "atLeast": 6 }, { "kind": "warSupport", "atMost": 60 } ],
+    "choices": [
+      { "text": "Hold firm", "effects": [ { "kind": "warSupport", "amount": -3 } ] },
+      { "text": "Meet the claim", "effects": [ { "kind": "money", "amount": -1200 }, { "kind": "warSupport", "amount": 2 } ] }
+    ]
+  },
+  {
+    "id": "victory_parade", "title": "A victory parade", "weight": 2,
+    "text": "Crowds want a parade for the armies that have held the line. It would cost money, but lift spirits at home.",
+    "conditions": [ { "kind": "warSupport", "atLeast": 65 } ],
+    "choices": [
+      { "text": "Save the money", "effects": [ { "kind": "warSupport", "amount": 1 } ] },
+      { "text": "Hold a parade", "effects": [ { "kind": "money", "amount": -400 }, { "kind": "warSupport", "amount": 3 } ] }
+    ]
+  },
+  {
+    "id": "steel_surplus", "title": "A surplus of steel", "weight": 2,
+    "text": "The mills have made more steel than the stores can hold for long. A buyer on the market would pay well for a load of it.",
+    "conditions": [ { "kind": "homeStock", "good": "steel", "atLeast": 4000 } ],
+    "choices": [
+      { "text": "Keep it in store", "effects": [ { "kind": "warSupport", "amount": 1 } ] },
+      { "text": "Sell 1,000 steel", "effects": [ { "kind": "goods", "good": "steel", "amount": -1000 }, { "kind": "money", "amount": 1500 } ] }
+    ]
+  },
+  {
+    "id": "trade_fair", "title": "A trade fair", "weight": 2,
+    "text": "{local} invites buyers to a fair in its capital. Its merchants want to trade with you freely, but its neighbours will notice who comes.",
+    "conditions": [ { "kind": "turn", "atLeast": 2 }, { "kind": "neutral" }, { "kind": "relation", "atLeast": -10, "atMost": 60 } ],
+    "choices": [
+      { "text": "Open the market", "effects": [ { "kind": "trade", "amount": 1 }, { "kind": "relation", "amount": 10 } ] },
+      { "text": "Keep the market shut", "effects": [ { "kind": "trade", "amount": -1 }, { "kind": "relation", "amount": -5 } ] }
+    ]
+  },
+  {
+    "id": "ships_held", "title": "Ships held in port", "weight": 2,
+    "text": "Port officials have held your ships at the quay over a dispute about fees. The cargo can wait, or the fees can be paid to free it.",
+    "conditions": [ { "kind": "turn", "atLeast": 4 } ],
+    "choices": [
+      { "text": "Send the cargo by rail", "effects": [ { "kind": "goods", "good": "fuel", "amount": -400 } ] },
+      { "text": "Pay the port fees", "effects": [ { "kind": "money", "amount": -800 } ] }
+    ]
+  },
+  {
+    "id": "fuel_price_rise", "title": "A higher price for fuel", "weight": 2,
+    "text": "{local} has doubled what it charges for the fuel it sells you. Your stores are not large, and the price will not fall soon.",
+    "conditions": [ { "kind": "homeStock", "good": "fuel", "atMost": 4000 }, { "kind": "relation", "atLeast": -50 } ],
+    "choices": [
+      { "text": "Run short for a while", "effects": [ { "kind": "warSupport", "amount": -2 } ] },
+      { "text": "Buy at the higher price", "effects": [ { "kind": "money", "amount": -1000 }, { "kind": "relation", "amount": 5 } ] }
+    ]
+  },
+  {
+    "id": "flood", "title": "Flooding at the depots", "weight": 1, "once": true,
+    "text": "Heavy rain floods the stores at the home depots. Fuel and steel may be lost unless they are moved in time.",
+    "conditions": [ { "kind": "turn", "atLeast": 6 } ],
+    "choices": [
+      { "text": "Let the stores be lost", "effects": [ { "kind": "goods", "good": "fuel", "amount": -700 }, { "kind": "goods", "good": "steel", "amount": -300 } ] },
+      { "text": "Move the stores to high ground", "effects": [ { "kind": "money", "amount": -600 } ] }
+    ]
+  },
+  {
+    "id": "refinery_fire", "title": "A fire at the refinery", "weight": 1,
+    "text": "A fire starts in a refinery at home. The crews can fight it at a cost, or let it burn out and lose what is in the tanks.",
+    "conditions": [ { "kind": "turn", "atLeast": 8 }, { "kind": "homeStock", "good": "fuel", "atMost": 3000 } ],
+    "choices": [
+      { "text": "Let it burn out", "effects": [ { "kind": "goods", "good": "fuel", "amount": -800 } ] },
+      { "text": "Fight the fire", "effects": [ { "kind": "money", "amount": -800 } ] }
     ]
   }
 ]
