@@ -50,7 +50,7 @@ public sealed partial class BattleSim
             u.Serving = false;
             if (t.RepairsTo > 0) FieldRepair(ref u, t);
             else if (u.Store > 0) Serve(ref u, t, good == _fuel);
-            if (u.RepairAt == 0) TickResupply(ref u, t, good);
+            if (u.RepairAt == 0 && u.SupplyNeed == SupplyNeed.None) TickResupply(ref u, t, good);
         }
     }
 
@@ -60,10 +60,12 @@ public sealed partial class BattleSim
         for (int j = 0; j < State.UnitCount && tender.Store > 0; j++)
         {
             ref var u = ref State.Units[j];
-            if (u.Owner != tender.Owner || u.Mode == UnitMode.Docked || Vector2.DistanceSquared(u.Pos, tender.Pos) > t.Range * t.Range) continue;
+            if (u.Owner != tender.Owner || u.Mode == UnitMode.Docked != (tender.Mode == UnitMode.Docked)) continue;
+            // From inside a building, only those waiting in the same one.
+            if (u.Mode == UnitMode.Docked ? u.Dock != tender.Dock : Vector2.DistanceSquared(u.Pos, tender.Pos) > t.Range * t.Range) continue;
             if (fuel ? !BurnsFuel(u) : !UsesAmmo(u)) continue;
-            // Starts when it runs low, and then carries on until full.
-            if (topUp || (fuel ? IsLowOnFuel(u) : IsLowOnAmmo(u))) u.Filling |= bit;
+            // Starts at half, and then carries on until full.
+            if (topUp || (fuel ? FuelShare(u) : AmmoShare(u)) < Data.Rules.Fetch.Below) u.Filling |= bit;
             if ((u.Filling & bit) == 0) continue;
             float capacity = fuel ? Stats.Units[u.Type].FuelCapacity : Stats.Units[u.Type].AmmoCapacity;
             float take = MathF.Min(MathF.Min(t.PerSecond * TickSeconds, capacity - (fuel ? u.Fuel : u.Ammo)), tender.Store);
@@ -151,6 +153,9 @@ public sealed partial class BattleSim
         return best;
     }
 
+    /// <summary>A company this close to where its support vehicle left it is still in its place.</summary>
+    const float StillThere = 100;
+
     void TickResupply(ref Unit u, TenderDef t, int good)
     {
         if (!u.Resupplying)
@@ -175,7 +180,8 @@ public sealed partial class BattleSim
             int self = u.Id;
             var others = u.Company == 0 ? new List<int>()
                 : CompanyMembers(u.Company, u.Owner).Where(id => id != self && !State.Units[UnitIndex(id)].Resupplying).ToList();
-            var back = others.Count > 0 ? CompanyPoint(others) : u.Home;
+            // Its own place, unless the company has gone elsewhere: the middle of one in a fight is no place for it.
+            var back = others.Count > 0 && CompanyPoint(others) is var now && Vector2.Distance(now, u.Home) > StillThere ? now : u.Home;
             u.Mode = UnitMode.Idle;
             Chase(ref u, back);
             return;

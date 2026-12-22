@@ -119,6 +119,7 @@ public sealed partial class BattleSim
             u.Salvo = 0;
             u.Resupplying = false;
             LeaveJob(ref u);
+            if (together) u.SupplyDeclined = false;
             u.Slot = slot;
             u.Pace = pace;
             u.March = march;

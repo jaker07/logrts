@@ -209,6 +209,7 @@ public sealed partial class BattleSim
                 joining.Pace = pace;
                 joining.March = 0;
                 joining.Resupplying = false;
+                EndTrip(ref joining);
                 joining.Mode = joining.Mode == UnitMode.Docked ? joining.Mode : UnitMode.Idle;
                 joining.Arrayed = false;
                 assigned++;
@@ -227,11 +228,73 @@ public sealed partial class BattleSim
         int good = TenderGood(t);
         u.Serving = false;
         if (t.RepairsTo > 0) FieldRepair(ref u, t);
-        if (u.Mode != UnitMode.Docked) { if (t.RepairsTo <= 0 && u.Store > 0) Serve(ref u, t, good == _fuel); return; }
-        var dock = _buildingById[u.Dock];
+        var dock = u.Mode == UnitMode.Docked ? _buildingById[u.Dock] : null;
+        // Where they wait, at a mine for one, those of its convoy that the place itself has nothing for.
+        if (t.RepairsTo <= 0 && u.Store > 0 && (dock == null || dock.Stock[good] <= 0)) Serve(ref u, t, good == _fuel);
+        if (dock == null) return;
         if (!Stores(dock)) return;
         LoadTender(ref u, t, dock, good);
         if (t.Good2 != null) LoadSecond(ref u, t, dock, Data.Good(t.Good2));
+    }
+
+    /// <summary>
+    /// A convoy's repair vehicle that is out of something the end of the line it stands at can't give it. It leaves from
+    /// there for the closest base with both its goods, fills up, and joins its convoy again at the start of the line.
+    /// Meanwhile it keeps its place and the convoy runs without it. True while it is away.
+    /// </summary>
+    bool FillsUpElsewhere(ref Unit u, int index, ConvoyRoute route)
+    {
+        if (Data.Units[u.Type].Tender is not { RepairsTo: > 0, Good2: { } second } t) return false;
+        int good = TenderGood(t), other = Data.Good(second);
+        if (!u.Resupplying)
+        {
+            if (u.Mode != UnitMode.Docked || !TenderEmpty(u) || ConvoyThreatened(route.Id, u.Convoy)) return false;
+            var dock = _buildingById[u.Dock];
+            bool Gives(int g) => Stores(dock) && Spare(dock, g) > 0.5f;
+            if ((u.Store >= 1 || Gives(good)) && (u.Store2 >= 1 || Gives(other)) || SupplyPoint(u, t) == null) return false;
+            u.Resupplying = true;
+            u.Serving = false;
+            u.Patient = 0;
+            u.Pace = 0;
+            u.Job = TruckJob.ToHub;
+            StepOutside(ref u, dock);
+        }
+        bool check = u.Mode == UnitMode.Idle || (State.Tick + u.Id) % RetryDriveTicks == 0;
+        if (u.Job == TruckJob.ToHub)
+        {
+            if (SupplySource(u, good) is { } a) LoadTender(ref u, t, a, good);
+            if (SupplySource(u, other) is { } b) LoadSecond(ref u, t, b, other);
+            bool full = u.Store >= t.Capacity - 0.01f && u.Store2 >= t.Capacity2 - 0.01f;
+            if (!full && SupplyPoint(u, t) is { } hub)
+            {
+                float near = Stats.Buildings[hub.Type].HubRadius * 0.6f;
+                if (Vector2.DistanceSquared(u.Pos, hub.Center) <= near * near) u.Mode = UnitMode.Idle;
+                else if (check) Chase(ref u, hub.Center);
+                return true;
+            }
+            // Full, or as full as anywhere can make it.
+            u.Job = TruckJob.ToOrigin;
+            u.Timer = 0;
+            check = true;
+        }
+        // Across country to the door, as it came: a base it filled up at may have no road to the line.
+        var from = _buildingById[route.From];
+        if (u.Mode is UnitMode.Idle or UnitMode.Moving)
+        {
+            if (!check) return true;
+            var access = RoadAccess(from);
+            if (access.Count > 0 && Vector2.Distance(Map.Center(access[0]), u.Pos) > 3 * MapState.CellSize)
+            {
+                Chase(ref u, Map.Center(access[0]));
+                return true;
+            }
+        }
+        if (!Drive(ref u, index, from, route)) return true;
+        u.Resupplying = false;
+        u.Pace = Pace(route);
+        u.Job = TruckJob.Loading;
+        u.Timer = 0;
+        return false;
     }
 
     /// <summary>Whether the player's vehicle at a spot belongs to a convoy.</summary>
@@ -253,7 +316,7 @@ public sealed partial class BattleSim
             {
                 // Without escorts to deal with an attacker, turning back would only leave the line standing: the trucks drive on.
                 if (route.Company == 0 && !route.Escorted) { convoy.Threatened = false; continue; }
-                var members = ConvoyMembers(route, convoy).Select(id => State.Units[UnitIndex(id)]).Where(u => u.Mode != UnitMode.Docked).ToList();
+                var members = ConvoyMembers(route, convoy).Select(id => State.Units[UnitIndex(id)]).Where(u => u.Mode != UnitMode.Docked && !u.Resupplying).ToList();
                 Vector2 near = default, attacked = default;
                 float best = float.MaxValue;
                 for (int i = 0; i < State.UnitCount; i++)

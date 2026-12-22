@@ -230,6 +230,7 @@ public partial class Hud
             // The one thing most worth knowing about it, as an icon.
             var (icon, color, text) = _sim.IsOutOfNetwork(u) ? ("overlay_network", Ui.Alarm, ": out of network")
                 : u.Route != 0 ? ("route", LoadColor, ": in the supply convoy")
+                : FetchNote(u) is { } fetch ? fetch
                 : MaintenanceNote(u) is { } busy ? ("wrench", busy.Color, ": " + char.ToLowerInvariant(busy.Text[0]) + busy.Text[1..])
                 : u.Resupplying ? ("overlay_supply", Ui.Warn, ": off to refill")
                 : u.Serving ? ("overlay_supply", Ui.Health, ": supplying") : ("", Colors.White, "");

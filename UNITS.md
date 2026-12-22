@@ -10,6 +10,8 @@ mobile command post, engineering vehicle, cargo truck, fuel tanker, supply truck
 made, carried and launched. In no build yet: electronic warfare and the first electric vehicles (Phase 5); aircraft, larger drones, artillery, air
 defense, cyber and separate rosters (Phase 6); taking over enemy buildings (in no phase yet). Engineering vehicles repair damaged buildings but
 the headquarters, and vehicles are repaired at a Vehicle Repair Depot (to 100%) and by a Field Maintenance Vehicle in the field (to 75%).
+One that runs out goes to the nearest base with both steel and parts and comes back, also from a supply line's convoy (DESIGN.md, section 8.3).
+Company vehicles that run short go to the support vehicles standing with their company by themselves (DESIGN.md, section 8.2).
 
 ---
 

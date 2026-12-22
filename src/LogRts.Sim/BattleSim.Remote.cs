@@ -67,6 +67,8 @@ public sealed partial class BattleSim
     /// <summary>Stands a vehicle down from its route. Trucks wait inside a base; anything else stays in the open.</summary>
     void Release(ref Unit u)
     {
+        // Away from its convoy to fill up: it still does, and then stands free at that base.
+        if (u.Route != 0 && u.Resupplying) u.Home = SupplyPoint(u, Data.Units[u.Type].Tender!)?.Center ?? u.Pos;
         u.Route = 0;
         u.Convoy = 0;
         u.Place = 0;
@@ -82,6 +84,11 @@ public sealed partial class BattleSim
         if (u.Mode != UnitMode.Docked || FindBuilding(u.Dock) is not { } dock) return;
         if (truck && Def(dock).Hub != null) return;
         if (Def(dock).Hub != null && u.Cargo > 0) Unload(ref u, dock, u.Cargo);
+        StepOutside(ref u, dock);
+    }
+
+    void StepOutside(ref Unit u, Building dock)
+    {
         var access = RoadAccess(dock);
         int cell = access.Count > 0 ? access[0] : Map.Nearest(Map.CellAt(dock.Center), 12, Map.Passable);
         u.Mode = UnitMode.Idle;

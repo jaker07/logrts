@@ -228,6 +228,8 @@ From `units.json`, `buildings.json` and `recipes.json`. When those change, check
 - A tank sees 190 m and shoots 220 m; a recon vehicle sees 400 m. Every attacking group needs a scout.
 - Robots need the network. Beyond the headquarters' 500 m they need a command post with them (350 m).
 - The opponent doesn't repair vehicles yet (it builds no Vehicle Repair Depot or Field Maintenance Vehicle). Withdrawing saves them for later; it doesn't make them whole.
+- Its vehicles fetch fuel and ammunition by the same rule as the player's (DESIGN.md, section 8.2), but only from a tanker or supply truck that isn't on its
+  group's supply line, which is seldom. Its orders end such a trip.
 
 ## 7. Economy
 

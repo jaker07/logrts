@@ -107,7 +107,10 @@ public sealed partial class BattleSim
         u.ArrivedAt = 0;
         u.RepairDeclined = false;
         u.RepairReturn = goBack;
-        u.Home = u.Pos;
+        // From a trip to a maintenance vehicle it goes back to the place it had before that.
+        if (u.SupplyNeed == SupplyNeed.None) u.Home = u.Pos;
+        EndTrip(ref u);
+        u.SupplyDeclined = false;
         u.Job = TruckJob.None;
         u.Timer = 0;
         u.Path = null;
@@ -127,6 +130,7 @@ public sealed partial class BattleSim
     /// <summary>Whatever else a vehicle is told to do comes before its repair, and it isn't fetched back.</summary>
     void LeaveDepot(ref Unit u)
     {
+        LeaveTrip(ref u);
         if (u.RepairAt == 0) return;
         u.RepairAt = 0;
         u.ArrivedAt = 0;
@@ -142,11 +146,12 @@ public sealed partial class BattleSim
         return Vector2.DistanceSquared(u.Pos, at) <= range * range;
     }
 
-    /// <summary>Whether a damaged vehicle with nothing to do would come to a depot by itself.</summary>
+    /// <summary>Whether a damaged vehicle with nothing to do would come to a depot by itself. The depot comes before a field
+    /// maintenance vehicle, even one at work on it: it is faster, goes on to 100% and leaves the goods in the field alone.</summary>
     bool Idle(in Unit u, Building depot) =>
         u.Owner == depot.Owner && u.Health > 0 && u.Health < 0.999f && u.RepairAt == 0 && !u.RepairDeclined && Data.Units[u.Type].RepairSeconds > 0
         && u.Route == 0 && u.Job == TruckJob.None && u.BuildJob == 0 && u.Order == UnitOrder.None && u.Salvo == 0 && !StillMarching(u.March)
-        && !u.Resupplying && !u.Serving && !InFight(u) && !IsOutOfNetwork(u)
+        && !u.Resupplying && !u.Serving && u.SupplyNeed is SupplyNeed.None or SupplyNeed.Repair && !InFight(u) && !IsOutOfNetwork(u)
         && (u.Mode == UnitMode.Idle && InReach(u.Pos, depot.Hub!) || u.Mode == UnitMode.Docked && u.Dock == depot.Hub!.Id && u.Cargo <= 0);
 
     /// <summary>Whether any of those it set off with is still on the way. Nobody leaves a march for repairs.</summary>

@@ -216,7 +216,7 @@ Changes asked for in playtesting.
     vehicles at the back. Armor is described under Combat above.
   - Support vehicles have their own slots at the top of the panel: one command post, three fuel
     tankers and three supply trucks.
-- **Fuel tankers and supply trucks** top up any friendly vehicle within 45 m that drops below 25%,
+- **Fuel tankers and supply trucks** top up any friendly vehicle within 45 m that drops below 25% (50% since 2026-12-22),
   until it is full. An empty one drives to the nearest base with stock, refills, and returns to its
   company. Ordered about with its company while refilling, it finishes the trip first.
   - They are built at the headquarters or a vehicle plant. The sandbox starts with two of each and

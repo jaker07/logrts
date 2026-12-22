@@ -97,6 +97,7 @@ public sealed partial class BattleSim
             if (i < 0 || State.Units[i].Owner != owner || !IsEngineer(State.Units[i])) continue;
             ref var u = ref State.Units[i];
             LeaveDepot(ref u);
+            u.SupplyDeclined = false;
             u.BuildJob = job;
             u.Repairing = repair;
             u.Fetching = false;
