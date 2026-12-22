@@ -1,6 +1,6 @@
 # Phase 4: strategic layer prototype
 
-Status: **4C built; waiting for the user to look at it before it is ticked. 4D next.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status: **4C done; 4D next.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
@@ -51,12 +51,12 @@ Tick a task when its tests pass and the user has seen the result.
 - [x] B4 Research
 - [x] B5 Trade and relations
 - [x] B6 Construction and energy
-- [ ] C1 Forces, movement and what a nation knows
-- [ ] C2 Auto-resolve
-- [ ] C3 Operations and the turn's other fights
-- [ ] C4 War support, victory and events
-- [ ] C5 The strategic AI
-- [ ] C6 Campaign checks
+- [x] C1 Forces, movement and what a nation knows
+- [x] C2 Auto-resolve
+- [x] C3 Operations and the turn's other fights
+- [x] C4 War support, victory and events
+- [x] C5 The strategic AI
+- [x] C6 Campaign checks
 - [ ] D1 Technologies
 - [ ] D2 Events
 - [ ] D3 Nations, market and descriptions
