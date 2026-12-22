@@ -147,7 +147,7 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   **Change destination** (then click a base) and **Delete line** (red; also the Delete key). Beside them
   one column for each vehicle of a convoy: icon, what it takes there, what it brings back (each a slot that
   opens the goods it could carry; a dim plus is nothing; an escort has the fight mark and a support vehicle its
-  good), and a cross that takes it out. A plus after the last adds a vehicle. In front of the two rows are
+  good, two for a Field Maintenance Vehicle), and a cross that takes it out. A plus after the last adds a vehicle. In front of the two rows are
   **→** and **←** with the goods that go each way; pressing one lists them with **Wait until full** and a
   **Maximum** each (0 means no limit), and the slot shows a clock and the figure when set. The convoys
   themselves are counted at the right end. A company's line has no rows to choose, buttons or rules.
@@ -162,6 +162,10 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **A Vehicle Repair Depot** shows the steel and parts it has ready ("12/60"), a slot for each bay (the vehicle, its health; a dim wrench
   and "Free" when empty; pressing one selects the vehicle), and how many are waiting or on the way. The line under its name says what it is doing or
   waits for. A selected vehicle that is going to one or standing at it says "for repair" with the wrench.
+- **A Field Maintenance Vehicle** shows the steel and parts aboard as two bars in their goods' colors ("29/30", "24/25"), in the selection
+  and on its company card, and a line saying what it is repairing or waiting for ("Repairing main battle tank", "Waits: no base has both
+  steel and parts"); on a company card that is a wrench, green while working and amber while held up.
+- **Vehicles a building makes** stand in two rows, as many across as that takes.
 - **A hauling truck** shows its good's icon, name and "14/20" in the bar, and the icon above it while selected.
 - **Corner mark:** an object's product or role as a small icon at its top right.
 

@@ -73,6 +73,25 @@ public partial class Hud
             float have = units.Sum(i => _sim.State.Units[i].Store), room = units.Count * _sim.Data.Rules.Construction.CarrySteel;
             return (have / Mathf.Max(1, room), $"{have:0}/{room:0}", 0);
         }
+        // What a field maintenance vehicle has aboard to repair with, one bar for each good.
+        (string, Color, Func<(float, string, int)?>) Aboard(string good, float capacity, Func<Unit, float> have)
+        {
+            return ("good_" + good, Ui.GoodColor(_sim.Data.Goods[_sim.Data.Good(good)]), () =>
+            {
+                var units = Group(type);
+                if (units.Count == 0) return null;
+                float sum = units.Sum(i => have(_sim.State.Units[i])), room = units.Count * capacity;
+                return (sum / Mathf.Max(1, room), $"{Mathf.Floor(sum):0}/{room:0}", units.Any(i => have(_sim.State.Units[i]) < 1) ? 2 : 0);
+            });
+        }
+        if (_sim.Data.Units[type].Tender is { RepairsTo: > 0 } kit)
+            return new[]
+            {
+                ("health", Ui.Health, () => Percent(u => true, u => u.Health, u => u.Health < 0.5f ? 1 : 0)),
+                ("good_fuel", FuelColor, () => Percent(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u), u => _sim.FuelLevel(u))),
+                Aboard(kit.Good, kit.Capacity, u => u.Store),
+                Aboard(kit.Good2!, kit.Capacity2, u => u.Store2),
+            };
         return new (string, Color, Func<(float, string, int)?>)[]
         {
             ("health", Ui.Health, () => Percent(u => true, u => u.Health, u => u.Health < 0.5f ? 1 : 0)),
@@ -84,6 +103,21 @@ public partial class Hud
                 : _sim.IsTender(type) ? ("overlay_supply", LoadColor, () => Percent(u => !Hauling(u), u => _sim.LoadShare(u), u => u.Store < 1 ? 2 : 0))
                 : ("good_ammunition", AmmoColor, () => Percent(u => _sim.UsesAmmo(u), u => _sim.AmmoShare(u), u => _sim.AmmoLevel(u))),
         };
+    }
+
+    /// <summary>What a field maintenance vehicle is busy with or held up by, or null if there is nothing to say.</summary>
+    (string Text, Color Color)? MaintenanceNote(Unit u)
+    {
+        if (!_sim.IsRepairer(u.Type)) return null;
+        if (u.Serving && _sim.UnitIndex(u.Patient) is >= 0 and var i)
+            return ($"Repairing {_sim.Data.Units[_sim.State.Units[i].Type].Name.ToLowerInvariant()}", Ui.Health);
+        var t = _sim.Data.Units[u.Type].Tender!;
+        bool empty = _sim.TenderEmpty(u);
+        if (u.Route != 0) return empty ? ("Out of goods: fills up at the line's ends", Ui.Warn) : null;
+        if ((empty || u.Resupplying) && !_sim.CanRefill(u))
+            return ($"Waits: no base has both {t.Good} and {t.Good2}", Ui.Warn);
+        if (u.Resupplying) return ("Off to refill", Ui.Warn);
+        return empty ? ($"Out of {(u.Store < 1 ? t.Good : t.Good2)}", Ui.Warn) : null;
     }
 
     /// <summary>Carrying goods on a line, or with some still aboard.</summary>
@@ -175,6 +209,19 @@ public partial class Hud
             foreach (var (icon, color, read) in Bars(type)) updates.Add(StatRow(right, icon, color, read));
             if (CanHaul(type)) updates.Add(LoadRow(right, type));
             updates.Add(Notes(right, type));
+            if (_sim.IsRepairer(type))
+            {
+                var note = Ui.Text("", 14);
+                note.Name = "RepairingNote";
+                right.AddChild(note);
+                updates.Add(() =>
+                {
+                    // Of several, the first that has something to say.
+                    var said = Group(type).Select(i => MaintenanceNote(_sim.State.Units[i])).FirstOrDefault(n => n != null);
+                    note.Visible = said != null;
+                    if (said is { } s) (note.Text, note.Modulate) = s;
+                });
+            }
             return all;
         }
 

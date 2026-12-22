@@ -176,7 +176,7 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 - **Minimums:** the player can set, per good and per place, how much to keep (default 0, set from the top bar's list of places). Processors and factories take nothing from a hub at or below its minimum, and a recipe won't start if it would take its own building below it, so production waits until there is more. Building, vehicle orders and generator fuel ignore minimums; convoys and vehicles resupplying aren't held back either.
 - **Pausing:** any extractor or factory (including a base's own vehicle building) can be paused from its panel. A paused building keeps its place in a cycle, draws no power and pulls no goods; what it holds can still be collected.
 - **Maximums on supply lines:** a line can be given a maximum (0 means none). While the destination holds that much of the good, deliveries stop: loaded vehicles still load at the origin, drive to just outside the destination and wait there, and unload as soon as the stock falls below the maximum. A vehicle already unloading when the limit is reached waits where it is. Lines to a company have none. On a line with several goods each has its own maximum, and vehicles bring the surplus back instead of waiting outside.
-- **A supply line is two places and a list of vehicles** (at most 7 in a convoy). It can start at a base, an entry point or a remote mine, and ends at a base. Each vehicle that carries has one good for the way out and one for the way back; either may be nothing, and goods are never mixed in one vehicle. A good goes one way only on a line. The rest of the list are armed escorts and at most one support vehicle (a fuel tanker or supply truck that tops up the convoy). Every convoy on a line is made up alike. Goods can't leave through an entry point.
+- **A supply line is two places and a list of vehicles** (at most 7 in a convoy). It can start at a base, an entry point or a remote mine, and ends at a base. Each vehicle that carries has one good for the way out and one for the way back; either may be nothing, and goods are never mixed in one vehicle. A good goes one way only on a line. The rest of the list are armed escorts and at most one support vehicle (a fuel tanker or supply truck that tops up the convoy, or a Field Maintenance Vehicle that repairs it). Every convoy on a line is made up alike. Goods can't leave through an entry point.
 - **A remote mine has one line,** made by itself to the nearest base. Once the player picks another destination it stays there (if that base is destroyed the line is automatic again, and the player is told). A line the player deletes stays deleted until they make a new one. Any line but a company's can be given another destination or deleted.
 - **Leaving.** Vehicles load until they are full or the stock has run out for 5 seconds, and leave together. They go if anything aboard can be put down at the other end, or anything there can be fetched, but never with nothing to do at either. A convoy with escorts or support always leaves the loading end whole; plain trucks wait at most 45 seconds for the others. "Wait until full" can be set for each good, and the line then says what it waits for ("Waiting for copper: 12 of 40").
 - A vehicle taken off a line on its way finishes the trip first, so that no goods are lost. Setting up a line between two places that already have one adds the good to that line.
@@ -204,8 +204,15 @@ Vehicles are repaired at a **Vehicle Repair Depot** (50 steel, 20 parts, in a ba
 like a factory's inputs and never below what the base is told to keep, and works on two vehicles at once, up to 100%. A repair from nothing to whole takes
 half the vehicle's steel and parts (no electronics) and a third of its `repairSeconds` (`units.json`, the time in the field); less damage takes less.
 Nothing is repaired within 10 seconds of being hit or firing. Idle damaged vehicles in the base's reach come by themselves and go back where they stood;
-others are sent with a right click, and any other order takes a vehicle out again. Vehicles on a supply line are left alone. The computer opponent
-doesn't repair buildings or vehicles yet, and repairs in the field are planned ([LOGISTICS_PLAN.md](LOGISTICS_PLAN.md)).
+others are sent with a right click, and any other order takes a vehicle out again. Vehicles on a supply line are left alone. 
+
+In the field they are repaired by a **Field Maintenance Vehicle** (14 steel, 12 parts, made where tankers are), up to 75%. It carries 30 steel and 25
+parts, works on one vehicle at a time within 45 m, the worst damaged first, and only while both stand still; never on itself, nor on one bound for a
+depot. A repair takes the vehicle's `repairSeconds` and the same price. Out of steel or parts, it goes to the nearest base that has both and comes
+back; if none has, it waits and says so. A company may have two, and they are no part of its supply line. In a convoy it takes the support place: it
+fills up at the line's ends, and there also repairs what waits in the same base.
+
+The computer opponent doesn't repair buildings or vehicles yet, and doesn't build the vehicle.
 
 **Remote extraction.** Mines and oil wells may be built away from every base. They run on their own
 power, store their output on site, and a convoy route to the nearest base sets itself up, unless

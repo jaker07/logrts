@@ -68,7 +68,7 @@ public sealed partial class BattleSim
     string? SetPlaces(ConvoyRoute route, List<Place> places)
     {
         if (places.Count > ConvoyLimit && places.Count > route.Places.Count) return $"A convoy has at most {ConvoyLimit} vehicles";
-        if (places.Count > 0 && !places.Exists(p => route.Company > 0 ? IsTender(p.Type) : p.Hauls)) return route.Company > 0 ? "A convoy needs a fuel tanker or a supply truck"
+        if (places.Count > 0 && !places.Exists(p => route.Company > 0 ? Carries(route, p.Type) : p.Hauls)) return route.Company > 0 ? "A convoy needs a fuel tanker or a supply truck"
             : $"A convoy needs a vehicle that can carry {Data.Goods[route.Good].Name.ToLowerInvariant()}";
         Reseat(route, places);
         if (places.Count == 0 && route.Company > 0) route.Convoys.Clear();
@@ -81,7 +81,7 @@ public sealed partial class BattleSim
     void Reseat(ConvoyRoute route, IEnumerable<Place> places)
     {
         var old = route.Places;
-        route.Places = places.OrderByDescending(p => p.Hauls || route.Company > 0 && IsTender(p.Type)).ToList();
+        route.Places = places.OrderByDescending(p => p.Hauls || route.Company > 0 && Carries(route, p.Type)).ToList();
         float pace = Pace(route);
         foreach (var convoy in route.Convoys)
         {
@@ -220,18 +220,18 @@ public sealed partial class BattleSim
         else if (route.Status == RouteStatus.NoTrucks) route.Status = RouteStatus.Ok;
     }
 
-    /// <summary>A support vehicle on an ordinary line: it fills up while it is inside a base, and tops up its convoy on the way.</summary>
+    /// <summary>A support vehicle on an ordinary line: it fills up while it is inside a base, and looks after its convoy on the way.</summary>
     void Support(ref Unit u, ConvoyRoute route)
     {
         if (Data.Units[u.Type].Tender is not { } t) return;
         int good = TenderGood(t);
         u.Serving = false;
-        if (u.Mode != UnitMode.Docked) { if (u.Store > 0) Serve(ref u, t, good == _fuel); return; }
+        if (t.RepairsTo > 0) FieldRepair(ref u, t);
+        if (u.Mode != UnitMode.Docked) { if (t.RepairsTo <= 0 && u.Store > 0) Serve(ref u, t, good == _fuel); return; }
         var dock = _buildingById[u.Dock];
         if (!Stores(dock)) return;
-        float take = MathF.Max(0, MathF.Min(MathF.Min(t.LoadPerSecond * TickSeconds, t.Capacity - u.Store), Spare(dock, good)));
-        u.Store += take;
-        dock.Stock[good] -= take;
+        LoadTender(ref u, t, dock, good);
+        if (t.Good2 != null) LoadSecond(ref u, t, dock, Data.Good(t.Good2));
     }
 
     /// <summary>Whether the player's vehicle at a spot belongs to a convoy.</summary>

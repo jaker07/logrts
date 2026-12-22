@@ -38,7 +38,7 @@ public sealed class RaidHandler : IOperationHandler
     AiRules.RaidRules Rules => _view.Rules.Raids;
     public OperationKind Kind => OperationKind.Raid;
 
-    bool Haulage(int type) => !_squads.Armed(type) && _view.Data.Units[type].Role is "logistics" or "tanker" or "ammo";
+    bool Haulage(int type) => !_squads.Armed(type) && _view.Data.Units[type].Role is "logistics" or "tanker" or "ammo" or "maintenance";
 
     /// <summary>Notes where enemy trucks are seen.</summary>
     public void Watch()

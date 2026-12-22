@@ -10,7 +10,7 @@ public sealed partial class BattleSim
     bool CanJoinCompany(in Unit u, int owner) => u.Owner == owner && !OnHaul(u);
 
     /// <summary>How many of a type one company may have.</summary>
-    public int CompanyLimit(int type) => Data.Units[type].Role switch { "command" => 1, "tanker" or "ammo" => 3, _ => int.MaxValue };
+    public int CompanyLimit(int type) => Data.Units[type].Role switch { "command" => 1, "tanker" or "ammo" => 3, "maintenance" => 2, _ => int.MaxValue };
 
     bool HasRoom(int number, int type, int owner) =>
         CompanyMembers(number, owner).Count(id => State.Units[UnitIndex(id)].Type == type) < CompanyLimit(type);

@@ -137,11 +137,18 @@ public sealed class DroneRackDef
     public float Endurance { get; set; } = 45;
 }
 
-/// <summary>What a tanker or supply truck carries for others.</summary>
+/// <summary>What a support vehicle carries for others: a tanker or supply truck one good to hand out, a field
+/// maintenance vehicle two to repair with.</summary>
 public sealed class TenderDef
 {
     public string Good { get; set; } = "fuel";
     public float Capacity { get; set; } = 100;
+    /// <summary>A second good and how much of it, for a vehicle that needs two.</summary>
+    public string? Good2 { get; set; }
+    public float Capacity2 { get; set; }
+    /// <summary>Above 0, the goods aren't handed out: it repairs vehicles with them, steel first and parts second, up to
+    /// this health.</summary>
+    public float RepairsTo { get; set; }
     public float Range { get; set; } = 45;
     /// <summary>Given to each vehicle in reach, and taken on at a base.</summary>
     public float PerSecond { get; set; } = 3;

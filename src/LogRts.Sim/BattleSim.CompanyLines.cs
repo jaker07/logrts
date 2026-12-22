@@ -14,8 +14,9 @@ public sealed partial class BattleSim
     /// <summary>A base has to be this much nearer before a company's line moves to it.</summary>
     const float BaseSwitch = 60;
 
-    /// <summary>Whether a type can carry the load on a line: the line's good, or for a company anything a tender does.</summary>
-    public bool Carries(ConvoyRoute route, int type) => route.Company > 0 ? IsTender(type) : CanHaul(type, route.Good);
+    /// <summary>Whether a type can carry the load on a line: the line's good, or for a company whatever a tender hands out.
+    /// A field maintenance vehicle stays with its company.</summary>
+    public bool Carries(ConvoyRoute route, int type) => route.Company > 0 ? IsTender(type) && !IsRepairer(type) : CanHaul(type, route.Good);
 
     public ConvoyRoute? CompanyLine(int number, int owner = Owners.Player) => State.Routes.Find(r => r.Company == number && r.Owner == owner);
 

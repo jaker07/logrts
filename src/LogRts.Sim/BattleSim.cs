@@ -279,6 +279,7 @@ public sealed partial class BattleSim
         _unitIndex[State.Units[i].Id] = i;
         State.Units[i].Drones = Stats.Units[type].DroneCapacity;
         State.Units[i].Store = Data.Units[type].Tender?.Capacity ?? 0;
+        State.Units[i].Store2 = Data.Units[type].Tender?.Capacity2 ?? 0;
         State.Units[i].Linked = InCoverage(pos, owner);
         return i;
     }

@@ -2404,6 +2404,122 @@ public static partial class Tests
         Check(Get(sim, spare) is { Health: 1, RepairAt: 0, Mode: UnitMode.Docked }, $"whole and back inside: {Get(sim, spare).Health} {Get(sim, spare).Mode}");
     }
 
+    // ---- Field maintenance ----
+
+    const string Fmv = "field_maintenance_vehicle";
+
+    public static void FieldMaintenanceRepairsOneVehicleAtATimeTheWorstFirstAndStopsAtThreeQuarters()
+    {
+        var sim = Bare();
+        var at = FromHq(sim, 400, 0);
+        int fmv = Damage(sim, Fmv, 0.5f, at);
+        int worst = Damage(sim, "main_battle_tank", 0.25f, at + new Vector2(20, 0)), other = Damage(sim, "main_battle_tank", 0.5f, at + new Vector2(-20, 0));
+        int fine = Damage(sim, "main_battle_tank", 0.8f, at + new Vector2(0, 20)), far = Damage(sim, "main_battle_tank", 0.2f, at + new Vector2(0, -60));
+        Run(sim, 10);
+        Check(Get(sim, worst).Health > 0.3f && Get(sim, other).Health == 0.5f && Get(sim, fmv).Serving && Get(sim, fmv).Patient == worst,
+            $"the worst first, one at a time: {Get(sim, worst).Health}, {Get(sim, other).Health}");
+        sim = SaveGame.Read(SaveGame.Write(sim), Data);
+        Check(Get(sim, fmv) is { Store2: > 0 } u && u.Patient == worst, "the save forgot the repair");
+        // 60 s for half a tank, then 30 s for a quarter of one.
+        Run(sim, 49);
+        Check(Get(sim, worst).Health < 0.75f, "a tank was repaired too fast");
+        Run(sim, 33);
+        Check(Get(sim, worst).Health == 0.75f && Get(sim, other).Health == 0.75f, $"not to three quarters: {Get(sim, worst).Health}, {Get(sim, other).Health}");
+        Run(sim, 5);
+        Check(Get(sim, fine).Health == 0.8f && Get(sim, far).Health == 0.2f && Get(sim, fmv) is { Health: 0.5f, Serving: false },
+            "it repaired one above the limit, one out of reach or itself");
+        // Half the price of 75% of a tank: 15 steel and 7.5 parts.
+        Near(Get(sim, fmv).Store, 15, 0.05f, "steel left");
+        Near(Get(sim, fmv).Store2, 17.5f, 0.05f, "parts left");
+    }
+
+    public static void FieldMaintenanceTakesLongerOverATankThanARobotAndOnlyWhileBothStandStill()
+    {
+        float Gained(string type, Action<BattleSim, int, int>? then = null)
+        {
+            var sim = Bare();
+            var at = FromHq(sim, 400, 0);
+            int fmv = Put(sim, Fmv, at), id = Damage(sim, type, 0.25f, at + new Vector2(20, 0));
+            then?.Invoke(sim, fmv, id);
+            Run(sim, 2);
+            return Get(sim, id).Health - 0.25f;
+        }
+        float tank = Gained("main_battle_tank"), robot = Gained("armed_robot");
+        Near(tank, 2 / 120f, 0.001f, "a tank in 2 s");
+        Near(robot, 2 / 40f, 0.001f, "a robot in 2 s");
+        Near(Gained("main_battle_tank", (sim, fmv, id) => sim.MoveUnits(new[] { id }, FromHq(sim, 700, 0), Owners.Player)), 0, 0.001f, "the vehicle driving");
+        Near(Gained("main_battle_tank", (sim, fmv, id) => sim.MoveUnits(new[] { fmv }, FromHq(sim, 700, 0), Owners.Player)), 0, 0.001f, "the maintenance vehicle driving");
+        Near(Gained("main_battle_tank", (sim, fmv, id) => sim.State.Units[sim.UnitIndex(id)].LastFight = sim.State.Tick + 1), 0, 0.001f, "just in a fight");
+        // One standing at a Vehicle Repair Depot is left to it, though this one has nothing to work with.
+        var bay = Bare();
+        var depot = Depot(bay);
+        Array.Fill(Hq(bay).Stock, 0);
+        int tankAt = Damage(bay, "main_battle_tank", 0.25f, Beside(bay, depot));
+        Check(bay.SendToRepair(new[] { tankAt }, depot.Id, Owners.Player) == null, "couldn't send it");
+        Put(bay, Fmv, Get(bay, tankAt).Pos + new Vector2(0, 15));
+        Run(bay, 5);
+        Check(Get(bay, tankAt) is { Health: 0.25f, RepairAt: > 0 }, $"it was taken from the depot: {Get(bay, tankAt).Health}");
+    }
+
+    public static void AFieldMaintenanceVehicleOutOfPartsRefillsAtABaseWithBothAndGoesBack()
+    {
+        var sim = Bare();
+        Fill(sim);
+        int parts = Data.Good("parts"), steel = Data.Good("steel");
+        var at = FromHq(sim, 400, 0);
+        int fmv = Put(sim, Fmv, at);
+        sim.State.Units[sim.UnitIndex(fmv)].Store2 = 0;
+        Hq(sim).Stock[parts] = 0;
+        Run(sim, 5);
+        Check(Get(sim, fmv) is { Resupplying: false, Mode: UnitMode.Idle } && !sim.CanRefill(Get(sim, fmv)) && sim.TenderEmpty(Get(sim, fmv)),
+            "no base has both, so it should wait where it is");
+        Hq(sim).Stock[parts] = 100;
+        Hq(sim).Stock[steel] = 100;
+        Run(sim, 1);
+        Check(Get(sim, fmv).Resupplying, "didn't set off");
+        Run(sim, 150);
+        var u = Get(sim, fmv);
+        Check(!u.Resupplying && u.Store == 30 && u.Store2 == 25, $"resupplying {u.Resupplying}, {u.Store:0} steel and {u.Store2:0} parts");
+        Check(Vector2.Distance(u.Pos, at) < 30, $"{Vector2.Distance(u.Pos, at):0} m from its place");
+        Near(100 - Hq(sim).Stock[parts], 25, 0.05f, "parts taken from the base");
+        Near(Hq(sim).Stock[steel], 100, 0.05f, "it had its steel already");
+    }
+
+    public static void ACompanyHasAtMostTwoFieldMaintenanceVehiclesAndTheyStayOffItsSupplyLine()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var kits = Enumerable.Range(0, 3).Select(k => Put(sim, Fmv, FromHq(sim, 350, k * 14))).ToList();
+        int tank = Put(sim, "main_battle_tank", FromHq(sim, 380, 0)), truck = Put(sim, "supply_truck", FromHq(sim, 380, 20));
+        sim.FormCompany(1, kits.Append(tank).Append(truck).ToList(), Owners.Player);
+        Check(sim.CompanyMembers(1, Owners.Player).Count(kits.Contains) == 2, "went over the limit");
+        Check(sim.Reinforce(1, Data.Unit(Fmv), Owners.Player) != null, "a third joined");
+        Run(sim, 2);
+        var line = sim.CompanyLine(1)!;
+        Check(!sim.Carries(line, Data.Unit(Fmv)) && !sim.ConvoyTypes(line).Contains(Data.Unit(Fmv)), "it was offered for the company's convoy");
+        Check(sim.SetDesign(line.Id, Data.Unit(Fmv), 1, Owners.Player) != null, "and it can't be put there");
+    }
+
+    public static void AConvoysFieldMaintenanceVehicleFillsUpAtABaseAndRepairsTheVehiclesWaitingThere()
+    {
+        var (sim, home, far, line) = CopperLine(2);
+        int kit = Data.Unit(Fmv), steel = Data.Good("steel"), parts = Data.Good("parts");
+        home.Stock[steel] = home.Stock[parts] = 100;
+        int fmv = Put(sim, Fmv, far.Center + new Vector2(40, 40));
+        sim.State.Units[sim.UnitIndex(fmv)].Store = sim.State.Units[sim.UnitIndex(fmv)].Store2 = 0;
+        Check(sim.SetSupport(line.Id, kit, Owners.Player) == null && line.Places.Count == 3 && line.Escorted, "not in the support place");
+        // Nothing to load at the start of the line, so the convoy waits there.
+        for (int t = 0; t < 1500 && Members(sim, line).Count(u => u.Mode == UnitMode.Docked && u.Dock == home.Id) < 3; t++) sim.Tick();
+        Check(Members(sim, line).Count == 3 && Members(sim, line).All(u => u.Mode == UnitMode.Docked), "the convoy isn't at its base");
+        Run(sim, 6);
+        Check(Get(sim, fmv) is { Store: > 25, Store2: > 20 }, $"not filled up: {Get(sim, fmv).Store:0} and {Get(sim, fmv).Store2:0}");
+        int hurt = sim.UnitIndex(Members(sim, line).First(u => u.Type != kit).Id);
+        sim.State.Units[hurt].Health = 0.5f;
+        int id = sim.State.Units[hurt].Id;
+        Run(sim, 5);
+        Check(Get(sim, id).Health > 0.55f, $"the truck waiting beside it wasn't repaired: {Get(sim, id).Health}");
+    }
+
     public static void NoBuildingsRepairCostsMoreSteelThanDemolishingItReturns()
     {
         foreach (var def in Data.Buildings)
