@@ -44,6 +44,8 @@ public sealed partial class BattleSim
         Stats = new ResolvedStats(data, state.Setup.Tech);
         _roadCost = data.Amounts(data.Rules.Road.Cost);
         _fuel = data.Good("fuel");
+        _steel = data.Good("steel");
+        _parts = data.Good("parts");
         _ammo = data.Good("ammunition");
         _strikeDrones = data.Good("strike_drones");
         Map.RebuildCosts();
@@ -220,6 +222,7 @@ public sealed partial class BattleSim
         TickConstruction();
         TickEngineers();
         TickRepairs();
+        TickVehicleRepairs();
         TickBridges();
         TickRoads();
         TickEconomy();

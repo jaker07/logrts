@@ -271,6 +271,13 @@ public static class Models
                 b.Box(0, 0.3f, -d * 0.28f, w * 0.8f, h, d * 0.3f, def.Color).Box(0, h + 0.3f, -d * 0.28f, w * 0.7f, 0.25f, d * 0.2f, def.Color, 1);
                 for (int i = 0; i < 4; i++) b.Box(w * (-0.3f + 0.2f * i), 0.3f, d * 0.2f, 3, 2.4f, 6, i % 2 == 0 ? Palette.Roof : Palette.Hazard);
                 break;
+            case "vehicle_repair_depot":
+                // Two bays open to the front under one roof, with a workshop behind them.
+                b.Box(0, 0.3f, -d * 0.3f, w * 0.86f, h, d * 0.24f, def.Color).Box(0, h + 0.3f, -d * 0.3f, w * 0.7f, 0.3f, d * 0.16f, def.Color, 1)
+                    .Box(0, h * 0.8f, -d * 0.03f, w * 0.9f, 0.4f, d * 0.34f, Palette.Roof);
+                for (int i = -1; i <= 1; i++) b.Box(w * 0.43f * i, 0.3f, d * 0.11f, 0.8f, h * 0.8f, 0.8f, Palette.Trim);
+                for (int i = -1; i <= 1; i += 2) b.Box(w * 0.215f * i, 0.3f, d * 0.12f, w * 0.3f, 0.12f, d * 0.55f, Palette.Trim).Box(w * 0.215f * i, 0.45f, d * 0.36f, w * 0.3f, 0.12f, 0.9f, Palette.Hazard);
+                break;
             case "headquarters":
                 b.Box(0, 0.3f, 0, w * 0.75f, h * 0.55f, d * 0.75f, def.Color).Box(0, h * 0.55f, 0, w * 0.5f, h * 0.45f, d * 0.5f, def.Color)
                     .Box(0, h, 0, w * 0.4f, 0.3f, d * 0.4f, def.Color, 1).Box(w * 0.18f, h, d * 0.18f, 0.5f, 9, 0.5f, Palette.Trim).Box(-w * 0.3f, h * 0.55f + 0.3f, d * 0.3f, 3, 1.5f, 3, Palette.Roof);

@@ -9,7 +9,7 @@ sections 1–5 are decisions (see section 10).
 mobile command post, engineering vehicle, cargo truck, fuel tanker and supply truck. The control network works, and strike drones are
 made, carried and launched. In no build yet: electronic warfare and the first electric vehicles (Phase 5); aircraft, larger drones, artillery, air
 defense, cyber and separate rosters (Phase 6); taking over enemy buildings (in no phase yet). Engineering vehicles repair damaged buildings but
-the headquarters; repairing vehicles in battle is planned ([LOGISTICS_PLAN.md](LOGISTICS_PLAN.md)).
+the headquarters, and vehicles are repaired at a Vehicle Repair Depot; repairing them in the field is planned ([LOGISTICS_PLAN.md](LOGISTICS_PLAN.md)).
 
 ---
 

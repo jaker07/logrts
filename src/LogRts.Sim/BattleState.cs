@@ -85,6 +85,12 @@ public struct Unit
 
     /// <summary>The tick it was last hit or last fired; 0 for never.</summary>
     public long LastFight;
+
+    // Repairs: the Vehicle Repair Depot it is going to or standing at (0 for none), the tick it got there (0 while on the way),
+    // whether it goes back to <see cref="Home"/> afterwards, and whether the player has ordered it out, so that it isn't fetched back.
+    public int RepairAt;
+    public long ArrivedAt;
+    public bool RepairReturn, RepairDeclined;
     public int Salvo;
     public Vector2 StrikeAt;
 

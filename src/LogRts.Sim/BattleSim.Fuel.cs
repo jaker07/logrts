@@ -7,7 +7,7 @@ namespace LogRts.Sim;
 // Only full sides use it: scripted enemies have no economy to supply them from.
 public sealed partial class BattleSim
 {
-    readonly int _fuel, _ammo;
+    readonly int _fuel, _ammo, _steel, _parts;
 
     public bool BurnsFuel(in Unit u) => FullSide(u.Owner) && Stats.Units[u.Type].FuelCapacity > 0;
 

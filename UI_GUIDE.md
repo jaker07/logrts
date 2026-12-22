@@ -159,6 +159,9 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **A damaged building** shows, beside its health, a wrench and the steel a repair takes ("None" for the headquarters), with
   the reason in the tooltip. While engineers are sent to it, the line under its name says how the repair stands. An engineering
   vehicle shows the steel aboard as "12/20" among its bars.
+- **A Vehicle Repair Depot** shows the steel and parts it has ready ("12/60"), a slot for each bay (the vehicle, its health; a dim wrench
+  and "Free" when empty; pressing one selects the vehicle), and how many are waiting or on the way. The line under its name says what it is doing or
+  waits for. A selected vehicle that is going to one or standing at it says "for repair" with the wrench.
 - **A hauling truck** shows its good's icon, name and "14/20" in the bar, and the icon above it while selected.
 - **Corner mark:** an object's product or role as a small icon at its top right.
 

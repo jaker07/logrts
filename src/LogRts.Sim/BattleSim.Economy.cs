@@ -161,6 +161,11 @@ public sealed partial class BattleSim
                 ref readonly var s = ref Stats.Buildings[b.Type];
                 float budget = s.Throughput * TickSeconds;
                 if (s.PowerFuel >= 0) Pull(s.PowerFuel, s.FuelPerSecond * 60);
+                // A repair depot keeps steel and parts by, as a factory keeps its inputs.
+                // The emptiest first, so that one good doesn't take all the throughput while the other waits.
+                if (Data.Buildings[b.Type].Repair is { } repair)
+                    foreach (var (id, amount) in repair.Keeps.OrderBy(k => b.Stock[Data.Good(k.Key)] / k.Value))
+                        Pull(Data.Good(id), amount, Minimum(hub, Data.Good(id)));
                 if (s.Recipe == null) continue;
                 for (int g = 0; g < b.Stock.Length; g++)
                 {

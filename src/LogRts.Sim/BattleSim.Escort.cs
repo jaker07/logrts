@@ -111,7 +111,7 @@ public sealed partial class BattleSim
     /// </summary>
     bool Available(in Unit u, ConvoyRoute route, int load)
     {
-        if (u.Owner != route.Owner || u.Route != 0 || u.BuildJob != 0) return false;
+        if (u.Owner != route.Owner || u.Route != 0 || u.BuildJob != 0 || u.RepairAt != 0) return false;
         if (route.Company > 0) return u.Company == route.Company && u.Order == UnitOrder.None;
         return u.Job == TruckJob.None && u.Company == 0 && !u.Resupplying && !u.Serving && (u.Cargo <= 0 || u.CargoGood == load)
             && (u.Mode == UnitMode.Docked || u.Mode == UnitMode.Idle && u.Order == UnitOrder.None && u.Target == 0 && HubCovering(u.Pos, u.Owner) != null);

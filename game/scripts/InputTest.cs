@@ -949,9 +949,97 @@ public sealed class InputTest
 
         await ConvoyDesign();
         await MineLine(hq, depot);
+        await RepairDepot(hq);
         if (!Looking) return;
         await VehiclePlant();
         await RemoteMine();
+    }
+
+    /// <summary>A Vehicle Repair Depot: the menu, sending a vehicle with a right click, and its panel while it works.</summary>
+    async Task RepairDepot(Building hq)
+    {
+        var map = Sim.Map;
+        int type = Sim.Data.Building("vehicle_repair_depot"), size = map.Size;
+        foreach (string good in new[] { "steel", "parts" }) hq.Stock[Sim.Data.Good(good)] = 400;
+        string Said(string name) => (_main.Hud.FindChild(name, true, false) as Label)?.Text ?? "";
+        bool Shows(string text) => _main.Hud.FindChildren("*", "Label", true, false).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text == text);
+
+        _main.Input.Select(0);
+        _main.Paused = true;
+        await ClickNamed("Category_base");
+        await ClickNamed("Build_vehicle_repair_depot");
+        Check(_main.Input.Tool == Tool.Build && _main.Input.BuildType == type, "the depot is in the base group of the build menu");
+        BarFits("the base group of the build menu");
+        await Snap("depot_menu");
+        await Press(Key.Escape);
+
+        int spot = map.Nearest(map.Index(map.StartX - 10, map.StartZ + 8), 30, i => Sim.CheckPlacement(type, i % size, i / size, Owners.Player) == null);
+        Sim.PlaceBuilding(type, spot % size, spot / size, Owners.Player);
+        var depot = Sim.State.Buildings[^1];
+        (depot.Complete, depot.Progress) = (true, 1);
+
+        // Two damaged tanks beside it, and a recon vehicle farther off than it would come from by itself.
+        int Damaged(string unit, float health, System.Numerics.Vector2 at)
+        {
+            int i = Sim.AddUnit(Sim.Data.Unit(unit), Owners.Player, map.Center(map.Nearest(map.CellAt(at), 12, map.Passable)), 0);
+            Sim.State.Units[i].Health = health;
+            return Sim.State.Units[i].Id;
+        }
+        // On the headquarters' side of it, so that they are within the base's reach.
+        var homeward = System.Numerics.Vector2.Normalize(hq.Center - depot.Center);
+        var aside = new System.Numerics.Vector2(-homeward.Y, homeward.X);
+        var tanks = new[] { Damaged("main_battle_tank", 0.3f, depot.Center + homeward * 30 + aside * 10), Damaged("main_battle_tank", 0.4f, depot.Center + homeward * 30 - aside * 10) };
+        int recon = Damaged("recon_vehicle", 0.5f, hq.Center + new System.Numerics.Vector2(0, hq.H * MapState.CellSize + 130));
+        Unit It(int id) => Sim.State.Units[Sim.UnitIndex(id)];
+        _main.Paused = false;
+        await Until(() => tanks.All(id => It(id).ArrivedAt > 0));
+        _main.Paused = true;
+        Check(tanks.All(id => It(id).RepairAt == depot.Id) && It(recon).RepairAt == 0, "idle damaged vehicles in the base's reach come by themselves");
+
+        _main.Input.SelectUnit(recon);
+        _main.Rig.LookAtPoint(new Vector2((depot.Center.X + It(recon).Pos.X) / 2, (depot.Center.Y + It(recon).Pos.Y) / 2));
+        _main.Rig.Set(520, 0);
+        await Frames(10);
+        await Click(OnScreen(depot.Center), MouseButton.Right);
+        Check(It(recon).RepairAt == depot.Id, $"a right click on the depot sends a damaged vehicle to it ('{_main.Hud.MessageText}')");
+        await Frames(20);
+        Check(Shows("1 for repair"), "and the selection says it is going to be repaired");
+
+        _main.Paused = false;
+        await Until(() => It(recon).ArrivedAt > 0);
+        _main.Paused = true;
+        _main.Input.Select(0);
+        _main.Rig.LookAtPoint(new Vector2(depot.Center.X, depot.Center.Y));
+        _main.Rig.Set(170, 0);
+        await Frames(10);
+        await Click(OnScreen(depot.Center));
+        await Frames(20);
+        Check(_main.Input.BuildingId == depot.Id && Shows("Repairing 2 vehicles") && Said("RepairQueue") == "1 waiting"
+            && Said("BayHealth0") == $"{It(tanks[0]).Health * 100:0}%" && Said("Depot_steel").EndsWith("/60") && Said("Depot_parts").EndsWith("/40"),
+            $"the depot's panel shows its two bays, who waits and its stock ({Said("BayHealth0")}, {Said("BayHealth1")}, {Said("RepairQueue")}, {Said("Depot_steel")} {Said("Depot_parts")})");
+        BarFits("a repair depot");
+        await Snap("depot_working");
+        await ClickNamed("Bay0");
+        Check(_main.Input.Units.SetEquals(new[] { tanks[0] }), "a press on a bay selects the vehicle in it");
+        await Frames(20);
+        await Snap("depot_vehicle");
+
+        // The base keeps its parts to itself, and the depot's own are gone.
+        int parts = Sim.Data.Good("parts");
+        Sim.SetMinimum(hq.Id, parts, 100000, Owners.Player);
+        depot.Stock[parts] = 0;
+        Sim.State.Units[Sim.UnitIndex(tanks[0])].Health = 0.3f;
+        Sim.SendToRepair(new[] { tanks[0] }, depot.Id, Owners.Player);
+        _main.Input.Select(0);
+        await Click(OnScreen(depot.Center));
+        _main.Paused = false;
+        await Until(() => depot.Status == BuildingStatus.MissingInputs);
+        _main.Paused = true;
+        await Frames(20);
+        Check(Shows("Waiting for parts"), "without parts it says what it waits for");
+        await Snap("depot_waiting");
+        Sim.SetMinimum(hq.Id, parts, 0, Owners.Player);
+        _main.Paused = false;
     }
 
     /// <summary>Clicking a supply line on the ground, then designing its convoy and putting one on it.</summary>
