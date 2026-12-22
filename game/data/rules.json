@@ -3,7 +3,7 @@
   "fuel": { "emptySpeedFactor": 0.2, "lowShare": 0.25, "refuelPerSecond": 3, "generatorReserveSeconds": 120 },
   "ammo": { "lowShare": 0.25, "rearmPerSecond": 1.5 },
   "network": { "uncoveredAccuracy": 0.6, "uncoveredReactionSeconds": 1.5 },
-  "construction": { "range": 16, "roadRange": 20, "maxBuilders": 4 },
+  "construction": { "range": 16, "roadRange": 20, "maxBuilders": 4, "carrySteel": 20, "steelPerSecond": 10, "repairTime": 1, "quietSeconds": 10 },
   "combat": { "armorHalving": 10 },
   "bridge": { "health": 900, "armor": 6, "repairSteelPerCell": 12, "repairSecondsPerCell": 4 },
   "cover": { "inTrees": 0.45, "behindTrees": 0.65 },

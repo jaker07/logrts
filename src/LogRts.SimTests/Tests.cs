@@ -2216,6 +2216,156 @@ public static partial class Tests
         Check(Engineers(sim).Count == before + 1, "not built");
     }
 
+    // ---- Repairs ----
+
+    /// <summary>A finished building that has been knocked about.</summary>
+    static Building Damaged(BattleSim sim, string type, float health, int nearCell)
+    {
+        var b = Site(sim, type, nearCell);
+        b.Complete = true;
+        b.Progress = 1;
+        b.Health = health;
+        return b;
+    }
+
+    static int Repairer(BattleSim sim, Building b)
+    {
+        int id = Add(sim, "engineering_vehicle", Owners.Player, Beside(sim, b));
+        Check(sim.AssignBuild(new[] { id }, b.Id, Owners.Player) == null, "couldn't send it to repair");
+        return id;
+    }
+
+    public static void NoBuildingsRepairCostsMoreSteelThanDemolishingItReturns()
+    {
+        foreach (var def in Data.Buildings)
+        {
+            float price = def.Cost.GetValueOrDefault("steel");
+            Check(def.RepairSteel <= price * Data.Rules.DemolishReturn, $"{def.Id}: repair takes {def.RepairSteel} steel of a price of {price}");
+            // Only what can't be built, the headquarters among them, is beyond repair.
+            Check(def.RepairSteel > 0 == def.Buildable, $"{def.Id}: repair steel {def.RepairSteel}");
+        }
+    }
+
+    public static void RepairCostsSteelInProportionToTheDamage()
+    {
+        var sim = Bare();
+        Fill(sim);
+        int steel = Data.Good("steel");
+        var plant = Damaged(sim, "vehicle_plant", 0.5f, HqCell(sim) - 9);
+        var well = Damaged(sim, "warehouse", 0.75f, HqCell(sim) + 9);
+        Near(sim.RepairCost(plant), 20, 0.01f, "half a vehicle plant");
+        Near(sim.RepairCost(well), 3, 0.01f, "a quarter of a warehouse");
+        float before = Hq(sim).Stock[steel];
+        int a = Repairer(sim, plant), b = Repairer(sim, well);
+        Run(sim, 3);
+        Check(plant.Health is > 0.5f and < 0.6f && Get(sim, a).Store > 0, $"health should rise as steel is used: {plant.Health}");
+        sim = SaveGame.Read(SaveGame.Write(sim), Data);
+        Check(Get(sim, a) is { Repairing: true } && Get(sim, a).BuildJob == plant.Id, "the save forgot the repair");
+        Run(sim, 40);
+        plant = sim.FindBuilding(plant.Id)!;
+        Check(plant.Health == 1 && sim.FindBuilding(well.Id)!.Health == 1, $"not whole: {plant.Health}");
+        Check(Get(sim, a) is { BuildJob: 0, Repairing: false } && Get(sim, b).BuildJob == 0, "still on the job");
+        float carried = Get(sim, a).Store + Get(sim, b).Store;
+        Check(Get(sim, a).Store <= Data.Rules.Construction.CarrySteel, "carries more than it holds");
+        Near(before - Hq(sim).Stock[steel] - carried, 23, 0.05f, "steel used");
+    }
+
+    public static void MoreEngineersRepairABuildingFaster()
+    {
+        float Repaired(int engineers)
+        {
+            var sim = Bare();
+            Fill(sim);
+            var plant = Damaged(sim, "vehicle_plant", 0.1f, HqCell(sim) - 9);
+            for (int i = 0; i < engineers; i++) Repairer(sim, plant);
+            Run(sim, 8);
+            return plant.Health - 0.1f;
+        }
+        float one = Repaired(1), two = Repaired(2);
+        Check(one > 0 && two > one * 1.8f, $"one {one}, two {two}");
+    }
+
+    public static void AnEngineerOutOfSteelRefillsAtABaseAndComesBackToRepair()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var mine = RemoteSite(sim, "iron_mine");
+        mine.Health = 0.2f;
+        int id = Repairer(sim, mine);
+        // A little aboard: enough to start with, not enough to finish (80% of a mine takes 6.4).
+        sim.State.Units[sim.UnitIndex(id)].Store = 2;
+        bool away = false;
+        float left = 0;
+        for (int t = 0; t < 400 / BattleSim.TickSeconds && mine.Health < 1; t++)
+        {
+            sim.Tick();
+            if (!Get(sim, id).Fetching) continue;
+            if (!away) left = mine.Health;
+            away = true;
+            Check(Get(sim, id).BuildJob == mine.Id, "gave up the job");
+        }
+        Check(away && left is > 0.4f and < 0.5f, $"didn't go for steel when it ran out: left at {left}");
+        Check(mine.Health == 1, $"didn't come back to finish: {mine.Health}");
+
+        // A move order takes it off the trip as off any job.
+        mine.Health = 0.2f;
+        sim.State.Units[sim.UnitIndex(id)].Store = 0;
+        sim.AssignBuild(new[] { id }, mine.Id, Owners.Player);
+        Run(sim, 0.5f);
+        sim.MoveUnits(new[] { id }, Get(sim, id).Pos, Owners.Player);
+        Check(Get(sim, id) is { BuildJob: 0, Repairing: false, Fetching: false }, "still repairing after a move order");
+    }
+
+    public static void RepairIsRefusedUnderFireWithoutSteelAndForTheHeadquarters()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var shop = Damaged(sim, "machine_shop", 1, HqCell(sim) - 9);
+        var ids = new[] { Add(sim, "engineering_vehicle", Owners.Player, Beside(sim, shop)) };
+        Check(sim.AssignBuild(ids, shop.Id, Owners.Player) == "That building isn't damaged", "a whole building");
+        Hq(sim).Health = 0.5f;
+        Check(sim.AssignBuild(ids, Hq(sim).Id, Owners.Player) == "A headquarters can't be repaired", "the headquarters");
+
+        // Shooting marks both the building hit and the vehicle that fired.
+        var at = shop.Center + new Vector2(0, 30);
+        int enemy = Add(sim, "armed_robot", Owners.Enemy, Open(sim, at));
+        Run(sim, 12);
+        Check(Get(sim, enemy).LastFight > 0, "a shot isn't noted");
+        Check(shop.LastHit > 0 || sim.UnitIndex(ids[0]) >= 0 && Get(sim, ids[0]).LastFight > 0, "a hit isn't noted");
+        sim.State.Units[sim.UnitIndex(enemy)].Health = 0;
+        sim.Tick();
+        if (sim.UnitIndex(ids[0]) < 0) ids[0] = Add(sim, "engineering_vehicle", Owners.Player, Beside(sim, shop));
+
+        shop.Health = 0.5f;
+        shop.LastHit = sim.State.Tick;
+        Check(sim.AssignBuild(ids, shop.Id, Owners.Player) == "Under fire", "just hit");
+        Run(sim, 10);
+        Check(sim.AssignBuild(ids, shop.Id, Owners.Player) == null, "ten seconds later");
+
+        // Hit again while at work: it waits, and goes on once it is quiet.
+        Run(sim, 2);
+        float health = shop.Health;
+        shop.LastHit = sim.State.Tick;
+        Run(sim, 9);
+        Check(shop.Health == health, "repaired under fire");
+        Run(sim, 5);
+        Check(shop.Health > health, "didn't go on afterwards");
+
+        foreach (var hub in sim.Hubs) hub.Stock[Data.Good("steel")] = 0;
+        int empty = Add(sim, "engineering_vehicle", Owners.Player, Beside(sim, shop));
+        Check(sim.AssignBuild(new[] { empty }, shop.Id, Owners.Player) == "No steel at a base", "nothing to repair with");
+    }
+
+    public static void EngineersDontStartRepairingWhatTheyBuiltUnasked()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var shop = Place(sim, "machine_shop", HqCell(sim) - 9);
+        shop.Health = 0.5f;
+        Run(sim, 40);
+        Check(shop.Complete && shop.Health == 0.5f && Engineers(sim).All(id => Get(sim, id).BuildJob == 0), $"health {shop.Health}");
+    }
+
     // ---- A whole session ----
 
     static BattleSim Skirmish() => BattleSim.New(Data, Setup("skirmish"));

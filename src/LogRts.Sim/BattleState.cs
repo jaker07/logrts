@@ -60,7 +60,7 @@ public struct Unit
     public float Depth, ToGo, Face;
     public bool Arrayed;
 
-    // Fuel tankers and supply trucks: what they carry, and the trip back to a base to refill.
+    // Fuel tankers and supply trucks: what they carry, and the trip back to a base to refill. Engineers: the steel for repairs.
     public float Store;
     public bool Resupplying, Serving;
     public Vector2 Home;
@@ -79,6 +79,12 @@ public struct Unit
     // Engineering vehicles: the construction site, bridge or road job worked on (-1 for whichever road job is nearest, 0 for none), and the id below which
     // work isn't picked up unasked, after the player has ordered the vehicle away.
     public int BuildJob, HeldBefore;
+    /// <summary>The job is repairing a finished building; and the engineer is off to a base for more steel for it, which it
+    /// carries in <see cref="Store"/>.</summary>
+    public bool Repairing, Fetching;
+
+    /// <summary>The tick it was last hit or last fired; 0 for never.</summary>
+    public long LastFight;
     public int Salvo;
     public Vector2 StrikeAt;
 
@@ -161,6 +167,8 @@ public sealed class Building
     public int Owner { get; set; }
     /// <summary>1 is undamaged, 0 destroyed.</summary>
     public float Health { get; set; } = 1;
+    /// <summary>The tick it was last hit; 0 for never.</summary>
+    public long LastHit { get; set; }
     /// <summary>The other side has found it.</summary>
     public bool Seen { get; set; }
     /// <summary>Remembered buildings only: the tick this is how it looked.</summary>

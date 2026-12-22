@@ -49,6 +49,7 @@ public partial class Hud : CanvasLayer
     /// <summary>What the warnings below the top bar say in words.</summary>
     public string FuelWarning => string.Join("\n", _warnings.Where(w => w.Button.Visible).Select(w => w.Button.TooltipText));
     public string AlertText => _alert.Text;
+    public string MessageText => _message.Text;
     public string TopBarPlace => _hubName.Text;
     public string TopBarAmount(int good) => _stock[good].Amount.Text;
     public string TopBarTooltip(int good) => _stock[good].Cell.TooltipText;

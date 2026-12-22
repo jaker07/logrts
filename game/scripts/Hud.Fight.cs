@@ -66,11 +66,20 @@ public partial class Hud
             int have = units.Sum(i => (int)_sim.State.Units[i].Drones), room = units.Count * (int)_sim.Stats.Units[type].DroneCapacity;
             return (have / Mathf.Max(1f, room), $"{have}/{room}", units.Max(i => _sim.AmmoLevel(_sim.State.Units[i])));
         }
+        (float, string, int)? Steel()
+        {
+            var units = Group(type);
+            if (units.Count == 0) return null;
+            float have = units.Sum(i => _sim.State.Units[i].Store), room = units.Count * _sim.Data.Rules.Construction.CarrySteel;
+            return (have / Mathf.Max(1, room), $"{have:0}/{room:0}", 0);
+        }
         return new (string, Color, Func<(float, string, int)?>)[]
         {
             ("health", Ui.Health, () => Percent(u => true, u => u.Health, u => u.Health < 0.5f ? 1 : 0)),
             ("good_fuel", FuelColor, () => Percent(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u), u => _sim.FuelLevel(u))),
             _sim.Data.Units[type].Drones != null ? ("good_strike_drones", DroneColor, Drones)
+                // An engineering vehicle shows the steel it has aboard for repairs.
+                : _sim.Data.Units[type].Role == "engineer" ? ("good_steel", Ui.GoodColor(_sim.Data.Goods[_sim.Data.Good("steel")]), Steel)
                 // What a tanker or supply truck hauls on a line is shown as its load, not what it carries for others.
                 : _sim.IsTender(type) ? ("overlay_supply", LoadColor, () => Percent(u => !Hauling(u), u => _sim.LoadShare(u), u => u.Store < 1 ? 2 : 0))
                 : ("good_ammunition", AmmoColor, () => Percent(u => _sim.UsesAmmo(u), u => _sim.AmmoShare(u), u => _sim.AmmoLevel(u))),

@@ -316,15 +316,24 @@ public partial class Hud
         var status = Ui.Text("", 13, Ui.Dim);
         words.AddChild(status);
         bool own = b.Owner == Owners.Player;
-        updates.Add(StatRow(main, "health", Ui.Health, () => b.Health < 1 || !own ? (b.Health, $"{b.Health * 100:0}%", b.Health < 0.5f ? 1 : 0) : null));
+        var health = Ui.Spaced(new HBoxContainer(), 8);
+        health.MouseFilter = Control.MouseFilterEnum.Stop;
+        main.AddChild(health);
+        updates.Add(StatRow(health, "health", Ui.Health, () => b.Health < 1 || !own ? (b.Health, $"{b.Health * 100:0}%", b.Health < 0.5f ? 1 : 0) : null, own ? 90 : 140));
         if (!own) return all;
+        updates.Add(RepairNote(health, b));
 
         var work = new Meter(Ui.Accent, 0, 4);
         main.AddChild(work);
         updates.Add(() =>
         {
-            status.Text = StatusLine(b);
-            status.Modulate = b.Status is BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing or BuildingStatus.Paused ? Ui.Dim : Ui.Warn;
+            // While engineers are on it, how the repair stands matters more than what it makes.
+            if (b.Complete && b.Health < 1 && _sim.Repairers(b.Id) > 0) (status.Text, status.Modulate) = RepairLine(b);
+            else
+            {
+                status.Text = StatusLine(b);
+                status.Modulate = b.Status is BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing or BuildingStatus.Paused ? Ui.Dim : Ui.Warn;
+            }
             work.Visible = !b.Complete || b.Working;
             work.Set(b.Complete ? b.RecipeProgress : b.Progress);
         });
@@ -390,6 +399,51 @@ public partial class Hud
         }
         if (b.Complete) foreach (var r in routes) updates.Add(RouteRow(list, r, b));
         return all;
+    }
+
+    /// <summary>Beside a damaged building's health: the steel a repair takes, or why it can't be done.</summary>
+    Action RepairNote(Container into, Building b)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 4);
+        into.AddChild(row);
+        row.AddChild(Ui.Picture("wrench", 14, Ui.Dim));
+        var steel = GoodPicture(_sim.Data.Good("steel"), 13);
+        row.AddChild(steel);
+        var amount = Ui.Text("", 15);
+        amount.Name = "RepairSteel";
+        row.AddChild(amount);
+        return () =>
+        {
+            row.Visible = b.Complete && b.Health < 1;
+            if (!row.Visible) { ((Control)into).TooltipText = ""; return; }
+            bool possible = _sim.RepairSteel(b) > 0;
+            steel.Visible = possible;
+            amount.Text = possible ? $"{MathF.Ceiling(_sim.RepairCost(b)):0}" : "None";
+            amount.Modulate = possible ? Colors.White : Ui.Faint;
+            var tip = !possible ? $"A {_sim.Def(b).Name.ToLowerInvariant()} can't be repaired"
+                : $"Repair: {MathF.Ceiling(_sim.RepairCost(b)):0} steel" + (_sim.UnderFire(b) ? "\nUnder fire: it has to wait" : "")
+                    + "\nRight-click it with an engineering vehicle selected";
+            var whole = (Control)into;
+            if (whole.TooltipText != tip) whole.TooltipText = tip; // setting it again would close an open tooltip
+        };
+    }
+
+    /// <summary>How a repair that engineers have been sent to is getting on.</summary>
+    (string Text, Color Color) RepairLine(Building b)
+    {
+        int on = _sim.Repairers(b.Id), steel = _sim.Data.Good("steel");
+        bool carried = false, fetching = false;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (!u.Repairing || u.BuildJob != b.Id) continue;
+            carried |= u.Store >= 0.01f;
+            fetching |= u.Fetching;
+        }
+        return _sim.UnderFire(b) ? ("Repair waits: under fire", Ui.Warn)
+            : !carried && !fetching && !_sim.Hubs.Any(h => h.Owner == b.Owner && h.Complete && _sim.Def(h).Hub!.Radius > 0 && h.Stock[steel] > 0.5f)
+                ? ("Repair waits: no steel", Ui.Warn)
+            : ($"Being repaired, {on} on it", Ui.Accent);
     }
 
     /// <summary>Vehicles to order.</summary>
