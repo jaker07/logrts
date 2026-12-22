@@ -230,6 +230,7 @@ public sealed partial class BattleSim
         foreach (var commander in Commanders) commander.Think();
         TickMovement();
         TickFuel();
+        TickSupplies();
         TickTenders();
         TickCombat();
         CheckOutcome();

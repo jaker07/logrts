@@ -41,6 +41,7 @@ public sealed partial class BattleSim
             int loaded = (int)(u.Drones + 1e-3f);
             if (loaded == 0) continue;
             LeaveDepot(ref u);
+            u.SupplyDeclined = false;
             u.Salvo = Math.Min(Data.Units[u.Type].Drones!.Salvo, loaded);
             u.StrikeAt = area;
             u.Mode = UnitMode.Idle;

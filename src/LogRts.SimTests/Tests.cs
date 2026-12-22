@@ -1811,12 +1811,12 @@ public static partial class Tests
         int tanker = Put(sim, "fuel_tanker", FromHq(sim, 400, 0));
         int low = Put(sim, "main_battle_tank", FromHq(sim, 415, 0)), half = Put(sim, "main_battle_tank", FromHq(sim, 385, 0));
         float capacity = sim.Stats.Units[Data.Unit("main_battle_tank")].FuelCapacity;
-        sim.State.Units[sim.UnitIndex(low)].Fuel = capacity * 0.1f;
-        sim.State.Units[sim.UnitIndex(half)].Fuel = capacity * 0.5f;
+        sim.State.Units[sim.UnitIndex(low)].Fuel = capacity * 0.45f; // it starts below half
+        sim.State.Units[sim.UnitIndex(half)].Fuel = capacity * 0.55f;
         Run(sim, 10);
         Check(Get(sim, low).Fuel > capacity * 0.95f, $"low tank at {Get(sim, low).Fuel / capacity:0.00}");
-        Check(Get(sim, half).Fuel < capacity * 0.5f, "topped up one that wasn't low");
-        Check(Get(sim, tanker).Store < 130, "nothing came out of the tanker");
+        Check(Get(sim, half).Fuel < capacity * 0.55f, "topped up one that wasn't low");
+        Check(Get(sim, tanker).Store < 140, "nothing came out of the tanker");
     }
 
     public static void ASupplyTruckRearmsVehiclesThatRunLow()
@@ -2498,6 +2498,298 @@ public static partial class Tests
         var line = sim.CompanyLine(1)!;
         Check(!sim.Carries(line, Data.Unit(Fmv)) && !sim.ConvoyTypes(line).Contains(Data.Unit(Fmv)), "it was offered for the company's convoy");
         Check(sim.SetDesign(line.Id, Data.Unit(Fmv), 1, Owners.Player) != null, "and it can't be put there");
+    }
+
+    // ---- Fetching supplies ----
+
+    /// <summary>A company far from any base: tanks in a row across, and a support vehicle some way behind them.</summary>
+    static (BattleSim Sim, List<int> Tanks, int Tender) Front(string tender, int tanks = 4, float behind = 80)
+    {
+        var sim = Bare();
+        var at = Field(sim);
+        var ids = Enumerable.Range(0, tanks).Select(k => Add(sim, "main_battle_tank", Owners.Player, at + new Vector2(0, k * 16 - tanks * 8))).ToList();
+        int support = Add(sim, tender, Owners.Player, at - new Vector2(behind, 0));
+        sim.FormCompany(1, ids.Append(support).ToList(), Owners.Player);
+        return (sim, ids, support);
+    }
+
+    /// <summary>The middle of a stretch of open, dry ground, clear of every base.</summary>
+    static Vector2 Field(BattleSim sim)
+    {
+        bool Clear(int cell)
+        {
+            var p = sim.Map.Center(cell);
+            if (sim.Hubs.Any(h => Vector2.Distance(h.Center, p) < 400)) return false;
+            for (int x = -260; x <= 300; x += 20)
+                for (int z = -100; z <= 100; z += 20)
+                {
+                    var q = p + new Vector2(x, z);
+                    if (q.X < 8 || q.Y < 8 || q.X > sim.Map.WorldSize - 8 || q.Y > sim.Map.WorldSize - 8 || !sim.Map.PassableAt(q)) return false;
+                }
+            return true;
+        }
+        int spot = sim.Map.Nearest(sim.Map.CellAt(new Vector2(sim.Map.WorldSize / 2)), sim.Map.Size, Clear);
+        Check(spot >= 0, "no open field on the map");
+        return sim.Map.Center(spot);
+    }
+
+    static ref Unit Ref(BattleSim sim, int id) => ref sim.State.Units[sim.UnitIndex(id)];
+    static void SetShare(BattleSim sim, int id, SupplyNeed need, float share)
+    {
+        ref var u = ref Ref(sim, id);
+        if (need == SupplyNeed.Fuel) u.Fuel = share * sim.Stats.Units[u.Type].FuelCapacity;
+        else if (need == SupplyNeed.Ammunition) u.Ammo = share * sim.Stats.Units[u.Type].AmmoCapacity;
+        else u.Health = share;
+    }
+
+    public static void VehiclesFetchBelowHalfAndInAFightOnlyWhenNearlyOut()
+    {
+        foreach (var (tender, need, low) in new[] { ("fuel_tanker", SupplyNeed.Fuel, 0.25f), ("supply_truck", SupplyNeed.Ammunition, 0.25f), (Fmv, SupplyNeed.Repair, 0.35f) })
+            foreach (var (fighting, below) in new[] { (false, 0.5f), (true, low) })
+                foreach (float off in new[] { 0.03f, -0.03f })
+                {
+                    var (sim, tanks, support) = Front(tender);
+                    SetShare(sim, tanks[1], need, below + off);
+                    if (fighting) Ref(sim, tanks[1]).LastFight = sim.State.Tick + 1;
+                    Run(sim, 1);
+                    var u = Get(sim, tanks[1]);
+                    bool goes = u.SupplyNeed == need && u.SupplyFrom == support && u.Mode == UnitMode.Moving;
+                    Check(goes == off < 0, $"{need} at {below + off:0.00}, fighting {fighting}: {(goes ? "went" : "stayed")}");
+                    Check(tanks.Where(t => t != tanks[1]).Append(support).All(t => Get(sim, t).Mode == UnitMode.Idle), "somebody else moved");
+                }
+    }
+
+    public static void AVehicleFetchesWhatItIsShortOfAndGoesBackToItsPlace()
+    {
+        foreach (var (tender, need, full) in new[] { ("fuel_tanker", SupplyNeed.Fuel, 0.9f), ("supply_truck", SupplyNeed.Ammunition, 0.95f), (Fmv, SupplyNeed.Repair, 0.7499f) })
+        {
+            var (sim, tanks, support) = Front(tender);
+            Vector2 place = Get(sim, tanks[0]).Pos, stands = Get(sim, support).Pos;
+            SetShare(sim, tanks[0], need, 0.3f);
+            Run(sim, 5);
+            // In the middle of a trip, a save remembers all of it.
+            sim = SaveGame.Read(SaveGame.Write(sim), Data);
+            sim.FullCoverage = true;
+            Check(Get(sim, tanks[0]).SupplyFrom == support, $"{need}: the save forgot the trip");
+            Run(sim, 95);
+            var u = Get(sim, tanks[0]);
+            float share = need switch { SupplyNeed.Fuel => sim.FuelShare(u), SupplyNeed.Ammunition => sim.AmmoShare(u), _ => u.Health };
+            Check(share >= full, $"{need}: only at {share:0.00}");
+            Check(u.SupplyNeed == SupplyNeed.None && u.Mode == UnitMode.Idle && Vector2.Distance(u.Pos, place) < 5, $"{need}: {Vector2.Distance(u.Pos, place):0} m from its place, {u.Mode}");
+            Check(Vector2.Distance(Get(sim, support).Pos, stands) < 5, $"{need}: the support vehicle moved");
+        }
+
+        // Short of two things, it gets both on the one trip.
+        var (both, pair, tanker) = Front("fuel_tanker");
+        int truck = Add(both, "supply_truck", Owners.Player, Get(both, tanker).Pos - new Vector2(60, 0));
+        both.JoinCompany(truck, 1, Owners.Player);
+        SetShare(both, pair[0], SupplyNeed.Fuel, 0.2f);
+        SetShare(both, pair[0], SupplyNeed.Ammunition, 0.3f);
+        var home = Get(both, pair[0]).Pos;
+        bool returned = false;
+        for (int t = 0; t < 900 && Get(both, pair[0]) is var u && (t < 10 || u.SupplyNeed != SupplyNeed.None); t++)
+        {
+            both.Tick();
+            if (both.ReturnsFromSupply(Get(both, pair[0])))
+            {
+                if (!returned) Check(both.FuelShare(Get(both, pair[0])) > 0.9f && both.AmmoShare(Get(both, pair[0])) >= 0.95f, "it set off home with only one of the two");
+                returned = true;
+            }
+        }
+        Check(returned && Vector2.Distance(Get(both, pair[0]).Pos, home) < 5, "it never came back");
+    }
+
+    public static void AtMostAQuarterOfACompanyFetchesAtOnce()
+    {
+        // Eight tanks and four others: a quarter of the twelve would be three, but of the tanks no more than two.
+        var (sim, tanks, tanker) = Front("fuel_tanker", 8);
+        var others = Enumerable.Range(0, 3).Select(k => Add(sim, "engineering_vehicle", Owners.Player, Get(sim, tanker).Pos - new Vector2(30, k * 14))).ToList();
+        foreach (int id in others) sim.JoinCompany(id, 1, Owners.Player);
+        foreach (int id in tanks) SetShare(sim, id, SupplyNeed.Fuel, 0.3f + 0.01f * tanks.IndexOf(id));
+        SetShare(sim, tanks[5], SupplyNeed.Fuel, 0.1f);
+        int most = 0;
+        for (int t = 0; t < 3000; t++)
+        {
+            sim.Tick();
+            var away = tanks.Where(id => Get(sim, id).SupplyNeed != SupplyNeed.None).ToList();
+            most = Math.Max(most, away.Count);
+            Check(away.Count <= 2, $"{away.Count} of 8 tanks away at once");
+            if (t == 10) Check(away.Order().SequenceEqual(new[] { tanks[0], tanks[5] }), "those worst off should go first");
+        }
+        Check(most == 2 && tanks.All(id => sim.FuelShare(Get(sim, id)) > 0.5f && Get(sim, id).SupplyNeed == SupplyNeed.None), "not everyone got their fuel in turn");
+
+        // One of two may still go.
+        var (small, pair, _) = Front("fuel_tanker", 2);
+        foreach (int id in pair) SetShare(small, id, SupplyNeed.Fuel, 0.3f);
+        Run(small, 1);
+        Check(pair.Count(id => Get(small, id).SupplyNeed != SupplyNeed.None) == 1, "one at a time of a small company");
+    }
+
+    public static void AnOrderEndsAFetchAndASingleVehicleIsNotSentOutAgain()
+    {
+        var (sim, tanks, _) = Front("fuel_tanker");
+        SetShare(sim, tanks[0], SupplyNeed.Fuel, 0.3f);
+        Run(sim, 3);
+        Check(Get(sim, tanks[0]).SupplyNeed == SupplyNeed.Fuel, "it didn't go");
+        sim.StopUnits(new[] { tanks[0] }, Owners.Player);
+        var at = Get(sim, tanks[0]).Pos;
+        Run(sim, 10);
+        Check(Get(sim, tanks[0]).SupplyNeed == SupplyNeed.None && Vector2.Distance(Get(sim, tanks[0]).Pos, at) < 10, "told to stop, it went on, or set off again");
+        // Its company marches: from the next place it may go again.
+        var target = at + new Vector2(150, 0);
+        sim.MoveUnits(tanks, target, Owners.Player);
+        for (int t = 0; t < 900 && tanks.Any(id => Get(sim, id).Mode == UnitMode.Moving && Get(sim, id).SupplyNeed == SupplyNeed.None); t++)
+        {
+            sim.Tick();
+            Check(Get(sim, tanks[0]).SupplyNeed == SupplyNeed.None || tanks.Skip(1).All(id => Get(sim, id).Mode != UnitMode.Moving), "it left a march");
+        }
+        Run(sim, 2);
+        Check(Get(sim, tanks[0]).SupplyNeed == SupplyNeed.Fuel, "after the march it should go");
+
+        // An attack order takes it straight back into the fight.
+        int foe = Add(sim, "main_battle_tank", Owners.Enemy, target + new Vector2(120, 0));
+        Run(sim, 0.6f);
+        Check(sim.Attack(new[] { tanks[0] }, foe, Owners.Player) == null && Get(sim, tanks[0]) is { SupplyNeed: SupplyNeed.None, Order: UnitOrder.Attack }, "the attack order didn't end the trip");
+    }
+
+    public static void NobodyFetchesOnAMarchOrDuringAnAttackMove()
+    {
+        var (sim, tanks, tanker) = Front("fuel_tanker");
+        foreach (int id in tanks.Take(2)) SetShare(sim, id, SupplyNeed.Fuel, 0.2f);
+        // The tanker is left behind, so that it can't reach them as they go.
+        sim.AttackMove(tanks, Get(sim, tanks[0]).Pos + new Vector2(200, 0), Owners.Player);
+        for (int t = 0; t < 900 && tanks.Any(id => Get(sim, id).Mode == UnitMode.Moving); t++)
+        {
+            Check(tanks.All(id => Get(sim, id).SupplyNeed == SupplyNeed.None), "one left the march");
+            sim.Tick();
+        }
+        Run(sim, 1);
+        Check(tanks.Count(id => Get(sim, id).SupplyNeed != SupplyNeed.None) == 1, "once it is over, one should go");
+    }
+
+    public static void NobodyDrivesToASupportVehicleThatIsEmptyOrAwayToRefill()
+    {
+        var (sim, tanks, tanker) = Front("fuel_tanker");
+        Fill(sim);
+        SetShare(sim, tanks[0], SupplyNeed.Fuel, 0.3f);
+        Run(sim, 2);
+        Check(Get(sim, tanks[0]).SupplyFrom == tanker, "it didn't go");
+        Vector2 place = Get(sim, tanks[0]).Home, stands = Get(sim, tanker).Pos;
+        // It runs dry with a vehicle on the way to it.
+        Ref(sim, tanker).Store = 0;
+        Run(sim, 1);
+        Check(Get(sim, tanker).Resupplying && Get(sim, tanks[0]).SupplyFrom == 0, "the tank still follows a tanker that has gone to refill");
+        Run(sim, 20);
+        Check(Get(sim, tanker).Resupplying && Get(sim, tanks[0]) is { SupplyNeed: SupplyNeed.None, Mode: UnitMode.Idle } u && Vector2.Distance(u.Pos, place) < 5, "it should wait in its place");
+        // Full again, the tanker takes up its own place behind the line, not one in the middle of it, and the tank comes.
+        for (int t = 0; t < 6000 && (Get(sim, tanker).Resupplying || Get(sim, tanker).Mode != UnitMode.Idle); t++) sim.Tick();
+        Check(Get(sim, tanker).Store > 100 && Vector2.Distance(Get(sim, tanker).Pos, stands) < 10, $"the tanker came back {Vector2.Distance(Get(sim, tanker).Pos, stands):0} m from its place with {Get(sim, tanker).Store:0}");
+        Run(sim, 40);
+        Check(sim.FuelShare(Get(sim, tanks[0])) > 0.9f, "the tank never got its fuel");
+        // A support vehicle that needs something itself, with somebody coming to it, stays where it is.
+        var (two, row, truck) = Front("supply_truck");
+        int fuel = Add(two, "fuel_tanker", Owners.Player, Get(two, truck).Pos - new Vector2(90, 0));
+        two.JoinCompany(fuel, 1, Owners.Player);
+        SetShare(two, row[0], SupplyNeed.Ammunition, 0.3f);
+        Run(two, 1);
+        SetShare(two, truck, SupplyNeed.Fuel, 0.3f);
+        for (int t = 0; t < 1200 && Get(two, row[0]).SupplyNeed != SupplyNeed.None; t++)
+        {
+            Check(Get(two, row[0]).SupplyFrom == 0 || Get(two, truck).SupplyNeed == SupplyNeed.None, "the supply truck drove off with a tank on its way to it");
+            two.Tick();
+        }
+        Run(two, 60);
+        Check(two.AmmoShare(Get(two, row[0])) >= 0.95f && two.FuelShare(Get(two, truck)) > 0.8f, "both should have what they needed in the end");
+    }
+
+    public static void ABadlyHitVehicleGoesBehindTheMaintenanceVehicleOutOfTheFight()
+    {
+        // The enemy's shots reach the tanks but not the ground behind the maintenance vehicle.
+        var (sim, tanks, fmv) = Front(Fmv);
+        var place = Get(sim, tanks[0]).Pos;
+        int foe = Add(sim, "main_battle_tank", Owners.Enemy, place + new Vector2(190, 0));
+        sim.NoDeaths = true;
+        Ref(sim, foe).Health = 1;
+        SetShare(sim, tanks[0], SupplyNeed.Repair, 0.3f);
+        Ref(sim, tanks[0]).LastFight = sim.State.Tick + 1;
+        Run(sim, 45);
+        var u = Get(sim, tanks[0]);
+        Check(u.SupplyFrom == fmv && u.Health > 0.36f, $"not being repaired: {u.Health:0.00}, {u.SupplyNeed} {u.Mode}");
+        Check(Vector2.Distance(u.Pos, Get(sim, foe).Pos) > 240, $"still {Vector2.Distance(u.Pos, Get(sim, foe).Pos):0} m from the enemy");
+        Check(Vector2.Distance(Get(sim, fmv).Pos, place) > 70, "the maintenance vehicle came into the fight");
+        // The enemy comes on, until nowhere by the maintenance vehicle is out of its reach: back into line.
+        Ref(sim, foe).Pos = place + new Vector2(60, 0);
+        Run(sim, 4);
+        Check(Get(sim, tanks[0]) is { SupplyFrom: 0 }, "it should have gone back into line");
+
+        // Where the maintenance vehicle stands in the enemy's reach too, it would only be shot at there: it fights on.
+        var (close, row, _) = Front(Fmv, 4, 46);
+        int near = Add(close, "main_battle_tank", Owners.Enemy, Get(close, row[0]).Pos + new Vector2(120, 0));
+        close.NoDeaths = true;
+        Run(close, 1); // to see it
+        SetShare(close, row[0], SupplyNeed.Repair, 0.3f);
+        for (int t = 0; t < 100; t++) { close.Tick(); Check(Get(close, row[0]).SupplyNeed == SupplyNeed.None, "it left the fight for a place just as bad"); }
+    }
+
+    public static void AVehicleRepairDepotComesBeforeAMaintenanceVehicle()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var depot = Depot(sim);
+        var at = FromHq(sim, 60, 40);
+        int tank = Damage(sim, "main_battle_tank", 0.3f, at), fmv = Put(sim, Fmv, at + new Vector2(70, 0));
+        sim.FormCompany(1, new[] { tank, fmv }, Owners.Player);
+        // In a fight the depot takes nobody, so it goes to the maintenance vehicle.
+        Ref(sim, tank).LastFight = sim.State.Tick + 1;
+        Run(sim, 5);
+        Check(Get(sim, tank) is { RepairAt: 0, SupplyNeed: SupplyNeed.Repair }, "still in the fight, it should go to the maintenance vehicle");
+        Run(sim, 7);
+        Check(Get(sim, tank) is { SupplyNeed: SupplyNeed.None } u && u.RepairAt == depot.Id, "out of it, the depot should have it");
+        Run(sim, 60);
+        Check(Get(sim, tank).Health == 1 && Vector2.Distance(Get(sim, tank).Pos, at) < 12, $"{Get(sim, tank).Health:0.00}, {Vector2.Distance(Get(sim, tank).Pos, at):0} m from its place");
+        // One with nothing to work with calls nobody.
+        Array.Fill(Hq(sim).Stock, 0);
+        Array.Fill(depot.Stock, 0);
+        Ref(sim, tank).Health = 0.3f;
+        Run(sim, 2);
+        Check(Get(sim, tank) is { RepairAt: 0, SupplyNeed: SupplyNeed.Repair }, "without steel or parts there, it should go to the maintenance vehicle");
+    }
+
+    public static void AConvoysVehiclesKeepTheirPlacesAndFuelUpWhereTheyWait()
+    {
+        // From a mine, where there is no fuel: the convoy's tanker sees to those waiting there with it.
+        var sim = Bare();
+        Fill(sim);
+        var hq = Hq(sim);
+        var mine = RemoteSite(sim, "iron_mine");
+        for (int k = 0; k < 2; k++) sim.AddUnit(Data.Unit("cargo_truck"), Owners.Player, Beside(sim, hq), 0);
+        Put(sim, "main_battle_tank", Beside(sim, hq));
+        Put(sim, "fuel_tanker", Beside(sim, hq));
+        Run(sim, 10);
+        var line = sim.State.Routes.Find(r => r.From == mine.Id)!;
+        sim.SetRouteTrucks(line.Id, 1, Owners.Player);
+        Check(sim.SetDesign(line.Id, Data.Unit("main_battle_tank"), 1, Owners.Player) == null && sim.SetSupport(line.Id, Data.Unit("fuel_tanker"), Owners.Player) == null, "couldn't make up the convoy");
+        bool Waiting() => Members(sim, line).Count == 3 && Members(sim, line).All(u => u.Mode == UnitMode.Docked && u.Dock == mine.Id);
+        for (int t = 0; t < 4000 && !Waiting(); t++)
+        {
+            sim.Tick();
+            mine.Stock[Data.Good("iron_ore")] = 0; // so that it waits
+        }
+        Check(Waiting(), $"the convoy isn't waiting at the mine: {string.Join(", ", Members(sim, line).Select(u => $"{u.Mode} {u.Job}"))}");
+        int escort = Members(sim, line).First(u => u.Type == Data.Unit("main_battle_tank")).Id;
+        SetShare(sim, escort, SupplyNeed.Fuel, 0.4f);
+        Run(sim, 6);
+        Check(sim.FuelShare(Get(sim, escort)) > 0.9f, $"the escort is at {sim.FuelShare(Get(sim, escort)):0.00}");
+        // On the road none leaves, however short.
+        mine.Stock[Data.Good("iron_ore")] = 60;
+        for (int t = 0; t < 1500 && !Members(sim, line).All(u => u.Mode == UnitMode.Road); t++) sim.Tick();
+        foreach (var u in Members(sim, line)) Ref(sim, u.Id).Health = 0.2f;
+        SetShare(sim, escort, SupplyNeed.Ammunition, 0.1f);
+        for (int t = 0; t < 50; t++)
+        {
+            sim.Tick();
+            Check(Members(sim, line).All(u => u.SupplyNeed == SupplyNeed.None && u.Mode == UnitMode.Road), "a vehicle left the moving convoy");
+        }
     }
 
     public static void AConvoysFieldMaintenanceVehicleFillsUpAtABaseAndRepairsTheVehiclesWaitingThere()

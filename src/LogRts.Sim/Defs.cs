@@ -91,6 +91,20 @@ public sealed class VehicleRepairRules
     public float CostShare { get; set; } = 0.5f;
 }
 
+/// <summary>When company vehicles go to a support vehicle of their company by themselves.</summary>
+public sealed class FetchRules
+{
+    /// <summary>Below this share of fuel, ammunition or health, out of a fight. A tanker or supply truck starts on those in its reach here too.</summary>
+    public float Below { get; set; } = 0.5f;
+    /// <summary>In a fight: fuel and ammunition, and health.</summary>
+    public float FightBelow { get; set; } = 0.25f;
+    public float FightHealth { get; set; } = 0.35f;
+    /// <summary>The most of a company that may be away at once.</summary>
+    public float CompanyShare { get; set; } = 0.25f;
+    /// <summary>A support vehicle farther off than this many meters isn't with the company.</summary>
+    public float Reach { get; set; } = 400;
+}
+
 public sealed class DriveDef
 {
     /// <summary>"diesel", "hybrid" or "electric". Consumption starts in Phase 3; the data is declared now.</summary>
@@ -326,6 +340,7 @@ public sealed class RulesDef
     public float VehicleScale { get; set; } = 1.5f;
     public BridgeRules Bridge { get; set; } = new();
     public VehicleRepairRules VehicleRepair { get; set; } = new();
+    public FetchRules Fetch { get; set; } = new();
     public ConstructionRules Construction { get; set; } = new();
     /// <summary>Most strike drones in the air at once.</summary>
     public int MaxDrones { get; set; } = 300;

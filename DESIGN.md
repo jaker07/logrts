@@ -141,6 +141,19 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 - Vehicles within a headquarters' or forward operating base's base radius refuel from its stock; docked trucks refuel
   where they are docked. An enemy without a commander (sandbox, skirmish) uses no fuel.
 - Units resupply at forward operating bases or from supply trucks, or recharge at charging stations or from battery carrier trucks.
+- **Company vehicles fetch supplies and repairs themselves** from a tanker, supply truck or Field Maintenance Vehicle that stands with their company (within
+  400 m): below 50% of fuel, ammunition or health, and in a fight (hit or fired in the last 10 seconds) below 25%, for health 35%. They drive there, wait
+  their turn, get whatever else they are short of and go back to their place; the support vehicle stays where it is.
+  - At most a quarter of the company is away at once, and of its fighting vehicles a quarter too (but always one may go), counted until they are back.
+    Those worst off go first.
+  - Only from a company that stands still: never on a march, an attack-move or an attack. Any order ends the trip, and a vehicle that was ordered off one by
+    itself isn't sent again until its company next moves or it is no longer short.
+  - Nobody drives to a support vehicle that is empty, moving or away to refill. Then the company's supply line does it, as before.
+  - Repairs only work out of the fight, so a vehicle goes to the far side of the maintenance vehicle from the enemy, and only if no enemy in sight could shoot
+    at it there (nor it at them). Otherwise it stays and fights. If the fight comes to it there, it goes back into line.
+  - A tanker or supply truck serves everyone within 45 m who drops below 50%, on the move too. In a supply line's convoy nobody leaves their place: the
+    support vehicle serves those in its reach on the way, and at a stop those waiting in the same building if that has none of the good.
+  The figures are in `rules.json`, `fetch`.
 - Cutting enemy supply lines, and protecting your own, is a core part of play.
 
 ### 8.3 Production chains: medium depth (3–4 steps, ~8–12 goods)
@@ -204,13 +217,14 @@ Vehicles are repaired at a **Vehicle Repair Depot** (50 steel, 20 parts, in a ba
 like a factory's inputs and never below what the base is told to keep, and works on two vehicles at once, up to 100%. A repair from nothing to whole takes
 half the vehicle's steel and parts (no electronics) and a third of its `repairSeconds` (`units.json`, the time in the field); less damage takes less.
 Nothing is repaired within 10 seconds of being hit or firing. Idle damaged vehicles in the base's reach come by themselves and go back where they stood;
-others are sent with a right click, and any other order takes a vehicle out again. Vehicles on a supply line are left alone. 
+others are sent with a right click, and any other order takes a vehicle out again. Vehicles on a supply line are left alone. Where a depot and a Field
+Maintenance Vehicle could both take a vehicle, the depot has it: it is faster, repairs all of it and spares the goods in the field.
 
 In the field they are repaired by a **Field Maintenance Vehicle** (14 steel, 12 parts, made where tankers are), up to 75%. It carries 30 steel and 25
 parts, works on one vehicle at a time within 45 m, the worst damaged first, and only while both stand still; never on itself, nor on one bound for a
 depot. A repair takes the vehicle's `repairSeconds` and the same price. Out of steel or parts, it goes to the nearest base that has both and comes
 back; if none has, it waits and says so. A company may have two, and they are no part of its supply line. In a convoy it takes the support place: it
-fills up at the line's ends, and there also repairs what waits in the same base.
+fills up at the line's ends, and there also repairs what waits in the same base. Damaged vehicles of its company come to it by themselves (section 8.2).
 
 The computer opponent doesn't repair buildings or vehicles yet, and doesn't build the vehicle.
 

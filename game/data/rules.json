@@ -5,6 +5,7 @@
   "network": { "uncoveredAccuracy": 0.6, "uncoveredReactionSeconds": 1.5 },
   "construction": { "range": 16, "roadRange": 20, "maxBuilders": 4, "carrySteel": 20, "steelPerSecond": 10, "repairTime": 1, "quietSeconds": 10 },
   "vehicleRepair": { "costShare": 0.5 },
+  "fetch": { "below": 0.5, "fightBelow": 0.25, "fightHealth": 0.35, "companyShare": 0.25, "reach": 400 },
   "combat": { "armorHalving": 10 },
   "bridge": { "health": 900, "armor": 6, "repairSteelPerCell": 12, "repairSecondsPerCell": 4 },
   "cover": { "inTrees": 0.45, "behindTrees": 0.65 },

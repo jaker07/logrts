@@ -1836,6 +1836,7 @@ public sealed class InputTest
             ref var u = ref Sim.State.Units[Sim.UnitIndex(id)];
             u.Pos = u.PrevPos = Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(at), 20, Sim.Map.Passable));
             u.Mode = UnitMode.Idle;
+            (u.SupplyNeed, u.SupplyFrom, u.SupplyDeclined) = (SupplyNeed.None, 0, false); // not back to where it was before
         }
         Stand(repairer, spot);
         Stand(tank, spot + new System.Numerics.Vector2(18, 4));
@@ -1854,6 +1855,25 @@ public sealed class InputTest
         Check(note?.Text == "Repairing main battle tank", $"its panel says what it is repairing: {note?.Text}");
         BarFits("a field maintenance vehicle");
         await Snap("maintenance_vehicle");
+
+        // In a company with it, a damaged vehicle standing out of its reach goes there by itself, and says so.
+        Sim.FormCompany(1, new[] { repairer, tank }, Owners.Player);
+        Stand(tank, spot + new System.Numerics.Vector2(75, 4));
+        Sim.State.Units[Sim.UnitIndex(tank)].Health = 0.3f;
+        _main.Input.Select(0);
+        _main.Input.Units.Add(tank);
+        _main.Paused = false;
+        await Until(() => Sim.State.Units[Sim.UnitIndex(tank)].SupplyNeed == SupplyNeed.Repair);
+        await Frames(30);
+        Check(_main.Hud.FindChildren("*", "Label", true, false).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text == "1 for repair"), "a vehicle off to be repaired says so");
+        BarFits("a vehicle off to be repaired");
+        await Snap("fetching_repair");
+        _main.Hud.ShowCompany(1);
+        await Frames(20);
+        BarFits("a company with a vehicle off to be repaired");
+        await Snap("fetching_company");
+        _main.Paused = true;
+        await ClickNamed("Disband");
 
         // In a convoy it has the support place.
         int fob = Sim.Data.Building("depot"), copper = Sim.Data.Good("copper");

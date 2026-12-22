@@ -209,6 +209,7 @@ public sealed partial class BattleSim
                 joining.Pace = pace;
                 joining.March = 0;
                 joining.Resupplying = false;
+                EndTrip(ref joining);
                 joining.Mode = joining.Mode == UnitMode.Docked ? joining.Mode : UnitMode.Idle;
                 joining.Arrayed = false;
                 assigned++;
@@ -227,8 +228,10 @@ public sealed partial class BattleSim
         int good = TenderGood(t);
         u.Serving = false;
         if (t.RepairsTo > 0) FieldRepair(ref u, t);
-        if (u.Mode != UnitMode.Docked) { if (t.RepairsTo <= 0 && u.Store > 0) Serve(ref u, t, good == _fuel); return; }
-        var dock = _buildingById[u.Dock];
+        var dock = u.Mode == UnitMode.Docked ? _buildingById[u.Dock] : null;
+        // Where they wait, at a mine for one, those of its convoy that the place itself has nothing for.
+        if (t.RepairsTo <= 0 && u.Store > 0 && (dock == null || dock.Stock[good] <= 0)) Serve(ref u, t, good == _fuel);
+        if (dock == null) return;
         if (!Stores(dock)) return;
         LoadTender(ref u, t, dock, good);
         if (t.Good2 != null) LoadSecond(ref u, t, dock, Data.Good(t.Good2));

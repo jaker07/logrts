@@ -23,6 +23,9 @@ public enum UnitMode : byte
 
 public enum UnitOrder : byte { None, Attack, AttackMove }
 
+/// <summary>What a vehicle has gone to a support vehicle of its company for.</summary>
+public enum SupplyNeed : byte { None, Fuel, Ammunition, Repair }
+
 public enum TruckJob : byte { None, ToOrigin, Loading, Waiting, ToDestination, Unloading, ToHub, WaitingBack }
 
 /// <summary>One unit. Kept as a flat struct in a dense array so 1,000 of them stay cheap to update.</summary>
@@ -93,6 +96,15 @@ public struct Unit
     public int RepairAt;
     public long ArrivedAt;
     public bool RepairReturn, RepairDeclined;
+
+    // Fetching supplies: what it has left its place in the company for (None if it hasn't), the support vehicle it is going to or
+    // waiting at (0 on the way back to <see cref="Home"/>), when it set off or last was in reach of it, and whether an order took it
+    // off such a trip, so that it isn't sent out again by itself.
+    public SupplyNeed SupplyNeed;
+    public int SupplyFrom;
+    public long SupplySince;
+    public bool SupplyDeclined;
+
     public int Salvo;
     public Vector2 StrikeAt;
 

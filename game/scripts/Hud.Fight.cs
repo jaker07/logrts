@@ -120,6 +120,13 @@ public partial class Hud
         return empty ? ($"Out of {(u.Store < 1 ? t.Good : t.Good2)}", Ui.Warn) : null;
     }
 
+    /// <summary>What a vehicle has left its place in the company for, as an icon, its color and a text for the tooltip; null if it hasn't.</summary>
+    (string Icon, Color Color, string Text)? FetchNote(Unit u) => u.SupplyNeed == SupplyNeed.None ? null
+        : _sim.ReturnsFromSupply(u) ? ("overlay_supply", Ui.Dim, ": going back to its place")
+        : u.SupplyNeed == SupplyNeed.Fuel ? ("good_fuel", Ui.Accent, ": at a tanker for fuel")
+        : u.SupplyNeed == SupplyNeed.Ammunition ? ("good_ammunition", Ui.Accent, ": at a supply truck for ammunition")
+        : ("wrench", Ui.Accent, ": at a maintenance vehicle for repair");
+
     /// <summary>Carrying goods on a line, or with some still aboard.</summary>
     bool Hauling(Unit u) => _sim.Stats.Units[u.Type].IsTruck || u.Cargo > 0
         || u.Route != 0 && u.Place >= 0 && _sim.State.Routes.Find(r => r.Id == u.Route) is { Company: 0 } line && line.Places[u.Place].Hauls;
@@ -176,7 +183,11 @@ public partial class Hud
         }
         Note("overlay_network", Ui.Alarm, "out of network", u => _sim.IsOutOfNetwork(u));
         Note("wrench", Ui.Accent, "on a job", u => u.BuildJob != 0);
-        Note("wrench", Ui.Accent, "for repair", u => u.RepairAt != 0);
+        // Gone to a depot or, in the field, to a support vehicle of its company, and there until it is done.
+        Note("wrench", Ui.Accent, "for repair", u => u.RepairAt != 0 || u.SupplyNeed == SupplyNeed.Repair && !_sim.ReturnsFromSupply(u));
+        Note("good_fuel", Ui.Accent, "for fuel", u => u.SupplyNeed == SupplyNeed.Fuel && !_sim.ReturnsFromSupply(u));
+        Note("good_ammunition", Ui.Accent, "for ammunition", u => u.SupplyNeed == SupplyNeed.Ammunition && !_sim.ReturnsFromSupply(u));
+        Note("overlay_supply", Ui.Dim, "going back", u => _sim.ReturnsFromSupply(u));
         Note("good_fuel", Ui.Alarm, "empty", u => _sim.IsOutOfFuel(u));
         Note("good_fuel", Ui.Health, "refueling", u => _sim.BurnsFuel(u) && _sim.FuelShare(u) < 0.98f && _sim.CanRefuel(u));
         return () => { foreach (var u in updates) u(); };

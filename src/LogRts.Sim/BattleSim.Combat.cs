@@ -54,6 +54,7 @@ public sealed partial class BattleSim
             if (IsOutOfNetwork(u)) { deaf = true; continue; }
             if (!CanFire(u) || OnHaul(u)) continue;
             LeaveDepot(ref u);
+            u.SupplyDeclined = false;
             u.Order = UnitOrder.Attack;
             u.OrderTarget = targetId;
             u.Pace = pace;
