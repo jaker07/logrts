@@ -422,6 +422,8 @@ public sealed partial class BattleSim
         int routeId = u.Route;
         var route = routeId == 0 ? null : State.Routes.Find(r => r.Id == routeId);
         if (route is { Company: > 0 }) { TickCompanyConvoy(ref u, route); return; }
+        // At the depot, or on the way there.
+        if (route == null && u.RepairAt != 0) return;
         float load = Data.Rules.TruckLoadPerSecond * TickSeconds;
         Place? place = null;
         if (route != null)

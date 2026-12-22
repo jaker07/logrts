@@ -96,6 +96,7 @@ public sealed partial class BattleSim
             int i = UnitIndex(id);
             if (i < 0 || State.Units[i].Owner != owner || !IsEngineer(State.Units[i])) continue;
             ref var u = ref State.Units[i];
+            LeaveDepot(ref u);
             u.BuildJob = job;
             u.Repairing = repair;
             u.Fetching = false;
@@ -111,6 +112,7 @@ public sealed partial class BattleSim
     /// <summary>A move or stop order takes an engineer off its job. It won't pick up older work by itself again.</summary>
     void LeaveJob(ref Unit u)
     {
+        LeaveDepot(ref u);
         u.BuildJob = 0;
         u.Repairing = u.Fetching = false;
         u.HeldBefore = State.NextId;
@@ -256,7 +258,7 @@ public sealed partial class BattleSim
             ref var u = ref State.Units[i];
             if (u.Owner != owner) continue;
             if (u.BuildJob == job || road != null && u.BuildJob == RoadJob && RoadOf(u) == road) return;
-            if (u.BuildJob != 0 || u.Company != 0 || u.Mode != UnitMode.Idle || job < u.HeldBefore || !IsEngineer(u)) continue;
+            if (u.BuildJob != 0 || u.RepairAt != 0 || u.Company != 0 || u.Mode != UnitMode.Idle || job < u.HeldBefore || !IsEngineer(u)) continue;
             float d = Vector2.DistanceSquared(u.Pos, at);
             if (d < bestD) { best = i; bestD = d; }
         }

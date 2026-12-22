@@ -8,6 +8,8 @@
   { "id": "warehouse", "name": "Warehouse", "category": "base", "size": [3, 2], "height": 8, "color": "#ABA69A", "buildSeconds": 20, "cost": { "steel": 30 }, "repairSteel": 12, "extraStoragePerGood": 300 },
   { "id": "diesel_generator", "name": "Diesel generator", "category": "base", "size": [2, 2], "height": 5, "color": "#8F8C80", "buildSeconds": 15, "cost": { "steel": 15, "parts": 10 }, "repairSteel": 6,
     "throughput": 2, "power": { "source": "diesel", "output": 12, "fuel": "fuel", "fuelPerSecond": 0.05 } },
+  { "id": "vehicle_repair_depot", "name": "Vehicle Repair Depot", "category": "base", "size": [4, 3], "height": 7, "color": "#9C9A8E", "buildSeconds": 35, "cost": { "steel": 50, "parts": 20 }, "repairSteel": 25, "health": 700, "throughput": 4,
+    "repair": { "bays": 2, "range": 30, "speed": 3, "keeps": { "steel": 60, "parts": 40 } } },
   { "id": "oil_well", "name": "Oil well", "category": "extraction", "size": [2, 2], "height": 11, "color": "#6E675C", "buildSeconds": 25, "cost": { "steel": 30, "parts": 10 }, "repairSteel": 8, "recipe": "extract_oil", "throughput": 2, "power": { "use": 2 } },
   { "id": "iron_mine", "name": "Iron mine", "category": "extraction", "size": [3, 3], "height": 9, "color": "#8A6A58", "buildSeconds": 25, "cost": { "steel": 30, "parts": 10 }, "repairSteel": 8, "recipe": "extract_iron", "throughput": 2, "power": { "use": 2 } },
   { "id": "copper_mine", "name": "Copper mine", "category": "extraction", "size": [3, 3], "height": 9, "color": "#A0755A", "buildSeconds": 25, "cost": { "steel": 30, "parts": 10 }, "repairSteel": 8, "recipe": "extract_copper", "throughput": 2, "power": { "use": 2 } },

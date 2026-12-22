@@ -2260,6 +2260,150 @@ public static partial class Tests
         return id;
     }
 
+    // ---- Vehicle repairs ----
+
+    /// <summary>A Vehicle Repair Depot beside the headquarters, already standing.</summary>
+    static Building Depot(BattleSim sim) => Damaged(sim, "vehicle_repair_depot", 1, HqCell(sim) - 9);
+
+    static int Damage(BattleSim sim, string type, float health, Vector2 at)
+    {
+        int id = Add(sim, type, Owners.Player, at);
+        sim.State.Units[sim.UnitIndex(id)].Health = health;
+        return id;
+    }
+
+    public static void AVehicleRepairDepotWorksOnTwoVehiclesAndAThirdWaits()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var depot = Depot(sim);
+        var tanks = Enumerable.Range(0, 3).Select(i => Damage(sim, "main_battle_tank", 0.5f, Beside(sim, depot) + new Vector2(0, i * 8 - 8))).ToList();
+        Run(sim, 8);
+        Check(tanks.All(id => Get(sim, id).RepairAt == depot.Id) && sim.AtDepot(depot).Count == 3, $"all three should have come: {sim.AtDepot(depot).Count}");
+        var working = sim.AtDepot(depot).Take(2).ToList();
+        int third = sim.AtDepot(depot)[2];
+        Check(working.All(id => Get(sim, id).Health > 0.55f) && Get(sim, third).Health == 0.5f && depot.Status == BuildingStatus.Working,
+            $"two at once: {string.Join(' ', tanks.Select(id => Get(sim, id).Health))}");
+        sim = SaveGame.Read(SaveGame.Write(sim), Data);
+        Check(sim.AtDepot(sim.FindBuilding(depot.Id)!).SequenceEqual(working.Append(third)), "the save forgot who was in the bays");
+        Run(sim, 40);
+        Check(tanks.All(id => Get(sim, id).Health == 1 && Get(sim, id).RepairAt == 0), "not all whole and gone");
+    }
+
+    public static void AVehicleRepairTakesHalfTheVehiclesPriceAndAThirdOfItsFieldTime()
+    {
+        foreach (var (type, health, seconds, steel, parts) in new[] { ("main_battle_tank", 0.25f, 30f, 15f, 7.5f), ("armed_robot", 0.5f, 6.7f, 1.25f, 1.5f) })
+        {
+            var sim = Bare();
+            Fill(sim);
+            var depot = Depot(sim);
+            int st = Data.Good("steel"), pa = Data.Good("parts");
+            (float, float) Stored() => (Hq(sim).Stock[st] + depot.Stock[st], Hq(sim).Stock[pa] + depot.Stock[pa]);
+            var before = Stored();
+            int id = Damage(sim, type, health, Beside(sim, depot));
+            Run(sim, seconds - 1);
+            Check(Get(sim, id).Health < 1, $"{type}: whole too soon");
+            Run(sim, 2.5f);
+            Check(Get(sim, id).Health == 1, $"{type}: not whole after {seconds} s: {Get(sim, id).Health}");
+            var after = Stored();
+            Near(before.Item1 - after.Item1, steel, 0.05f, $"{type}: steel");
+            Near(before.Item2 - after.Item2, parts, 0.05f, $"{type}: parts");
+        }
+    }
+
+    public static void AVehicleRepairStopsWithoutSteelOrPartsAndLeavesWhatTheBaseKeeps()
+    {
+        var sim = Bare();
+        Fill(sim);
+        int st = Data.Good("steel"), pa = Data.Good("parts");
+        var depot = Depot(sim);
+        Hq(sim).Stock[st] = 600;
+        Hq(sim).Stock[pa] = 0;
+        sim.SetMinimum(Hq(sim).Id, st, 580, Owners.Player);
+        Run(sim, 30);
+        Near(depot.Stock[st], 20, 0.01f, "it should draw only the steel above what the base keeps");
+        Near(Hq(sim).Stock[st], 580, 0.01f, "the base's minimum");
+        int tank = Damage(sim, "main_battle_tank", 0.5f, Beside(sim, depot));
+        Check(sim.SendToRepair(new[] { tank }, depot.Id, Owners.Player) == null, "couldn't send it");
+        Run(sim, 5);
+        Check(Get(sim, tank).Health == 0.5f && depot.Status == BuildingStatus.MissingInputs, $"no parts: {Get(sim, tank).Health}, {depot.Status}");
+        Hq(sim).Stock[pa] = 2;
+        Run(sim, 20);
+        float health = Get(sim, tank).Health;
+        // 2 parts of the 10 a whole tank takes.
+        Near(health, 0.7f, 0.01f, "repaired as far as the parts went");
+        Check(depot.Status == BuildingStatus.MissingInputs, $"{depot.Status}");
+    }
+
+    public static void OnlyIdleVehiclesInTheBasesReachGoForRepairByThemselves()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var depot = Depot(sim);
+        var home = FromHq(sim, 60, 40);
+        int near = Damage(sim, "recon_vehicle", 0.5f, home), far = Damage(sim, "recon_vehicle", 0.5f, FromHq(sim, 320, 0));
+        int moving = Damage(sim, "recon_vehicle", 0.5f, FromHq(sim, 70, -40)), fought = Damage(sim, "recon_vehicle", 0.5f, FromHq(sim, 50, -50));
+        sim.MoveUnits(new[] { moving }, FromHq(sim, 320, -80), Owners.Player);
+        sim.State.Units[sim.UnitIndex(fought)].LastFight = sim.State.Tick + 1;
+        Run(sim, 1);
+        Check(Get(sim, near).RepairAt == depot.Id, "an idle one in reach should go");
+        Check(Get(sim, far).RepairAt == 0 && Get(sim, moving).RepairAt == 0 && Get(sim, fought).RepairAt == 0, "one far off, one under orders and one just in a fight stay");
+        Run(sim, 40);
+        Check(Get(sim, near).Health == 1 && Vector2.Distance(Get(sim, near).Pos, home) < 12, $"it should be whole and back where it stood ({Vector2.Distance(Get(sim, near).Pos, home):0} m off)");
+
+        // The player can send one from anywhere, and an order in the middle of a repair takes it away for good.
+        Check(sim.SendToRepair(new[] { far }, depot.Id, Owners.Player) == null, "couldn't send the far one");
+        Run(sim, 40);
+        Check(Get(sim, far).Health > 0.5f && Get(sim, far).Health < 1 || Get(sim, far).Health == 1, $"the far one never arrived: {Get(sim, far).Health}");
+        sim.State.Units[sim.UnitIndex(near)].Health = 0.5f;
+        Run(sim, 4);
+        Check(Get(sim, near).RepairAt == depot.Id, "damaged again, it should go again");
+        var spot = FromHq(sim, 90, 50);
+        sim.MoveUnits(new[] { near }, spot, Owners.Player);
+        Run(sim, 30);
+        Check(Get(sim, near) is { RepairAt: 0, Health: < 1 } && Vector2.Distance(Get(sim, near).Pos, spot) < 20, "it should stay where it was ordered");
+    }
+
+    public static void NobodyLeavesACompanyMarchForRepairAndItsVehiclesGoAfterIt()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var depot = Depot(sim);
+        int near = Damage(sim, "recon_vehicle", 0.5f, FromHq(sim, 100, 0)), far = Add(sim, "recon_vehicle", Owners.Player, FromHq(sim, 260, 0));
+        Check(sim.AddToCompany(1, new[] { near, far }, Owners.Player) == null, "couldn't form a company");
+        sim.MoveUnits(new[] { near, far }, FromHq(sim, 90, 20), Owners.Player);
+        for (int t = 0; t < 600 && Get(sim, far).Mode == UnitMode.Moving; t++)
+        {
+            sim.Tick();
+            Check(Get(sim, far).Mode != UnitMode.Moving || Get(sim, near).RepairAt == 0, "it left while the others were still on the march");
+        }
+        Run(sim, 2);
+        Check(Get(sim, near).RepairAt == depot.Id, "once the march is over it should go");
+    }
+
+    public static void RepairDepotsLeaveTrucksOnSupplyLinesAloneAndRepairIdleOnes()
+    {
+        var sim = Bare();
+        Fill(sim);
+        var depot = Depot(sim);
+        int idle = Data.Unit("cargo_truck");
+        Check(sim.QueueUnit(Hq(sim).Id, idle, Owners.Player) == null && sim.QueueUnit(Hq(sim).Id, idle, Owners.Player) == null, "couldn't build trucks");
+        Run(sim, 30);
+        var trucks = Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.State.Units[i].Type == idle).Select(i => sim.State.Units[i].Id).ToList();
+        var mine = RemoteSite(sim, "iron_mine");
+        Run(sim, 5);
+        int busy = trucks.First(id => Get(sim, id).Route != 0), spare = trucks.FirstOrDefault(id => Get(sim, id).Route == 0);
+        Check(spare != 0, "both trucks are on lines");
+        sim.State.Units[sim.UnitIndex(busy)].Health = 0.5f;
+        sim.State.Units[sim.UnitIndex(spare)].Health = 0.5f;
+        Run(sim, 2);
+        Check(Get(sim, spare) is { Mode: not UnitMode.Docked } && Get(sim, spare).RepairAt == depot.Id, "the idle truck should come out to be repaired");
+        Check(Get(sim, busy).RepairAt == 0, "a truck on a line was taken off it");
+        Check(sim.SendToRepair(new[] { busy }, depot.Id, Owners.Player) != null, "and it can't be sent either");
+        Run(sim, 60);
+        Check(Get(sim, spare) is { Health: 1, RepairAt: 0, Mode: UnitMode.Docked }, $"whole and back inside: {Get(sim, spare).Health} {Get(sim, spare).Mode}");
+    }
+
     public static void NoBuildingsRepairCostsMoreSteelThanDemolishingItReturns()
     {
         foreach (var def in Data.Buildings)

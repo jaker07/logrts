@@ -53,6 +53,7 @@ public sealed partial class BattleSim
             ref var u = ref State.Units[i];
             if (IsOutOfNetwork(u)) { deaf = true; continue; }
             if (!CanFire(u) || OnHaul(u)) continue;
+            LeaveDepot(ref u);
             u.Order = UnitOrder.Attack;
             u.OrderTarget = targetId;
             u.Pace = pace;
@@ -226,6 +227,7 @@ public sealed partial class BattleSim
         {
             ref var o = ref State.Units[i];
             o.LastFight = State.Tick;
+            o.RepairDeclined = false;
             o.Health = MathF.Max(floor, o.Health - damage * ArmorFactor(Stats.Units[o.Type].Armor, piercing) / Stats.Units[o.Type].MaxHealth);
             // Only the player's losses are news.
             if (o.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.UnitHit, o.Type, o.Owner, o.Pos));

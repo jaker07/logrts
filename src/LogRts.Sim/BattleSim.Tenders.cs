@@ -31,7 +31,7 @@ public sealed partial class BattleSim
 
             u.Serving = false;
             if (u.Store > 0) Serve(ref u, t, good == _fuel);
-            TickResupply(ref u, t, good);
+            if (u.RepairAt == 0) TickResupply(ref u, t, good);
         }
     }
 

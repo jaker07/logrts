@@ -70,6 +70,25 @@ public sealed class BuildingDef
     /// <summary>Radius of the control network it provides; zero for none.</summary>
     public float Network { get; set; }
     public List<string> Produces { get; set; } = new();
+    /// <summary>For a building that repairs vehicles.</summary>
+    public RepairDepotDef? Repair { get; set; }
+}
+
+public sealed class RepairDepotDef
+{
+    /// <summary>How many vehicles it works on at once, how close to its walls they stand, and how many times faster than
+    /// in the field.</summary>
+    public int Bays { get; set; } = 2;
+    public float Range { get; set; } = 30;
+    public float Speed { get; set; } = 3;
+    /// <summary>What it draws from its base and holds ready, by good.</summary>
+    public Dictionary<string, float> Keeps { get; set; } = new();
+}
+
+public sealed class VehicleRepairRules
+{
+    /// <summary>The share of a vehicle's steel and parts that a repair from 0 to 100% takes.</summary>
+    public float CostShare { get; set; } = 0.5f;
 }
 
 public sealed class DriveDef
@@ -156,6 +175,8 @@ public sealed class UnitDef
     /// <summary>Uncrewed: depends on the control network.</summary>
     public bool Autonomous { get; set; }
     public WeaponDef? Weapon { get; set; }
+    /// <summary>The time to repair it from 0 to 100% in the field; a depot is faster. Zero means it can't be repaired.</summary>
+    public float RepairSeconds { get; set; }
     public float BuildSeconds { get; set; } = 15;
     public Dictionary<string, float> Cost { get; set; } = new();
     /// <summary>People it takes to man one. Only the strategic layer reads it so far.</summary>
@@ -297,6 +318,7 @@ public sealed class RulesDef
     /// <summary>Vehicles are drawn, and take up room, at this multiple of their true size, so they can be told apart.</summary>
     public float VehicleScale { get; set; } = 1.5f;
     public BridgeRules Bridge { get; set; } = new();
+    public VehicleRepairRules VehicleRepair { get; set; } = new();
     public ConstructionRules Construction { get; set; } = new();
     /// <summary>Most strike drones in the air at once.</summary>
     public int MaxDrones { get; set; } = 300;

@@ -142,6 +142,7 @@ public partial class Hud
         }
         Note("overlay_network", Ui.Alarm, "out of network", u => _sim.IsOutOfNetwork(u));
         Note("wrench", Ui.Accent, "on a job", u => u.BuildJob != 0);
+        Note("wrench", Ui.Accent, "for repair", u => u.RepairAt != 0);
         Note("good_fuel", Ui.Alarm, "empty", u => _sim.IsOutOfFuel(u));
         Note("good_fuel", Ui.Health, "refueling", u => _sim.BurnsFuel(u) && _sim.FuelShare(u) < 0.98f && _sim.CanRefuel(u));
         return () => { foreach (var u in updates) u(); };

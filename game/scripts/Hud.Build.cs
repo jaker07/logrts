@@ -172,7 +172,7 @@ public partial class Hud
             var def = _sim.Data.Buildings[shown];
             about.AddChild(Ui.Text(def.Name, 19));
             RecipeRow(about, def);
-            string note = def.Hub != null ? "Starts a new base, supplied by road" : def.ExtraStoragePerGood > 0 ? $"+{def.ExtraStoragePerGood:0} storage for each good"
+            string note = def.Repair != null ? $"Repairs vehicles, {def.Repair.Bays} at once" : def.Hub != null ? "Starts a new base, supplied by road" : def.ExtraStoragePerGood > 0 ? $"+{def.ExtraStoragePerGood:0} storage for each good"
                 : def.Produces.Count > 0 ? "Builds vehicles" : def.Recipe != null && _sim.Data.Recipe(def.Recipe).Deposit != null ? "Place on a deposit" : "";
             if (note != "") about.AddChild(Ui.Text(note, 14, Ui.Dim));
         };
@@ -193,6 +193,9 @@ public partial class Hud
         if (def.Hub != null) lines.Add($"Starts a new base network ({def.Hub.Radius:0} m). Supply it with convoys over roads.\nVehicles within that range refuel from its stock.");
         if (def.ExtraStoragePerGood > 0) lines.Add($"Adds {def.ExtraStoragePerGood:0} storage for each good");
         if (def.Produces.Count > 0) lines.Add("Builds vehicles");
+        if (def.Repair != null)
+            lines.Add($"Repairs vehicles, {def.Repair.Bays} at once, for {_sim.Data.Rules.VehicleRepair.CostShare:P0} of their steel and parts from 0 to 100%.\nKeeps {CostText(RepairKeeps(def))} from its base ready."
+                + "\nIdle damaged vehicles in the base's reach come by themselves; right-click it to send others.");
         return string.Join("\n", lines);
     }
 
@@ -329,15 +332,17 @@ public partial class Hud
         {
             // While engineers are on it, how the repair stands matters more than what it makes.
             if (b.Complete && b.Health < 1 && _sim.Repairers(b.Id) > 0) (status.Text, status.Modulate) = RepairLine(b);
+            else if (b.Complete && def.Repair != null) (status.Text, status.Modulate) = DepotLine(b);
             else
             {
                 status.Text = StatusLine(b);
                 status.Modulate = b.Status is BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing or BuildingStatus.Paused ? Ui.Dim : Ui.Warn;
             }
-            work.Visible = !b.Complete || b.Working;
+            work.Visible = !b.Complete || b.Working && def.Repair == null; // a depot has its bays instead
             work.Set(b.Complete ? b.RecipeProgress : b.Progress);
         });
         if (def.Recipe != null || def.Power.Use > 0 || def.Power.Fuel != null) RecipeRow(main, def);
+        if (def.Repair != null) updates.Add(RepairStock(main, b));
 
         var tools = Ui.Spaced(new HBoxContainer(), 6);
         main.AddChild(tools);
@@ -371,6 +376,7 @@ public partial class Hud
             tools.AddChild(Ui.Glyph("Demolish", "bulldozer", 24, () => _input.AskDemolish(b.Id), "Demolish (Delete)"));
 
         if (b.Complete && def.Produces.Count > 0) Production(into, b, updates);
+        if (b.Complete && def.Repair != null) Bays(into, b, updates);
 
         bool collected = _sim.IsExtractor(b.Type) && _sim.IsRemote(b);
         if (!collected && (!b.Complete || def.Hub == null || routes.Count == 0)) return all;
@@ -444,6 +450,117 @@ public partial class Hud
             : !carried && !fetching && !_sim.Hubs.Any(h => h.Owner == b.Owner && h.Complete && _sim.Def(h).Hub!.Radius > 0 && h.Stock[steel] > 0.5f)
                 ? ("Repair waits: no steel", Ui.Warn)
             : ($"Being repaired, {on} on it", Ui.Accent);
+    }
+
+    // ---- A Vehicle Repair Depot ----
+
+    float[] RepairKeeps(BuildingDef def) => _sim.Data.Amounts(def.Repair!.Keeps);
+
+    /// <summary>What a depot is doing, and if it is held up, by what.</summary>
+    (string Text, Color Color) DepotLine(Building b)
+    {
+        if (b.Hub == null) return ("Not connected to a base", Ui.Warn);
+        int here = 0, coming = _sim.Coming(b.Id), turns = _sim.AtDepot(b).Count;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+            if (_sim.State.Units[i].RepairAt == b.Id && _sim.State.Units[i].ArrivedAt > 0) here++;
+        var missing = _sim.Data.Buildings[b.Type].Repair!.Keeps.Keys.Where(id => b.Stock[_sim.Data.Good(id)] < 0.1f)
+            .Select(id => _sim.Data.Goods[_sim.Data.Good(id)].Name.ToLowerInvariant()).ToList();
+        if (b.Status == BuildingStatus.MissingInputs || missing.Count > 0 && coming > 0)
+            return (missing.Count == 0 ? "Waiting for steel and parts" : "Waiting for " + string.Join(" and ", missing), Ui.Warn);
+        if (b.Working) { int n = Math.Min(turns, _sim.Data.Buildings[b.Type].Repair!.Bays); return ($"Repairing {n} vehicle{(n == 1 ? "" : "s")}", Ui.Accent); }
+        if (here > turns) return ("Repair waits: under fire", Ui.Warn);
+        if (coming > 0) return ($"{coming} on the way", Ui.Dim);
+        return missing.Count > 0 ? ("No " + string.Join(" or ", missing) + " to draw", Ui.Warn) : ("Nothing to repair", Ui.Dim);
+    }
+
+    /// <summary>The steel and parts a depot has ready.</summary>
+    Action RepairStock(Container into, Building b)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 8);
+        row.MouseFilter = Control.MouseFilterEnum.Stop;
+        row.TooltipText = "Ready for repairs, drawn from the base";
+        into.AddChild(row);
+        var updates = new List<Action>();
+        foreach (var (id, keep) in _sim.Data.Buildings[b.Type].Repair!.Keeps)
+        {
+            int good = _sim.Data.Good(id);
+            row.AddChild(GoodPicture(good, 20));
+            var amount = Ui.Text("", 15);
+            amount.Name = $"Depot_{id}";
+            row.AddChild(amount);
+            updates.Add(() =>
+            {
+                amount.Text = $"{b.Stock[good]:0}/{keep:0}";
+                amount.Modulate = b.Stock[good] < 0.1f ? Ui.Warn : Colors.White;
+            });
+        }
+        return () => { foreach (var u in updates) u(); };
+    }
+
+    /// <summary>A place for each vehicle being worked on, and how many are waiting.</summary>
+    void Bays(Container into, Building b, List<Action> updates)
+    {
+        into.AddChild(Ui.Rule());
+        int bays = _sim.Data.Buildings[b.Type].Repair!.Bays;
+        for (int k = 0; k < bays; k++)
+        {
+            int bay = k, unit = 0;
+            var (slot, column) = Ui.Slot($"Bay{k}", new Vector2(96, 76), () =>
+            {
+                if (_sim.UnitIndex(unit) < 0) return;
+                _input.SelectUnit(unit);
+                _nextUpdate = 0;
+            });
+            slot.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+            column.AddThemeConstantOverride("separation", 7);
+            var picture = Ui.Picture("wrench", 28);
+            column.AddChild(picture);
+            var health = new Meter(Ui.Health, 0, 4);
+            column.AddChild(health);
+            var share = Ui.Text("", 14);
+            share.Name = $"BayHealth{k}";
+            share.HorizontalAlignment = HorizontalAlignment.Center;
+            column.AddChild(share);
+            into.AddChild(slot);
+            updates.Add(() =>
+            {
+                var there = _sim.AtDepot(b);
+                unit = bay < there.Count ? there[bay] : 0;
+                health.Visible = unit != 0;
+                if (unit == 0)
+                {
+                    picture.Texture = Ui.Icon("wrench", 28);
+                    picture.Modulate = Ui.Faint;
+                    share.Text = "Free";
+                    share.Modulate = Ui.Faint;
+                    slot.TooltipText = "A free bay. Right-click the depot with damaged vehicles selected";
+                    return;
+                }
+                var u = _sim.State.Units[_sim.UnitIndex(unit)];
+                var def = _sim.Data.Units[u.Type];
+                picture.Texture = Ui.Icon(Ui.UnitIcon(def), 28);
+                picture.Modulate = Colors.White;
+                health.Set(u.Health);
+                share.Text = $"{u.Health * 100:0}%";
+                share.Modulate = Colors.White;
+                var (steel, parts) = _sim.VehicleRepairCost(u.Type, 1 - u.Health);
+                var tip = $"{def.Name}\nStill to use: {MathF.Ceiling(steel):0} steel, {MathF.Ceiling(parts):0} parts\nClick to select it";
+                if (slot.TooltipText != tip) slot.TooltipText = tip;
+            });
+        }
+        var queue = Ui.Text("", 14, Ui.Dim);
+        queue.Name = "RepairQueue";
+        queue.CustomMinimumSize = new Vector2(96, 0);
+        queue.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        queue.MouseFilter = Control.MouseFilterEnum.Stop;
+        into.AddChild(queue);
+        updates.Add(() =>
+        {
+            int here = _sim.AtDepot(b).Count, waiting = Math.Max(0, here - bays), coming = 0;
+            for (int i = 0; i < _sim.State.UnitCount; i++)
+                if (_sim.State.Units[i].RepairAt == b.Id && _sim.State.Units[i].ArrivedAt == 0) coming++;
+            queue.Text = string.Join("\n", new[] { waiting > 0 ? $"{waiting} waiting" : "", coming > 0 ? $"{coming} on the way" : "" }.Where(t => t != ""));
+        });
     }
 
     /// <summary>Vehicles to order.</summary>

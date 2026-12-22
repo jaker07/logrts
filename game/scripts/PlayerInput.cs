@@ -132,6 +132,15 @@ public partial class PlayerInput : Node3D
         Sound("ui_confirm");
     }
 
+    /// <summary>Selects one vehicle, from a panel that names it.</summary>
+    public void SelectUnit(int id)
+    {
+        Select(0);
+        Units.Add(id);
+        FollowSelection();
+        Selected();
+    }
+
     public void Select(int building)
     {
         RouteId = 0;
@@ -499,6 +508,18 @@ public partial class PlayerInput : Node3D
                 movers = movers.Except(engineers).ToList();
                 if (movers.Count == 0) return;
             }
+        }
+        // Damaged vehicles sent onto a Vehicle Repair Depot are repaired there.
+        if (_sim.FindBuilding(_sim.Map.Occupant[cell]) is { Owner: Owners.Player, Complete: true } depot && _sim.IsRepairDepot(depot)
+            && movers.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.State.Units[i].Health < 1).ToList() is { Count: > 0 } damagedOnes)
+        {
+            if (ReportOrder(_sim.SendToRepair(damagedOnes, depot.Id, Owners.Player)))
+            {
+                Sound("move_order");
+                Say("move", damagedOnes);
+            }
+            movers = movers.Except(damagedOnes).ToList();
+            if (movers.Count == 0) return;
         }
         if (!ReportOrder(_sim.MoveUnits(movers, p, Owners.Player))) return;
         // They may have been meant to shoot it down, so say how; a bridge is there to be crossed as well.

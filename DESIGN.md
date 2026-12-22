@@ -198,8 +198,14 @@ shows how long it still is, what it will cost, who is on it, and a button to cal
 to whole takes the building's `repairSteel` (`buildings.json`), never more than half its steel price, or rebuilding would be cheaper; less damage takes
 less in proportion. An engineering vehicle carries 20 steel, takes it on inside the reach of a base that has some, and once empty drives to the nearest
 one and comes back. One takes the building's construction time over a whole repair, and more are faster as in construction (four at most). Nothing is
-repaired within 10 seconds of a hit. The figures are in `rules.json`, `construction`. The computer opponent doesn't repair buildings yet, and vehicles
-aren't repaired yet ([LOGISTICS_PLAN.md](LOGISTICS_PLAN.md)).
+repaired within 10 seconds of a hit. The figures are in `rules.json`, `construction`.
+
+Vehicles are repaired at a **Vehicle Repair Depot** (50 steel, 20 parts, in a base's reach). It keeps up to 60 steel and 40 parts, drawn from its base
+like a factory's inputs and never below what the base is told to keep, and works on two vehicles at once, up to 100%. A repair from nothing to whole takes
+half the vehicle's steel and parts (no electronics) and a third of its `repairSeconds` (`units.json`, the time in the field); less damage takes less.
+Nothing is repaired within 10 seconds of being hit or firing. Idle damaged vehicles in the base's reach come by themselves and go back where they stood;
+others are sent with a right click, and any other order takes a vehicle out again. Vehicles on a supply line are left alone. The computer opponent
+doesn't repair buildings or vehicles yet, and repairs in the field are planned ([LOGISTICS_PLAN.md](LOGISTICS_PLAN.md)).
 
 **Remote extraction.** Mines and oil wells may be built away from every base. They run on their own
 power, store their output on site, and a convoy route to the nearest base sets itself up, unless
