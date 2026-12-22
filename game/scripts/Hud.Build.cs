@@ -206,6 +206,8 @@ public partial class Hud
         var lines = new List<string> { $"Armor {s.Armor:0}   Health {s.MaxHealth:0}" };
         if (s.Range > 0) lines.Add($"Damage {s.Damage:0} (pierces {s.Piercing:0} armor), {60 / s.Cooldown:0} shots a minute, range {s.Range:0} m");
         if (_sim.Data.Units[type].Drones is { } rack) lines.Add($"Drones: damage {rack.Damage:0} (pierces {rack.Piercing:0} armor), {rack.FireRate:0} launches a minute, range {rack.Range:0} m");
+        if (_sim.Data.Units[type].Tender is { RepairsTo: > 0 } t)
+            lines.Add($"Repairs vehicles within {t.Range:0} m up to {t.RepairsTo * 100:0}%, while both stand still\nCarries {t.Capacity:0} steel and {t.Capacity2:0} parts");
         return string.Join("\n", lines);
     }
 
@@ -568,7 +570,8 @@ public partial class Hud
     {
         var def = _sim.Def(b);
         into.AddChild(Ui.Rule());
-        var grid = Ui.Spaced(new GridContainer { Columns = def.Produces.Count > 4 ? 5 : 2 }, 6);
+        // Two rows, as many across as that takes.
+        var grid = Ui.Spaced(new GridContainer { Columns = (def.Produces.Count + 1) / 2 }, 6);
         into.AddChild(grid);
         foreach (string id in def.Produces)
         {

@@ -60,8 +60,10 @@ public struct Unit
     public float Depth, ToGo, Face;
     public bool Arrayed;
 
-    // Fuel tankers and supply trucks: what they carry, and the trip back to a base to refill. Engineers: the steel for repairs.
-    public float Store;
+    // Support vehicles: what they carry, and the trip back to a base to refill. Engineers: the steel for repairs.
+    // A field maintenance vehicle carries steel in Store and parts in Store2, and Patient is what it is repairing (0 for nothing).
+    public float Store, Store2;
+    public int Patient;
     public bool Resupplying, Serving;
     public Vector2 Home;
     /// <summary>Being topped up by a tender: 1 fuel, 2 ammunition.</summary>

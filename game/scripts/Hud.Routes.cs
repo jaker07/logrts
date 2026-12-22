@@ -152,7 +152,9 @@ public partial class Hud
         var place = r.Places[at];
         var def = _sim.Data.Units[place.Type];
         bool company = r.Company > 0, support = !place.Hauls && def.Tender != null, escort = !place.Hauls && def.Tender == null;
+        bool repairer = _sim.IsRepairer(place.Type);
         string role = escort ? "escort"
+            : repairer ? "support: repairs vehicles where the convoy stands"
             : company ? $"brings {GoodName(_sim.Data.Good(def.Tender!.Good))}"
             : support ? $"support: tops up {GoodName(_sim.Data.Good(def.Tender!.Good))} on the way"
             : string.Join(", ", new[] { place.Out >= 0 ? $"takes {GoodName(place.Out)} there" : "", place.Back >= 0 ? $"brings {GoodName(place.Back)} back" : "" }.Where(t => t != ""));
@@ -165,7 +167,15 @@ public partial class Hud
         if (company || !place.Hauls)
         {
             // Nothing to choose: a gun to guard the loads, or what it has for the others.
-            var mark = escort ? Ui.Picture("mode_fight", 18, Ui.Dim) : GoodPicture(_sim.Data.Good(def.Tender!.Good), 18);
+            Control mark = escort ? Ui.Picture("mode_fight", 18, Ui.Dim) : GoodPicture(_sim.Data.Good(def.Tender!.Good), 18);
+            if (repairer)
+            {
+                // Two goods aboard, side by side.
+                var both = Ui.Spaced(new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center }, 6);
+                both.AddChild(mark);
+                both.AddChild(GoodPicture(_sim.Data.Good(def.Tender!.Good2!), 18));
+                mark = both;
+            }
             mark.CustomMinimumSize = new Vector2(0, company ? LoadHeight : LoadHeight * 2 + 2);
             mark.MouseFilter = Control.MouseFilterEnum.Stop;
             mark.TooltipText = icon.TooltipText;

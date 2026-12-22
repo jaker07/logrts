@@ -5,11 +5,11 @@ near-future systems they fight through: the control network, electronic warfare,
 drones. Unit lists are **Draft** rosters to refine during development; the rules in
 sections 1–5 are decisions (see section 10).
 
-**In the game now (2026-12-22):** nine vehicles, the same for both sides: main battle tank, recon vehicle, armed robot, drone launch vehicle,
-mobile command post, engineering vehicle, cargo truck, fuel tanker and supply truck. The control network works, and strike drones are
+**In the game now (2026-12-22):** ten vehicles, the same for both sides: main battle tank, recon vehicle, armed robot, drone launch vehicle,
+mobile command post, engineering vehicle, cargo truck, fuel tanker, supply truck and Field Maintenance Vehicle. The control network works, and strike drones are
 made, carried and launched. In no build yet: electronic warfare and the first electric vehicles (Phase 5); aircraft, larger drones, artillery, air
 defense, cyber and separate rosters (Phase 6); taking over enemy buildings (in no phase yet). Engineering vehicles repair damaged buildings but
-the headquarters, and vehicles are repaired at a Vehicle Repair Depot; repairing them in the field is planned ([LOGISTICS_PLAN.md](LOGISTICS_PLAN.md)).
+the headquarters, and vehicles are repaired at a Vehicle Repair Depot (to 100%) and by a Field Maintenance Vehicle in the field (to 75%).
 
 ---
 

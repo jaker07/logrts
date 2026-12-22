@@ -178,6 +178,20 @@ public static class Models
                         b.Box(col * w * 0.22f, 1.5f, l * (-0.04f + 0.19f * row), w * 0.36f, row == 1 ? 1.5f : 1.0f, l * 0.15f, Palette.Trim)
                             .Box(col * w * 0.22f, row == 1 ? 3.0f : 2.5f, l * (-0.04f + 0.19f * row), w * 0.36f, 0.12f, l * 0.04f, Palette.Hazard);
                 break;
+            case "field_maintenance_vehicle":
+                for (int i = 0; i < 3; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
+                // A closed workshop body, spare wheels on top and a small crane at the back.
+                b.Box(0, 0.7f, 0, w * 0.9f, 0.8f, l, Palette.Paint)
+                    .Box(0, 1.5f, -l * 0.36f, w * 0.85f, 1.4f, l * 0.24f, Palette.Paint)
+                    .Box(0, 1.5f, l * 0.06f, w * 0.95f, 1.6f, l * 0.48f, Palette.Paint)
+                    .Box(0, 3.1f, -l * 0.04f, 1.4f, 0.4f, 1.4f, Palette.Trim)
+                    .Box(0, 1.5f, l * 0.40f, 0.8f, 2.4f, 0.8f, Palette.Hazard)
+                    .Box(0, 3.9f, l * 0.24f, 0.45f, 0.45f, l * 0.40f, Palette.Hazard)
+                    .Box(0, 2.9f, l * 0.06f, 0.2f, 1.0f, 0.2f, Palette.Trim)
+                    .Box(-w * 0.485f, 2.0f, l * 0.06f, 0.06f, 0.35f, l * 0.44f, Palette.Hazard)
+                    .Box(w * 0.485f, 2.0f, l * 0.06f, 0.06f, 0.35f, l * 0.44f, Palette.Hazard);
+                break;
             case "mobile_command_post":
                 for (int i = 0; i < 4; i++)
                     b.Box(-w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.36f - 0.24f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);

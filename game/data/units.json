@@ -25,5 +25,8 @@
   { "id": "drone_launcher", "name": "Drone launch vehicle", "role": "combat", "size": [3.6, 4.0, 9.5], "armor": 2, "speed": 13, "offRoadFactor": 0.7, "accel": 4, "turnRate": 2.0,
     "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 3.0, "idlePerMinute": 0.3 }, "repairSeconds": 90, "buildSeconds": 30, "cost": { "steel": 25, "parts": 20, "electronics": 10 }, "crew": 3, "health": 150,
     "sight": 150,
-    "drones": { "capacity": 12, "salvo": 4, "fireRate": 120, "loadPerSecond": 1, "range": 500, "leash": 150, "sight": 100, "speed": 40, "damage": 100, "piercing": 10, "endurance": 45 } }
+    "drones": { "capacity": 12, "salvo": 4, "fireRate": 120, "loadPerSecond": 1, "range": 500, "leash": 150, "sight": 100, "speed": 40, "damage": 100, "piercing": 10, "endurance": 45 } },
+  { "id": "field_maintenance_vehicle", "name": "Field Maintenance Vehicle", "role": "maintenance", "size": [3.6, 3.6, 9.0], "armor": 1, "speed": 14, "offRoadFactor": 0.75, "accel": 4, "turnRate": 2.2,
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 1.5, "idlePerMinute": 0.2 }, "repairSeconds": 60, "buildSeconds": 20, "cost": { "steel": 14, "parts": 12 }, "crew": 3, "health": 130,
+    "sight": 150, "tender": { "good": "steel", "capacity": 30, "good2": "parts", "capacity2": 25, "range": 45, "loadPerSecond": 8, "repairsTo": 0.75 } }
 ]

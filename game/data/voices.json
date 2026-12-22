@@ -24,7 +24,7 @@
     },
     "logistics": {
       "voice": "am_liam", "speed": 1.02, "radio": 1.0,
-      "units": ["cargo_truck", "fuel_tanker", "supply_truck"],
+      "units": ["cargo_truck", "fuel_tanker", "supply_truck", "field_maintenance_vehicle"],
       "lines": {
         "select": ["Hauling, ready.", "Loaded up.", "Where to?", "Supplies ready.", "Truck here."],
         "move": ["On our way.", "Heading out.", "Rolling.", "Delivering.", "Copy, driving."],

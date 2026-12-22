@@ -1732,6 +1732,9 @@ public sealed class InputTest
         Check(Members(2).Count == 3 && Named("LeaveCompany") == null, "the selection can leave its company");
 
         _main.Paused = true; // or the headquarters fills them up again
+        // Three field maintenance vehicles to spare beside the company, one more than it may have.
+        int kit = Sim.Data.Unit("field_maintenance_vehicle");
+        var kits = Enumerable.Range(0, 3).Select(k => Beside(kit, middle + new System.Numerics.Vector2(k * 16, 40))).ToList();
         Sim.State.Units[Sim.UnitIndex(tanks[0])].Fuel *= 0.2f;
         Sim.State.Units[Sim.UnitIndex(tanks[1])].Ammo = 0;
         await Frames(30);
@@ -1765,6 +1768,10 @@ public sealed class InputTest
         await ClickNamed($"Slot{supply}_1");
         Check(Members(1).Count(id => Sim.State.Units[Sim.UnitIndex(id)].Type == supply) == 2 && Members(1).Any(id => Sim.State.Units[Sim.UnitIndex(id)].Type == post)
             && Members(1).Any(id => Sim.State.Units[Sim.UnitIndex(id)].Type == tanker), "the support cards add a command post, a tanker and supply trucks");
+        await ClickNamed($"Slot{kit}_0");
+        await ClickNamed($"Slot{kit}_1");
+        await Frames(15);
+        Check(Members(1).Count(kits.Contains) == 2 && Named($"Slot{kit}_2") == null, "two field maintenance vehicles have places in the company");
         await Snap("support");
 
         // The company's own supply line, opened from its panel.
@@ -1773,6 +1780,7 @@ public sealed class InputTest
         var line = Sim.CompanyLine(1)!;
         Check(line != null && _main.Input.RouteId == line.Id && _main.Hud.OpenCompany == 0, "the panel's button opens the company's supply line");
         await ClickNamed("AddVehicle");
+        Check(Named("Morefield_maintenance_vehicle") == null && Named("Supportfield_maintenance_vehicle") == null, "it stays off the company's line");
         await ClickNamed("Morefuel_tanker");
         await ClickNamed("AddVehicle");
         await ClickNamed("Moresupply_truck");
@@ -1789,6 +1797,7 @@ public sealed class InputTest
         await ClickNamed("Disband");
         await Frames(20);
         Check(Members(1).Count == 0 && _main.Hud.OpenCompany == 0, "Disband removes the company");
+        await Maintenance(kit, kits[0], tanks[1]);
 
         if (!Looking) return;
 
@@ -1809,6 +1818,71 @@ public sealed class InputTest
         _main.Rig.Set(200, 0);
         await Frames(40);
         await Snap("formation");
+    }
+
+    int Beside(int type, System.Numerics.Vector2 at)
+    {
+        int i = Sim.AddUnit(type, Owners.Player, Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(at), 20, Sim.Map.Passable)), 0);
+        return Sim.State.Units[i].Id;
+    }
+
+    /// <summary>A field maintenance vehicle's panel while it works on a tank, and one in an ordinary line's convoy.</summary>
+    async Task Maintenance(int kit, int repairer, int tank)
+    {
+        var hq = Sim.Hubs[0];
+        var spot = hq.Center + new System.Numerics.Vector2(170, 90);
+        void Stand(int id, System.Numerics.Vector2 at)
+        {
+            ref var u = ref Sim.State.Units[Sim.UnitIndex(id)];
+            u.Pos = u.PrevPos = Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(at), 20, Sim.Map.Passable));
+            u.Mode = UnitMode.Idle;
+        }
+        Stand(repairer, spot);
+        Stand(tank, spot + new System.Numerics.Vector2(18, 4));
+        Sim.State.Units[Sim.UnitIndex(tank)].Health = 0.3f;
+        _main.Paused = false;
+        await Until(() => Sim.State.Units[Sim.UnitIndex(repairer)].Serving);
+        await Frames(120);
+        _main.Paused = true;
+        _main.Input.Select(0);
+        _main.Input.Units.Add(repairer);
+        _main.Hud.Mode = HudMode.Fight;
+        _main.Rig.LookAtPoint(new Vector2(spot.X, spot.Y));
+        _main.Rig.Set(120, 0);
+        await Frames(30);
+        var note = _main.Hud.FindChildren("RepairingNote", "Label", true, false).OfType<Label>().FirstOrDefault(l => l.IsVisibleInTree());
+        Check(note?.Text == "Repairing main battle tank", $"its panel says what it is repairing: {note?.Text}");
+        BarFits("a field maintenance vehicle");
+        await Snap("maintenance_vehicle");
+
+        // In a convoy it has the support place.
+        int fob = Sim.Data.Building("depot"), copper = Sim.Data.Good("copper");
+        var map = Sim.Map;
+        foreach (string good in new[] { "steel", "parts" }) hq.Stock[Sim.Data.Good(good)] = 400;
+        int cell = map.Nearest(map.CellAt(hq.Center + new System.Numerics.Vector2(150, -60)), 40, i => Sim.CheckPlacement(fob, i % map.Size, i / map.Size, Owners.Player) == null);
+        Check(Sim.PlaceBuilding(fob, cell % map.Size, cell / map.Size, Owners.Player) == null, "a second base for a line");
+        var far = Sim.State.Buildings[^1];
+        far.Complete = true;
+        await Frames(5);
+        Check(Sim.CreateRoute(hq.Id, far.Id, copper, 2, Owners.Player) == null, "a line to it");
+        var line = Sim.State.Routes[^1];
+        _main.Input.SelectRoute(line.Id);
+        _main.Hud.Mode = HudMode.Build;
+        await ClickNamed("AddVehicle");
+        await ClickNamed("Supportfield_maintenance_vehicle");
+        await Frames(15);
+        Check(line.Places.Count == 3 && line.Places[2].Type == kit, "a convoy takes one as its support vehicle");
+        BarFits("a convoy with a field maintenance vehicle");
+        await Snap("maintenance_convoy");
+        if (!Looking) return;
+        _main.Input.Select(hq.Id);
+        await Frames(20);
+        await Frames(20);
+        await Snap("maintenance_hq");
+        if (Named("Order_field_maintenance_vehicle") is { } order) await Move(order.GetGlobalRect().GetCenter());
+        await Frames(60);
+        BarFits("the headquarters' vehicles");
+        await Snap("maintenance_build");
     }
 
     int Units(UnitMode mode) => Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Mode == mode);
