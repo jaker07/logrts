@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done. O1 to O3, S1 to S8 and H2 are merged on logistics-convoys and wait for the user to see them. Next: O4.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done. O1 to O4, S1 to S8 and H2 are merged on logistics-convoys and wait for the user to see them. O4 is finished once the user has played its two battles. Next: H3.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -50,7 +50,7 @@ Tick a task when its tests pass and the user has seen the result.
 
 - [x] H1 · [ ] S1, S2, S3, S4 (built, not yet seen by the user)
 - [ ] O1 (built, not yet seen by the user) · [ ] S5, S6, S7, S8 (built, not yet seen by the user)
-- [ ] O2, O3, H2 (built, not yet seen by the user) · [ ] O4 · [ ] H3
+- [ ] O2, O3, H2 (built, not yet seen by the user) · [ ] O4 (measured, waits for the user's two battles) · [ ] H3
 
 ## How to run a task
 
@@ -180,6 +180,32 @@ Tune, in at most three rounds before the user decides: repair prices and times, 
 | Does the campaign still hold? | `campaigns --check`. It uses the same recipes, and fewer wars ended on time in the H2 trial |
 
 **Done when** the user has played two battles and accepts the feel. The open duel checks are reported, not chased.
+
+**Measured (2026-12-22), no balance figure changed.** Per side over 24 battles, before O1 and now; the averages are uncertain by about 1 vehicle at minute 20 and 2.5 at minute 60.
+
+| | Before O1 | Now |
+|---|---|---|
+| Built by minute 20 / 40 / 60 | 18.5 / 50.4 / 83.3 | 22.2 / 52.9 / 83.8 |
+| Alive at minute 20 / 40 / 60 | 38.6 / 52.9 / 59.6 | 40.0 / 52.5 / 59.9 |
+| Lost by minute 60 | 46.7 | 46.9 |
+| Repairs' share of steel / parts, 90 minutes | 0 | 2.8% / 2.5% |
+| Decisive within 90 minutes | 1 of 16 | 1 of 16 |
+| Campaign wars that end on time, of 600 | 69.0% | 68.7% |
+
+- Between computer opponents, battles are bigger only early on: with faster mills the opponent builds fewer of them. Production 50% faster, and repairs at a quarter of the price with a bigger, faster depot, made no difference larger than chance.
+- A truck with goods both ways carries 1.5 to 2 times as much as one way.
+- Three faults in where the opponent builds are fixed: it refused its own deposit when the drive was longer for it than for the enemy, took old roads through steep ground for impassable, and forgot a lost mine when an enemy drove by.
+- Still missing: `duel --check=3` at 6 of 8 (72 of 80 over more seeds, where the limit's share is 70); `campaigns --check` at 10 of 16 on time (needs 12), 9 regions at least (needs 10), hard beats easy 11 of 16 (needs 12).
+- Steel or ammunition runs out for more than five turns in 13.8% of wars, 8.0% with the old recipes. That check passes.
+- Open duel checks: 4 at 4 of 8, 5 at 10 and 1 of 16, 6 at 3 and 3 of 16.
+
+**For the user to decide:** whether the opening and campaign checks run on more seeds with the same limits (recommended); whether bigger early and the same later is enough. The 8-turn rule for key regions stays planned in `PHASE4.md`.
+
+**The two battles:**
+1. Base against base, Normal, about 60 minutes. Build a second steel mill and a machine shop early, a Vehicle Repair Depot by about minute 15, and one supply line with goods both ways. Does the army feel larger, is a repair worth it
+   next to a new tank, is the depot fast enough with two vehicles at once?
+2. Base against base, Hard, up to 90 minutes. Attack with a company that has two Field Maintenance Vehicles, pull it back damaged and attack again; hit the enemy's remote mines and its depot. Do repairs up to 75% keep an attack going,
+   does the enemy recover too easily, are its early raids fun, does the battle reach an end?
 
 ---
 
