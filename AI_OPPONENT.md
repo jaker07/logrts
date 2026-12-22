@@ -16,7 +16,7 @@ Figures are starting values to tune, unless a section calls them a rule.
 |---|---|
 | Economy | Real but simplified: it builds real bases, mines, depots and convoys and pays real costs. It follows prepared build orders and gets a small, logged rescue when it stalls |
 | Knowledge | Only what its own side has seen, plus a vague hint after a long time without finding anything |
-| Battle | Even start, base against base. Destroying the enemy headquarters wins; losing yours loses |
+| Battle | Even start, base against base; in campaign battles, forces and goods come from the campaign. Destroying the enemy headquarters wins; losing yours loses |
 | Field rules | Fuel, ammunition, the control network and engineers bind it as they bind the player |
 | Length | 60–90 minutes; small raids from about 8 minutes, the first real attack at about 20–25 |
 | Character | A believable commander that gives a good fight, rather than the strongest possible player |
@@ -176,7 +176,7 @@ when the setup says `"equalSides": true`. Rules that ask today whether the owner
 - **Setup file:** `base_vs_base.json`, with `"equalSides": true`, both headquarters, the same starting
   goods, forces and supply for both, and one commander.
 - **Map layout `even`** (a new setting; existing setups keep theirs):
-  - oil and iron inside each headquarters' reach
+  - oil and iron inside each headquarters' reach, and one more of each 22–48 cells away (`exactDeposits` leaves those out)
   - copper and rare earths 26–80 cells from each, nearer to their own headquarters than to the other
   - one oil and one iron deposit in the contested middle
   - a road and a rail entry point for each side: west and south for owner 1, east and north for owner 2
@@ -185,7 +185,7 @@ when the setup says `"equalSides": true`. Rules that ask today whether the owner
 - **Supply from home** is rolled once, and both sides get the same.
 - **How fairness is reached:** the enemy starts across the map's middle from the player, entry points are
   level with their owner's headquarters, and deposits are placed after the roads, where the driving distance
-  is known. A seed that still comes out unfair is varied up to five times.
+  is known. A seed that still comes out unfair is varied up to eight times.
 
 ## 6. Facts the plans rest on
 
@@ -208,7 +208,7 @@ From `units.json`, `buildings.json` and `recipes.json`. When those change, check
 | Drone factory | 4 electronics, 2 parts, 2 explosives | 4 strike drones |
 
 - **Mines** make less when part of their footprint is off the deposit.
-- **A machine shop eats nearly all the steel of one mill.** Supply from home already brings about 15
+- **A machine shop eats nearly all the steel of one mill.** Supply from home already brings about 25
   parts a minute, so the shop comes after the mill, and after a second source of steel if steel is short.
 - **Power:** a headquarters makes 8. Well, mine, refinery, mill and shop use 16 together, so the first
   generator (12) belongs near the start.
@@ -320,7 +320,9 @@ and they run its supply line, so that a raid can go far.
 
 One vehicle: `√(damage per second × health × (1 + armor ÷ 10))`, times its health share. With today's
 figures a tank is about 110, a recon vehicle 50, a robot 36. A group's strength is the sum. A fight is
-worth it at **1.3 times** the enemy's estimated strength, and a group pulls back below **0.6 times**.
+worth it at **1.3 times** the enemy's estimated strength, and a group pulls back below **0.6 times**. An assault
+wants **1.7 times** and pulls back below **0.4 times** the enemy near it, or with a quarter of what it set out with
+(`assaults` in `ai.json`, raised 2026-12-22).
 The difficulty level adds an error to every estimate of the enemy.
 
 A loaded launcher counts as 60, an empty one and unarmed vehicles as nothing.
@@ -365,7 +367,8 @@ All must hold before the group leaves staging:
 - the group has a tanker and a supply truck, two supply trucks if the goal is the headquarters, and its
   supply line has a convoy design
 - the base it draws on holds at least 150 fuel and 60 ammunition after filling everyone
-- if the goal is over 900 m by road from its nearest base, a forward depot is built on the way first
+- if the way to the goal from its nearest base is over 1,800 m (`forwardMeters`; 1,200 until 2026-12-22), a forward
+  depot is built on the way first
 
 ### Danger map
 
@@ -395,11 +398,11 @@ that Defend can come at any time.
 | **Expand** | Income of a needed good is low, and the army isn't clearly weaker | Depots, mines and escorts first |
 | **Harass** | Enemy convoys or remote mines are known and raiders are ready | More raiders |
 | **BuildUp** | Economy is steady and the army is below what the next assault needs | Tanks, tankers and ammunition first |
-| **Assault** | Estimated strength is at least 1.3 times the defense, and the time allows it | Starts an assault |
+| **Assault** | Estimated strength is at least 1.7 times the defense, and the time allows it | Starts an assault |
 | **Defend** | An enemy force near a base that matters (a tank's strength or more) is stronger than what it has there: the home guard and groups waiting by it, or an assault gathering at a forward depot. A base matters if it is the headquarters, has plants or factories within 350 m (`defense.matters`: materials and arms), or is a forward depot an assault waits at or gathers by; a depot out on its own doesn't, and base defense meets enemies there without calling everyone home | All groups come home |
 | **Recover** | It has lost 40% of its army in five minutes, or the last assault failed | Fills up groups before anything else |
 
-Every assault needs more strength than the last: what the last target turned out to hold, times 1.3.
+Every assault needs more strength than the last: what the last target turned out to hold, times 1.7.
 After a failed assault it prefers another route or target.
 
 **Pacing.** At least eight minutes between assaults on Normal. From minute 60 the gap shrinks to four, the
@@ -512,7 +515,9 @@ Mistakes come from delay and misjudgment, never from random bad orders.
 
 ## 16. Later
 
-- Other starting positions: an enemy already dug in, and the campaign's operation types.
+- The campaign's operation types. It already plays the enemy in campaign attacks, defenses and raids, but as in an even battle:
+  it doesn't know who attacks, the goal, or the time limit ([PHASE4.md](PHASE4.md), F4).
+- An enemy already dug in.
 - Turrets and repairs, if the game gets them.
 - Named commander personalities, as sets of figures in `ai.json`.
 - Using cyber, electronic warfare and aircraft once they exist.

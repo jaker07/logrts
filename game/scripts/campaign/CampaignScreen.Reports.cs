@@ -29,7 +29,7 @@ public partial class CampaignScreen
             int target = result.Target;
             bool ours = result.Attacker.Nation == Me;
             list.AddChild(Row($"Report{list.GetChildCount()}", "attack_move", ours ? Palette.Player.Lightened(0.4f) : Palette.Enemy.Lightened(0.35f),
-                $"{NameOf(target)}  ·  {(ours ? "your" : "their")} {result.Kind.ToString().ToLowerInvariant()}: {Words(result.Outcome.ToString()).Trim()}{(result.Captured ? ", taken" : "")}",
+                Outcome(result, ours),
                 () => _results.Show(), "See what was lost"));
             height += 30;
         }
@@ -43,12 +43,22 @@ public partial class CampaignScreen
             if (Told(report) is not { } told || !seen.Add(told.Text)) continue;
             int region = report.Region;
             var row = Row($"Report{list.GetChildCount()}", told.Icon, told.Color, told.Text,
-                region >= 0 ? () => GoTo(region) : () => Follow(report.Kind), region >= 0 ? "Show the place" : "");
+                region >= 0 ? () => GoTo(region) : () => Follow(report.Kind), region >= 0 ? "Show the place" : report.Kind == ReportKind.Built ? "They wait at home until you send them to a force" : "");
             list.AddChild(row);
             height += 30;
         }
         if (list.GetChildCount() == 0) into.AddChild(Ui.Text(Sim.State.Turn == 0 ? "The war has begun. Nothing to report yet." : "A quiet two weeks.", 16, Ui.Dim));
         else into.AddChild(Scroll(list, Math.Min(height + 4, _root.Size.Y - 220)));
+    }
+
+    /// <summary>What came of an operation, in a sentence.</summary>
+    string Outcome(OperationResult result, bool ours)
+    {
+        string who = ours ? "Your" : "The enemy's", where = NameOf(result.Target);
+        bool won = result.Outcome is FightOutcome.Win or FightOutcome.DecisiveWin;
+        string text = result.Kind == OperationKind.Raid ? $"{who} raid on {where} {(won ? "got through" : "was beaten off")}"
+            : result.Captured ? $"{who} attack took {where}" : $"{who} attack on {where} failed";
+        return text;
     }
 
     /// <summary>Where a report with no region of its own leads.</summary>
@@ -57,7 +67,11 @@ public partial class CampaignScreen
         if (kind == ReportKind.Researched) _tree.Show();
         else if (kind is ReportKind.Delivered or ReportKind.DeliveryShort or ReportKind.AgreementEnded or ReportKind.ArmsOffered or ReportKind.ArmsBought) _market.Show();
         else if (kind is ReportKind.Short or ReportKind.Lost or ReportKind.Unsupplied) _shortages.Show();
-        else GoTo(CampaignSim.Home);
+        else
+        {
+            GoTo(CampaignSim.Home);
+            if (kind == ReportKind.Built) SetMode(Mode.Military);
+        }
     }
 
     /// <summary>An event with its choices; the one chosen stays lit until the turn ends.</summary>

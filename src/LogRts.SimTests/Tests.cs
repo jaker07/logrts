@@ -134,6 +134,64 @@ public static partial class Tests
         Check(bad.Count == 0, $"{bad.Count} problems: " + string.Join("; ", bad.Take(12)));
     }
 
+    /// <summary>Oil and iron in the headquarters' reach, and one more of each a short drive away, unless the map says otherwise.</summary>
+    public static void EveryStartHasASecondOilAndIronDeposit()
+    {
+        var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Parallel.For(0, 80, k =>
+        {
+            int seed = k / 2 + 1;
+            var region = Setup(k % 2 == 0 ? "sandbox" : "base_vs_base").Region;
+            region.Seed = seed;
+            region.Urbanization = seed % 5 / 4f;
+            region.Hilliness = seed % 3 / 2f;
+            region.Water = seed % 4 / 3f;
+            var map = MapGenerator.Generate(region, Data);
+            foreach (var (x, z) in k % 2 == 0 ? new[] { (map.StartX, map.StartZ) } : new[] { (map.StartX, map.StartZ), (map.EnemyX, map.EnemyZ) })
+            {
+                var field = new FlowField();
+                field.Build(map, map.Index(x, z));
+                foreach (string good in new[] { "crude_oil", "iron_ore" })
+                {
+                    var found = Patches(map, Data.Good(good)).Select(p => (Cell: p, Meters: Vector2.Distance(map.Center(p), map.Center(map.Index(x, z))))).OrderBy(p => p.Meters).ToList();
+                    if (found.Count < 2 || found[0].Meters > 128) { bad.Enqueue($"{region.Layout} {seed}: {good} at {string.Join(", ", found.Select(f => $"{f.Meters:0}"))} m"); continue; }
+                    if (found[1].Meters > 400) bad.Enqueue($"{region.Layout} {seed}: the second {good} is {found[1].Meters:0} m away");
+                    if (!field.Reaches(found[1].Cell)) bad.Enqueue($"{region.Layout} {seed}: the second {good} can't be reached");
+                }
+            }
+        });
+        Check(bad.IsEmpty, $"{bad.Count} problems: " + string.Join("; ", bad.Take(12)));
+
+        var exact = Setup("stress_1000").Region;
+        exact.ExactDeposits = true;
+        Check(Patches(MapGenerator.Generate(exact, Data), Data.Good("crude_oil")).Count == 1, "a map with exact deposits was given more");
+    }
+
+    public static void ADepositSaysWhatIsLeftAsLastSeen()
+    {
+        var sim = BattleSim.New(Data, Setup("sandbox"));
+        sim.Tick();
+        var near = Patches(sim.Map, Data.Good("iron_ore")).OrderBy(p => Vector2.Distance(sim.Map.Center(p), Hq(sim).Center)).ToList();
+        var first = sim.DepositAt(near[0])!;
+        Check(first.Good == Data.Good("iron_ore") && first.Base == Hq(sim) && first.InSight, "the near deposit isn't known for what it is");
+        Near(first.Left, 12000, 1, "what is in it");
+        Check(sim.DepositAt(HqCell(sim)) == null, "a deposit under the headquarters");
+        sim.Map.DepositAmount[first.Cells[0]] -= 100;
+        Run(sim, 2);
+        Near(sim.DepositAt(near[0])!.Left, 11900, 1, "after digging in sight");
+
+        var remote = near.Select(p => sim.DepositAt(p)!).Last(d => !d.Cells.Any(sim.CellInSight));
+        Check(remote.Base == null && !remote.InSight, "a far deposit is in reach");
+        sim.Map.DepositAmount[remote.Cells[0]] -= 100;
+        Run(sim, 2);
+        Near(sim.DepositAt(remote.Cells[0])!.Left, remote.Left, 0.01f, "digging out of sight shows");
+        var again = SaveGame.Read(SaveGame.Write(sim), Data);
+        Near(again.DepositAt(remote.Cells[0])!.Left, remote.Left, 0.01f, "after loading");
+        Add(sim, "recon_vehicle", Owners.Player, sim.Map.Center(sim.Map.Nearest(remote.Cells[0], 10, sim.Map.Passable)));
+        Run(sim, 2);
+        Near(sim.DepositAt(remote.Cells[0])!.Left, remote.Left - 100, 0.01f, "once someone looks");
+    }
+
     // ---- Construction and economy ----
 
     public static void PlacementRules()
@@ -848,7 +906,9 @@ public static partial class Tests
     /// <summary>The Milestone 1 finish line: drive far and you run dry; a supplied forward depot fixes it.</summary>
     public static void ForwardDepotFixesRunningDry()
     {
-        var sim = Sandbox();
+        var setup = Setup("sandbox");
+        setup.Region.ExactDeposits = true; // a map whose roads there and back are long enough to run dry on
+        var sim = BattleSim.New(Data, setup);
         int fuel = Data.Good("fuel");
         var tanks = Enumerable.Range(0, sim.State.UnitCount).Where(i => sim.Data.Units[sim.State.Units[i].Type].Id == "main_battle_tank").ToList();
         var ids = tanks.Select(i => sim.State.Units[i].Id).ToList();
@@ -1307,6 +1367,29 @@ public static partial class Tests
         Check(sim.CompanyMembers(1, Owners.Player).Count == 0, "not disbanded");
     }
 
+    public static void VehiclesJoinAndLeaveAnExistingCompany()
+    {
+        var sim = Sandbox();
+        var tanks = OfType(sim, "main_battle_tank");
+        List<int> In(int number) => sim.CompanyMembers(number, Owners.Player);
+        sim.FormCompany(1, tanks.Take(2).ToList(), Owners.Player);
+        sim.FormCompany(2, tanks.Skip(2).Take(2).ToList(), Owners.Player);
+        // One is in it already, one comes from another company.
+        Check(sim.CanAddToCompany(tanks[2], 1, Owners.Player) && !sim.CanAddToCompany(tanks[1], 1, Owners.Player), "who can be added is wrong");
+        Check(sim.AddToCompany(1, new[] { tanks[1], tanks[2] }, Owners.Player) == null, "they can't join");
+        Check(In(1).Order().SequenceEqual(tanks.Take(3).Order()) && In(2).SequenceEqual(new[] { tanks[3] }), "adding replaced the company, or left one in two");
+        Check(sim.AddToCompany(1, new[] { tanks[0] }, Owners.Player) != null && sim.AddToCompany(1, new List<int>(), Owners.Player) != null && In(1).Count == 3, "adding nobody new says nothing");
+        sim.RemoveFromCompany(tanks[0], Owners.Player);
+        Check(In(1).Count == 2 && !In(1).Contains(tanks[0]), "it didn't leave");
+
+        // Over the limit of a type, the rest still join, and the player is told.
+        var bare = Bare();
+        int tank = Put(bare, "main_battle_tank", FromHq(bare, 60, 0));
+        bare.FormCompany(1, new[] { tank }, Owners.Player);
+        var tankers = Enumerable.Range(0, 4).Select(k => Put(bare, "fuel_tanker", FromHq(bare, 80, k * 14))).ToList();
+        Check(bare.AddToCompany(1, tankers, Owners.Player)?.StartsWith("1 of 4 left out") == true && bare.CompanyMembers(1, Owners.Player).Count == 4, "the limit isn't kept or isn't told");
+    }
+
     public static void ACompanyMovesAtTheSlowestPace()
     {
         var sim = Sandbox();
@@ -1367,6 +1450,7 @@ public static partial class Tests
     {
         var setup = Setup("sandbox");
         setup.Forces.Clear();
+        setup.Region.ExactDeposits = true; // nothing in the way close to the base
         var sim = BattleSim.New(Data, setup);
         sim.FullCoverage = true;
         ClearTrees(sim); // rules are tried on open ground unless a test plants its own

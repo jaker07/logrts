@@ -1,5 +1,8 @@
 # AI Opponent: Build Tasks
 
+**Finished: all six milestones are built, and this file is a record.** Only the open duel checks near the end are open, and they block
+nothing. New work on the commander for campaign battles (goals and time limits) is in [PHASE4.md](PHASE4.md), F4, not here.
+
 The work list for [AI_OPPONENT.md](AI_OPPONENT.md). Each milestone uses one model, so the model only
 changes between milestones.
 
@@ -40,8 +43,8 @@ Tick a task when its tests pass and the user has seen the result.
 - [x] 4.3 Base defense
 - [x] 4.4 Raids
 
-Milestone 4 is not closed: `duel --check=4` is at 5 of 8 battles with trucks lost on both sides (needs 6), after one round
-of fixes by Opus. Its first playtest is still to do.
+Milestone 4 is built; `duel --check=4` stays open at 5 of 8 battles with trucks lost on both sides (needs 6). It was first
+playtested together with milestone 5.
 - [x] 5.1 Strategist
 - [x] 5.2 Assault planner
 - [x] 5.3 Staging and supply
@@ -857,6 +860,22 @@ What the logs point at (details in 6.5, "Supply and depot rounds" and "Defense r
 and what is left is how assaults fight once they arrive and how much of the army is lost in base defense and in
 assaults. Ideas for later: smarter targeting and force sizing, fewer defense sorties, repairs or reinforcements
 during an assault.
+
+**2026-12-22, after every start got a second oil and iron deposit** (16 seeds; maps differ from the figures above): check 4 is met; check 5 is
+at 4 and 3 of 16, the first assault being off its time more often than before; check 6 is at 0 and 2 of 16.
+
+**2026-12-22, battle figures changed at the user's word** (same 16 seeds): check 4 is at 5 of 8 (one below); check 5 is at **13** of 16, so the first
+assault is met, and 2 of 16; check 6 is at 2 and 3 of 16. Check 3 holds.
+
+- Why the first assault was late: of 47 assaults planned in six battles of 70 minutes, 18 set out and 18 never got ready, mostly because
+  a forward depot couldn't be begun or stocked in time. Vehicle plants stood idle in about 80% of the looks for want of steel and parts,
+  while fuel, electronics and ammunition piled up.
+- Changed: steel from home 20 to 30 a minute and parts 15 to 25 (`rules.json`); a forward depot only beyond 1,800 m, not 1,200; odds 1.3 to
+  1.7, pull back 0.6 to 0.4, fewest left 0.4 to 0.25 (`ai.json`).
+- Tried and left out: a headquarters of 3,500 health instead of 6,000 (nothing by itself; with the rest 6 destroyed instead of 4 of 16), and tanks
+  that burn 5 fuel per km instead of 8 (14 first assaults instead of 13, 4 headquarters instead of 2; but a tank then no longer runs dry on a trip across
+  the map, which PHASE3.md asks for). More steel and parts alone: 5 and 2 of 16. Less fuel and the longer distance alone: 7 and 5.
+- Still open: armies grow and lose more (111 of 143 vehicles), so headquarters rarely fall. That is about how assaults fight, not about figures.
 
 ---
 

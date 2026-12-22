@@ -100,6 +100,27 @@ public sealed partial class BattleSim
         return null;
     }
 
+    /// <summary>Whether a vehicle could be put in a company it isn't in, leaving the one it is in.</summary>
+    public bool CanAddToCompany(int unitId, int number, int owner) => UnitIndex(unitId) is >= 0 and var i
+        && State.Units[i].Company != number && CanJoinCompany(State.Units[i], owner) && HasRoom(number, State.Units[i].Type, owner);
+
+    /// <summary>
+    /// Puts more vehicles in a company, where they stand; those in another leave it. Whoever can't join is left out.
+    /// A number nobody has becomes a new company.
+    /// </summary>
+    /// <returns>Why none or not all of them joined, or null.</returns>
+    public string? AddToCompany(int number, IReadOnlyList<int> unitIds, int owner)
+    {
+        if (number < 1 || number > MaxCompanies) return "No such company";
+        var coming = unitIds.Where(id => UnitIndex(id) is >= 0 and var i && State.Units[i].Owner == owner && State.Units[i].Company != number).ToList();
+        if (coming.Count == 0) return unitIds.Count == 0 ? "Select vehicles to add first" : "They are in that company already";
+        string? error = null;
+        int left = 0;
+        foreach (int id in coming)
+            if (JoinCompany(id, number, owner) is { } no) (error, left) = (no, left + 1);
+        return left == 0 ? null : left == coming.Count ? error : $"{left} of {coming.Count} left out: {char.ToLowerInvariant(error![0])}{error[1..]}";
+    }
+
     /// <summary>The speed units ordered together keep: that of the slowest if they are one company, else 0 for no limit.</summary>
     float Pace(IEnumerable<int> indices)
     {

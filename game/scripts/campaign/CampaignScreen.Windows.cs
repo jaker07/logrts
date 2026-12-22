@@ -28,9 +28,10 @@ public partial class CampaignScreen
             into.AddChild(button);
         }
         Item("MenuResume", "Resume", () => { }, "Esc");
+        Item("MenuGuide", "How to play", () => _guide.Show(), "The goal, battles, forces and turns");
         Item("MenuSave", "Save (F5)", () => _main.SaveCampaign());
         Item("MenuLoad", "Load (F9)", () => _main.LoadCampaign());
-        Item("MenuAutosave", "Load the autosave", () => _main.LoadCampaign(autosave: true), "The campaign as it stood after the last turn ended");
+        Item("MenuAutosave", "Load the autosave", () => _main.LoadCampaign(autosave: true), "The campaign as it stood when the last turn ended, or before its battle");
         Item("MenuNew", "New campaign", () => _new.Show());
         Item("MenuSandbox", "Back to battles", () => _main.StartSetup("sandbox"), "Leave the campaign for the sandbox; save first to come back to it");
         Item("MenuSound", "Sound", () => _sound.Open(), "Volume of music, voices and effects");

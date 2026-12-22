@@ -38,7 +38,7 @@
     "neededGoods": ["steel", "fuel", "electronics"], "lowIncome": 6, "weaker": 0.8, "harassGapMinutes": [2, 3]
   },
   // Sections 9 and 11: assaults, their supply check, withdrawal and follow-up
-  "assaults": { "odds": 1.3, "pullBack": 0.6, "homeGuard": 300, "forwardMeters": 1200, "fullShare": 0.9, "baseFuel": 150, "baseAmmunition": 60,
+  "assaults": { "odds": 1.7, "pullBack": 0.4, "fewLeft": 0.25, "homeGuard": 300, "forwardMeters": 1800, "fullShare": 0.9, "baseFuel": 150, "baseAmmunition": 60,
     "failedSiteMeters": 150, "failedSiteMinutes": 10, "depotGuardRadii": 1.5, "depotShort": 800 },
   "danger": { "square": 64, "halfLifeSeconds": 300 },
   // Section 12. The blurb is what the menu says of the level.

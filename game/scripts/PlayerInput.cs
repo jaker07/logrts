@@ -41,6 +41,11 @@ public partial class PlayerInput : Node3D
     };
     // The outline of a hub's reach: who it serves, and where vehicles refuel.
     readonly MeshInstance3D _range = new() { CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    readonly StandardMaterial3D _targetMaterial = new()
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+        AlbedoColor = Ui.Alarm with { A = 0.9f }, CullMode = BaseMaterial3D.CullModeEnum.Disabled, NoDepthTest = true,
+    };
     readonly StandardMaterial3D _rangeMaterial = new()
     {
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
@@ -61,6 +66,9 @@ public partial class PlayerInput : Node3D
         AddChild(_strike);
         AddChild(_roadPreview);
     }
+
+    /// <summary>For the in-game test, whose made-up mouse events don't move the real mouse.</summary>
+    public Vector2? TestMouse { get; set; }
 
     public Building? SelectedBuilding => _sim.FindBuilding(BuildingId);
 
@@ -84,11 +92,14 @@ public partial class PlayerInput : Node3D
     void FollowSelection()
     {
         if (Units.Count > 0 || SelectedBuilding is { Owner: not Owners.Player }) _main.Hud.Mode = HudMode.Fight;
-        else if (BuildingId != 0 || RouteId != 0) _main.Hud.Mode = HudMode.Build;
+        else if (BuildingId != 0 || RouteId != 0 || DepositCell >= 0) _main.Hud.Mode = HudMode.Build;
     }
 
     /// <summary>The supply line selected, or 0.</summary>
     public int RouteId { get; private set; }
+
+    /// <summary>A cell of the selected deposit, or -1.</summary>
+    public int DepositCell { get; private set; } = -1;
 
     public void SelectRoute(int id)
     {
@@ -100,6 +111,7 @@ public partial class PlayerInput : Node3D
     public void Select(int building)
     {
         RouteId = 0;
+        DepositCell = -1;
         Units.Clear();
         BuildingId = building;
     }
@@ -132,6 +144,19 @@ public partial class PlayerInput : Node3D
         if (_sim.FormCompany(number, Units.ToList(), Owners.Player)) Sound("ui_confirm");
     }
 
+    /// <summary>Puts the selected vehicles in a company with those that are in it already.</summary>
+    public void AddToCompany(int number)
+    {
+        if (Report(_sim.AddToCompany(number, Units.ToList(), Owners.Player))) Sound("ui_confirm");
+    }
+
+    /// <summary>Takes the selected vehicles out of whatever companies they are in.</summary>
+    public void LeaveCompany()
+    {
+        foreach (int id in Units) _sim.RemoveFromCompany(id, Owners.Player);
+        Sound("ui_confirm");
+    }
+
     public void StopSelected()
     {
         _sim.StopUnits(Units.ToList(), Owners.Player);
@@ -155,6 +180,12 @@ public partial class PlayerInput : Node3D
         {
             if (key.Keycode == Key.Escape) _main.Hud.CloseDemolish();
             else if (key.Keycode is Key.Enter or Key.KpEnter) _main.Hud.ConfirmDemolish();
+            return;
+        }
+        if (_main.Hud.RetreatAsked)
+        {
+            if (key.Keycode == Key.Escape) _main.Hud.CloseRetreat();
+            else if (key.Keycode is Key.Enter or Key.KpEnter) _main.Hud.ConfirmRetreat();
             return;
         }
         // The window that asks for the enemy's level takes Esc and nothing else.
@@ -185,8 +216,9 @@ public partial class PlayerInput : Node3D
         {
             // 1 to 9, then 0 for the tenth.
             int number = key.Keycode == Key.Key0 ? 10 : (int)(key.Keycode - Key.Key0);
-            if (!key.CtrlPressed) SelectCompany(number);
-            else FormCompany(number);
+            if (key.CtrlPressed) FormCompany(number);
+            else if (key.ShiftPressed) AddToCompany(number);
+            else SelectCompany(number);
             return;
         }
         switch (key.Keycode)
@@ -194,7 +226,7 @@ public partial class PlayerInput : Node3D
             case Key.Escape:
                 if (_main.Hud.OpenGood >= 0) _main.Hud.CloseStores();
                 else if (Tool != Tool.None) SetTool(Tool.None);
-                else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0) Select(0);
+                else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0 || DepositCell >= 0) Select(0);
                 else _main.Hud.ToggleMenu();
                 break;
             case Key.R: SetTool(Tool.Road); break;
@@ -278,7 +310,7 @@ public partial class PlayerInput : Node3D
                 break;
             case Tool.AttackMove:
                 if (AttackAt(at, cell)) { }
-                else if (_sim.BridgeAt(cell) is { Health: > 0 } span) Attack(span.Id, _sim.BridgeCenter(span));
+                else if (BridgeUnder(p) is { } span) AttackBridge(span);
                 else if (ReportOrder(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Ordered("attack");
                 if (!shift) SetTool(Tool.None);
                 break;
@@ -322,6 +354,7 @@ public partial class PlayerInput : Node3D
     {
         int line = RouteId;
         RouteId = 0;
+        DepositCell = -1;
         int best = -1;
         float bestD = 26;
         for (int i = 0; i < _sim.State.UnitCount; i++)
@@ -336,9 +369,14 @@ public partial class PlayerInput : Node3D
             Sound("ui_click");
             return;
         }
+        if (best < 0 && BuildingId == 0 && Units.Count == 0 && _sim.Map.DepositGood[cell] != 0)
+        {
+            DepositCell = cell;
+            Sound("ui_click");
+        }
         FollowSelection();
         if (best < 0 && BuildingId == 0 && _sim.BridgeAt(cell) is { } bridge)
-            _main.Hud.Message(bridge.SeenHealth >= 1 ? "Steel bridge. Attack-move (F) onto it to destroy it"
+            _main.Hud.Message(bridge.SeenHealth >= 1 ? "Steel bridge. To destroy it, select your vehicles, press F and click it"
                 : bridge.SeenDown ? $"Bridge down: {_sim.RepairCost(bridge):0} steel for engineers to repair it (right-click it with one)"
                 : $"Bridge at {bridge.SeenHealth:P0}: {_sim.RepairCost(bridge):0} steel to repair");
         if (best >= 0) Selected();
@@ -349,6 +387,7 @@ public partial class PlayerInput : Node3D
         if (!add) Units.Clear();
         BuildingId = 0;
         RouteId = 0;
+        DepositCell = -1;
         var engineers = new List<int>();
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
@@ -387,7 +426,34 @@ public partial class PlayerInput : Node3D
                 if (movers.Count == 0) return;
             }
         }
-        if (ReportOrder(_sim.MoveUnits(movers, p, Owners.Player))) Ordered();
+        if (!ReportOrder(_sim.MoveUnits(movers, p, Owners.Player))) return;
+        // They may have been meant to shoot it down, so say how; a bridge is there to be crossed as well.
+        if (_sim.BridgeAt(cell) is { SeenDown: false } && movers.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsArmed(_sim.State.Units[i])))
+            _main.Hud.Message("Moving onto the bridge. To destroy it, press F and click it");
+        Ordered(); // last, so that news of vehicles out of network isn't covered
+    }
+
+    /// <summary>
+    /// The bridge that can be attacked at a point, or close by: it is drawn a little past its cells at either end, and a click just off it
+    /// means the bridge and not the river bank.
+    /// </summary>
+    Bridge? BridgeUnder(Vec2 p, float reach = 14)
+    {
+        Bridge? best = null;
+        float bestD = reach;
+        foreach (var bridge in _sim.State.Bridges)
+        {
+            if (bridge.Health <= 0 || !bridge.Cells.Exists(c => _sim.KnownRoad(c))) continue;
+            float d = bridge.Cells.Min(c => Vec2.Distance(_sim.Map.Center(c), p));
+            if (d < bestD) { best = bridge; bestD = d; }
+        }
+        return best;
+    }
+
+    void AttackBridge(Bridge bridge)
+    {
+        _main.Hud.Message("Attacking the bridge"); // first, so that a refusal or vehicles out of network replace it
+        Attack(bridge.Id, _sim.BridgeCenter(bridge));
     }
 
     /// <summary>A click on the minimap, if it is an order: a right click to move, or the place for an order being aimed.</summary>
@@ -395,6 +461,8 @@ public partial class PlayerInput : Node3D
     {
         if (right && Tool != Tool.None) { SetTool(Tool.None); return true; }
         if (Units.Count == 0 || !right && Tool is not (Tool.AttackMove or Tool.Strike)) return false;
+        // A bridge is only a few pixels long there.
+        if (Tool == Tool.AttackMove && BridgeUnder(p, 24) is { } span) { AttackBridge(span); SetTool(Tool.None); return true; }
         string? error = Tool switch
         {
             Tool.AttackMove => _sim.AttackMove(Units.ToList(), p, Owners.Player),
@@ -471,7 +539,7 @@ public partial class PlayerInput : Node3D
         Units.RemoveWhere(id => _sim.UnitIndex(id) < 0); // destroyed
         if (SelectedBuilding is { } chosen && !_sim.InSight(chosen)) BuildingId = 0; // slipped out of sight
         if (Tool is Tool.AttackMove or Tool.Strike && Units.Count == 0) SetTool(Tool.None);
-        var mouse = GetViewport().GetMousePosition();
+        var mouse = TestMouse ?? GetViewport().GetMousePosition();
         UpdateStrikeRings(mouse);
         DragBox = _pressed && Tool == Tool.None && IsDrag(mouse) ? BoxTo(mouse) : null;
         UpdateRange(mouse);
@@ -494,14 +562,29 @@ public partial class PlayerInput : Node3D
             case Tool.Strike:
                 Hint = "Drone strike: click the area to hunt (hold Shift for more salvos)";
                 break;
-            case Tool.AttackMove: Hint = "Attack-move: click where to fight toward, or a bridge to destroy it"; break;
+            case Tool.AttackMove:
+                Hint = BridgeUnder(p) != null && EnemyAt(mouse, _sim.Map.CellAt(p)) == 0 ? "Click to destroy this bridge" : "Attack-move: click where to fight toward, or a bridge to destroy it";
+                break;
         }
     }
 
-    /// <summary>While aiming a strike: each launcher's reach, and the area the drones will hunt.</summary>
+    /// <summary>While aiming a strike: each launcher's reach, and the area the drones will hunt. While aiming an attack: the bridge under the mouse. And the selected deposit.</summary>
     void UpdateStrikeRings(Vector2 mouse)
     {
         foreach (var c in _strike.GetChildren()) c.QueueFree();
+        if (DepositCell >= 0 && _sim.DepositAt(DepositCell) is { } deposit)
+            _strike.AddChild(new MeshInstance3D
+            {
+                Mesh = LogisticsOverlay.Ring(_sim.Map, deposit.Center, deposit.Cells.Max(c => Vec2.Distance(_sim.Map.Center(c), deposit.Center)) + MapState.CellSize),
+                MaterialOverride = _rangeMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+        // The bridge that a click would attack is ringed in red.
+        if (Tool == Tool.AttackMove && _rig.MapPoint(mouse) is { } over && BridgeUnder(over) is { } target && EnemyAt(mouse, _sim.Map.CellAt(over)) == 0)
+        {
+            var middle = _sim.BridgeCenter(target);
+            float radius = target.Cells.Max(c => Vec2.Distance(_sim.Map.Center(c), middle)) + MapState.CellSize;
+            _strike.AddChild(new MeshInstance3D { Mesh = LogisticsOverlay.Ring(_sim.Map, middle, radius), MaterialOverride = _targetMaterial, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
         if (Tool != Tool.Strike) return;
         var launchers = Launchers().Select(id => _sim.State.Units[_sim.UnitIndex(id)]).ToList();
         void Ring(Vec2 at, float radius) =>

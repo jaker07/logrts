@@ -24,8 +24,13 @@ public partial class CampaignScreen
         _stocks.Alignment = BoxContainer.AlignmentMode.Center;
         column.AddChild(_stocks);
 
+        var left = Ui.Spaced(new VBoxContainer(), 10);
+        left.MouseFilter = Control.MouseFilterEnum.Ignore;
+        Widgets.Pin(left, _root, 0, 0, 12, Top + 10);
         _warnings = Ui.Spaced(new VBoxContainer(), 2);
-        Widgets.Pin(_warnings, _root, 0, 0, 12, Top + 10);
+        _warnings.MouseFilter = Control.MouseFilterEnum.Ignore;
+        left.AddChild(_warnings);
+        BuildTurn();
 
         _duePanel = new PanelContainer { Name = "CampaignDue" };
         Widgets.Pin(_duePanel, _root, 1, 0, 0, Top + 10);
@@ -61,11 +66,9 @@ public partial class CampaignScreen
         _figures.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0) });
         var turn = Ui.Text($"Turn {Sim.State.Turn + 1}  ·  {Sim.DateText}", 18);
         turn.Name = "CampaignTurn";
-        turn.CustomMinimumSize = new Vector2(240, 0); // so that the button stays put as the date changes
+        turn.CustomMinimumSize = new Vector2(240, 0); // so that the report's button stays put as the date changes
         _figures.AddChild(turn);
         _figures.AddChild(Ui.Glyph("CampaignReports", "report", 18, () => _reports.Show(), "Turn report: what happened and what needs a decision"));
-        var end = Act("CampaignEndTurn", "End turn", "clock", EndTurn, "Carry out this turn's orders and go on two weeks (Enter)", Sim.State.Over ? "The war is over" : null);
-        _figures.AddChild(end);
 
         Ui.Clear(_stocks);
         var total = V.Total();
@@ -116,13 +119,13 @@ public partial class CampaignScreen
         var warnings = new List<(string Icon, Color Color, string Text, System.Action Pressed)>();
         foreach (var pending in V.Unanswered)
             warnings.Add(("alert", Ui.Accent, $"A decision waits: {Data.Events[pending.Event].Title}", () => _reports.Show()));
+        if (V.ResearchIdle) warnings.Add(("mode_research", Ui.Warn, "Nothing is being researched", () => _tree.Show()));
         foreach (var group in V.Shortages().GroupBy(s => s.Good).Take(4))
         {
             var where = group.Select(s => NameOf(s.Place)).ToList();
             warnings.Add((GoodIcon(group.Key), Ui.Alarm, $"Short of {GoodName(group.Key).ToLowerInvariant()}: {string.Join(", ", where.Take(2))}{(where.Count > 2 ? $" +{where.Count - 2}" : "")}",
                 () => _shortages.Show()));
         }
-        if (V.ResearchIdle) warnings.Add(("mode_research", Ui.Warn, "Nothing is being researched", () => _tree.Show()));
         foreach (var force in V.Forces.Where(f => f.Fuel < 0.7f || f.Ammunition < 0.7f).Take(2))
         {
             int region = force.Region;

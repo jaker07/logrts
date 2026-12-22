@@ -1,9 +1,12 @@
 # Phase 4: strategic layer prototype
 
-Status: **4D done; 4E built, waiting for the user's check.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status (2026-12-22): **4A to 4D done. 4E, F1 and F2 are built. F3 is under way: round 2 is built and being playtested. F4 is partly done.** The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
+
+**Beyond the finish line:** the player's own battles can already be fought in real time. That was Phase 5's first task and is
+**not to be built again**. What is left of Phase 5 is listed under F4, and only there.
 
 ## The phases at a glance
 
@@ -38,7 +41,8 @@ Sonnet for specified systems, Opus for planning behavior and tuning.
 
 ## Progress
 
-Tick a task when its tests pass and the user has seen the result.
+Tick a task when its tests pass and the user has seen the result. **Unticked doesn't mean unbuilt:** the notes say what is left.
+Only F3 and F4 have work in them.
 
 - [x] A1 Project, campaign data and docs
 - [x] A2 The theater
@@ -60,6 +64,9 @@ Tick a task when its tests pass and the user has seen the result.
 - [x] D1 Technologies
 - [x] D2 Events
 - [x] D3 Nations and market
+
+Built, waiting only for the user's word after playing a campaign for an hour (E7). Changed since by F3; UI_GUIDE.md section 11 is current:
+
 - [ ] E1 Shared interface parts
 - [ ] E2 Campaign screen, top bar and reports
 - [ ] E3 Regions and overlays
@@ -67,10 +74,16 @@ Tick a task when its tests pass and the user has seen the result.
 - [ ] E5 Research and the tech tree
 - [ ] E6 Military mode and the operation window
 - [ ] E7 Starting, saving and ending a campaign
+
+Built, waiting for the user's word on the new pace. All three tuning rounds are used:
+
 - [ ] F1 First sweep and diagnosis
 - [ ] F2 Tuning
-- [ ] F3 Playtest rounds
-- [ ] F4 Handover to Phase 5
+
+Still open:
+
+- [ ] F3 Playtest rounds (round 2 built, being playtested)
+- [ ] F4 Handover to Phase 5 (documents and list done 2026-12-22; the check against the finish line is left)
 
 ## Decisions
 
@@ -87,7 +100,7 @@ Taken by this plan. Say so if you want any of them different:
 
 | Question | Plan |
 |---|---|
-| Playing battles | Not in Phase 4. Every operation is auto-resolved; the link to real-time battles is Phase 5 |
+| Playing battles | Brought forward from Phase 5 at the user's word (F3, round 2): the player's attacks, raids and defenses are played or auto-resolved. Everything else is auto-resolved |
 | Operations | Buildup, offensive, defense and raid. Amphibious and airborne wait for Phase 6 |
 | Theater | One handcrafted theater, 28 regions, invented geography, both homelands off the map |
 | Air, naval, cyber, reactors | Left out, except sea links that carry supply. No aircraft exist yet |
@@ -96,8 +109,11 @@ Taken by this plan. Say so if you want any of them different:
 
 ## How to run a task
 
-Start a new session for each task, choose the phase's model and effort, and say: **"Do task A1 from PHASE4.md."**
-Do them in order. At the end of a phase, look at what its **Your check** line names before starting the next.
+Start a new session for each task, choose the phase's model and effort, and say: **"Do task F3 from PHASE4.md."**
+At the end of a phase, look at what its **Your check** line names before starting the next.
+
+**The task texts of 4A to 4E are kept as a record**, not as work to do. Where they differ from CAMPAIGN.md, UI_GUIDE.md section 11 or
+the data files, those are right.
 
 ## Rules for every task
 
@@ -106,7 +122,7 @@ Do them in order. At the end of a phase, look at what its **Your check** line na
 2. Work on the phase's branch: `phase-4a-core`, `phase-4b-economy`, `phase-4c-war`, `phase-4d-content`,
    `phase-4e-interface`, `phase-4f-balance`. Ask before committing. Never merge to `main`.
 3. Do only this task. If something else looks wrong, say so in the report and leave it.
-4. **Battles must not change.** Existing setups play as before, unless a task says otherwise.
+4. **Battles on their own must not change.** The sandbox, skirmish and base against base play as before, unless a task says otherwise.
 5. Figures go in data files, never in code. Those in this plan are starting points for 4F.
 6. Tests named in a task are required, with those names, in `src/LogRts.SimTests/CampaignTests.cs`
    (`public static partial class Tests`). Follow `// Adding a test` in `Tests.cs`.
@@ -393,7 +409,7 @@ Until 4C there is no fighting: both majors only produce, build and ship.
 - **Auto-resolve** is fitted to `campaigns --clash --seeds=1-16`: the exchange of losses goes by the strength ratio to the
   power 1.77, and a side without ammunition has 0.18 of its effect. Down to a quarter of a load, ammunition hardly matters
   in a fight that short.
-- **What it can't cover, for Phase 5:** bases and what is built during a battle, long sieges, supply lines cut while it goes
+- **What it can't cover** (still true; such fights can now be played instead): bases and what is built during a battle, long sieges, supply lines cut while it goes
   on, drones, and technology on one side only beyond what it does to strength.
 
 `-- campaigns --check` when 4C was built, with nothing tuned for it. The misses are for F1 and F2:
@@ -456,7 +472,7 @@ Until 4C there is no fighting: both majors only produce, build and ship.
 2. **One main operation per nation and turn.** Beyond that, 2 or 3 smaller clashes along the front each turn, drawn from
    where forces face each other. They cost losses and supply and rarely move a border.
 3. The result fills in what CAMPAIGN.md 9 lists: control, survivors, leftover goods, damage, captures, casualties. Keep its
-   shape close to `BattleResult`, since Phase 5 will feed real results into the same place.
+   shape close to `BattleResult`, since real results go into the same place (they do since F3, round 2).
 4. A beaten force falls back to friendly land; with none next to it, it is lost. A region taken keeps part of its industry,
    and its new controller gets little from it for some turns.
 
@@ -470,7 +486,7 @@ Until 4C there is no fighting: both majors only produce, build and ship.
 **Build:**
 1. War support for each major nation, 0 to 100, starting at 70. It falls with casualties, lost regions (more for key ones) and
    shortages at home, rises with victories, and drifts slowly to its middle.
-2. **Won** by holding 5 of the 7 key regions for 3 turns in a row, or when the enemy's war support is zero. **Lost** the same
+2. **Won** by holding 5 of the 7 key regions for 3 turns in a row (6 since F2), or when the enemy's war support is zero. **Lost** the same
    way. After 80 turns the campaign ends in an armistice, decided by key regions.
 3. Events in `events.json`: a condition, a weight, a text, up to three choices, and effects from a **fixed list** (goods,
    money, relation, war support, joining a side, transit, trade). Three samples; D2 writes the rest.
@@ -543,7 +559,7 @@ After each task: the whole suite passes, and `-- campaigns --check` shows no che
   everything else as before. Regions changed hands 16.4 → 15.6 on average, and the least 4 → 4. Still missed, as before: winner
   timing (5 of 16), piled-up goods (1 of 16), other fights (1.5, just under), regions changed hands (least 4). These are for F1 and F2.
 - **Local nations sell only, for now.** They offer what their regions make and buy nothing. Decided by the user; a `wants`
-  list in `nations.json` (which trade would have to honour) is a later choice, not part of 4D. Revisit before F2.
+  list in `nations.json` (which trade would have to honour) is a later choice, not part of 4D. Still open: see F4.
 - **Descriptions** for regions, facilities and orders moved to E1, where the tooltips first need them.
 
 ## D1 Technologies
@@ -636,7 +652,8 @@ UI_GUIDE.md section 11 updated from draft to what was built.
 
 **Your check:** play a campaign for an hour. Write down what bored you, what you couldn't find, and what you didn't understand.
 
-**Built (E1 to E7), to be ticked once you have seen it.** Screenshots were taken at both sizes with `--size=WxH`. Changes under
+**Built (E1 to E7), to be ticked once you have seen it.** F3 has since moved **End turn** to a panel of its own, made Military the first
+mode, and made the operation window lead into a battle. Screenshots were taken at both sizes with `--size=WxH`. Changes under
 the interface: `NationView` answers for waiting orders and shortages; orders can be taken back; waiting research orders now
 count toward the two slots; the save format is version 4 (it keeps the course of the war), so older campaign saves don't load.
 
@@ -655,20 +672,160 @@ One cause at a time: data first, rules second, the AI last. Keep a table of roun
 take out what didn't help. **Three rounds, then stop and ask**, whatever the figures. Checks still open are written down like the
 duel checks and don't hold up the phase, unless the user says so.
 
+### What F1 found
+
+16 seeds at equal levels, before any change. Four checks failed, from three causes, and two faults had no check:
+
+| Cause | Checks it fails | Figures |
+|---|---|---|
+| **Nothing slows a winner down.** A beaten side loses about half its force and the winner little (198 of the 244 offensives won were decisive), and the winner attacks again next turn from the ground it took. The two armies pass each other and each rolls up the land behind the other | Winner between turns 25 and 60; regions changing hands (short wars); other fights (few borders with forces on both sides) | 11 of 16 wars over before turn 25; the largest army is 49% of a side's strength; 70 of 226 regions facing a real enemy have under 0.3 of his strength |
+| **Key regions are won too fast.** Two or three captures and three turns decide a war, with no time to strike back | The same | All 16 wars end this way, the shortest in 8 turns |
+| **What nobody uses is kept.** Home makes strike drones, almost nothing uses them, and the AI sold only what was over 6,000 | Piled-up goods | Strike drones in 15 of 16 |
+| **Money has no use** | None | About 51,000 a side at the end, and growing |
+| **War support decides nothing** | None | Casualties cost 0.16 a turn; no war ended by it |
+
+### Rounds of F2
+
+The three rounds are used up. Each was tried in variants first. Because figures over 16 seeds swing by several from chance alone,
+the last three columns are over seeds 1 to 48, of which only 1 to 24 were used for choosing.
+
+| Round | What changed |
+|---|---|
+| 1. Pace | A new rule, `capture.hold`: no offensive can start from a region for 3 turns after it is taken (raids can, and land taken back is free at once). Key regions must be held for 6 turns, not 3 |
+| 2. Goods and money | The AI keeps about 3 turns' use of a good and sells the rest (`sellAbove` 0.4 → 0.03). Money from home and from people is halved, and a seller gets 0.5 of the price, not 0.8 |
+| 3. War support | Casualties weigh four times as much (−1.5 → −6 per hundred); taking a region cheers less (1 → 0.5, a key one 3 → 2) |
+
+| Check (seeds 1 to 16) | Limit | Before | Round 1 | Round 2 | Now |
+|---|---|---|---|---|---|
+| Winner between turns 25 and 60 | 12 | **5** | 13 | 15 | 15 |
+| Neither nation wins too often | at most 11 | 9 | 9 | 8 | 11 |
+| Hard beats easy | 12 | 12 | 15 | 13 | 12 |
+| No essential good at zero | 14 | 16 | 16 | 14 | 15 |
+| No good piled up | 12 | **1** | **0** | 16 | 16 |
+| Fuel is the largest good shipped | 12 | 16 | 16 | 16 | 16 |
+| Other fights per turn | 1.5 to 3.5 | **1.5** (just under) | 1.8 | 1.7 | 1.8 |
+| Regions change hands, least | 10 | **4** | 11 | **9** | **9** |
+
+| Over seeds 1 to 48 | Before | Now |
+|---|---|---|
+| Winner between turns 25 and 60 | 11 | 40 |
+| Hard beats easy | 32 | 39 |
+| No essential good at zero | 48 | 42 |
+| No good piled up | 0 | 47 |
+| Wars in which under 10 regions changed hands | 8 | 5 |
+
+"Now" includes a small change after round 3: two events, the fuel price rise and the refinery fire, hardly ever came up (once and
+twice in 16 wars) and then not at all, so they now need less than 7,000 and 9,000 fuel at home, and the fire is twice as likely.
+
+**Tried and taken out:** sending part of the pool to threatened regions, and calling the attacking army back to guard key regions.
+Either one made wars longer or shorter at random and left more of them outside turns 25 to 60. Stronger guards, more
+fortification, quicker breaking and less production didn't settle the pace either.
+
+**These figures are from wars in which every fight is auto-resolved.** How the pace holds when the player fights their own battles is
+not measured. A player who wins battles that auto-resolve gives poor odds will move faster than the table says.
+
+### Open campaign check
+
+- **Regions change hands, at least 10 in every campaign:** the average is 20 and the least is 9. It asks for all 16, so one quiet war
+  fails it. Like the duel checks, it doesn't hold up the phase.
+- Not covered by a check: money still piles up (about 60,000 a side at the end), only more slowly. It needs something worth buying, which is a
+  design question. The AI also still leaves land behind its main army thinly held.
+
 ## F3 Playtest rounds
 
 Work through the user's notes from E7, the ones that touch the most first. Small interface fixes belong here too. Ask for another
 playtest when they are done.
 
+**Round 2 (2026-12-22): "I thought that I would get to conduct that battle in RTS mode, but instead it was simulated. I don't want a
+checklist."** Round 1's suggestions (`NationView.Advice`) and the guide that opened by itself are gone. Built:
+
+- The turn stops at a battle (`State.Battle`), which the player fights or leaves to the computer (`CampaignSim.Battle.cs`). Figures
+  under `operations.battle` in `rules.json`; the rules are in CAMPAIGN.md section 10.
+- A panel for this turn with one large button that says where it leads, and "Attack" with its odds on the map.
+- Saving in the middle of a battle writes it beside the campaign (`.battle`).
+- `campaigns --battles` plays such battles between two commanders. On turn 1 they ran out of time on most attacks: the commander builds
+  up slowly and doesn't know goals or time limits. Whether a player finds 90, 45 and 30 minutes right is for the playtest.
+
+**After round 2 (2026-12-22): "It's not clear how to attack a bridge."** The order was F and a click on the bridge, but only on its
+cells over water: a click at its ends or just beside it was a plain attack-move. Now a click on or near it counts, also on the minimap;
+the bridge is ringed in red before the click, and the hint, the button's tooltip and a right click onto a bridge say how it is done.
+
+**Also after round 2: deposits.** Clicking one tells what it is and what is left in it. Every start now has a second oil and iron
+deposit a short drive away, on campaign maps too; battles already saved keep their map.
+
+**Battle figures changed (2026-12-22, at the user's word).** Battles missed their goals because the computer's assaults rarely set out and its
+plants lacked steel and parts. Home now sends 30 steel and 25 parts a minute (20 and 15 before), to both sides, in campaign battles too; the
+computer needs a forward depot only beyond 1,800 m and attacks at 1.7 to 1. Figures and what was tried: AI_TASKS.md, "Open duel checks".
+
+**Round 1 (2026-12-22, partly replaced by round 2): "I'm not sure what I'm supposed to do, or how I actually start an attack."** Built: a panel with the goal
+and this turn's suggestions, a window that explains the war, attacking by right click or by picking a lit region, the odds in
+words, names on the mode buttons, and strength for both sides on the map.
+
+- Found, not changed: vehicles sent to a force in the turn it attacks bring no fuel or ammunition, because the attack's goods are
+  counted before they arrive. The computer opponent does this to itself. The interface warns.
+
 ## F4 Handover to Phase 5
 
-1. Bring CAMPAIGN.md, DESIGN.md, UI_GUIDE.md, README.md and CLAUDE.md in line with what was built.
-2. Write the list for Phase 5. Already known:
-   - `BattleSetup.Tech` applies to **both** sides of a battle; the campaign needs it for each side.
-   - The map generator refuses every terrain but `industrial_mixed`, so regions of other terrain can't be played yet.
-   - `unlocks` is not enforced in battles.
-   - The battle ends when a headquarters falls. Offensives and defenses need goals, time limits and retreat.
-   - `BattleResult` gives no captures or enemy survivors, and knows a region only as "held" or "lost".
-3. The finish line at the top, checked point by point with the user.
+1. **Done 2026-12-22:** CAMPAIGN.md, DESIGN.md, UI_GUIDE.md, UNITS.md, README.md, CLAUDE.md and the older plans agree with what was built.
+   Go over them again if F3 changes more.
+2. **Done 2026-12-22:** the list for Phase 5, below, checked against the code.
+3. **Left:** the finish line at the top, checked point by point with the user.
 
 **Done when** you have played a campaign to its end, and the open checks are met or accepted by you.
+
+### Phase 5: already built, don't do again
+
+| Part | Where |
+|---|---|
+| The turn stops for the player's attacks and raids, and for enemy offensives against the player's forces, and goes on after | `CampaignSim.Battle.cs`, `CampaignSim.Operations.cs` |
+| A battle setup from the campaign: the forces sent with their health, fuel and ammunition; the goods gathered; the region's seed, deposits and urbanization; the enemy at the campaign's level | `CampaignSim.BattleSetup()` |
+| Goals, time limits and retreat for attack, defense and raid | `GoalSpec`, `BattleSim.CheckOutcome`, `Hud.Goal.cs` |
+| Losses and damage to vehicles of **both** sides back into the campaign; region taken or held; war support | `CampaignSim.EndBattle` |
+| Playing or auto-resolving each battle; saving and loading in the middle of one | `CampaignScreen.Turn.cs`, `Main.cs` |
+| Whole campaign battles between two commanders, to measure | `campaigns --battles` |
+
+### Phase 5: what is left
+
+Not yet split into tasks; do that when the phase starts, after F3. The order is a proposal.
+
+**A. Make what the campaign did count in the battle**
+
+1. **Technology.** Campaign battles start with none for either side. `BattleSetup.Tech` applies to both sides, so battles first need
+   stats for each side. `unlocks` isn't enforced in battles either (no technology uses it yet).
+2. **Supply.** Goods arrive in battle at a fixed, ordinary rate and both sides always have two entry points. The region's links and
+   the nations' stocks should set them. The base goods both sides start with cost the campaign nothing.
+3. **What stands in the region.** Facilities, roads and rail don't appear on the battle map; a fortification only gives the defender more
+   starting goods.
+
+**B. Make what the battle did count in the campaign**
+
+4. **Raids and captures.** A won raid does the set damage from `rules.json`, whatever was destroyed; captured vehicles and damage
+   to a taken region are drawn by rule.
+5. **Goods.** What the attacker used is worked out from the length of the battle, and the defender uses nothing.
+   `BattleResult.LeftoverGoods` isn't read.
+6. **Buildings that stay** (CAMPAIGN.md section 12). `BattleResult` lists the player's new buildings with their places, but of roads only how
+   many cells; nothing is saved in the campaign.
+
+**C. Make the battles better**
+
+7. **The enemy commander** doesn't know a battle's goal or time limit.
+8. **Terrain types.** All battles use the `industrial_mixed` generator with other amounts of hills and water.
+9. **Balance:** time limits, and auto-resolve against played battles, so that neither is always better.
+10. **Custom battles** (DESIGN.md section 4): any operation played on its own. Most of it exists in the setup now.
+
+**D. New systems of Phase 5, not begun:** electronic warfare; the first energy technologies (hybrid and electric variants, charging,
+tactical solar).
+
+**Small things:** vehicles sent to a force in the turn it attacks bring no fuel or ammunition (F3, round 1); the known gaps in UI_GUIDE.md
+section 13; comments in `AutoResolve.cs`, `OperationResult.cs` and `BattleResult.cs` that still call campaign battles future work. The save
+versions weren't raised when battles were added, because the new fields are optional; raise them with the next change.
+
+### For the user to decide
+
+| Question | Why it is open |
+|---|---|
+| Are 90, 45 and 30 minutes right? | Set by guess; this playtest |
+| Is the pace right: three turns before attacking from captured land, six turns on the key regions? | Added in F2, not confirmed |
+| What should money buy? | It still piles up |
+| Should local nations buy as well as sell? | They only sell for now |
+| Should enemy raids, and buildups, be playable? | Both are worked out by the computer. DESIGN.md calls the sandbox the buildup operation, but in the campaign a buildup has no battle |

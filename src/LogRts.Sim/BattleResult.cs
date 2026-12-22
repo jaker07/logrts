@@ -16,6 +16,7 @@ public sealed class BattleResult
     public int EnemyOutposts { get; set; }
     public int EnemyOutpostsDestroyed { get; set; }
     public List<SurvivorResult> Survivors { get; set; } = new();
+    public List<SurvivorResult> EnemySurvivors { get; set; } = new();
     public Dictionary<string, int> UnitsLost { get; set; } = new();
     public Dictionary<string, int> EnemyUnitsDestroyed { get; set; } = new();
     /// <summary>Goods in the player's buildings and trucks.</summary>
@@ -67,8 +68,20 @@ public sealed partial class BattleSim
         if (State.Outcome == BattleOutcome.None) State.Outcome = BattleOutcome.Withdrawn;
     }
 
+    /// <summary>The enemy's first depots and works that still stand, for a raid.</summary>
+    public int RaidTargetsLeft => State.Buildings.Count(b => b.Owner == Owners.Enemy && (State.FirstBuiltId == 0 || b.Id < State.FirstBuiltId) && b.EntryPoint == null && Def(b).Id != "headquarters");
+    /// <summary>How many more a raid has to destroy.</summary>
+    public int RaidLeft => State.Setup.Goal is { Raid: > 0 } goal ? Math.Max(0, goal.Raid - (State.RaidTargets - RaidTargetsLeft)) : 0;
+    /// <summary>What the attacker has left, or null when there is no limit.</summary>
+    public float? SecondsLeft => State.Setup.Goal is { Minutes: > 0 } goal ? Math.Max(0, goal.Minutes * 60 - State.Tick * TickSeconds) : null;
+
     void CheckOutcome()
     {
+        if (State.Setup.Goal is { } goal)
+        {
+            if (goal.Raid > 0 && RaidLeft == 0) State.Outcome = BattleOutcome.Victory;
+            else if (SecondsLeft <= 0) State.Outcome = goal.Attacker == Owners.Player ? BattleOutcome.Defeat : BattleOutcome.Victory;
+        }
         if (!_hubs.Any(h => h.Owner == Owners.Player && Def(h).Id == "headquarters")) State.Outcome = BattleOutcome.Defeat;
         else if (State.EnemyHeadquarters)
         {
@@ -91,6 +104,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
+            if (u.Owner == Owners.Enemy) result.EnemySurvivors.Add(new SurvivorResult { Unit = Data.Units[u.Type].Id, Health = MathF.Round(u.Health, 2) });
             if (u.Owner != Owners.Player) continue;
             result.Survivors.Add(new SurvivorResult { Unit = Data.Units[u.Type].Id, Health = MathF.Round(u.Health, 2) });
             if (u.Cargo > 0) goods[u.CargoGood] += u.Cargo;

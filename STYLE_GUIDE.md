@@ -394,7 +394,7 @@ in the shader, but warmer concept images would help more.
 - **UI:** Soft, short, tonal clicks and confirmations; distinct alert sounds for shortages
   versus attacks.
 - **Music:** Modern hybrid orchestral/electronic, low intensity during building, rising
-  in combat (adaptive music later). Music sits well below effects in the mix.
+  in combat (adaptive music is built). Music sits well below effects in the mix.
   The score follows how often the player is attacked (see DESIGN.md section 11.3): calm and quiet with no contact,
   urgent and louder under sustained attack. Add tracks by fetching them with `fetch_sounds.py get ID music_calm --music`.
 

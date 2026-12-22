@@ -26,7 +26,7 @@ public static class MapGenerator
         return first ?? throw failed!;
     }
 
-    const int Variations = 5;
+    const int Variations = 8;
 
     sealed class Builder
     {
@@ -39,7 +39,10 @@ public static class MapGenerator
         readonly List<(int X, int Z, int R)> _towns = new();
         readonly List<(int X, int Z)> _deposits = new();
         readonly List<(DepositSpec Spec, int X, int Z)> _placed = new(); // even maps: what went where, to compare the sides
+        readonly List<(DepositSpec Spec, string Place)> _wanted;
         bool Even => _r.Layout == "even";
+        /// <summary>How many cells from the headquarters a "close" deposit is: out of its reach, and a short drive.</summary>
+        const int CloseMin = 22, CloseMax = 48;
         readonly GridSearch _search = new();
 
         public Builder(RegionSpec r, GameData data)
@@ -49,6 +52,20 @@ public static class MapGenerator
             _m = new MapState(_n);
             _rng = new Rng((ulong)r.Seed * 7919 + 13);
             _reserved = new bool[_n * _n];
+            _wanted = WantedDeposits();
+        }
+
+        /// <summary>The region's deposits, and what a base's usual start lacks: oil and iron near it, and one more of each close by.</summary>
+        List<(DepositSpec, string)> WantedDeposits()
+        {
+            var all = _r.Deposits.Select((d, i) => (Spec: d, Place: d.Place ?? (Even ? "" : i < 2 ? "near" : i < 4 ? "home" : "anywhere"))).ToList();
+            if (_r.ExactDeposits) return all;
+            foreach (string place in new[] { "near", "close" })
+                foreach (string good in new[] { "crude_oil", "iron_ore" })
+                    foreach (int owner in Even ? new[] { Owners.Player, Owners.Enemy } : new[] { Owners.Player })
+                        if (!all.Any(d => d.Place == place && d.Spec.Good == good && d.Spec.Owner == owner))
+                            all.Add((new DepositSpec { Good = good, Place = place, Owner = owner, Amount = place == "near" ? 12000 : good == "crude_oil" ? 8000 : 9000 }, place));
+            return all;
         }
 
         public MapState Run()
@@ -252,20 +269,22 @@ public static class MapGenerator
         void PlaceDeposits()
         {
             if (Even) { PlaceEvenDeposits(); return; }
-            for (int i = 0; i < _r.Deposits.Count; i++)
+            // Those round the base first, while there is room for them.
+            foreach (var ((spec, place), i) in _wanted.Select((w, i) => (w, i)).OrderBy(d => d.w.Place switch { "near" => 0, "close" => 1, _ => 2 }).ToList())
             {
-                var spec = _r.Deposits[i];
                 int good = _data.Good(spec.Good);
-                // The first two are inside the headquarters' reach so the economy can begin; the rest need depots and convoys.
-                bool near = i < 2;
-                int min = near ? 8 : 26, max = near ? 13 : i < 4 ? 80 : _n;
-                var site = BestSite(Math.Max(10, _m.StartX - max), Math.Max(10, _m.StartZ - max),
+                // The near ones are inside the headquarters' reach so the economy can begin; the rest need depots and convoys.
+                bool near = place == "near", close = place == "close";
+                int min = near ? 8 : close ? CloseMin : 26, max = near ? 13 : close ? CloseMax : place == "home" ? 80 : _n;
+                (int X, int Z)? Look() => BestSite(Math.Max(10, _m.StartX - max), Math.Max(10, _m.StartZ - max),
                     Math.Min(_n - 10, _m.StartX + max), Math.Min(_n - 10, _m.StartZ + max), 4, (x, z) =>
                         Far(x, z, _m.StartX, _m.StartZ, min) && !Far(x, z, _m.StartX, _m.StartZ, max)
                         && Far(x, z, _m.EnemyX, _m.EnemyZ, 22)
                         && _m.EntryPoints.All(e => Far(x, z, e.X, e.Z, 12))
                         && _towns.All(t => Far(x, z, t.X, t.Z, t.R + 7))
                         && _deposits.All(d => Far(x, z, d.X, d.Z, near ? 12 : 22)), 600);
+                var site = Look();
+                if (site == null && close) { max = 80; site = Look(); } // crowded country: rather farther off than none
                 if (site is not { } s) throw new InvalidDataException($"Seed {_r.Seed}: no room for deposit {i} ({spec.Good})");
                 if (!near) Flatten(s.X, s.Z, 4);
                 Deposit(s.X, s.Z, good, spec.Amount, i);
@@ -313,13 +332,13 @@ public static class MapGenerator
         /// </summary>
         void PlaceEvenDeposits()
         {
-            var order = _r.Deposits.Select((spec, i) => (spec, i))
+            var order = _wanted.Select((w, i) => (spec: w.Spec, i))
                 .OrderBy(d => d.spec.Place switch
                 {
-                    "near" => 0, "home" => 1, "middle" => 2,
-                    _ => throw new InvalidDataException($"Deposit {d.i}: an even map needs a place of near, home or middle"),
+                    "near" => 0, "close" => 1, "home" => 2, "middle" => 3,
+                    _ => throw new InvalidDataException($"Deposit {d.i}: an even map needs a place of near, close, home or middle"),
                 })
-                .ThenBy(d => _r.Deposits.Take(d.i).Count(o => o.Place == d.spec.Place && o.Owner == d.spec.Owner))
+                .ThenBy(d => _wanted.Take(d.i).Count(o => o.Spec.Place == d.spec.Place && o.Spec.Owner == d.spec.Owner))
                 .ThenBy(d => d.spec.Owner).ToList();
             _m.RebuildCosts();
             var fields = new[] { new FlowField(), new FlowField() };
@@ -328,13 +347,14 @@ public static class MapGenerator
             foreach (var (spec, i) in order)
             {
                 int good = _data.Good(spec.Good);
-                bool near = spec.Place == "near", middle = spec.Place == "middle";
+                bool near = spec.Place == "near", middle = spec.Place == "middle", close = spec.Place == "close";
+                int from = near ? 8 : close ? CloseMin : 26, to = near ? 13 : close ? CloseMax : 80;
                 var own = Start(spec.Owner);
                 var other = Start(spec.Owner == Owners.Player ? Owners.Enemy : Owners.Player);
                 bool Fits(int x, int z)
                 {
                     float mine = Cells(x, z, own), theirs = Cells(x, z, other);
-                    if (middle ? MathF.Abs(mine - theirs) > 14 : near ? mine < 8 || mine > 13 : mine < 26 || mine > 80 || mine > theirs - 15) return false;
+                    if (middle ? MathF.Abs(mine - theirs) > 14 : mine < from || mine > to || !near && mine > theirs - 15) return false;
                     if (!_m.EntryPoints.All(e => Far(x, z, e.X, e.Z, 12)) || !_towns.All(t => Far(x, z, t.X, t.Z, t.R + 7))
                         || !_deposits.All(d => Far(x, z, d.X, d.Z, near ? 12 : 22)) || !Clear(x, z)) return false;
                     int cell = _m.Index(x, z), side = spec.Owner == Owners.Player ? 0 : 1;
@@ -351,8 +371,10 @@ public static class MapGenerator
                     for (int reach = 2; reach <= 10 && site == null; reach += 4)
                         site = BestSite(Math.Max(10, mx - reach), Math.Max(10, mz - reach), Math.Min(_n - 10, mx + reach + 1), Math.Min(_n - 10, mz + reach + 1), 4, Fits, 200);
                 }
-                int max = near ? 13 : middle ? _n : 80;
-                site ??= BestSite(Math.Max(10, own.X - max), Math.Max(10, own.Z - max), Math.Min(_n - 10, own.X + max), Math.Min(_n - 10, own.Z + max), 4, Fits, 1500);
+                (int X, int Z)? Look(int max) =>
+                    BestSite(Math.Max(10, own.X - max), Math.Max(10, own.Z - max), Math.Min(_n - 10, own.X + max), Math.Min(_n - 10, own.Z + max), 4, Fits, 1500);
+                site ??= Look(middle ? _n : to);
+                if (site == null && close) site = Look(to = 80); // crowded country: rather farther off than none
                 if (site is not { } s) throw new InvalidDataException($"Seed {_r.Seed}: no room for deposit {i} ({spec.Good})");
                 if (!near) Flatten(s.X, s.Z, 4);
                 _placed.Add((spec, s.X, s.Z));

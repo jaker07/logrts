@@ -51,6 +51,7 @@ public partial class CampaignScreen : CanvasLayer
         _root.AddChild(View);
         View.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         View.SelectionChanged += SelectionChanged;
+        View.Commanded += Command;
 
         BuildTop();
         BuildBar();
@@ -67,6 +68,7 @@ public partial class CampaignScreen : CanvasLayer
         _sound = new SoundWindow(_root, () => _menu.Show());
         Refresh();
         if (Sim.State.Over) _end.Show();
+        else if (Sim.State.Battle != null) _battle.Show();
     }
 
     public override void _Process(double delta)
@@ -74,6 +76,8 @@ public partial class CampaignScreen : CanvasLayer
         _now += delta;
         if (_message.Text != "" && _now > _messageUntil) _message.Text = "";
         if (_stale) Refresh();
+        // A battle can't be passed over: its window comes back when the menu or another is closed.
+        if (Sim.State.Battle != null && !_sheets.Any(s => s.Open) && !_sound.IsOpen) _battle.Show();
     }
 
     /// <summary>Something changed: build the figures again before the next frame is drawn.</summary>
@@ -84,7 +88,9 @@ public partial class CampaignScreen : CanvasLayer
         _stale = false;
         V = Sim.View(Me);
         if (_force != 0 && V.Forces.All(f => f.Id != _force)) _force = 0;
+        View.Attacks = Sim.State.Over ? new Dictionary<int, float>() : V.Attacks().GroupBy(a => a.Target).ToDictionary(g => g.Key, g => g.Max(a => a.Forecast.Chance));
         RefreshTop();
+        RefreshTurn();
         RefreshBar();
         foreach (var sheet in _sheets)
             if (sheet.Open) sheet.Rebuild();
@@ -122,9 +128,29 @@ public partial class CampaignScreen : CanvasLayer
     {
         Place = View.Selected < 0 ? CampaignSim.Home : View.Selected;
         _force = 0;
+        // A single force needs no choosing. Others' land has nothing to show but what can be done against it.
+        if (Place != CampaignSim.Home)
+        {
+            var here = V.ForcesIn(Place).ToList();
+            if (here.Count == 1) _force = here[0].Id;
+            if (!V.IsFriendly(Place)) _mode = Mode.Military;
+        }
         _list.Close();
         AudioDirector.Current?.Play("ui_click");
         Changed();
+    }
+
+    /// <summary>A right click on the map, as in a battle: the chosen force goes to a friendly region, and any other is attacked.</summary>
+    void Command(int region)
+    {
+        if (Sim.State.Over || region < 0) return;
+        if (!V.IsFriendly(region)) AskAttack(region);
+        else if (Chosen is { } force && force.Region != region)
+        {
+            Withdraw<MoveForce>(o => o.Force == force.Id);
+            Give(new MoveForce { Force = force.Id, To = region });
+        }
+        else Message("Choose one of your forces first, then right-click where it should go");
     }
 
     /// <summary>Shows a place in the bar and on the map.</summary>
@@ -157,19 +183,14 @@ public partial class CampaignScreen : CanvasLayer
         Ui.Clear(_question.Body);
         _question.Body.AddChild(Ui.Text("End the turn?", 20));
         foreach (var (icon, text) in lost) _question.Body.AddChild(Line(icon, text, Ui.Warn, 340));
-        _question.Ask("End turn", "clock", Carry);
+        _question.Ask(Attacking != null ? "End turn and fight" : "End turn", "clock", Carry);
     }
 
     void Carry()
     {
         Sim.EndTurn();
-        V = Sim.View(Me);
-        _main.Autosave();
         AudioDirector.Current?.Play("ui_confirm");
-        Changed();
-        Refresh();
-        if (Sim.State.Over) _end.Show();
-        else _reports.Show();
+        ShowTurn();
     }
 
     // ---- Windows ----
@@ -345,6 +366,7 @@ public partial class CampaignScreen : CanvasLayer
         else if (_sound.IsOpen) _sound.Close();
         else if (_list.Open) _list.Close();
         else if (View.Pick != null) CancelPick();
+        else if (_battle.Open) _menu.Show();
         else if (_sheets.Any(s => s.Open)) CloseWindows();
         else _menu.Show();
     }

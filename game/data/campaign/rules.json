@@ -15,7 +15,7 @@
   },
   // Relations run from -100 to 100. Each delivery warms them; breaking an agreement and embargoes cool them.
   "relations": { "transit": 25, "trade": 0, "forDelivery": 1, "forCancel": -5, "forEmbargo": -20 },
-  "money": { "start": 5000, "home": 1000, "perPopulation": 0.5 },
+  "money": { "start": 5000, "home": 500, "perPopulation": 0.25 },
   // What a force uses in a turn: this many full tanks, and this many full loads of ammunition and drones.
   "upkeep": { "tanks": 1, "loads": 0.5 },
   // People to crew vehicles. Each region's population is in thousands.
@@ -57,21 +57,32 @@
     // The most vehicles in a raid, the part of the defenders that meets it, and what one that gets through does.
     "raid": { "vehicles": 20, "met": 0.35, "facilities": 2, "damage": 0.4, "transport": 0.3, "stock": 0.2 },
     // What a taken region has left, and the turns until it gives its new controller all it can.
-    "capture": { "damage": [0.25, 0.6], "transport": 0.3, "stock": 0.4, "vehicles": 0.1, "turns": 4, "yield": 0.25 },
+    // In the first "hold" of those turns no offensive can start from it.
+    "capture": { "damage": [0.25, 0.6], "transport": 0.3, "stock": 0.4, "vehicles": 0.1, "turns": 4, "yield": 0.25, "hold": 3 },
     // Smaller fights along the front: how many, the part of each side's force in them, how long they last, and the
     // chance that a side beaten decisively at twice the odds loses the region.
     "clashes": { "least": 2, "most": 3, "share": 0.25, "rounds": 3, "goods": 0.25, "breakthrough": 0.05 },
     // Attacking a local nation: what it does to relations with the others, and to war support at home.
-    "aggression": { "relations": -15, "warSupport": -4 }
+    "aggression": { "relations": -15, "warSupport": -4 },
+    // Battles the player fights in real time: the minutes the attacker has, the depots a raid finds and has to destroy, what
+    // both sides are lent for the battle, what their headquarters start with, and hills and water by terrain.
+    "battle": {
+      "attack": 90, "defense": 45, "raid": 30, "depots": 4, "depotsToDestroy": 3,
+      "support": { "engineering_vehicle": 2, "mobile_command_post": 1, "fuel_tanker": 2, "supply_truck": 2, "cargo_truck": 8 },
+      "goods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 120 },
+      "ground": {
+        "plains": [0.25, 0.3], "forest": [0.5, 0.4], "hills": [0.8, 0.3], "coast": [0.4, 0.7], "urban": [0.3, 0.4], "industrial_mixed": [0.5, 0.5]
+      }
+    }
   },
   // Local nations replace their losses at this share of what they began with.
   "garrison": { "regrow": 0.08 },
   // 0 to 100. Casualties count by the hundred, shortages by the good that is at nothing at home, regions as they change hands.
   "warSupport": {
-    "start": 70, "middle": 50, "drift": 0.25, "casualties": -1.5, "shortage": -0.75, "goods": ["fuel", "steel", "parts", "ammunition"],
-    "regionLost": -1.5, "keyLost": -4, "regionTaken": 1, "keyTaken": 3, "win": 1, "decisiveWin": 2, "loss": -1, "decisiveLoss": -2
+    "start": 70, "middle": 50, "drift": 0.25, "casualties": -6, "shortage": -0.75, "goods": ["fuel", "steel", "parts", "ammunition"],
+    "regionLost": -1.5, "keyLost": -4, "regionTaken": 0.5, "keyTaken": 2, "win": 1, "decisiveWin": 2, "loss": -1, "decisiveLoss": -2
   },
-  "victory": { "keys": 5, "turns": 3, "lastTurn": 80 },
+  "victory": { "keys": 5, "turns": 6, "lastTurn": 80 },
   // The chance of an event for each major nation each turn, and the turns before the same one can come again.
   "events": { "chance": 0.25, "again": 8 }
 }

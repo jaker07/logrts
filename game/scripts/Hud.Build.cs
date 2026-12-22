@@ -27,7 +27,7 @@ public partial class Hud
             {
                 if (_category != id) _described = -1;
                 _category = id;
-                if (_input.BuildingId != 0 || _input.RouteId != 0) _input.Select(0);
+                if (_input.BuildingId != 0 || _input.RouteId != 0 || _input.DepositCell >= 0) _input.Select(0);
                 _nextUpdate = 0;
             }, name, toggle: true);
             _toolButtons.Add((b, () => _category == id && _buildPane.Key.StartsWith("palette")));
@@ -212,6 +212,45 @@ public partial class Hud
         return parts.Count == 0 ? "nothing" : string.Join(", ", parts);
     }
 
+    // ---- A selected deposit ----
+
+    /// <summary>What it is, how much is left in it, and what it takes to dig it.</summary>
+    Action ShowDeposit(Container into)
+    {
+        int cell = _input.DepositCell;
+        var good = _sim.Data.Goods[_sim.Map.DepositGood[cell] - 1];
+        int type = Array.FindIndex(_sim.Data.Buildings.ToArray(), b => b.Recipe != null && _sim.Data.Recipe(b.Recipe).Deposit == good.Id);
+        var mine = _sim.Data.Buildings[type];
+        var recipe = _sim.Stats.Buildings[type].Recipe!;
+        float perMinute = _sim.Stats.Buildings[type].Outputs[_sim.Data.Good(good.Id)] * 60 / recipe.Seconds;
+        var main = Ui.Spaced(new VBoxContainer(), 7);
+        main.CustomMinimumSize = new Vector2(420, 0);
+        main.Alignment = BoxContainer.AlignmentMode.Center;
+        into.AddChild(main);
+        var head = Ui.Spaced(new HBoxContainer(), 14);
+        main.AddChild(head);
+        head.AddChild(GoodPicture(_sim.Data.Good(good.Id), 44));
+        var words = Ui.Spaced(new VBoxContainer(), 1);
+        head.AddChild(words);
+        words.AddChild(Ui.Text($"{good.Name} deposit", 19));
+        var left = Ui.Text("", 17);
+        left.Name = "DepositLeft";
+        words.AddChild(left);
+        var rate = Ui.Text("", 14, Ui.Dim);
+        main.AddChild(rate);
+        var reach = Ui.Text("", 14, Ui.Dim);
+        main.AddChild(reach);
+        return () =>
+        {
+            if (_sim.DepositAt(cell) is not { } deposit) return;
+            left.Text = deposit.Left < 1 ? "Exhausted" : $"{deposit.Left:N0} left{(deposit.InSight ? "" : ", when last seen")}";
+            left.Modulate = deposit.Left < 1 ? Ui.Alarm : Colors.White;
+            rate.Visible = reach.Visible = deposit.Left >= 1;
+            rate.Text = $"One {mine.Name.ToLowerInvariant()} digs up to {perMinute:0} a minute";
+            reach.Text = deposit.Base is { } hub ? $"In reach of {PlaceName(hub.Id)}" : "Out of reach of your bases: trucks collect from a site here";
+        };
+    }
+
     // ---- A selected building ----
 
     Action ShowBuilding(Container into, Building b, List<ConvoyRoute> routes)
@@ -370,7 +409,7 @@ public partial class Hud
         if (_sim.Stats.Buildings[b.Type].Recipe is { } recipe)
         {
             if (b.Working) status += $", {b.RecipeProgress * 100:0}%";
-            if (recipe.Deposit != null) status += $" ({_sim.DepositShare(b) * 100:0}% of the site is on the deposit)";
+            if (recipe.Deposit != null) status += $", {_sim.ReservesUnder(b):N0} left ({_sim.DepositShare(b) * 100:0}% of the site is on the deposit)";
         }
         return status;
     }

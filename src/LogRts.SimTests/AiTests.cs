@@ -413,12 +413,14 @@ public static partial class Tests
     {
         var region = Setup("sandbox").Region;
         region.Seed = seed;
+        region.ExactDeposits = true;
         var map = MapGenerator.Generate(region, Data);
         var bytes = new byte[map.Heights.Length * sizeof(float)];
         Buffer.BlockCopy(map.Heights, 0, bytes, 0, bytes.Length);
         return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes.Concat(map.RoadCells).Concat(map.DepositGood).ToArray()))[..16];
     }
 
+    /// <summary>A map made by hand, with its deposits as listed, stays the map it was.</summary>
     public static void FrontierMapsAreUnchanged()
     {
         string[] expected =
@@ -879,9 +881,12 @@ public static partial class Tests
     // ---- Roads and convoys ----
 
     /// <summary>An even battle whose enemy wants nothing but what a test asks for.</summary>
-    static BattleSim Hauling(string level = "exact")
+    /// <param name="exact">On the map with only the deposits it lists, for tests that turn on who meets whom on the way.</param>
+    static BattleSim Hauling(string level = "exact", bool exact = false)
     {
-        var sim = BattleSim.New(Data, Steady("base_vs_base", level));
+        var setup = Steady("base_vs_base", level);
+        setup.Region.ExactDeposits = exact;
+        var sim = BattleSim.New(Data, setup);
         CommanderOf(sim).Wants.Clear();
         return sim;
     }
@@ -1048,9 +1053,9 @@ public static partial class Tests
     }
 
     /// <summary>The even battle with the enemy's starting army gone, so that a test chooses what its groups hold.</summary>
-    static BattleSim Mustering(string level = "exact")
+    static BattleSim Mustering(string level = "exact", bool exact = false)
     {
-        var sim = Hauling(level);
+        var sim = Hauling(level, exact);
         Destroy(sim, sim.State.Units.Take(sim.State.UnitCount)
             .Where(u => u.Owner == Owners.Enemy && !sim.Stats.Units[u.Type].IsTruck && sim.Data.Units[u.Type].Role != "engineer").Select(u => u.Id).ToList());
         Run(sim, 0.1f);
@@ -1338,7 +1343,9 @@ public static partial class Tests
     [Long]
     public static void StancesDontFlicker()
     {
-        var sim = BaseAgainstBase();
+        var setup = Steady();
+        setup.Region.ExactDeposits = true; // a map on which this much happens within the time
+        var sim = BattleSim.New(Data, setup);
         var changes = new List<(float Seconds, Stance From, Stance To)>();
         var now = CommanderOf(sim).Stance;
         for (int second = 0; second < 20 * 60; second++)
@@ -1439,7 +1446,7 @@ public static partial class Tests
 
     public static void AnAssaultIsCalledOffWhenTheDefenseHasGrown()
     {
-        var sim = Mustering();
+        var sim = Mustering(exact: true);
         var home = HomeOf(sim, Owners.Enemy);
         var depot = ShownDepot(sim, 750);
         var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
@@ -1531,7 +1538,7 @@ public static partial class Tests
     {
         var sim = Mustering();
         var home = HomeOf(sim, Owners.Enemy);
-        var depot = ShownDepot(sim, 1300);
+        var depot = ShownDepot(sim, 1620);
         MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
         Run(sim, 10);
         var op = AssaultOn(sim, depot, 4);
@@ -1580,7 +1587,7 @@ public static partial class Tests
     public static void AForwardDepotSiteThatCouldntBeBegunIsLeftAlone()
     {
         var sim = Mustering();
-        var depot = ShownDepot(sim, 1300);
+        var depot = ShownDepot(sim, 1620);
         MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "recon_vehicle");
         MainGroup(sim, 5, Before(sim, Owners.Enemy, 90), 3, "armed_robot", "recon_vehicle");
         Run(sim, 10);

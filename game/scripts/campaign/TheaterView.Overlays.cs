@@ -121,31 +121,36 @@ public partial class TheaterView
     void Chips(Control on, Vector2 center, IEnumerable<(string Icon, Color Color, string Text)> chips)
     {
         var font = GetThemeDefaultFont();
-        const int Size = 14;
+        const int Size = 14, Icon = 16;
         var list = chips.ToList();
         if (list.Count == 0) return;
-        var widths = list.Select(c => 18 + font.GetStringSize(c.Text, HorizontalAlignment.Left, -1, Size).X + 6).ToList();
+        // Vehicles are wider than other icons.
+        float Wide(string icon) => Ui.Icon(icon, Icon).GetWidth() + 4;
+        var widths = list.Select(c => Wide(c.Icon) + font.GetStringSize(c.Text, HorizontalAlignment.Left, -1, Size).X + 6).ToList();
         var at = center - new Vector2(widths.Sum() / 2, 9);
         on.DrawRect(new Rect2(at - new Vector2(4, 2), new Vector2(widths.Sum() + 4, 22)), Ui.Back with { A = 0.85f });
         for (int i = 0; i < list.Count; i++)
         {
-            on.DrawTexture(Ui.Icon(list[i].Icon, 16), at + new Vector2(0, 1), list[i].Color);
-            on.DrawString(font, at + new Vector2(18, 14), list[i].Text, HorizontalAlignment.Left, -1, Size, Colors.White);
+            on.DrawTexture(Ui.Icon(list[i].Icon, Icon), at + new Vector2(0, 1), list[i].Color);
+            on.DrawString(font, at + new Vector2(Wide(list[i].Icon), 14), list[i].Text, HorizontalAlignment.Left, -1, Size, Colors.White);
             at.X += widths[i];
         }
     }
 
-    /// <summary>Its own forces by their vehicles, and the enemy's by what was last seen of them.</summary>
+    /// <summary>The strength of its own forces, and of the enemy's what was last seen: one measure, so that they compare.</summary>
     void DrawForces(Control on, NationView view)
     {
         foreach (var region in _theater.Regions)
         {
             int r = region.Index;
             var at = OnScreen(r) + new Vector2(0, -Mathf.Clamp(PerCell * 0.8f, 14, 30) - 34);
-            int own = view.ForcesIn(r).Sum(f => f.Units.Sum());
-            if (own > 0) Chips(on, at, new[] { ("unit_main_battle_tank", Palette.Player.Lightened(0.3f), $"{own}") });
+            float own = view.StrengthIn(r);
+            if (view.ForcesIn(r).Any()) Chips(on, at, new[] { ("unit_main_battle_tank", Palette.Player.Lightened(0.3f), $"{own:0}") });
             else if (view.IsEnemy(r) && view.Seen(r) is { Turn: >= 0, Strength: > 0 } seen)
                 Chips(on, at, new[] { ("unit_main_battle_tank", Palette.Enemy.Lightened(0.2f), $"≈{seen.Strength:0}") });
+            // Where a battle can be had this turn.
+            if (view.Planned == null && Attacks.TryGetValue(r, out float odds))
+                Chips(on, at - new Vector2(0, 25), new[] { ("attack_move", CampaignScreen.OddsColor(odds), $"Attack {odds * 100:0}%") });
         }
     }
 

@@ -138,6 +138,8 @@ public sealed class SideMemory
     public List<Ghost> Ghosts { get; set; } = new();
     public List<Building> Memories { get; set; } = new();
     public List<BridgeMemory> Bridges { get; set; } = new();
+    /// <summary>What was left in each deposit cell when it was last looked at. All are surveyed when the battle starts. Kept for the player only.</summary>
+    public Dictionary<int, float> Deposits { get; set; } = new();
 }
 
 /// <summary>Where a vehicle was when the other side last saw it.</summary>
@@ -296,6 +298,8 @@ public sealed class BattleState
     public int Outposts { get; set; }
     /// <summary>The enemy started with a headquarters: destroying it wins.</summary>
     public bool EnemyHeadquarters { get; set; }
+    /// <summary>In a raid: the enemy buildings there were to destroy at the start.</summary>
+    public int RaidTargets { get; set; }
     /// <summary>Buildings with this id or higher were put up during the battle.</summary>
     public int FirstBuiltId { get; set; }
     public int[] UnitsLost { get; set; } = Array.Empty<int>();

@@ -1,0 +1,64 @@
+using System;
+using Godot;
+using LogRts.Sim;
+
+namespace LogRts.Game;
+
+// What a battle of the campaign is about, how long is left, and the way out of it.
+public partial class Hud
+{
+    Label? _goalText, _goalTime;
+    Question _retreat = null!;
+
+    public bool RetreatAsked => _retreat.Open;
+    public void CloseRetreat() => _retreat.Close();
+    public void ConfirmRetreat() => _retreat.Accept();
+
+    void BuildGoal(Control root)
+    {
+        _retreat = new Question(root, "Retreat");
+        if (_sim.State.Setup.Goal == null) return;
+        var panel = new PanelContainer { Name = "BattleGoal" };
+        Pin(panel, root, 0, 0, Margin, 0);
+        var column = Ui.Spaced(new VBoxContainer(), 4);
+        panel.AddChild(column);
+        column.AddChild(Ui.Text(_sim.State.Setup.Name, 17, Ui.Accent));
+        _goalText = Ui.Text("", 15);
+        column.AddChild(_goalText);
+        var row = Ui.Spaced(new HBoxContainer(), 8);
+        column.AddChild(row);
+        row.AddChild(Ui.Picture("clock", 16, Ui.Dim));
+        _goalTime = Ui.Text("", 15);
+        _goalTime.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        row.AddChild(_goalTime);
+        if (_main.War == null) return;
+        var retreat = Ui.Button("Retreat", AskRetreat, "End the battle: it is lost, and what is left of your forces goes back to the campaign");
+        retreat.Name = "Retreat";
+        retreat.AddThemeFontSizeOverride("font_size", 14);
+        row.AddChild(retreat);
+    }
+
+    void UpdateGoal()
+    {
+        if (_goalText == null || _goalTime == null || _sim.State.Setup.Goal is not { } goal) return;
+        bool attacking = goal.Attacker == Owners.Player;
+        _goalText.Text = goal.Raid > 0 ? $"Destroy {_sim.RaidLeft} more enemy depot{(_sim.RaidLeft == 1 ? "" : "s")}"
+            : attacking ? "Destroy the enemy headquarters" : "Hold your headquarters, or destroy theirs";
+        if (_sim.SecondsLeft is not { } left) return;
+        int seconds = (int)MathF.Ceiling(left);
+        _goalTime.Text = $"{seconds / 60}:{seconds % 60:00} {(attacking ? "left" : "to hold")}";
+        _goalTime.Modulate = attacking && left < 300 ? Ui.Alarm : attacking && left < 900 ? Ui.Warn : Colors.White;
+    }
+
+    void AskRetreat()
+    {
+        if (_sim.State.Outcome != BattleOutcome.None) return;
+        Ui.Clear(_retreat.Body);
+        _retreat.Body.AddChild(Ui.Text("Retreat from this battle?", 20));
+        var text = Ui.Text("The battle is lost. What is left of your forces goes back to the campaign.", 15, Ui.Warn);
+        text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        text.CustomMinimumSize = new Vector2(360, 0);
+        _retreat.Body.AddChild(text);
+        _retreat.Ask("Retreat", "flag", _sim.Withdraw);
+    }
+}

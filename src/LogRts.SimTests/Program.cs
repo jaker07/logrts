@@ -8,12 +8,13 @@ using LogRts.SimTests;
 //   dotnet run --project src/LogRts.SimTests               all tests
 //   dotnet run --project src/LogRts.SimTests -- bench      headless 1,000-unit benchmark
 //   dotnet run --project src/LogRts.SimTests -c Release -- duel   whole battles between two commanders (Duel.cs)
-//   dotnet run --project src/LogRts.SimTests -- campaigns  whole campaigns without a player (Campaigns.cs)
+//   dotnet run --project src/LogRts.SimTests -- campaigns  whole campaigns without a player (Campaigns.cs); --battles plays the battles they lead to (CampaignBattles.cs)
 //   dotnet run --project src/LogRts.SimTests -- <text>...  tests whose name contains any of the texts
 //   dotnet run --project src/LogRts.SimTests -- --times    the same, and which tests took longest (with or without names)
 if (args.Contains("bench")) { Bench.Run(); return 0; }
 if (args.Contains("duel")) return Duel.Run(args);
 if (args.Contains("campaigns") && args.Contains("--clash")) return Clash.Run(args);
+if (args.Contains("campaigns") && args.Contains("--battles")) return CampaignBattles.Run(args);
 if (args.Contains("campaigns")) return Campaigns.Run(args);
 
 bool times = args.Contains("--times");

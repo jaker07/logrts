@@ -44,6 +44,10 @@ public partial class TheaterView : Control
     public int Selected { get; private set; } = -1;
     /// <summary>A click or <see cref="Select"/> chose a region, or none (-1).</summary>
     public event Action? SelectionChanged;
+    /// <summary>The enemy regions the player can attack this turn, and the odds of it.</summary>
+    public IReadOnlyDictionary<int, float> Attacks { get; set; } = new Dictionary<int, float>();
+    /// <summary>A right click on a region while nothing is being picked.</summary>
+    public event Action<int>? Commanded;
     public float Zoom => _zoom;
     /// <summary>The map point in the middle of the view, in cells.</summary>
     public Vector2 Looking => _focus;
@@ -137,6 +141,7 @@ public partial class TheaterView : Control
                 else Pick(RegionAt(click.Position));
                 break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } when Pick != null: Pick(-1); break;
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } right: Commanded?.Invoke(RegionAt(right.Position)); break;
             case InputEventMouseMotion motion when (motion.ButtonMask & MouseButtonMask.Middle) != 0:
                 _focus -= motion.Relative / PerCell;
                 Hold();
@@ -164,7 +169,11 @@ public partial class TheaterView : Control
         var facilities = _sim.State.Regions[r].Facilities;
         var built = Enumerable.Range(0, game.Buildings.Count).Where(b => facilities[b] > 0).Select(b => $"{game.Buildings[b].Name} {facilities[b]}").ToList();
         if (built.Count > 0 && _sim.View(_sim.State.PlayerNation).IsFriendly(r)) lines.Add(string.Join(", ", built));
-        if (region.Def.Key) lines.Add("Key region");
+        var view = View;
+        if (view.ForcesIn(r).Any()) lines.Add($"Your forces: {view.ForcesIn(r).Sum(f => f.Units.Sum())} vehicles, strength {view.StrengthIn(r):0}");
+        else if (!view.IsFriendly(r)) lines.Add((view.Seen(r).Turn < 0 ? "Strength unknown" : $"Strength about {view.Seen(r).Strength:0}")
+            + (view.Map(r).Neighbors.Any(n => view.StrengthIn(n) > 0) ? ". Right-click to attack" : ""));
+        if (region.Def.Key) lines.Add("Key region: hold enough of them to win");
         if (region.Entry >= 0) lines.Add($"Entry region of {_sim.Data.Nations[region.Entry].Def.Name}");
         return string.Join('\n', lines);
     }

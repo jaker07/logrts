@@ -83,6 +83,7 @@ public sealed class InputTest
         NationView Mine() => screen.Sim.View(me);
         Label Text(string name) => (Label)screen.FindChild(name, true, false);
         Check(view.Unfilled.Count == 0, $"every region's shape can be filled ({string.Join(", ", view.Unfilled)})");
+        Check(Named("CampaignEndTurn")?.Text == "End turn" && view.Attacks.Count > 0, $"the map shows what can be attacked ({view.Attacks.Count})");
         await Snap("campaign_map");
 
         int valdoro = theater.Region("valdoro");
@@ -117,6 +118,7 @@ public sealed class InputTest
 
         // A production line at home.
         await ClickNamed("PlaceHome");
+        await ClickNamed("ModeEconomy");
         int tank = data.Game.Unit("main_battle_tank");
         float share = Mine().ShareOf(CampaignSim.Home, tank);
         await ClickNamed("LineUp_main_battle_tank");
@@ -150,17 +152,79 @@ public sealed class InputTest
         await Click(view.OnScreen(from));
         await Snap("campaign_military");
         var force = Mine().ForcesIn(from).First();
-        await ClickNamed($"Force{force.Id}");
-        Check(Named("ForceMove") != null, "a force can be pressed for its orders");
+        if (Named("ForceMove") == null) await ClickNamed($"Force{force.Id}");
+        Check(Named("ForceMove") != null, "a force shows its orders");
         await ClickNamed("CampaignOperation");
+        int against = theater.Regions[from].Neighbors.First(n => Mine().IsEnemy(n));
+        Check(view.Targets.Contains(against), "Attack lights the regions that can be attacked");
+        await Snap("campaign_targets");
+        await Click(view.OnScreen(against));
         Check(screen.FindChild("OperationChance", true, false) != null, "the operation window forecasts it");
         await Snap("campaign_operation");
+        await Press(Key.Escape);
+        int far = Enumerable.Range(0, theater.Regions.Count).First(r => Mine().IsEnemy(r) && !theater.Regions[r].Neighbors.Any(Mine().IsFriendly));
+        await Click(view.OnScreen(far));
+        await Frames(5);
+        Check(Named("CampaignOperation")?.Disabled == true, "a region out of reach can't be attacked");
+        await Snap("campaign_far");
+        await Click(view.OnScreen(against), MouseButton.Right);
+        await Frames(5);
+        Check(Named("OperationFight") != null, "a right click on an enemy region opens the attack");
         await ClickNamed("OperationConfirm");
-        Check(Mine().Planned != null, "and it is planned");
+        await Frames(5);
+        Check(Mine().Planned != null && Named("CampaignEndTurn")?.Text == "End turn and fight", "it is ordered, and the end of the turn leads into the battle");
+        await Snap("campaign_ordered");
+        await ClickNamed("CampaignEndTurn");
+        await Frames(10);
+        if (Named("CampaignConfirm") != null) await ClickNamed("CampaignConfirm");
+        await Frames(10);
 
-        // Five turns, taking the agreement the market offers on the way.
+        // The enemy may have come first; that battle is left to the computer.
+        for (int k = 0; k < 2 && !screen.Sim.PlayerAttacks && Named("BattleAuto") != null; k++) { await ClickNamed("BattleAuto"); await Frames(10); }
+        Check(Named("BattleFight") != null && screen.Sim.State.Turn == 0, "the turn stops at the battle");
+        await Press(Key.Escape);
+        await Press(Key.Escape);
+        await Frames(5);
+        Check(Named("BattleFight") != null, "Esc doesn't lead past it");
+        await Snap("campaign_battle");
+        await ClickNamed("BattleFight");
+        await Frames(30);
+        int tanks = Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Owner == Owners.Player && Sim.State.Units[i].Type == data.Game.Unit("main_battle_tank"));
+        Check(_main.Campaign == null && _main.War != null && tanks == force.Units[data.Game.Unit("main_battle_tank")], $"it opens in real time with the forces that were sent ({tanks} tanks)");
+        long begun = Sim.State.Tick;
+        await Until(() => Sim.State.Tick > begun + 20);
+        await Snap("campaign_fighting");
+        await Press(Key.F5);
+        long saved = Sim.State.Tick;
+        await Until(() => Sim.State.Tick > saved + 40);
+        await Press(Key.F9);
+        await Frames(20);
+        Check(_main.War != null && Sim.State.Tick < saved + 40, $"F5 and F9 save and load in the middle of it ({saved}, {Sim.State.Tick})");
+        await ClickNamed("Retreat");
+        await Snap("campaign_retreat");
+        await ClickNamed("RetreatConfirm");
+        await Until(() => _main.Hud.ResultShown);
+        await Frames(5);
+        await Snap("campaign_battle_result");
+        await ClickNamed("ResultCampaign");
+        await Frames(20);
+        screen = _main.Campaign!;
+        view = screen.View;
+        if (Named("BattleAuto") != null) { await ClickNamed("BattleAuto"); await Frames(10); }
+        Check(screen.Sim.State.Results.Any(r => r.Played && !r.Captured), "what came of it is brought back to the campaign");
+        Check(screen.Sim.State.Turn == 1 && Text("CampaignTurn").Text.StartsWith("Turn 2") && Text("CampaignTurn").Text.Contains("19 March 2035"),
+            $"and the turn goes on to its end, two weeks later ({Text("CampaignTurn").Text})");
+        Check(Named("ReportWindowClose") != null, "with the turn report");
+        await Snap("campaign_report");
+        await Press(Key.Escape);
+        await ClickNamed("ModeMilitary");
+        await ClickNamed("CampaignResults");
+        await Snap("campaign_results");
+        await Press(Key.Escape);
+
+        // More turns, taking the agreement the market offers on the way.
         bool agreed = false, asked = false;
-        for (int turn = 0; turn < 5; turn++)
+        for (int turn = 1; turn < 5; turn++)
         {
             if (!agreed && Mine().Offers.FirstOrDefault(o => o.Unit < 0 && Mine().Refusal(new AcceptOffer { Offer = o.Id }) == null) is { } offer)
             {
@@ -180,20 +244,7 @@ public sealed class InputTest
                 await ClickNamed("CampaignConfirm");
             }
             await Frames(10);
-            if (turn == 0)
-            {
-                Check(screen.Sim.State.Turn == 1 && Text("CampaignTurn").Text.StartsWith("Turn 2") && Text("CampaignTurn").Text.Contains("19 March 2035"),
-                    $"End turn goes on two weeks ({Text("CampaignTurn").Text})");
-                Check(Named("ReportWindowClose") != null, "and the turn report opens");
-                await Snap("campaign_report");
-                if (Named("CampaignResults") != null || screen.Sim.State.Results.Count > 0)
-                {
-                    await Press(Key.Escape);
-                    await ClickNamed("ModeMilitary");
-                    await ClickNamed("CampaignResults");
-                    await Snap("campaign_results");
-                }
-            }
+            for (int k = 0; k < 3 && Named("BattleAuto") != null; k++) { await ClickNamed("BattleAuto"); await Frames(10); }
             if (Named("ReportWindowClose") != null || Named("ResultWindowClose") != null) await Press(Key.Escape);
         }
         Check(screen.Sim.State.Turn == 5, $"five turns are played ({screen.Sim.State.Turn})");
@@ -224,18 +275,22 @@ public sealed class InputTest
             await Snap("campaign_form");
             await ClickNamed("UnitsConfirm");
             Check(Mine().WaitingFor<FormForce>().Any(), "a force is formed from the pool");
-            await ClickNamed($"Force{marcher.Id}");
+            if (Named("ForceMove") == null) await ClickNamed($"Force{marcher.Id}");
             await ClickNamed("ForceMove");
             await Snap("campaign_move");
             await Click(view.OnScreen(view.Targets.First()));
             Check(Mine().Moving(marcher.Id) != null, "and a force is ordered to another region");
-            await Press(Key.Escape);
+            int goal = Enumerable.Range(0, screen.Sim.State.Regions.Count).Last(r => Mine().Refusal(new MoveForce { Force = marcher.Id, To = r }) == null);
+            await Click(view.OnScreen(goal), MouseButton.Right);
+            Check(Mine().Moving(marcher.Id)?.To == goal, "a right click sends the chosen force there instead");
+            await Snap("campaign_moved");
         }
 
         await Press(Key.F5);
         await ClickNamed("CampaignEndTurn");
         await Frames(10);
         if (Named("CampaignConfirm") != null) await ClickNamed("CampaignConfirm");
+        await Frames(10);
         await Press(Key.F9);
         await Frames(20);
         screen = _main.Campaign!;
@@ -548,11 +603,37 @@ public sealed class InputTest
     }
 
     /// <summary>Building, roads and convoy routes by mouse, then saving, loading and the menu.</summary>
+    /// <summary>Clicking a deposit says what it is and what is left in it.</summary>
+    async Task Deposits(Building hq)
+    {
+        int iron = Sim.Data.Good("iron_ore");
+        // The nearest iron out of the headquarters' reach, where nothing else is in the way of the click.
+        var deposit = Enumerable.Range(0, Sim.Map.DepositGood.Length).Where(c => Sim.Map.DepositGood[c] == iron + 1).Select(c => Sim.DepositAt(c)!)
+            .Where(d => d.Base == null).MinBy(d => System.Numerics.Vector2.Distance(d.Center, hq.Center))!;
+        _main.Rig.LookAtPoint(new Vector2(deposit.Center.X, deposit.Center.Y));
+        float height = _main.Rig.Distance;
+        _main.Rig.Set(300, 0);
+        await Frames(10);
+        await Click(OnScreen(deposit.Center));
+        await Frames(15);
+        string Left() => (_main.Hud.FindChild("DepositLeft", true, false) as Label)?.Text ?? "";
+        Check(_main.Input.DepositCell >= 0 && Left().StartsWith($"{9000:N0} left"), $"clicking a deposit says what is left in it ('{Left()}')");
+        await Snap("deposit");
+        await Press(Key.Escape);
+        await Frames(15);
+        Check(_main.Input.DepositCell < 0 && Left() == "", "Esc clears it");
+        _main.Rig.Set(height, 0);
+        _main.Rig.LookAtPoint(new Vector2(hq.Center.X, hq.Center.Y));
+        await Frames(10);
+    }
+
     async Task Base()
     {
         await Start("sandbox");
         var map = Sim.Map;
         var hq = Sim.Hubs[0];
+
+        await Deposits(hq);
 
         // Building from the panel
         int shop = Sim.Data.Building("machine_shop");
@@ -1118,9 +1199,26 @@ public sealed class InputTest
 
         _main.Input.Select(0);
         _main.Input.Units.UnionWith(guns);
+        bool Attacking() => guns.All(id => Sim.State.Units[Sim.UnitIndex(id)].OrderTarget == bridge.Id);
+        // The deck is drawn past its last cell, over the bank: a click there means the bridge too.
+        var end = bridge.Cells.Where(c => map.RoadCells[c] != 0).Select(map.Center).MaxBy(p => System.Numerics.Vector2.Distance(p, middle));
         await Press(Key.F);
+        await Click(OnScreen(end + System.Numerics.Vector2.Normalize(end - middle) * 9));
+        Check(Attacking(), "F and a click at the end of a bridge attacks it");
+        await Click(OnScreen(middle), MouseButton.Right);
+        Check(!Attacking(), "a right click only moves onto it");
+        await Press(Key.F);
+        _main.Input.MapOrder(middle + new System.Numerics.Vector2(16, 0), right: false);
+        Check(Attacking(), "F and a click near a bridge on the minimap attacks it");
+        await Click(OnScreen(middle), MouseButton.Right);
+        await Press(Key.F);
+        _main.Input.TestMouse = OnScreen(middle);
+        await Frames(5);
+        Check(_main.Input.Hint.Contains("destroy this bridge"), $"aiming at a bridge says what a click does ('{_main.Input.Hint}')");
+        await Snap("bridge_aim");
+        _main.Input.TestMouse = null;
         await Click(OnScreen(middle));
-        Check(guns.All(id => Sim.State.Units[Sim.UnitIndex(id)].OrderTarget == bridge.Id), "F and a click on a bridge attacks it");
+        Check(Attacking(), "F and a click on a bridge attacks it");
         await Until(() => bridge.Down);
         if (Looking)
         {
@@ -1176,6 +1274,23 @@ public sealed class InputTest
         Check(Card(1) != null && Card(2) != null, "each company has a card");
         await ClickNamed("Company2");
         Check(_main.Input.Units.SetEquals(Members(2)), "clicking a card selects its company");
+        await Frames(20);
+        Check(Named("AddTo1") == null, "no + while a whole company is selected");
+        // Into a company that exists, and out of it again, by selection.
+        _main.Input.Select(0);
+        _main.Input.Units.Add(tanks[3]);
+        await Press(Key.Key1, shift: true);
+        Check(Members(1).Count == 6 && Members(1).Contains(tanks[3]), "Shift+1 adds the selection to company 1");
+        await Frames(20);
+        Check(Named("AddTo1") == null && Named("AddTo2") != null, "a card has a + only while the selection could join");
+        await Snap("company_add");
+        await ClickNamed("AddTo2");
+        Check(Members(2).Contains(tanks[3]) && Members(1).Count == 5, "the + on a card moves the selection to that company");
+        Check(_main.Input.Units.SetEquals(new[] { tanks[3] }), "and leaves the selection as it was");
+        await ClickNamed("LeaveCompany");
+        await Frames(20);
+        Check(Members(2).Count == 3 && Named("LeaveCompany") == null, "the selection can leave its company");
+
         _main.Paused = true; // or the headquarters fills them up again
         Sim.State.Units[Sim.UnitIndex(tanks[0])].Fuel *= 0.2f;
         Sim.State.Units[Sim.UnitIndex(tanks[1])].Ammo = 0;
@@ -1187,6 +1302,11 @@ public sealed class InputTest
         await Frames(20);
         Check(_main.Hud.OpenCompany == 1, "a selected company's details can be opened");
         await Snap("company");
+        int robot = Sim.Data.Unit("armed_robot");
+        await ClickNamed($"Add{robot}");
+        await Frames(20);
+        Check(Members(1).Count == 6 && Members(1).Any(id => Sim.State.Units[Sim.UnitIndex(id)].Type == robot), "a type the company had none of can be added");
+        await ClickNamed($"Remove{Members(1).First(id => Sim.State.Units[Sim.UnitIndex(id)].Type == robot)}");
         string add = $"Add{Sim.Data.Unit("main_battle_tank")}";
         await ClickNamed(add);
         Check(Members(1).Count == 6, "+ adds a tank to the company");
@@ -1316,11 +1436,11 @@ public sealed class InputTest
         await Button(to, MouseButton.Middle, false);
     }
 
-    async Task Press(Key key, bool ctrl = false)
+    async Task Press(Key key, bool ctrl = false, bool shift = false)
     {
         foreach (bool pressed in new[] { true, false })
         {
-            Godot.Input.ParseInputEvent(new InputEventKey { Device = Device, Keycode = key, PhysicalKeycode = key, Pressed = pressed, CtrlPressed = ctrl });
+            Godot.Input.ParseInputEvent(new InputEventKey { Device = Device, Keycode = key, PhysicalKeycode = key, Pressed = pressed, CtrlPressed = ctrl, ShiftPressed = shift });
             await Frames(2);
         }
     }

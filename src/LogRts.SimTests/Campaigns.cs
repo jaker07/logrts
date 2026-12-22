@@ -7,7 +7,8 @@ namespace LogRts.SimTests;
 /// <summary>
 /// Whole campaigns between two computer players, several seeds side by side (PHASE4.md, A4 and C6):
 ///   -- campaigns [--seeds=1-8] [--turns=80] [--a=normal] [--b=normal] [--log=FOLDER]
-///   -- campaigns --check    the limits of C6: 16 seeds at equal levels and 16 of hard against easy; use -c Release
+///   -- campaigns --check    the limits of C6: 16 seeds at equal levels and 16 of hard against easy; use -c Release;
+///                           --even leaves out the second half, to try something quickly
 /// The levels are the west's and the east's; "none" leaves a nation without orders.
 /// </summary>
 static class Campaigns
@@ -23,6 +24,8 @@ static class Campaigns
         /// <summary>The longest run of turns that an essential good was at nothing at home, and that one was piled up.</summary>
         public int Empty, Piled;
         public string EmptyGood = "", PiledGood = "";
+        /// <summary>The longest run piled up of every good that was, for more turns than the check allows.</summary>
+        public Dictionary<string, int> AllPiled = new();
         /// <summary>Goods that left home in the first ten turns.</summary>
         public float[] Shipped = Array.Empty<float>();
         public int Clashes, Taken, Offensives, Raids, Buildups, Won;
@@ -46,7 +49,8 @@ static class Campaigns
         var games = Enumerable.Range(first, last - first + 1).Select(seed => new Played { Seed = seed, A = a, B = b }).ToList();
         int even = games.Count;
         // Each side is the hard one half of the time, so that the map can't decide it.
-        if (check) games.AddRange(Enumerable.Range(first, even).Select(seed => new Played { Seed = seed, A = seed % 2 == 0 ? "hard" : "easy", B = seed % 2 == 0 ? "easy" : "hard" }));
+        bool uneven = check && !args.Contains("--even");
+        if (uneven) games.AddRange(Enumerable.Range(first, even).Select(seed => new Played { Seed = seed, A = seed % 2 == 0 ? "hard" : "easy", B = seed % 2 == 0 ? "easy" : "hard" }));
         Parallel.ForEach(games, game =>
         {
             try { Play(game, turns, logs); }
@@ -69,7 +73,7 @@ static class Campaigns
             }
             string winner = sim.State.Winner < 0 ? "nobody" : data.Nations[sim.State.Winner].Def.Id;
             Console.WriteLine($"     {winner} won ({sim.State.End}); offensives {game.Offensives} ({game.Won} won), raids {game.Raids}, buildups {game.Buildups}, regions taken {game.Taken}, "
-                + $"longest without an offensive {game.LongestIdle[0]} and {game.LongestIdle[1]}, none left: {game.EmptyGood} {game.Empty}, piled up: {game.PiledGood} {game.Piled}");
+                + $"longest without an offensive {game.LongestIdle[0]} and {game.LongestIdle[1]}, none left: {game.EmptyGood} {game.Empty}, piled up: {string.Join(", ", game.AllPiled.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}"))}");
         }
         Console.WriteLine($"{games.Count} campaigns of up to {turns} turns in {clock.Elapsed.TotalSeconds:0.0} s of real time");
         if (games.Any(g => g.Failed != null)) return 1;
@@ -95,7 +99,7 @@ static class Campaigns
         int west = Tests.Campaign.Nation("west"), wins = Math.Max(Count(g => g.Sim!.State.Winner == west), Count(g => g.Sim!.State.Winner >= 0 && g.Sim.State.Winner != west));
         Line("Neither nation wins too often at equal levels", Share(wins, 11, "at most"), wins <= Of(11));
         int hard = uneven.Count(g => g.Sim!.State.Winner >= 0 && g.Sim.State.Nations[g.Sim.State.Winner].Level == "hard");
-        Line("Hard beats easy", Share(hard, 12), hard >= Of(12));
+        if (uneven.Count > 0) Line("Hard beats easy", Share(hard, 12), hard >= Of(12));
         int stocked = Count(g => g.Empty <= 5);
         Line("No essential good at nothing for more than 5 turns running", Share(stocked, 14), stocked >= Of(14));
         int lean = Count(g => g.Piled <= 5);
@@ -165,6 +169,7 @@ static class Campaigns
                 {
                     int run = piled[(n, g)] = goods[g] > 10 * takes[g] && goods[g] > 1000 ? piled.GetValueOrDefault((n, g)) + 1 : 0;
                     if (run > game.Piled) (game.Piled, game.PiledGood) = (run, data.Game.Goods[g].Id);
+                    if (run > 5) game.AllPiled[data.Game.Goods[g].Id] = Math.Max(run, game.AllPiled.GetValueOrDefault(data.Game.Goods[g].Id));
                 }
             }
             if (log == null) continue;
@@ -180,7 +185,7 @@ static class Campaigns
     static void Position(StreamWriter log, CampaignSim sim, int nation)
     {
         var view = sim.View(nation);
-        log.WriteLine($"  == {sim.Data.Nations[nation].Def.Name} after turn {sim.State.Turn}: pool {view.Own.Pool.Sum()}, money {view.Own.Money:0}, war support {view.Own.WarSupport:0}");
+        log.WriteLine($"  == {sim.Data.Nations[nation].Def.Name} after turn {sim.State.Turn}: pool {view.Own.Pool.Sum()}, money {view.Own.Money:0}, war support {view.Own.WarSupport:0}, fuel at home {view.Own.Goods[sim.Data.FuelGood]:0}");
         foreach (int r in view.Regions)
         {
             var forces = view.ForcesIn(r).ToList();

@@ -65,6 +65,25 @@ public sealed class OperationRules
     public CaptureRules Capture { get; set; } = new();
     public ClashRules Clashes { get; set; } = new();
     public AggressionRules Aggression { get; set; } = new();
+    public BattleRules Battle { get; set; } = new();
+}
+
+/// <summary>What a battle that is played starts with, and how long it may take.</summary>
+public sealed class BattleRules
+{
+    /// <summary>Minutes the attacker has: the player's offensives, the enemy's, and raids.</summary>
+    public float Attack { get; set; }
+    public float Defense { get; set; }
+    public float Raid { get; set; }
+    /// <summary>The depots a raid finds, and how many it has to destroy.</summary>
+    public int Depots { get; set; }
+    public int DepotsToDestroy { get; set; }
+    /// <summary>Lent to each side for the battle and not counted afterwards: at least so many of each.</summary>
+    public Dictionary<string, int> Support { get; set; } = new();
+    /// <summary>What each headquarters has besides the goods brought for the operation.</summary>
+    public Dictionary<string, float> Goods { get; set; } = new();
+    /// <summary>How rough the ground is, by terrain: hills and water, 0 to 1.</summary>
+    public Dictionary<string, float[]> Ground { get; set; } = new();
 }
 
 public sealed class BuildupRules
@@ -102,6 +121,8 @@ public sealed class CaptureRules
     /// <summary>Turns until a region gives its new controller all it can, and what it gives of that at first.</summary>
     public int Turns { get; set; }
     public float Yield { get; set; }
+    /// <summary>Of those turns, the ones in which no offensive can start from the region: its new holder digs in first.</summary>
+    public int Hold { get; set; }
 }
 
 public sealed class ClashRules

@@ -612,7 +612,8 @@ public static partial class Tests
     /// <summary>The shared definitions with one data file changed.</summary>
     static GameData DataWith(string file, string from, string to) => GameData.Load(f =>
     {
-        string text = File.ReadAllText(Path.Combine(DataDir, f));
+        // Git may have written the file with either kind of line ending.
+        string text = File.ReadAllText(Path.Combine(DataDir, f)).ReplaceLineEndings("\n");
         if (f != file) return text;
         Check(text.Contains(from), $"{file} has no {from}");
         return text.Replace(from, to);
@@ -1279,6 +1280,33 @@ public static partial class Tests
         Check(Told(sim, ReportKind.Taken, West) && sim.State.Nations[East].WarSupport < pool, "nobody heard of it");
     }
 
+    public static void ATakenRegionIsNoSpringboardAtOnce()
+    {
+        var sim = Quiet();
+        var force = Army(sim, West, "merrow", 60);
+        Army(sim, East, "ashfields", 5);
+        Stocked(sim, "merrow", "ashfields");
+        Check(sim.Give(West, Plan(OperationKind.Offensive, force, "ashfields")) == null, "the offensive is refused");
+        sim.EndTurn();
+        int ashfields = At("ashfields"), hold = Campaign.Rules.Operations.Capture.Hold;
+        int onward = Campaign.Theater.Regions[ashfields].Neighbors.First(r => sim.State.Regions[r].Controller == East);
+        Army(sim, East, Campaign.Theater.Regions[onward].Def.Id, 60); // no clash breaks through to it meanwhile
+        var next = Plan(OperationKind.Offensive, force, Campaign.Theater.Regions[onward].Def.Id);
+        Check(hold > 0 && force.Region == ashfields && sim.View(West).TurnsToLaunch(ashfields) == hold, "the wait isn't what the rules say");
+        for (int left = hold; left > 0; left--)
+        {
+            string? no = sim.Give(West, next);
+            Check(no?.Contains($"in {left} turn") == true, $"with {left} turns to wait it is told: {no ?? "nothing"}");
+            sim.EndTurn();
+        }
+        Check(sim.State.Regions[ashfields].Controller == West && sim.Give(West, next) == null, "it can never go on");
+
+        // Land of its own that it takes back, and raids, need no wait.
+        Check(sim.View(West).TurnsToLaunch(At("merrow")) == 0, "its own land holds it up");
+        sim.State.Regions[ashfields].Unsettled = Campaign.Rules.Operations.Capture.Turns - 1;
+        Check(sim.Give(West, new CancelOperation()) == null && sim.Give(West, Plan(OperationKind.Raid, force, Campaign.Theater.Regions[onward].Def.Id)) == null, "a raid has to wait");
+    }
+
     public static void ANationHasOneMainOperationATurn()
     {
         var sim = Quiet();
@@ -1366,8 +1394,11 @@ public static partial class Tests
         sim.EndTurn();
         Check(sim.State.Nations[West].KeyTurns == 0, "the count went on without them");
         sim.State.Regions[keys[0]].Controller = West;
-        for (int i = 0; i < 3; i++) sim.EndTurn();
-        Check(sim.State is { Over: true, End: WarEnd.KeyRegions } && sim.State.Winner == West, "three turns with five key regions didn't win");
+        int needed = Campaign.Rules.Victory.Turns;
+        Turns(sim, needed - 1);
+        Check(!sim.State.Over && sim.State.Nations[West].KeyTurns == needed - 1, "it ended a turn early");
+        sim.EndTurn();
+        Check(sim.State is { Over: true, End: WarEnd.KeyRegions } && sim.State.Winner == West, "holding five key regions long enough didn't win");
         int turn = sim.State.Turn;
         sim.EndTurn();
         Check(sim.State.Turn == turn && sim.State.Winner == West, "the war went on after it ended");
@@ -1398,7 +1429,7 @@ public static partial class Tests
         }
         float quiet = After(0), bloody = After(1000);
         Check(quiet is > 69 and < 70, $"a quiet turn drifts a little to the middle, not to {quiet}");
-        Near(quiet - bloody, 15, 0.01f, "a thousand lost");
+        Near(quiet - bloody, -10 * Campaign.Rules.WarSupport.Casualties, 0.01f, "a thousand lost");
         Check(After(0, supplied: false) < quiet - 1, "shortages at home go unnoticed");
     }
 
@@ -1644,6 +1675,114 @@ public static partial class Tests
         var orders = typeof(CampaignOrder).GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonDerivedTypeAttribute), false)
             .Cast<System.Text.Json.Serialization.JsonDerivedTypeAttribute>().Select(a => (string)a.TypeDiscriminator!);
         Each("order", orders, texts.Orders);
+    }
+
+    // ---- Battles the player fights ----
+
+    /// <summary>A campaign that has stopped for the player's attack from Merrow Plain on Ashfields, or for a raid.</summary>
+    static CampaignSim AtBattle(OperationKind kind = OperationKind.Offensive, ulong seed = 1)
+    {
+        var sim = NewCampaign(seed);
+        sim.PlayBattles = true;
+        int from = Campaign.Theater.Region("merrow"), target = Campaign.Theater.Region("ashfields");
+        Check(sim.Give(West, new PlanOperation { Kind = kind, From = from, Target = target, Forces = sim.View(West).ForcesIn(from).Select(f => f.Id).ToArray() }) == null, "refused");
+        sim.EndTurn();
+        return sim;
+    }
+
+    public static void TheTurnStopsForThePlayersBattle()
+    {
+        var sim = AtBattle();
+        Check(sim.State.Battle != null && sim.PlayerAttacks && sim.State.Turn == 0, "the turn went on without the battle");
+        Check(sim.Give(West, new BuyGoods { Good = 0, Amount = 10 }) != null, "orders are taken in the middle of a turn");
+        sim.EndTurn();
+        Check(sim.State.Battle != null && sim.State.Turn == 0, "ending the turn again skips the battle");
+
+        // Saved and loaded there, and left to the computer: the same as a turn that never stopped.
+        var loaded = CampaignSave.Read(CampaignSave.Write(sim), Campaign);
+        loaded.PlayBattles = true;
+        loaded.EndBattle(null);
+        Check(loaded.State.Battle == null && loaded.State.Turn == 1, "the turn doesn't go on after the battle");
+        var never = NewCampaign();
+        int from = Campaign.Theater.Region("merrow");
+        never.Give(West, new PlanOperation { Kind = OperationKind.Offensive, From = from, Target = Campaign.Theater.Region("ashfields"), Forces = never.View(West).ForcesIn(from).Select(f => f.Id).ToArray() });
+        never.EndTurn();
+        Check(CampaignSave.Write(loaded).SequenceEqual(CampaignSave.Write(never)), "stopping for a battle changes what is worked out");
+    }
+
+    public static void ABattleGoesBackIntoTheCampaign()
+    {
+        int tank = Data.Unit("main_battle_tank"), target = Campaign.Theater.Region("ashfields"), from = Campaign.Theater.Region("merrow");
+        foreach (bool won in new[] { true, false })
+        {
+            var sim = AtBattle();
+            var (sent, met) = sim.BattleForces();
+            var setup = sim.BattleSetup();
+            Check(setup.Forces.Where(f => f.Owner == Owners.Player && f.Unit == "main_battle_tank").Sum(f => f.Count) == sent[tank], "other tanks fight than were sent");
+            // Two tanks come back, one of them badly hurt, with ten robots built on the way; the enemy keeps one tank.
+            var result = new BattleResult { Outcome = won ? "victory" : "withdrawn", Seconds = 1200 };
+            result.Survivors.Add(new SurvivorResult { Unit = "main_battle_tank", Health = 1 });
+            result.Survivors.Add(new SurvivorResult { Unit = "main_battle_tank", Health = 0.2f });
+            for (int i = 0; i < 10; i++) result.Survivors.Add(new SurvivorResult { Unit = "armed_robot", Health = 1 });
+            result.EnemySurvivors.Add(new SurvivorResult { Unit = "main_battle_tank", Health = 1 });
+            sim.EndBattle(result);
+            var told = sim.State.Results.Single(r => r.Played);
+            Check(told.Captured == won && sim.View(West).IsFriendly(target) == won, $"won {won}, but the region says otherwise");
+            Check(told.Attacker.UnitsLost[tank] == sent[tank] - 2, $"{told.Attacker.UnitsLost[tank]} tanks lost of {sent[tank]}");
+            Check(told.Defenders.Sum(d => d.UnitsLost[tank]) == met[tank] - 1, "the enemy's losses are wrong");
+            var force = sim.State.Forces.Where(f => f.Nation == West && f.Region == (won ? target : from)).ToList();
+            Check(force.Sum(f => f.Units[tank]) is > 0 and <= 2, $"{force.Sum(f => f.Units[tank])} tanks are left");
+            Check(force.Sum(f => f.Units[Data.Unit("armed_robot")]) <= sent[Data.Unit("armed_robot")], "more came back than were sent");
+            Check(force.All(f => f.HealthOf(tank) < 0.9f), "the damage is forgotten");
+        }
+    }
+
+    public static void EveryRegionCanBeFoughtOver()
+    {
+        var failed = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(Enumerable.Range(0, Campaign.Theater.Regions.Count), region =>
+        {
+            var sim = AtBattle();
+            // The same battle, moved: only the ground is another.
+            sim.BattleOperation!.Target = region;
+            sim.State.Regions[region].Controller = East;
+            foreach (var f in sim.State.Forces.Where(f => f.Nation == East).ToList()) f.Region = region;
+            try { BattleSim.New(Data, sim.BattleSetup()); }
+            catch (InvalidDataException e) { failed.Add($"{Campaign.Theater.Regions[region].Def.Name}: {e.Message}"); }
+        });
+        Check(failed.IsEmpty, string.Join("; ", failed));
+    }
+
+    public static void ARaidIsWonByDestroyingDepots()
+    {
+        var sim = AtBattle(OperationKind.Raid);
+        var setup = sim.BattleSetup();
+        var battle = BattleSim.New(Data, setup);
+        Check(battle.State.RaidTargets == Campaign.Rules.Operations.Battle.Depots && battle.RaidLeft == setup.Goal!.Raid, $"{battle.State.RaidTargets} depots, {battle.RaidLeft} to go");
+        // Everything armed goes from depot to depot.
+        var units = Enumerable.Range(0, battle.State.UnitCount).Where(i => battle.State.Units[i].Owner == Owners.Player && battle.Stats.Units[battle.State.Units[i].Type].Range > 0)
+            .Select(i => battle.State.Units[i].Id).ToList();
+        while (battle.State.Outcome == BattleOutcome.None)
+        {
+            if (battle.State.Tick % 100 == 0 && battle.State.Buildings.Where(b => b.Owner == Owners.Enemy && Data.Buildings[b.Type].Id == "depot")
+                .OrderBy(b => (b.Center - battle.Hubs[0].Center).Length()).FirstOrDefault() is { } depot
+                && battle.Attack(units, depot.Id, Owners.Player) != null) battle.AttackMove(units, depot.Center, Owners.Player);
+            battle.Tick();
+        }
+        Check(battle.State.Outcome == BattleOutcome.Victory && battle.SecondsLeft > 0, $"{battle.State.Outcome} with {battle.RaidLeft} depots to go");
+    }
+
+    public static void TimeRunsOutForTheAttacker()
+    {
+        foreach (int attacker in new[] { Owners.Player, Owners.Enemy })
+        {
+            var setup = AtBattle().BattleSetup();
+            setup.Commanders.Clear();
+            setup.Goal = new GoalSpec { Attacker = attacker, Minutes = 0.1f };
+            var battle = BattleSim.New(Data, setup);
+            for (int i = 0; i < 70; i++) battle.Tick();
+            Check(battle.State.Outcome == (attacker == Owners.Player ? BattleOutcome.Defeat : BattleOutcome.Victory), $"{battle.State.Outcome}");
+        }
     }
 
     public static void WaitingOrdersHoldBackThePoolAndCanBeTakenBack()

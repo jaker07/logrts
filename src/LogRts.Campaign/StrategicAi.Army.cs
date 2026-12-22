@@ -97,6 +97,7 @@ public sealed partial class StrategicAi
         (float Score, int From, int Target, List<Force> Forces, float Leave, Forecast Forecast)? best = null;
         foreach (var (from, target) in Ways())
         {
+            if (_view.TurnsToLaunch(from) > 0) continue;
             var forces = _view.ForcesIn(from).ToList();
             float strength = forces.Sum(_view.StrengthOf), worth = WorthOf(target);
             if (strength <= 0 || worth <= 0) continue;

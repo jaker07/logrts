@@ -113,6 +113,7 @@ public sealed partial class CampaignSim
     public string? Give(int nation, CampaignOrder order)
     {
         if (State.Over) return "The war is over";
+        if (State.Battle != null) return "A battle comes first";
         if (nation < 0 || nation >= State.Nations.Count) return "There is no such nation";
         string? refusal = order.Refusal(this, nation);
         if (refusal == null) State.Orders.Add(new PendingOrder { Nation = nation, Order = order });
@@ -122,7 +123,7 @@ public sealed partial class CampaignSim
     /// <summary>Does nothing once the war is over.</summary>
     public void EndTurn()
     {
-        if (State.Over) return;
+        if (State.Over || State.Battle != null) return;
         // The computer plans by what it was told last turn, as the player does.
         _told = State.Reports.ToList();
         State.Reports.Clear();
@@ -135,7 +136,13 @@ public sealed partial class CampaignSim
         Run(TurnStep.Supply, Supply);
         Run(TurnStep.Upkeep, Upkeep);
         Run(TurnStep.Movement, Move);
-        Run(TurnStep.Operations, Operate);
+        Run(TurnStep.Operations, StartOperations);
+        if (State.Battle == null) FinishTurn();
+    }
+
+    /// <summary>What comes after the operations: once a battle is over, the turn goes on from here.</summary>
+    void FinishTurn()
+    {
         Run(TurnStep.Control, Control);
         Run(TurnStep.Events, Events);
         State.Orders.Clear();

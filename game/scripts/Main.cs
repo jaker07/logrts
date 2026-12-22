@@ -124,8 +124,44 @@ public partial class Main : Node3D
     /// <summary>A campaign chosen from a menu: every one goes its own way.</summary>
     public void NewCampaign(string nation, string level) => StartCampaign((ulong)Time.GetUnixTimeFromSystem(), nation, level);
 
+    /// <summary>The campaign that the battle on screen belongs to; null for a battle on its own.</summary>
+    public CampaignSim? War { get; private set; }
+
+    /// <summary>Opens the battle a campaign's turn has stopped for.</summary>
+    public void StartBattle(CampaignSim war)
+    {
+        Speed = 1;
+        Paused = false;
+        try { Show(BattleSim.New(_data, war.BattleSetup()), war); }
+        catch (System.IO.InvalidDataException e)
+        {
+            GD.PushError(e.Message);
+            Campaign?.Message($"This battle can't be fought: {e.Message}");
+        }
+    }
+
+    /// <summary>Takes a finished battle back to its campaign, where the turn goes on.</summary>
+    public void ReturnToCampaign()
+    {
+        if (War is not { } war || Sim.State.Outcome == BattleOutcome.None) return;
+        war.EndBattle(Sim.Result());
+        Show(war);
+        Campaign!.ShowTurn();
+    }
+
+    /// <summary>Where the battle of a saved campaign is.</summary>
+    static string BattleOf(string campaign) => campaign + ".battle";
+
+    void Say(string text)
+    {
+        if (Campaign != null) Campaign.Message(text);
+        else Hud.Message(text);
+    }
+
     void Show(CampaignSim sim)
     {
+        War = null;
+        sim.PlayBattles = true;
         _battle?.QueueFree();
         _battle = null;
         // Freed at the end of the frame; until then it must not take the new one's keys or names.
@@ -143,15 +179,24 @@ public partial class Main : Node3D
     bool WriteCampaign(string path)
     {
         using var file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
-        if (file == null) { Campaign!.Message($"Couldn't save: {FileAccess.GetOpenError()}"); return false; }
-        file.StoreBuffer(CampaignSave.Write(Campaign!.Sim));
+        if (file == null) { Say($"Couldn't save: {FileAccess.GetOpenError()}"); return false; }
+        var sim = Campaign?.Sim ?? War!;
+        // In the middle of a battle, that is saved beside it.
+        if (sim.State.Battle != null) sim.State.Battle.Begun = Campaign == null;
+        if (Campaign == null)
+        {
+            using var battle = FileAccess.Open(BattleOf(path), FileAccess.ModeFlags.Write);
+            if (battle == null) { Say($"Couldn't save: {FileAccess.GetOpenError()}"); return false; }
+            battle.StoreBuffer(SaveGame.Write(Sim));
+        }
+        file.StoreBuffer(CampaignSave.Write(sim));
         return true;
     }
 
     public void SaveCampaign()
     {
         if (!WriteCampaign(CampaignPath)) return;
-        Campaign!.Message("Campaign saved");
+        Say("Campaign saved");
         AudioDirector.Current?.Play("ui_confirm");
     }
 
@@ -161,22 +206,21 @@ public partial class Main : Node3D
     public void LoadCampaign(bool autosave = false)
     {
         string path = autosave ? AutosavePath : CampaignPath;
-        void Say(string text)
-        {
-            if (Campaign != null) Campaign.Message(text);
-            else Hud.Message(text);
-        }
         if (!FileAccess.FileExists(path)) { Say("There is no saved campaign yet"); return; }
         try
         {
-            Show(CampaignSave.Read(FileAccess.GetFileAsBytes(path), CampaignData));
-            Campaign!.Message("Campaign loaded");
+            var sim = CampaignSave.Read(FileAccess.GetFileAsBytes(path), CampaignData);
+            sim.PlayBattles = true;
+            if (sim.State.Battle is { Begun: true } && FileAccess.FileExists(BattleOf(path))) Show(SaveGame.Read(FileAccess.GetFileAsBytes(BattleOf(path)), _data), sim);
+            else Show(sim);
+            Say("Campaign loaded");
         }
         catch (Exception e) when (e is System.IO.InvalidDataException or System.Text.Json.JsonException) { Say($"Couldn't load: {e.Message}"); }
     }
 
-    void Show(BattleSim sim)
+    void Show(BattleSim sim, CampaignSim? war = null)
     {
+        War = war;
         if (Campaign != null)
         {
             RemoveChild(Campaign);
@@ -219,6 +263,7 @@ public partial class Main : Node3D
 
     public void Save()
     {
+        if (War != null) { SaveCampaign(); return; }
         using var file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write);
         if (file == null) { Hud.Message($"Couldn't save: {FileAccess.GetOpenError()}"); return; }
         file.StoreBuffer(SaveGame.Write(Sim));
@@ -228,6 +273,7 @@ public partial class Main : Node3D
 
     public void Load()
     {
+        if (War != null) { LoadCampaign(); return; }
         if (!FileAccess.FileExists(SavePath)) { Hud.Message("There is no saved battle yet"); return; }
         try
         {

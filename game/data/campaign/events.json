@@ -92,7 +92,7 @@
   {
     "id": "fuel_price_rise", "title": "A higher price for fuel", "weight": 2,
     "text": "{local} has doubled what it charges for the fuel it sells you. Your stores are not large, and the price will not fall soon.",
-    "conditions": [ { "kind": "homeStock", "good": "fuel", "atMost": 4000 }, { "kind": "relation", "atLeast": -50 } ],
+    "conditions": [ { "kind": "homeStock", "good": "fuel", "atMost": 7000 }, { "kind": "relation", "atLeast": -50 } ],
     "choices": [
       { "text": "Run short for a while", "effects": [ { "kind": "warSupport", "amount": -2 } ] },
       { "text": "Buy at the higher price", "effects": [ { "kind": "money", "amount": -1000 }, { "kind": "relation", "amount": 5 } ] }
@@ -108,9 +108,9 @@
     ]
   },
   {
-    "id": "refinery_fire", "title": "A fire at the refinery", "weight": 1,
+    "id": "refinery_fire", "title": "A fire at the refinery", "weight": 2,
     "text": "A fire starts in a refinery at home. The crews can fight it at a cost, or let it burn out and lose what is in the tanks.",
-    "conditions": [ { "kind": "turn", "atLeast": 8 }, { "kind": "homeStock", "good": "fuel", "atMost": 3000 } ],
+    "conditions": [ { "kind": "turn", "atLeast": 8 }, { "kind": "homeStock", "good": "fuel", "atMost": 9000 } ],
     "choices": [
       { "text": "Let it burn out", "effects": [ { "kind": "goods", "good": "fuel", "amount": -800 } ] },
       { "text": "Fight the fire", "effects": [ { "kind": "money", "amount": -800 } ] }

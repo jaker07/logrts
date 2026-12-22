@@ -132,6 +132,15 @@ public sealed partial class BattleSim
         }
         // The buildings above are new to the simulation made earlier.
         if (setup.Buildings.Count > 0) sim = new BattleSim(data, state);
+        // What a campaign sends may come damaged, or short of supplies.
+        void Arrive(int unit, ForceSpec as_)
+        {
+            ref var u = ref state.Units[unit];
+            u.Health = Math.Clamp(as_.Health, 0.05f, 1);
+            u.Fuel *= Math.Clamp(as_.Fuel, 0.25f, 1); // enough to get somewhere
+            u.Ammo *= Math.Clamp(as_.Ammunition, 0, 1);
+            u.Drones *= Math.Clamp(as_.Ammunition, 0, 1);
+        }
         foreach (var group in setup.Forces.GroupBy(f => (f.Owner, At: f.At ?? (f.Owner == Owners.Player ? 0f : 1f), f.Side)))
         {
             int owner = group.Key.Owner;
@@ -147,9 +156,9 @@ public sealed partial class BattleSim
                     // A side with a headquarters and an economy of its own starts with its trucks inside.
                     if (sim.Stats.Units[type].IsTruck && sim.FullSide(owner)
                         && state.Buildings.Find(b => b.Owner == owner && data.Buildings[b.Type].Id == "headquarters") is { } own)
-                    { sim.AddDockedTruck(type, owner, own); continue; }
+                    { Arrive(sim.AddDockedTruck(type, owner, own), f); continue; }
                     if (!spots.MoveNext()) throw new InvalidDataException("No room on the map for all starting forces");
-                    sim.AddUnit(type, owner, spots.Current, 0);
+                    Arrive(sim.AddUnit(type, owner, spots.Current, 0), f);
                 }
             }
         }
@@ -157,6 +166,7 @@ public sealed partial class BattleSim
         // Where there is an enemy headquarters, it alone decides the battle: there are no outposts to count.
         state.Outposts = state.EnemyHeadquarters ? 0 : sim.OutpostsLeft;
         state.FirstBuiltId = state.NextId;
+        if (setup.Goal is { Raid: > 0 }) state.RaidTargets = sim.RaidTargetsLeft;
         state.UnitsLost = new int[data.Units.Count];
         state.EnemyUnitsLost = new int[data.Units.Count];
         return sim;
@@ -169,7 +179,7 @@ public sealed partial class BattleSim
 
     static float[] StartingGoods(GameData data, BattleSetup setup, int owner)
     {
-        var goods = data.Amounts(setup.StartingGoods);
+        var goods = data.Amounts(owner == Owners.Enemy && setup.EnemyStartingGoods != null ? setup.EnemyStartingGoods : setup.StartingGoods);
         float bonus = GoodsBonus(data, setup, owner);
         for (int i = 0; i < goods.Length; i++) goods[i] = MathF.Round(goods[i] * (1 + bonus));
         return goods;

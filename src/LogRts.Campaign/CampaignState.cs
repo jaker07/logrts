@@ -30,6 +30,8 @@ public sealed class CampaignState
     public List<Deployment> Deployments { get; set; } = new();
     /// <summary>What went along each link in the last turn.</summary>
     public List<Flow> Flows { get; set; } = new();
+    /// <summary>The turn has stopped in the middle for a battle the player may fight; null between turns.</summary>
+    public BattlePause? Battle { get; set; }
     /// <summary>What happened in the last turn.</summary>
     public List<TurnReport> Reports { get; set; } = new();
     /// <summary>The operations and other fights of the last turn.</summary>
@@ -186,6 +188,19 @@ public sealed class Flow
     public int From { get; set; }
     public int To { get; set; }
     public float Amount { get; set; }
+}
+
+/// <summary>Where the fights of a turn stand while the player is in, or before, a battle.</summary>
+public sealed class BattlePause
+{
+    /// <summary>The nation whose operation it is about.</summary>
+    public int Nation { get; set; }
+    /// <summary>The nations whose operations come after it.</summary>
+    public List<int> Left { get; set; } = new();
+    /// <summary>Regions that have had their fight.</summary>
+    public List<int> Busy { get; set; } = new();
+    /// <summary>A battle that was begun was saved along with the campaign.</summary>
+    public bool Begun { get; set; }
 }
 
 public enum OperationKind { Buildup, Offensive, Raid }

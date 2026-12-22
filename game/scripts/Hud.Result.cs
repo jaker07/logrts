@@ -23,8 +23,13 @@ public partial class Hud
         column.AddThemeConstantOverride("separation", 8);
         _result.AddChild(column);
 
+        bool ranOut = _sim.SecondsLeft <= 0;
         var title = Ui.Text(_sim.State.Outcome switch
         {
+            BattleOutcome.Victory when ranOut => "Victory: you held",
+            BattleOutcome.Defeat when ranOut => "Defeat: time ran out",
+            BattleOutcome.Victory when _sim.State.Setup.Goal is { Raid: > 0 } && _sim.RaidLeft == 0 => "Victory: the depots are destroyed",
+            BattleOutcome.Withdrawn when _main.War != null => "You retreated",
             BattleOutcome.Victory => _sim.State.EnemyHeadquarters ? "Victory: the enemy headquarters fell" : "Victory: every outpost cleared",
             BattleOutcome.Defeat => _sim.State.EnemyHeadquarters ? "Defeat: your headquarters fell" : "Defeat: the headquarters is lost",
             _ => "Battle ended",
@@ -45,7 +50,7 @@ public partial class Hud
         }
 
         Row("Time", $"{result.Seconds / 60}:{result.Seconds % 60:00}");
-        Row("Region", result.RegionControl == "lost" ? "Lost" : "Held");
+        if (_main.War == null) Row("Region", result.RegionControl == "lost" ? "Lost" : "Held");
         if (result.Difficulty != "") Row("Enemy level", char.ToUpperInvariant(result.Difficulty[0]) + result.Difficulty[1..]);
         if (result.EnemyOutposts > 0) Row("Outposts cleared", $"{result.EnemyOutpostsDestroyed} of {result.EnemyOutposts}");
         int damaged = result.Survivors.Count(s => s.Health < 1);
@@ -67,6 +72,16 @@ public partial class Hud
         var buttons = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
         buttons.AddThemeConstantOverride("separation", 10);
         column.AddChild(buttons);
+        if (_main.War != null)
+        {
+            var back = Ui.Button("Back to the campaign", _main.ReturnToCampaign, "The turn goes on with what came of this battle");
+            back.Name = "ResultCampaign";
+            back.CustomMinimumSize = new Vector2(240, 44);
+            back.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Accent with { A = 0.32f }, 14, 6, Ui.Accent));
+            back.AddThemeStyleboxOverride("hover", Ui.Box(Ui.Accent with { A = 0.55f }, 14, 6, Ui.Accent));
+            buttons.AddChild(back);
+            return;
+        }
         var again = Ui.Button("Play again", () => _main.StartSetup(_sim.State.Setup.Id, _sim.State.Setup.Region.Seed, EnemyLevel == "" ? null : EnemyLevel), "The same setup, map and level of enemy.");
         again.Name = "ResultAgain";
         buttons.AddChild(again);

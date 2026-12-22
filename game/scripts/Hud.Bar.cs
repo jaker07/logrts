@@ -103,6 +103,11 @@ public partial class Hud
                     into => ShowBuilding(into, b, routes));
                 _sidePane.Show($"q{b.Id} {string.Join(",", b.Queue)}", into => ShowQueue(into, b));
             }
+            else if (_input.DepositCell >= 0)
+            {
+                _buildPane.Show($"deposit {_input.DepositCell}", ShowDeposit);
+                _sidePane.Show("none", _ => () => { });
+            }
             else
             {
                 _buildPane.Show($"palette {_category}", ShowPalette);
@@ -113,7 +118,7 @@ public partial class Hud
         GroupUnits();
         if (b != null && b.Owner != Owners.Player) _fightPane.Show($"b{b.Id}", into => ShowBuilding(into, b, new()));
         else _fightPane.Show($"units {_chosen} {string.Join(",", _groups.Keys)}", ShowUnits);
-        _commandPane.Show($"{_chosen} {_groups.Keys.Any(t => _sim.Data.Units[t].Drones != null)} {SelectedCompany()}", ShowCommands);
+        _commandPane.Show($"{_chosen} {_groups.Keys.Any(t => _sim.Data.Units[t].Drones != null)} {SelectedCompany()} {InCompany()}", ShowCommands);
         UpdateCards();
     }
 

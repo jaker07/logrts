@@ -2,6 +2,9 @@ using LogRts.Sim;
 
 namespace LogRts.Campaign;
 
+/// <summary>An offensive a nation could order now.</summary>
+public sealed record AttackOption(int From, int Target, Forecast Forecast);
+
 /// <summary>
 /// What one nation knows, and the only thing the interface and the strategic AI read: its own side exactly, the map and
 /// who holds what (that is no secret), and of other forces what it has seen. Read-only: what it hands out must not be
@@ -84,6 +87,24 @@ public sealed partial class NationView
     public float PriceOf(int good) => _sim.PriceOf(good);
     public float Cost(int good, float amount) => _sim.Cost(good, amount);
     public bool CanAfford(EventChoiceDef choice) => _sim.CanAfford(Nation, choice);
+
+    /// <summary>The offensives it could order against the enemy with all it has next to each region, the best chance first.</summary>
+    public IReadOnlyList<AttackOption> Attacks()
+    {
+        var list = new List<AttackOption>();
+        for (int from = 0; from < Count; from++)
+        {
+            if (!IsFriendly(from) || StrengthIn(from) <= 0 || TurnsToLaunch(from) > 0 || !Map(from).Neighbors.Any(IsEnemy)) continue;
+            var forces = ForcesIn(from).ToList();
+            float supply = SupplyExpected(OperationKind.Offensive, from, forces);
+            foreach (int target in Map(from).Neighbors.Where(IsEnemy))
+                list.Add(new AttackOption(from, target, Forecast(OperationKind.Offensive, target, forces, 0, supply)));
+        }
+        return list.OrderByDescending(a => a.Forecast.Chance).ThenBy(a => a.Target).ToList();
+    }
+
+    /// <summary>Turns until an offensive can start from one of its side's regions, for one that was just taken.</summary>
+    public int TurnsToLaunch(int region) => IsFriendly(region) ? _sim.TurnsToLaunch(region) : 0;
 
     // ---- Others' forces ----
 

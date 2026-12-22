@@ -1,9 +1,10 @@
 # Campaign (Strategic Layer) Design
 
-Status: **First version.** This document describes the turn-based strategic layer that
-surrounds the real-time battles. It is a target to build toward. The first playable iteration
-is still the real-time sandbox (see [DESIGN.md](DESIGN.md)), but the battle layer is built from
-the start so it can plug into this campaign. Items marked **Draft** are starting points to
+Status (2026-12-22): **the prototype is playable from start to finish**, and the player's own battles can be fought in real time.
+This document is the full design, so it also describes parts that aren't built. The main ones not built yet: aircraft,
+air superiority, naval forces and cyber (sections 3 to 6), amphibious and airborne operations (7), much of what passes between the
+layers (8 and 9), saved battle maps (12), and separate rosters and technology trees for the two nations (5).
+What was built and what comes next: [PHASE4.md](PHASE4.md). Items marked **Draft** are starting points to
 refine; decisions are collected in section 14.
 
 Inspiration: the strategic map, national production, and tech tree of grand strategy games
@@ -30,7 +31,8 @@ Each turn:
    the next operation.
 4. **Choose an operation.** Pick a region and an operation type (section 7). The player can
    fight it in real time or auto-resolve it.
-5. **Resolve.** The player's operation is fought (or auto-resolved). The 2–3 other
+5. **Resolve.** The turn stops at the player's operation, and at an enemy offensive against a region where the player has forces,
+   and the player fights it or leaves it to the computer. The 2–3 other
    engagements and events of the turn are auto-resolved.
 6. **Update.** Region control, damage, stockpiles, and casualties are applied. Other nations
    take their turns.
@@ -160,7 +162,8 @@ the Energy tech branch ([DESIGN.md](DESIGN.md), section 8.5). On the strategic l
 - **Designed for an AI-art budget:** Most technologies are stat upgrades or visual variants
   of existing models (add-on armor, new turret, new weapon pod). Whole new models are reserved
   for major unlocks.
-- **Size (Draft):** ~60–100 technologies per nation in 3–4 tiers.
+- **Size (Draft):** ~60–100 technologies per nation in 3–4 tiers. The prototype has one shared tree of 30 in 3 tiers and six branches,
+  and none of them unlocks a unit or building yet.
 
 ## 6. Air and naval power
 
@@ -190,6 +193,13 @@ The player chooses where to fight next. Which operations are available depends o
 | **Airborne insertion** | Small force dropped into an isolated area, no infrastructure | Air drops only, until an airfield or ground link is secured | Seize an airfield, bridge, or resource site |
 | **Raid / sabotage** | Small strike force | Whatever it brings | Destroy specific industry or supply targets, then withdraw |
 
+**Built so far:** offensive, defense and raid, fought or auto-resolved (section 10 has their goals), and buildup, which has no battle: it hurries the
+region's works for a turn. Amphibious landing and airborne insertion wait for Phase 6. In battles both sides start from a headquarters
+with two entry points each, which is simpler than the table.
+
+**Consolidation:** a region that was just taken can't be the start of an offensive for the next three turns, so
+that the beaten side has time to answer. Raids can start from it, and land taken back is free at once.
+
 Each operation type defines its start state, entry points, supply channels, victory and
 defeat conditions, any time limit, and retreat rules. More types can be added later.
 
@@ -214,6 +224,10 @@ starting state of the real-time battle:
   supply and reinforcement schedule.
 - **Operation rules:** goals, time limits, and retreat options for this operation type.
 
+**Built so far:** the region's seed, deposits and urbanization, with hills and water from its terrain; both sides' forces with their health,
+fuel and ammunition; the goods gathered for the operation; the enemy commander; and the operation rules. **Not yet:** strategic supply (a
+fixed rate for now), available tech, the region's industry, roads and fortifications, and the air situation.
+
 ## 9. From battle to campaign: the battle result
 
 When the battle ends, it produces a **battle result** that the campaign applies:
@@ -226,10 +240,22 @@ When the battle ends, it produces a **battle result** that the campaign applies:
 - **Captured** equipment and resources.
 - **Casualties** reduce manpower.
 
-## 10. Auto-resolve
+**Built so far:** control, surviving and damaged vehicles of both sides, and casualties. The attacker's fuel and ammunition are worked out from the
+length of the battle; damage to the region and captured vehicles follow the same rules as in auto-resolve. **Not yet:** what the
+defender used, real leftover goods, what was really built, destroyed or captured.
+
+## 10. Played battles and auto-resolve
+
+- **A played battle** is on the region's own map, always the same for that region. Both sides start from a headquarters with the
+  forces the campaign put there; the enemy is the AI commander at the campaign's level.
+- **Goals:** an attack must destroy the enemy headquarters within 90 minutes; a defense holds for 45; a raid destroys 3 of 4 depots
+  within 30. When time runs out the defender wins. Either side's headquarters falling ends any of them.
+- **What comes back:** see section 9. Engineers, trucks and the command post are lent to the
+  battle and not counted, and vehicles built in it only replace losses.
+- **Always auto-resolved:** the enemy's raids, small clashes, and fights the player has no forces in.
 
 - All engagements the player doesn't fight are resolved by a simple combat model that uses
-  force strength, supply, terrain, fortification, air superiority, and tech.
+  force strength (with tech), supply, terrain and fortification, and later air superiority.
 - The player can auto-resolve their own operations to skip routine ones.
 - Auto-resolve must roughly agree with what happens when the same battle is fought in real
   time, so neither choice is always better. Its losses are fitted to clashes on open ground in the real
@@ -242,11 +268,12 @@ When the battle ends, it produces a **battle result** that the campaign applies:
 - **Battle AI:** one AI commander that builds a real base, runs production chains and convoys, and fights
   under the player's rules. It follows prepared build orders and gets a small rescue if its economy
   stalls. Raiding its supply lines works because it depends on them. Design:
-  [AI_OPPONENT.md](AI_OPPONENT.md). It is built first for even, base-against-base battles; the campaign
-  later sets its starting base, goods and supply from the enemy's strategic strength, and adds the other
-  operation types.
+  [AI_OPPONENT.md](AI_OPPONENT.md). It is built for even, base-against-base battles. In campaign battles it gets
+  the enemy's forces and goods from the campaign, but plays as in an even battle: it doesn't know goals or time limits yet.
 
 ## 12. Persistence of battle maps (hybrid)
+
+The terrain is the same each time now. Saving what was built is not done yet (Phase 5).
 
 When the player returns to a region:
 
@@ -264,10 +291,11 @@ When the player returns to a region:
 - **Length:** ~30–50 operations per campaign, with battles of 30–90 minutes (roughly 20–60
   hours per campaign).
 - **Turn length:** two weeks per turn, so a campaign covers roughly one to two years.
-- **Victory and defeat:** win by holding most of the theater's key regions for several turns, or by
+- **Victory and defeat:** win by holding most of the theater's key regions for several turns (5 of 7 for 6 turns), or by
   driving the enemy's war support to zero; lose the same way.
 - **War support:** a value for each major nation. It falls with casualties, lost regions and shortages
-  at home, and rises with victories. The figures are in [PHASE4.md](PHASE4.md) until they are tuned.
+  at home, and rises with victories. The figures are in `game/data/campaign/rules.json`; how they were
+  tuned is in [PHASE4.md](PHASE4.md), Phase 4F.
 
 ## 14. Decisions log
 
@@ -275,6 +303,7 @@ When the player returns to a region:
 |---|---|
 | Strategic scale | A regional war in a limited theater; much smaller and simpler than Hearts of Iron IV |
 | Theater map size | ~25–40 regions |
+| Playing battles | The player's attacks, raids and defenses stop the turn and are fought in real time or left to the computer (2026-12-22) |
 | Moves per turn | Usually one obvious primary operation, plus 2–3 auto-resolved engagements or events |
 | Homelands | May or may not be in the theater; each major nation has an off-map home economy |
 | Player nation | Choice of nation; two playable at first (US-inspired, Chinese-inspired) |
@@ -286,10 +315,11 @@ When the player returns to a region:
 | War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit |
 | Turn length | Two weeks |
 | Victory and defeat | Hold most key regions for several turns, or drive the enemy's war support to zero |
+| Pace of a war | After a capture, three turns before an offensive can start from that region (added in Phase 4F; to be confirmed by playtest) |
 | Local nations | Own regions, trade, allow or deny transit, can join a side through events, and defend themselves; they never attack |
 | Nations in the prototype | Both playable, with the existing vehicles, one shared tech tree and a few nation bonuses; separate rosters and trees in Phase 6 |
 
 ## 15. Remaining open questions
 
-None. The first four (turn length, victory and defeat, local nations, war support) were settled on
-2026-12-21 and are in section 14.
+The time limits of battles, the pace of a war, what money should buy, whether local nations buy, and whether enemy raids and buildups should be
+playable. They are kept in one list in [PHASE4.md](PHASE4.md), under F4.

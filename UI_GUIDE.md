@@ -33,7 +33,7 @@ change them there and here together, never in one panel only.
 | Top right | What arrives from elsewhere | Supplies from home by entry point |
 | Bottom center | **The bar:** modes, the selection, and its actions | Build mode and fight mode |
 | Bottom right | Minimap with the overlay switches on its left | Supply, network, deposits |
-| Above the bar | Hints for the tool in hand, and short messages | "Click a building to demolish it" |
+| Above the bar | Hints for the tool in hand, and short messages. A hint changes with what is under the mouse when that changes what a click does | "Click a building to demolish it", "Click to destroy this bridge" |
 | Center | Windows and questions, over a dimmed world | Company details, demolition, menu, sound, result |
 | Left side | Kept free for the world | |
 
@@ -52,11 +52,14 @@ From left to right, separated by thin upright rules:
 3. **Main area:** either things to choose from, or the selection with its figures and actions.
 4. **Right end:** in build mode, the tools that need no selection (road, route, demolish) in a row
    along the bottom, and above them what goes with the main area: a queue, a recipe, a count. In fight
-   mode, the orders and then the company cards.
+   mode, the orders and then the company cards. A card shows a small + while the selection could join that
+   company, but not while a whole company is selected, so a slip can't merge two.
 
 Rules for modes:
 
 - A mode is a kind of work, not a kind of object. Add a mode only if the player would stay in it.
+- A deposit is selected like a building: a ring round it, and its kind and what is left in the bar. Vehicles, buildings and supply
+  lines go before it. What the enemy digs out of sight doesn't show until someone looks.
 - Selecting something switches to the mode that handles it. Clearing the selection doesn't switch.
 - Picking a tool switches to its mode. Switching mode keeps the selection.
 - New content goes into an existing part. If it doesn't fit, it needs a group, a tooltip or a window,
@@ -200,19 +203,34 @@ Where things are (the places in section 2 stay):
 
 | Place | Strategic layer |
 |---|---|
-| Top center | Two rows: menu, money, manpower, war support, fuel burned for power, key regions, date, turn report, **End turn**; below them the national total of every good |
-| Top left | Warnings: decisions, shortages, idle research, unsupplied forces, offers about to lapse. Pressing one goes there |
+| Top center | Two rows: menu, money, manpower, war support, fuel burned for power, key regions, date, turn report; below them the national total of every good |
+| Top left | Warnings: decisions, shortages, unsupplied forces, offers about to lapse, research standing idle. Pressing one goes there |
 | Top right | Goods arriving under agreements |
-| Bottom center | The bar: the three mode buttons, what the chosen place is, then what the mode has there |
+| Bottom center | The bar: the three mode buttons with their names, what the chosen place is, then what the mode has there |
+| Right, above the bar | **This turn**: the attack ordered (or that there is none), what else is ordered, and **End turn**, the largest button on the screen |
 | Bottom right | Overlay switches, one above the other: supply, resources, industry, intelligence; front lines is a switch of its own |
-| Center | One window at a time: turn report, send, build, market, shortages, technology tree, forces, operation, fights, menu, end of the war |
+| Center | One window at a time: turn report, battle, send, build, market, shortages, technology tree, forces, operation, fights, menu, end of the war |
 
-- **The bar by mode.** *Economy:* Send, Build, Market and Shortages; the place's stock; its facilities as slots in two rows
+- **Show options, don't give advice.** The player rejected a list of suggested orders. The screen shows what can be done where it
+  can be done: regions that can be attacked carry an "Attack" chip with the odds until an attack is ordered.
+- **This turn** says in its button what ending the turn leads to: "End turn", or "End turn and fight". A press on the cross calls
+  the attack off.
+- **The battle window** opens where the turn stops: who fights, what wins it, what is at stake, then "Fight the battle" (accent) or
+  "Let the computer decide it". It can't be closed; Esc opens the menu, and it comes back after that.
+- **In a campaign's battle** a panel at the top left holds the goal, the time left (yellow under 15 minutes, red under 5) and
+  Retreat, which asks first. The battle's menu offers nothing that would leave the campaign, and the result leads back to it.
+- **How the war is played** opens from the menu only.
+- **The bar by mode.** The campaign starts in *Military*. *Economy:* Send, Build, Market and Shortages; the place's stock; its facilities as slots in two rows
   (press to change who is served first); its plants' vehicles as slots with a share. *Research:* the two projects. *Military:*
-  Form force and Operation, the chosen force's orders, the forces as cards, and the planned operation.
+  Attack, New force and Build up, the chosen force's orders, the forces as cards. For a region that
+  isn't on the player's side it says in words whether it can be attacked, from where, and with what chance.
 - **Orders wait for the end of the turn.** What is waiting is shown where it was ordered and can be taken back there; on the
   map, moves and the operation are arrows. A new order for the same thing replaces the old one.
-- **Selecting a region** keeps the mode and shows that region; home is the button in the region's heading.
+- **Selecting a region** keeps the mode and shows that region, but one that isn't on the player's side switches to Military; home is the button in the region's heading.
+- **Attacking:** right-click the region, or press Attack and then one of the lit regions. The window says the odds in words and
+  what would better them, warns before a neutral nation is attacked, and ends in two buttons: "Order it and keep planning" and "End turn and fight".
+- **A right click with a force chosen** sends it to that friendly region, as in a battle.
+- **Forces on the map** show strength on both sides (≈ for the enemy's), so that they can be compared.
 - **Moving a force** lights the regions it can reach; a left click sends it, right click or Esc leaves it.
 - **Clicking a stockpile** in the top bar lists the places that hold the good, and choosing one goes there.
 - **The turn report** opens after each turn: events with their choices first, then fights, then one row for each thing that
@@ -224,7 +242,7 @@ Where things are (the places in section 2 stay):
 - **End turn** asks first only if something would be lost: unanswered events, research standing idle, lapsing offers.
 - Code: `game/scripts/campaign/`, built on `Widgets.cs`, which battles use too. The screen reads `NationView` and changes the
   campaign only by orders, and builds what it shows again after any change.
-- Not done: the tree has no illustrations of its own, and the top bar doesn't yet carry over into a battle (Phase 5).
+- Not done: the tree has no illustrations of its own, and the top bar doesn't carry over into a battle.
 
 ## 12. Adding something: checklist
 

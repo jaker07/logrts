@@ -11,6 +11,10 @@ public sealed class BattleSetup
     public RegionSpec Region { get; set; } = new();
     public List<ForceSpec> Forces { get; set; } = new();
     public Dictionary<string, float> StartingGoods { get; set; } = new();
+    /// <summary>What the enemy starts with; unset, the same as the player.</summary>
+    public Dictionary<string, float>? EnemyStartingGoods { get; set; }
+    /// <summary>What decides the battle besides a headquarters falling; unset for nothing.</summary>
+    public GoalSpec? Goal { get; set; }
     public List<SupplySpec> StrategicSupply { get; set; } = new();
     /// <summary>Set to have the supply rates rolled from the home economy instead of listed.</summary>
     public EconomySpec? Economy { get; set; }
@@ -26,6 +30,17 @@ public sealed class BattleSetup
         JsonSerializer.Deserialize<BattleSetup>(json, GameData.Json) ?? throw new InvalidDataException("Battle setup is empty");
 }
 
+public sealed class GoalSpec
+{
+    /// <summary>The side that attacks. When time runs out the other has held, and wins.</summary>
+    public int Attacker { get; set; } = 1;
+    /// <summary>How long the attacker has.</summary>
+    public float Minutes { get; set; }
+    /// <summary>How many of the enemy's first buildings must fall for the player to win without taking the headquarters; 0 when only
+    /// the headquarters counts.</summary>
+    public int Raid { get; set; }
+}
+
 /// <summary>The region data the map generator reads.</summary>
 public sealed class RegionSpec
 {
@@ -39,6 +54,9 @@ public sealed class RegionSpec
     /// <summary>"frontier": the enemy holds country the player pushes into. "even": two matching sides.</summary>
     public string Layout { get; set; } = "frontier";
     public List<DepositSpec> Deposits { get; set; } = new();
+    /// <summary>For a map made by hand: it has the deposits listed and no others. Otherwise each base is given what it lacks of
+    /// the usual start: oil and iron in the headquarters' reach, and one more of each a short drive away.</summary>
+    public bool ExactDeposits { get; set; }
     public List<EntrySpec> EntryPoints { get; set; } = new();
 
     /// <summary>The same region from another seed, for when a seed gives an unfair even map.</summary>
@@ -54,7 +72,8 @@ public sealed class DepositSpec
 {
     public string Good { get; set; } = "";
     public float Amount { get; set; }
-    /// <summary>"near", "home" or "middle", and whose it is. Only the even layout reads them.</summary>
+    /// <summary>"near" (in the headquarters' reach), "close" (a short drive beyond it), "home" or "middle", and whose it is.
+    /// The frontier layout knows only near and close, and otherwise goes by the order: two near, two at home, the rest anywhere.</summary>
     public string? Place { get; set; }
     public int Owner { get; set; } = 1;
 }
@@ -77,6 +96,11 @@ public sealed class ForceSpec
     public float? At { get; set; }
     /// <summary>Offset to one side of that line, as a share of its length.</summary>
     public float Side { get; set; }
+    /// <summary>The health they come with, 0 to 1.</summary>
+    public float Health { get; set; } = 1;
+    /// <summary>How full their tanks and magazines are, 0 to 1.</summary>
+    public float Fuel { get; set; } = 1;
+    public float Ammunition { get; set; } = 1;
 }
 
 public sealed class BuildingSpec

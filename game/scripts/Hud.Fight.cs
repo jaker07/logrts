@@ -44,6 +44,9 @@ public partial class Hud
         return number > 0 && _input.Units.SetEquals(_sim.CompanyMembers(number, Owners.Player)) ? number : 0;
     }
 
+    /// <summary>Whether any of the selected vehicles is in a company.</summary>
+    bool InCompany() => _input.Units.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.State.Units[i].Company > 0);
+
     // ---- The selection ----
 
     /// <summary>The bars for one type of vehicle: health, fuel, and what it carries to shoot or to hand out.</summary>
@@ -182,11 +185,13 @@ public partial class Hud
             aims.Add((b, tool));
             grid.AddChild(b);
         }
-        Aim("AttackMove", "attack_move", Tool.AttackMove, "Attack-move (F): drive there, fighting whatever is in the way", "F");
+        Aim("AttackMove", "attack_move", Tool.AttackMove, "Attack (F): click a place to drive there, fighting whatever is in the way, or click an enemy or a bridge to destroy it", "F");
         grid.AddChild(Ui.Glyph("Stop", "stop", 42, _input.StopSelected, "Stop (X)", key: "X"));
         if (_groups.Keys.Any(t => _sim.Data.Units[t].Drones != null)) Aim("Strike", "strike", Tool.Strike, "Drone strike (G): send a salvo to hunt an area", "G");
         if (SelectedCompany() is > 0 and var number)
             grid.AddChild(Ui.Glyph("Open", "roster", 42, () => ShowCompany(number), "Company details: add and remove vehicles, design its convoys"));
+        else if (InCompany())
+            grid.AddChild(Ui.Glyph("LeaveCompany", "company_leave", 42, () => { _input.LeaveCompany(); _nextUpdate = 0; }, "Take the selected vehicles out of their company"));
         return () => { foreach (var (b, tool) in aims) b.SetPressedNoSignal(_input.Tool == tool); };
     }
 
@@ -239,9 +244,17 @@ public partial class Hud
         column.AddChild(picture);
         Meter health = new(Ui.Health, 0, 3), fuel = new(FuelColor, 0, 3), ammo = new(AmmoColor, 0, 3);
         foreach (var m in new[] { health, fuel, ammo }) column.AddChild(m);
+        // Only there while something is selected that could join. Not for a whole company: a slip would merge the two.
+        var add = Ui.Glyph($"AddTo{number}", "plus", 14, () => { _input.AddToCompany(number); _nextUpdate = 0; }, $"Add the selected vehicles to company {KeyName(number)} (Shift+{KeyName(number)})");
+        card.AddChild(add);
+        add.AnchorLeft = add.AnchorRight = 1;
+        add.GrowHorizontal = Control.GrowDirection.Begin;
+        add.OffsetLeft = add.OffsetRight = -2;
+        add.OffsetTop = 22;
 
         return () =>
         {
+            add.Visible = SelectedCompany() == 0 && _input.Units.Any(id => _sim.CanAddToCompany(id, number, Owners.Player));
             var units = _sim.CompanyMembers(number, Owners.Player).Select(id => _sim.State.Units[_sim.UnitIndex(id)]).ToList();
             if (units.Count == 0) return;
             float Share(Func<Unit, bool> applies, Func<Unit, float> share) => units.Where(applies).Select(share).DefaultIfEmpty(1).Average();

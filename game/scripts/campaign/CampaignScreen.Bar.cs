@@ -7,9 +7,9 @@ namespace LogRts.Game;
 // The bar at the bottom: the three modes, the place it is about, and what that mode has there. The overlay switches.
 public partial class CampaignScreen
 {
-    enum Mode { Economy, Research, Military }
+    enum Mode { Military, Economy, Research }
 
-    Mode _mode;
+    Mode _mode = Mode.Military;
     VBoxContainer _info = null!;
     HBoxContainer _content = null!;
     VBoxContainer _switches = null!;
@@ -26,19 +26,25 @@ public partial class CampaignScreen
         row.AddChild(modes);
         foreach (var (mode, icon, tip) in new[]
         {
+            (Mode.Military, "mode_fight", "Military: forces and attacks"),
             (Mode.Economy, "mode_economy", "Economy: stocks, industry, production and building (Tab goes through the modes)"),
             (Mode.Research, "mode_research", "Research: what is being worked on, and the tree of technologies"),
-            (Mode.Military, "mode_fight", "Military: forces and operations"),
         })
         {
             var m = mode;
-            var button = Ui.Glyph($"Mode{mode}", icon, 30, () => SetMode(m), tip, toggle: true);
+            var button = Ui.Glyph($"Mode{mode}", icon, 26, () => SetMode(m), tip, toggle: true);
+            button.Text = mode.ToString();
+            button.IconAlignment = HorizontalAlignment.Left;
+            button.Alignment = HorizontalAlignment.Left;
+            button.AddThemeFontSizeOverride("font_size", 15);
+            button.AddThemeConstantOverride("h_separation", 10);
+            button.CustomMinimumSize = new Vector2(118, 46);
             button.ButtonPressed = mode == _mode;
             modes.AddChild(button);
         }
         row.AddChild(Ui.Rule());
         _info = Ui.Spaced(new VBoxContainer(), 3);
-        _info.CustomMinimumSize = new Vector2(230, 0);
+        _info.CustomMinimumSize = new Vector2(220, 0);
         row.AddChild(_info);
         row.AddChild(Ui.Rule());
         var scroll = new ScrollContainer { VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
@@ -139,7 +145,7 @@ public partial class CampaignScreen
             _info.AddChild(more);
             Figure(more, "fort", $"{friendly.Fortification}", "Fortification: cover for whoever defends it");
             if (friendly.TransportDamage > 0.01f) Figure(more, "alert", $"{friendly.TransportDamage:P0}", "Damage to its roads, rail and port", Ui.Warn);
-            if (friendly.Unsettled > 0) Figure(more, "clock", $"{friendly.Unsettled}", "Turns until it gives you all it can", Ui.Warn);
+            if (friendly.Unsettled > 0) Figure(more, "clock", $"{friendly.Unsettled}", "Turns until it gives you all it can" + (V.TurnsToLaunch(Place) is > 0 and var wait ? $". An offensive can start from it in {wait}." : ""), Ui.Warn);
         }
         else
         {

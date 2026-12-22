@@ -13,6 +13,8 @@ public sealed class OperationResult
     public int Target { get; set; }
     /// <summary>For the side that attacked.</summary>
     public FightOutcome Outcome { get; set; }
+    /// <summary>The player fought it as a battle.</summary>
+    public bool Played { get; set; }
     /// <summary>The attacker takes the region.</summary>
     public bool Captured { get; set; }
     public SideResult Attacker { get; set; } = new();

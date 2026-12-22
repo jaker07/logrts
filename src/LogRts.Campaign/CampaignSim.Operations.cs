@@ -41,6 +41,14 @@ public sealed partial class CampaignSim
         return force.Units.Select((c, u) => StrengthOf(force.Nation, u) <= 0 || c == 0 ? 0 : (int)MathF.Ceiling(c * share - 0.001f)).ToArray();
     }
 
+    /// <summary>Turns until an offensive can start from a region that was taken; 0 for any other. Raids need no wait.</summary>
+    internal int TurnsToLaunch(int region)
+    {
+        // The turn it was taken in counts as the first of those it is unsettled.
+        var capture = Data.Rules.Operations.Capture;
+        return Math.Max(0, State.Regions[region].Unsettled - (capture.Turns - 1 - capture.Hold));
+    }
+
     /// <summary>The fuel, ammunition and drones an operation uses besides upkeep, by good.</summary>
     public float[] OperationNeeds(int nation, int[] units)
     {
@@ -52,14 +60,26 @@ public sealed partial class CampaignSim
     /// Step 8: each nation's operation, in an order that is drawn, then the turn's smaller fights. What a fight changes is
     /// applied at once, because the next one may be over the same ground; step 9 counts up what it all meant.
     /// </summary>
-    void Operate()
+    void StartOperations()
     {
-        var busy = new HashSet<int>();
         var majors = Enumerable.Range(0, State.Nations.Count).Where(n => Data.Nations[n].Def.Major).ToList();
         if (State.Rng.Chance(0.5f)) majors.Reverse();
-        foreach (int n in majors)
+        Operate(majors, new HashSet<int>());
+    }
+
+    /// <summary>Goes on until every operation is done, or one comes to a battle for the player.</summary>
+    void Operate(List<int> majors, HashSet<int> busy)
+    {
+        for (int k = 0; k < majors.Count; k++)
+        {
+            int n = majors[k];
             if (State.Nations[n].Operation is { } op)
             {
+                if (IsPlayed(n, op))
+                {
+                    State.Battle = new BattlePause { Nation = n, Left = majors.Skip(k + 1).ToList(), Busy = busy.ToList() };
+                    return;
+                }
                 if (op.Kind == OperationKind.Buildup)
                 {
                     if (Holds(n, op.Region)) Report(ReportKind.Buildup, n, op.Region);
@@ -71,13 +91,15 @@ public sealed partial class CampaignSim
                 }
                 State.Nations[n].Operation = null;
             }
+        }
         OtherFights(busy);
         foreach (var force in State.Forces) force.Moved = false;
     }
 
     /// <summary>Carries out an offensive or a raid.</summary>
     /// <returns>Null when there was nothing left to do it with, or against.</returns>
-    OperationResult? Attack(int nation, OperationStore op)
+    /// <param name="played">What came of it in a battle; null to work it out.</param>
+    OperationResult? Attack(int nation, OperationStore op, BattleResult? played = null)
     {
         var forces = op.Forces.Select(FindForce).OfType<Force>().Where(f => f.Nation == nation && f.Region == op.Region).ToList();
         int holder = State.Regions[op.Target].Controller;
@@ -96,7 +118,7 @@ public sealed partial class CampaignSim
             if (part.Sum() > 0 && part.Sum() < whole.Units.Sum()) others.Add((whole, Split(whole, part)));
         var going = raid ? forces.Select(f => others.Find(o => o.Whole == f).Part ?? f).ToList() : forces;
 
-        var result = Resolve(op, nation, going);
+        var result = played == null ? Resolve(op, nation, going) : FromBattle(op, nation, going, played);
         Apply(result);
         if (result.Captured)
             foreach (var force in going.Where(f => State.Forces.Contains(f)))
@@ -144,12 +166,21 @@ public sealed partial class CampaignSim
             Kind = op.Kind, From = op.Region, Target = op.Target, Outcome = fight.Outcome, Captured = won && !raid,
             Attacker = Losses(nation, going, fight.LossA),
             Defenders = defenders.GroupBy(f => f.Nation).OrderBy(g => g.Key).Select(g => Losses(g.Key, g.ToList(), fight.LossB * met)).ToList(),
-            Damage = new float[Data.Game.Buildings.Count],
-            VehiclesCaptured = new int[Data.Game.Units.Count],
         };
         result.Attacker.GoodsUsed = used;
         result.LeftoverGoods = brought.Select((v, g) => v - used[g]).ToArray();
+        Aftermath(result, won);
+        return result;
+    }
 
+    /// <summary>What a won operation does to the region besides the losses.</summary>
+    void Aftermath(OperationResult result, bool won)
+    {
+        var rules = Data.Rules;
+        var region = State.Regions[result.Target];
+        bool raid = result.Kind == OperationKind.Raid;
+        result.Damage = new float[Data.Game.Buildings.Count];
+        result.VehiclesCaptured = new int[Data.Game.Units.Count];
         if (raid && won)
         {
             // The largest facilities are what a raid is for.
@@ -169,7 +200,6 @@ public sealed partial class CampaignSim
             foreach (var side in result.Defenders)
                 for (int u = 0; u < side.UnitsLost.Length; u++) result.VehiclesCaptured[u] += Dice(side.UnitsLost[u] * capture.Vehicles);
         }
-        return result;
     }
 
     /// <summary>What ground and fortification do for whoever defends a region.</summary>
@@ -212,8 +242,8 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>
-    /// Brings what a fight left behind into the campaign: losses, goods, damage, and who holds the region. In Phase 5 the
-    /// result of a battle that was played comes in here too.
+    /// Brings what a fight left behind into the campaign: losses, goods, damage, and who holds the region, whether
+    /// it was worked out or played as a battle.
     /// </summary>
     internal void Apply(OperationResult result)
     {

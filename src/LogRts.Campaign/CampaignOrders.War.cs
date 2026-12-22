@@ -134,6 +134,8 @@ public sealed class PlanOperation : CampaignOrder
         if (!sim.Friendly(sim.State.Regions[From].Controller, nation)) return $"{sim.Data.Theater.Regions[From].Def.Name} isn't held by your side";
         if (!sim.Data.Theater.Regions[From].Neighbors.Contains(Target)) return "It has to go into a region next to it";
         if (sim.Friendly(sim.State.Regions[Target].Controller, nation)) return $"{sim.Data.Theater.Regions[Target].Def.Name} is held by your side";
+        if (Kind == OperationKind.Offensive && sim.TurnsToLaunch(From) is > 0 and var wait)
+            return $"{sim.Data.Theater.Regions[From].Def.Name} was only just taken: an offensive can start from it in {wait} {(wait == 1 ? "turn" : "turns")}";
         if (!(Leave >= 0 && Leave < 1)) return "Something has to go";
         if (Goods != null && (Goods.Length != sim.Data.Game.Goods.Count || Goods.Any(g => !float.IsFinite(g) || g < 0))) return "Say how much of each good";
         if (Forces.Length == 0 || Forces.Distinct().Count() != Forces.Length) return "Say which forces take part";

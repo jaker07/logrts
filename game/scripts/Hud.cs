@@ -107,6 +107,7 @@ public partial class Hud : CanvasLayer
 
         BuildStores(root);
         BuildCompanyPanel(root);
+        BuildGoal(root);
         BuildDemolishDialog(root);
         BuildMenu(root);
         BuildSoundWindow(root);
@@ -298,6 +299,17 @@ public partial class Hud : CanvasLayer
         Item("Resume", () => { });
         Item("Save (F5)", () => _main.Save());
         Item("Load (F9)", () => _main.Load());
+        if (_main.War != null)
+        {
+            var retreat = Ui.Button("Retreat", () => { _menu.Visible = false; AskRetreat(); }, "End the battle: it is lost, and what is left of your forces goes back to the campaign");
+            retreat.Name = "MenuRetreat";
+            column.AddChild(retreat);
+            var quiet = Ui.Button("Sound", () => { _menu.Visible = false; OpenSound(); }, "Volume of music, voices and effects");
+            quiet.Name = "MenuSound";
+            column.AddChild(quiet);
+            Item("Quit", () => GetTree().Quit());
+            return;
+        }
         Item("New sandbox, same map", () => _main.StartSetup("sandbox"));
         Item("New sandbox, random map", () => _main.StartSetup("sandbox", (int)(Time.GetUnixTimeFromSystem() % 100000)));
         var level = Ui.Button("Base against base", () => { _menu.Visible = false; OpenLevels(); }, "Fight an enemy base. You choose how strong the enemy is.");
@@ -528,6 +540,7 @@ public partial class Hud : CanvasLayer
         int seconds = (int)(_sim.State.Tick * BattleSim.TickSeconds);
         _clock.Text = $"{seconds / 60:00}:{seconds % 60:00}";
         _outposts.Text = $"{_sim.OutpostsLeft}";
+        UpdateGoal();
         _pause.SetPressedNoSignal(_main.Paused);
         foreach (var (b, speed) in _speedButtons) b.SetPressedNoSignal(!_main.Paused && _main.Speed == speed);
     }

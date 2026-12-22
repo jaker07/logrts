@@ -190,7 +190,11 @@ public sealed partial class BattleSim
             seen.Health = bridge.Health;
             seen.Down = bridge.Down;
         }
-        if (owner == Owners.Player) ShowBridges();
+        if (owner != Owners.Player) return;
+        ShowBridges();
+        bool survey = memory.Deposits.Count == 0;
+        foreach (int cell in DepositCells)
+            if (survey || CellInSight(cell, owner)) memory.Deposits[cell] = Map.DepositAmount[cell];
     }
 
     /// <summary>Puts the player's memory of each bridge where the views look for it.</summary>

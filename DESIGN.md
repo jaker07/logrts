@@ -8,8 +8,8 @@ classic RTS games, and the focus on both layers is a deep supply, production, an
 system. The look is a clean, modernized take on early-2000s 3D RTS games: readable
 silhouettes, stylized PBR materials, strong effects, and no hyper-realism.
 
-Status: Phase 1 (gray-box battle prototype) is built, and Phase 2 (asset pipeline test) is nearly done; see
-section 12. This document records the decisions made so far. Anything marked
+Status (2026-12-22): Phases 1 to 3b are built, Phase 4 (strategic layer) is in its playtest rounds, and the first part of Phase 5
+(campaign battles in real time) is built ahead of its turn; see section 12. This document records the decisions made so far. Anything marked
 **Draft** is a starting point for discussion, not a commitment.
 
 ---
@@ -32,8 +32,8 @@ The layers connect through two documents:
 - **Battle result (battle → campaign):** region control, surviving units, leftover goods,
   infrastructure built or destroyed, captures, and casualties.
 
-The first playable iteration is the real-time sandbox, which is the campaign's **buildup**
-operation type played on its own.
+The first playable iteration was the real-time sandbox. The two layers are now joined for the player's
+attacks, raids and defenses; how much crosses over so far is in [CAMPAIGN.md](CAMPAIGN.md), sections 8 to 10.
 
 ## 2. Scope and constraints
 
@@ -61,7 +61,7 @@ operation type played on its own.
 
 ### Architecture rules that build toward the campaign
 
-These apply from the first prototype, even though the campaign comes later:
+These applied from the first prototype and still do:
 
 1. **Battles start from a battle setup and end with a battle result.** The sandbox loads a
    battle setup file (hand-written at first) rather than hard-coding its start. When a
@@ -90,11 +90,11 @@ These apply from the first prototype, even though the campaign comes later:
 
 ## 4. Game modes
 
-1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: raids on convoys and depots (scripted at first, now by the computer opponent in base-against-base battles), enemy outposts to clear, and neutral targets. In campaign terms, this is the **buildup** operation.
-2. **Campaign (the main mode, built later).** The turn-based strategic war with real-time operations; see [CAMPAIGN.md](CAMPAIGN.md).
-3. **Custom battle.** Any operation type played on its own from a chosen battle setup (region type, forces, supplies, tech level). Comes almost for free once the campaign's battle setup exists, and is the main way to test operation types.
+1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: raids on convoys and depots (scripted at first, now by the computer opponent in base-against-base battles), enemy outposts to clear, and neutral targets. In the campaign a buildup has no battle of its own so far.
+2. **Campaign (the main mode; playable, in playtesting).** The turn-based strategic war with real-time operations; see [CAMPAIGN.md](CAMPAIGN.md).
+3. **Custom battle.** Any operation type played on its own from a chosen battle setup (region type, forces, supplies, tech level). Not built. The campaign's battle setup it was waiting for now exists.
 
-The campaign requires an enemy that can fight in battles: an AI commander that builds a real base, pays real costs and knows only what its side has seen. It is designed in [AI_OPPONENT.md](AI_OPPONENT.md) and built first for an even battle, base against base.
+The campaign requires an enemy that can fight in battles: an AI commander that builds a real base, pays real costs and knows only what its side has seen. It is built ([AI_OPPONENT.md](AI_OPPONENT.md)) for an even battle, base against base, and also plays the enemy in campaign battles.
 
 ## 5. Setting and factions
 
@@ -139,7 +139,7 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 - Out of ammo: the unit cannot fire (or fires at reduced effect; to be tuned).
 - Out of fuel or charge: the unit crawls, so a mistake is recoverable (the share of normal speed is in `rules.json`).
 - Vehicles within a headquarters' or depot's base radius refuel from its stock; docked trucks refuel
-  where they are docked. Until the enemy has an economy, its vehicles don't use fuel.
+  where they are docked. An enemy without a commander (sandbox, skirmish) uses no fuel.
 - Units resupply at depots or from supply trucks, or recharge at charging stations or from battery carrier trucks.
 - Cutting enemy supply lines, and protecting your own, is a core part of play.
 
@@ -196,7 +196,7 @@ the site, its goods move as for any building.
 
 - Goods from the national economy arrive during a battle at **entry points**: rail heads, ports, airfields, map-edge roads, and drop zones, depending on the region and operation type.
 - The arrival rate is set by the campaign's logistics throughput into the region. Holding, expanding, or losing entry points changes it during the battle.
-- Until the campaign exists, the battle rolls it: a home economy strength (0.7 to 1.3) scales every rate. Steel, fuel, and parts always come; electronics, ammunition, copper, chemicals, and explosives only sometimes (`rules.json`, `supply`). The campaign will replace the roll through the battle setup's `economy` or `strategicSupply`.
+- In battles on their own, the battle rolls it: a home economy strength (0.7 to 1.3) scales every rate. Steel, fuel, and parts always come; electronics, ammunition, copper, chemicals, and explosives only sometimes (`rules.json`, `supply`). Campaign battles use a fixed strength of 1 for now; the campaign's own throughput is to replace it through the battle setup's `strategicSupply` (Phase 5).
 - Goods wait at their entry point until convoys bring them in; nothing there can be spent.
 - A supply line from an entry point can only be set up for a good that arrives there (or is already waiting there).
   A truck that finds nothing at all to load at a line's origin for 90 seconds leaves the line and drives back to a
@@ -280,9 +280,10 @@ and solar the smallest. This ties the energy transition into the near-future det
 
 - **Generated, not hand-built.** A campaign needs many battle maps, so maps come from a seeded generator that reads region data: terrain type, urbanization, resource deposits, existing infrastructure and industry, roads, rail, and coastline.
 - **Same region, same geography.** Each region has a fixed seed, so returning to it produces the same basic terrain. When the player returns, player-built structures are restored exactly and everything else is regenerated ([CAMPAIGN.md](CAMPAIGN.md), section 12).
+- **Deposits at the start.** Every base has one oil and one iron deposit in its headquarters' reach (128 m) and one more of each a short drive away (about 180 to 380 m, never over a third farther for one side on an even map). The generator adds what a region's list lacks; a map made by hand sets `"exactDeposits": true` in its region to have only what it lists.
 - **Hand-tuned templates are allowed** where generation falls short (a key city, a capital), but they are the exception.
 - **Entry points** (rail heads, ports, airfields, map-edge roads, drop zones) are placed by the generator according to the region's infrastructure and the operation type.
-- **First terrain type:** industrial / mixed. Others follow as the campaign map needs them.
+- **First terrain type:** industrial / mixed. Campaign battles use it for every region, with hills and water set by the region's terrain; real other types are left for Phases 5 and 6.
 
 ## 11. Art and audio pipeline
 
@@ -309,7 +310,7 @@ The scripts for steps 1–3 and 5 are in [tools/assets](tools/assets/README.md).
 - **Sound effects (AI):** ElevenLabs Sound Effects (hosted) or local open models.
 - **Voices (unit responses, base announcer):** Original synthetic voices only (no cloning real people), via local TTS (Kokoro, Chatterbox) or a hosted voice designer. A radio filter hides synthesis artifacts. Built: Kokoro, pre-rendered to `vo_*.ogg` by `tools/assets/make_voices.py` from `game/data/voices.json`. Five unit voices by role (combat, logistics, engineer, command, robot) say select, move, attack, work and deny lines; one announcer speaks the alerts. The radio channel is single: a unit line cuts off a unit line, the announcer is never cut off. Volumes (master, music, voices, effects) are set in the menu's Sound window (`SoundSettings`, kept in `user://sound.cfg`) and the music ducks 9 dB under a speaking voice. Not yet: jamming dropouts in the voices.
 - **UI sounds:** Procedurally generated.
-- **Music:** Hosted AI music generator for background tracks. Built with CC0 tracks for now: `MusicDirector` layers calm, tense and urgent music (`music_calm`, `music_tense`, `music_urgent` in `sounds.json`, several tracks each) and crossfades by `MusicMood` (`src/LogRts.Sim/MusicMood.cs`), which follows how often the player is hit: hits fade out over 20 s, the mood rises in about 3 s and falls over about 25 s. No contact is calm and 9 dB quieter; a sustained fight is urgent at full level. A layer that has been silent for 20 s switches to another of its tracks. Not yet: music on the strategic map.
+- **Music:** Hosted AI music generator for background tracks. Built with CC0 tracks for now: `MusicDirector` layers calm, tense and urgent music (`music_calm`, `music_tense`, `music_urgent` in `sounds.json`, several tracks each) and crossfades by `MusicMood` (`src/LogRts.Sim/MusicMood.cs`), which follows how often the player is hit: hits fade out over 20 s, the mood rises in about 3 s and falls over about 25 s. No contact is calm and 9 dB quieter; a sustained fight is urgent at full level. A layer that has been silent for 20 s switches to another of its tracks. The strategic map has music too.
 
 ### 11.4 Strategic layer art (2D)
 
@@ -319,30 +320,29 @@ The scripts for steps 1–3 and 5 are in [tools/assets](tools/assets/README.md).
 
 ## 12. Development phases
 
-Phase 1 is built and its stress test passes (section 9). In Phase 2, the five test models and a first set
-of sounds are in the game. The sounds are synthesized in code: the interface ones are meant to stay, and
-the rest are placeholders for recorded ones. The go/no-go on AI art quality is not recorded yet.
+**Sounds:** voices, music, and recorded engines, explosions, guns and ambience are in the game ([SOURCES.md](game/assets/audio/SOURCES.md)).
+What is still synthesized is listed in `game/assets/audio/synthesized.json`; the interface sounds among them are meant to stay.
 
 **Models:** the headquarters, refinery, forward depot and every vehicle in the game have generated
-models (the seven added after Phase 3 were generated with the same pipeline). Further generation is
+models. The go/no-go of Phase 2 was never written down, but the pipeline has been used for every vehicle since. Further generation is
 deferred until the user asks, because units and buildings may still be added or removed; other
 buildings, and anything new, are drawn with gray-box models. Start from the notes in
 [STYLE_GUIDE.md](STYLE_GUIDE.md), section 13.5.
 
-The Phase 3 build plan is in [PHASE3.md](PHASE3.md).
-The Phase 4 build plan is in [PHASE4.md](PHASE4.md).
+**Plans:** [PHASE4.md](PHASE4.md) is the current one; its section F4 lists what Phase 5 still has to do. [PHASE3.md](PHASE3.md) and
+[AI_TASKS.md](AI_TASKS.md) are finished and kept as records.
 
-| Phase | Goal | Done when |
-|---|---|---|
-| 0. Design | Decisions, economy spec, art style guide, campaign design | This document, the style guide, and the campaign design exist |
-| 1. Gray-box battle prototype | Camera, generated terrain from a seed, roads, building placement, economy simulation, in-base flow and convoys, pause and speed controls. Battle starts from a battle setup file and can be saved and loaded. | A 1,000-unit placeholder stress test runs smoothly on the target PC |
-| 2. Asset pipeline test | 3 vehicles, 2 buildings, ~20 sounds taken fully into the game | Go/no-go decision on AI art quality |
-| 3. Sandbox slice (buildup operation) | Full production chain (including strike drones), diesel generators burning fuel for base power, forward depots, ammo and fuel use, the control network, launched strike drones, raids and outposts, strategic supply at entry points, battle result written at the end | A satisfying sandbox session can be played start to finish |
-| 3b. AI opponent | An AI commander that builds a base, uses its resources, scouts, raids and attacks under the player's rules, in a base-against-base battle. Design: [AI_OPPONENT.md](AI_OPPONENT.md); tasks: [AI_TASKS.md](AI_TASKS.md) | A 60–90 minute battle against it is a good fight on Easy, Normal and Hard |
-| 4. Strategic layer prototype | 2D region map, turns, macro economy, tech tree skeleton, trade, auto-resolve, strategic AI. Mostly code and UI, so it can overlap phases 2–3. | A full campaign can be played with every battle auto-resolved, and headless simulations show a sensible economy |
-| 5. Campaign integration | Campaign ↔ battle loop, offensive and defense operations, the AI opponent adapted to them, hybrid battle-map persistence, electronic warfare, the first energy tech (hybrid and electric variants, charging, tactical solar) | A short campaign can be played with real-time operations that affect the map |
-| 6. Content and polish | Full rosters and tech trees for both playable factions (US-inspired and Chinese-inspired), fighters, ground-attack jets and air superiority, cyber operations, lasers, small modular reactors, amphibious, airborne, and raid operations, more terrain types, effects, audio, UI polish | A full campaign can be played as either nation and feels finished |
-| 7. Later | Generated theaters, more factions, events | — |
+| Phase | Goal | Done when | Status |
+|---|---|---|---|
+| 0. Design | Decisions, economy spec, art style guide, campaign design | This document, the style guide, and the campaign design exist | Done |
+| 1. Gray-box battle prototype | Camera, generated terrain from a seed, roads, building placement, economy simulation, in-base flow and convoys, pause and speed controls. Battle starts from a battle setup file and can be saved and loaded. | A 1,000-unit placeholder stress test runs smoothly on the target PC | Done |
+| 2. Asset pipeline test | 3 vehicles, 2 buildings, ~20 sounds taken fully into the game | Go/no-go decision on AI art quality | Done |
+| 3. Sandbox slice (buildup operation) | Full production chain (including strike drones), diesel generators burning fuel for base power, forward depots, ammo and fuel use, the control network, launched strike drones, raids and outposts, strategic supply at entry points, battle result written at the end | A satisfying sandbox session can be played start to finish | Built |
+| 3b. AI opponent | An AI commander that builds a base, uses its resources, scouts, raids and attacks under the player's rules, in a base-against-base battle. Design: [AI_OPPONENT.md](AI_OPPONENT.md); tasks: [AI_TASKS.md](AI_TASKS.md) | A 60–90 minute battle against it is a good fight on Easy, Normal and Hard | Built; three duel checks open, blocking nothing |
+| 4. Strategic layer prototype | 2D region map, turns, macro economy, tech tree skeleton, trade, auto-resolve, strategic AI. Mostly code and UI, so it can overlap phases 2–3. | A full campaign can be played with every battle auto-resolved, and headless simulations show a sensible economy | In playtest rounds (F3) |
+| 5. Campaign integration | **Built early:** playing attacks, defenses and raids from the campaign, with goals, time limits and retreat. **Left:** technology, supply and what stands in the region carried into battles; battle damage, goods and buildings carried back; an enemy commander that knows the goal; battle-map persistence; custom battles; electronic warfare; the first energy tech (hybrid and electric variants, charging, tactical solar). Details: [PHASE4.md](PHASE4.md), F4 | A short campaign can be played with real-time operations that affect the map | First part built early, the rest not begun |
+| 6. Content and polish | Full rosters and tech trees for both playable factions (US-inspired and Chinese-inspired), fighters, ground-attack jets and air superiority, cyber operations, lasers, small modular reactors, amphibious and airborne operations, more terrain types, effects, audio, UI polish | A full campaign can be played as either nation and feels finished | Not begun, except raids |
+| 7. Later | Generated theaters, more factions, events | — | — |
 
 ## 13. Known risks
 

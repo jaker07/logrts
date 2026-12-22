@@ -1,6 +1,7 @@
 # Phase 3: sandbox slice
 
-Status: **All six milestones built**, waiting for playtesting. The goal and the finish line come from
+Status: **Finished; this file is a record, with no work left in it.** All six milestones are built and playtested in parts. The scripted raids and
+the `buildup` setup it mentions were replaced by the AI opponent ([AI_TASKS.md](AI_TASKS.md)) and removed. The goal and the finish line come from
 [DESIGN.md](DESIGN.md), section 12: a buildup operation that is satisfying to play from start to finish.
 
 ## Where we start
@@ -190,7 +191,7 @@ turn to aim.
 
 **Not verified:** that the operation can be won. Simple scripted strategies, using only the
 starting army and no production or depots, cleared at most 2 of 3 outposts before losing the
-headquarters. That needs a real playtest.
+headquarters. No longer to be done: that setup was removed.
 
 ## After the milestones
 
@@ -289,11 +290,11 @@ Changes asked for in playtesting.
 ## Not in this phase
 
 Jamming, signals detection and electric vehicles (Phase 5). Aircraft, air defense and cyber
-(Phase 6). Capturing buildings, repairs, and a full-economy enemy.
+(Phase 6). Capturing buildings and repairing vehicles: still not built, and in no phase's plan yet. The full-economy enemy is built (Phase 3b).
 
 ## Decisions needed
 
-Each has a proposed answer. Say which to change.
+All settled or overtaken; kept as a record.
 
 | Question | Proposal |
 |---|---|

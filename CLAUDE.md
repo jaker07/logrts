@@ -10,8 +10,8 @@ Built for one player on one PC; no multiplayer, no Mac/Linux.
 - `CAMPAIGN.md`: turn-based strategic layer
 - `UNITS.md`: units, control network, electronic warfare, cyber, drones
 - `AI_OPPONENT.md`: the AI opponent in real-time battles: rules, code structure, figures
-- `AI_TASKS.md`: its build tasks, one per session, with the rules for doing them
-- `PHASE4.md`: the build plan for the strategic layer: its tasks, the rules for doing them, and progress
+- `AI_TASKS.md`: its build tasks (finished, a record) and the open duel checks
+- `PHASE4.md`: the current build plan: the strategic layer's tasks, rules and progress, and under F4 what of Phase 5 is already built and what is left
 - `STYLE_GUIDE.md`: art and audio rules, asset specs, generation prompts
 - `UI_GUIDE.md`: interface rules for battles and the strategic layer: layout, colors, icons, components.
   Follow it for any interface change, and go through its checklist (section 12) before reporting
@@ -61,8 +61,8 @@ Run what the change can break, not everything every time.
 
 ## Open duel checks (documented; they never block a task)
 
-Three duel checks don't pass yet: `--check=4` (both sides lost trucks), `--check=5` (first assault on time, a
-headquarters destroyed by minute 120) and `--check=6` (hard against easy: a decisive battle of the right length). The
+Three duel checks don't pass yet: `--check=4` (both sides lost trucks), `--check=5` (a headquarters destroyed by
+minute 120; the first assault is on time since 2026-12-22) and `--check=6` (hard against easy: a decisive battle of the right length). The
 figures and what is known about the causes are in `AI_TASKS.md`, section "Open duel checks". The user expects later
 features to help, and will say when to work on them.
 

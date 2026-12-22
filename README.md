@@ -2,7 +2,7 @@
 
 A single-player, modern-military strategy game for Windows: real-time battles inside a turn-based strategic campaign, focused on supply, production, and logistics. Built with Godot 4.8 (C#).
 
-Status: Phase 3, building the sandbox slice (see [PHASE3.md](PHASE3.md)): vehicles now burn fuel and refuel near the headquarters and depots. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [AI_OPPONENT.md](AI_OPPONENT.md) for the AI opponent being built, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
+Status: Phase 4, in playtesting (see [PHASE4.md](PHASE4.md)): a campaign can be played from start to finish, with your own battles fought in real time. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [AI_OPPONENT.md](AI_OPPONENT.md) for the AI opponent, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
 
 ## Running it
 
@@ -20,7 +20,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Middle mouse drag | Rotate and tilt the camera |
 | Q / E, mouse wheel | Rotate, zoom |
 | Left click or drag, right click, X | Select; move, or attack an enemy; stop |
-| F, then left click | Attack-move: stop to fight whatever comes into range |
+| F (or the attack button), then left click | On the ground: drive there, stopping to fight whatever comes into range. On an enemy or a bridge: destroy it |
 | Space, `[` and `]` | Pause (orders still work), slower and faster |
 | Tab, or click Build or Fight | Switch the bar between build mode and fight mode; selecting something switches it too |
 | Click or drag on the minimap | Move the camera; right-click there to send the selected units |
@@ -32,9 +32,11 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | N | Network view: control network coverage |
 | G | Drone strike with the selected launch vehicles |
 | Ctrl+1 to Ctrl+0 | Make the selection a company |
+| Shift+1 to Shift+0, or the + on its card | Add the selection to a company; the list with a minus beside the orders takes the selection out |
 | 1 to 0, or click its card | Select a company; the list button beside the cards opens its details |
 | Right-click a site or planned road | With engineering vehicles selected: work on it |
-| F, then click a bridge | Shoot the bridge down |
+| Click a deposit | What it is, how much is left in it (as last seen, if out of sight) and whether a base reaches it. A mine shows what is left under it |
+| F, then click a bridge | Shoot the bridge down, also on the minimap. A red ring marks it before you click; a plain right click only drives onto it |
 | Right-click a damaged bridge | With engineering vehicles selected: repair it (costs steel) |
 | F5, F9, F3 | Save, load, performance display |
 | F4 | Look into the computer opponent: what it wants and why, what it has seen (again: the next one, then off) |
@@ -62,11 +64,21 @@ The turn-based war: choose **Campaign** in the battle menu, then a nation and a 
 |---|---|
 | Left click on the map | Choose a region: the bar at the bottom shows it |
 | Wheel, middle drag | Zoom and move the map |
-| Tab | Next mode of the bar: economy, research, military |
+| Right click on the map | On a region that isn't yours: attack it from the region next to it. On one of yours: send the chosen force there |
+| Tab | Next mode of the bar: military, economy, research |
 | Enter | End the turn (it asks first if something would be lost); confirm a question |
 | Esc | Close what is open, or leave a move; otherwise the menu |
 | F5, F9 | Save and load the campaign. An autosave is also written after each turn |
-| Right click while moving a force | Leave it |
+| Right click while choosing where to move or attack | Leave it |
+
+**Battles.** Enemy regions you can attack are marked **Attack** on the map, with the odds the computer would give it. Right-click one,
+then **End turn and fight**, or order it and keep planning. The panel at the bottom right always says what this turn holds and
+ends it. The turn then stops at the battle: **Fight the battle** opens it in real time with the forces you sent, and what
+comes of it counts in the campaign; or leave it to the computer. You defend the same way when the enemy attacks a region where
+you have forces. Enemy raids and small clashes are always worked out by the computer. In a battle, the panel at the top left says
+what wins it, how long is left, and lets you retreat; F5 and F9 save and load the campaign, battle and all.
+
+**How to play**, in the campaign's menu, explains the rest.
 
 The figures and goods at the top are yours; press a good to see where it is. The switches at the bottom right put supply,
 resources, industry, intelligence and the front lines on the map. **Shortages** in the economy bar says what went short and why.
@@ -92,8 +104,9 @@ resources, industry, intelligence and the front lines on the map. **Shortages** 
 | `dotnet run --project src/LogRts.SimTests` | Simulation tests (`-- --times` also lists the slowest) |
 | `dotnet run --project src/LogRts.SimTests -- bench` | 1,000-unit simulation benchmark without graphics |
 | `dotnet run --project src/LogRts.SimTests -c Release -- duel` | Whole battles between two computer opponents, with figures (`--seeds=1-8 --minutes=90 --a= --b= --openings= --log=FOLDER --raids --check=4`) |
-| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns` | Whole campaigns between two computer players (`--seeds=1-8 --turns=80 --a=hard --b=easy --log=FOLDER`); `--check` holds 32 of them to the limits in PHASE4.md |
+| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns` | Whole campaigns between two computer players (`--seeds=1-8 --turns=80 --a=hard --b=easy --log=FOLDER`); `--check` holds 32 of them to the limits in PHASE4.md, and `--even` with it leaves out hard against easy |
 | `dotnet run --project src/LogRts.SimTests -c Release -- campaigns --clash` | Clashes in the real battle that auto-resolve is fitted to (`--seeds=1-16`) |
+| `dotnet run --project src/LogRts.SimTests -c Release -- campaigns --battles` | The battles a campaign leads to, between two computer commanders (`--seeds=1-12 --turn=1 --stop=50`) |
 | `.\run.ps1 --inputtest` | Plays through the controls with real input events |
 | `.\run.ps1 --inputtest --only=combat+companies` | Only those sections: controls, base, combat, operation, engineers, companies, campaign |
 | `.\run.ps1 --setup=stress_1000 --bench=30` | 1,000-unit benchmark with graphics |

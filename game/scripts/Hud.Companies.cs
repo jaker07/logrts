@@ -69,7 +69,7 @@ public partial class Hud
         _slots = Ui.Spaced(new HBoxContainer(), 8);
         column.AddChild(_slots);
 
-        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 330), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 460), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         column.AddChild(scroll);
         _roster = Ui.Spaced(new VBoxContainer(), 10);
         _roster.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
@@ -100,7 +100,10 @@ public partial class Hud
         _companyTitle.Text = $"Company {KeyName(_company)}";
         _companySize.Text = $"{members.Count} vehicle{(members.Count == 1 ? "" : "s")}";
 
-        string key = string.Join(",", members);
+        // Types it has none of yet, as long as the player owns some.
+        var others = Enumerable.Range(0, _sim.State.UnitCount).Select(i => _sim.State.Units[i]).Where(u => u.Owner == Owners.Player).Select(u => u.Type).Distinct()
+            .Where(t => !HasSlots(t) && !_sim.Stats.Units[t].IsTruck && !_rosterTypes.Contains(t)).Order().ToList();
+        string key = $"{string.Join(",", members)} + {string.Join(",", others)}";
         if (key != _rosterKey)
         {
             _rosterKey = key;
@@ -109,6 +112,13 @@ public partial class Hud
             _rosterUpdates.Clear();
             foreach (string role in new[] { "command", "tanker", "ammo" }) SupportSlots(role, members);
             foreach (int type in _rosterTypes) RosterGroup(type, members.Where(id => _sim.State.Units[_sim.UnitIndex(id)].Type == type).ToList());
+            if (others.Count > 0)
+            {
+                _roster.AddChild(Ui.Text("Other vehicles", 17, Ui.Dim));
+                var row = Ui.Spaced(new HFlowContainer(), 8);
+                _roster.AddChild(row);
+                foreach (int type in others) AddSlot(row, $"Add{type}", type, picture: true);
+            }
         }
         foreach (var update in _rosterUpdates) update();
     }
