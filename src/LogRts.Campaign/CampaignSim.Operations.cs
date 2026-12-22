@@ -328,7 +328,10 @@ public sealed partial class CampaignSim
 
         foreach (var force in State.Forces.Where(f => f.Region == target && !Friendly(f.Nation, by)).ToList())
         {
-            int refuge = Data.Theater.Regions[target].Neighbors.Where(r => Friendly(State.Regions[r].Controller, force.Nation))
+            // A local nation's forces never leave its own land, not even for an ally's.
+            bool major = Data.Nations[force.Nation].Def.Major;
+            int refuge = Data.Theater.Regions[target].Neighbors
+                .Where(r => Friendly(State.Regions[r].Controller, force.Nation) && (major || State.Regions[r].Owner == force.Nation))
                 .OrderByDescending(r => StrengthOf(ForcesOf(force.Nation, r))).ThenBy(r => r).DefaultIfEmpty(-1).First();
             if (refuge >= 0)
             {

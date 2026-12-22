@@ -319,7 +319,7 @@ When the player returns to a region:
 | Money | Pays crews, a little for every vehicle each turn, and buys extra supplies for a battle (decided 2026-12-22, not built yet) |
 | Battle time limits | 90 minutes for an attack, 45 for a defense, 30 for a raid; adjusted after the user has fought a few full battles |
 | Enemy raids | Can be played or left to the computer (not built yet); buildups stay worked out by the computer |
-| Local nations | Own regions, trade (also buying a few goods each; not built yet), allow or deny transit, can join a side through events, and defend themselves; they never attack |
+| Local nations | Own regions, trade (also buying a few goods each; not built yet), allow or deny transit, can join a side through events, and defend themselves; they never attack, and their forces never leave their own land (those that lose it with nowhere of their own to fall back to are lost) |
 | Nations in the prototype | Both playable, with the existing vehicles, one shared tech tree and a few nation bonuses; separate rosters and trees in Phase 6 |
 
 ## 15. Remaining open questions
