@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done. O1, S1 to S4 and H2 are merged on logistics-convoys and wait for the user to see them. Next: S5 and S6.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done. O1, S1 to S6 and H2 are merged on logistics-convoys and wait for the user to see them. Next: S7.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -49,7 +49,7 @@ too. Keep tasks 6 to 10 on one branch and merge them together, so your saves bre
 Tick a task when its tests pass and the user has seen the result.
 
 - [x] H1 · [ ] S1, S2, S3, S4 (built, not yet seen by the user)
-- [ ] O1 (built, not yet seen by the user) · [ ] S5 · [ ] S6 · [ ] S7 · [ ] S8
+- [ ] O1 (built, not yet seen by the user) · [ ] S5, S6 (built, not yet seen by the user) · [ ] S7 · [ ] S8
 - [ ] O2 · [ ] H2 (built, not yet seen by the user) · [ ] O3 · [ ] O4 · [ ] H3
 
 ## How to run a task
@@ -239,6 +239,9 @@ The status line names what is waited for. `RouteLines.cs` colors a line by its g
 
 **Tests:** in-game, `base` and `companies`: set two goods out and one back, switch on waiting, remove a truck. The panel fits at 1920×1080 with 7 vehicles.
 
+**As built (2026-12-22):** one column per vehicle in `Hud.Routes.cs` (`VehicleColumn`); all lists are one `Dropdown` (`OpenList`, `ListRow`, `CloseList`). New in the simulation: `RemovePlace`, `CantLoad`.
+- **For S8:** the add list offers every tender as support by itself. `VehicleColumn` assumes that a support vehicle has one good: its icon and tooltip need a case for two. For a company's line, see `Carries`.
+
 ## S6 Engineers repair buildings
 
 **Build:**
@@ -259,6 +262,11 @@ The status line names what is waited for. `RouteLines.cs` colors a line by its g
 **None may be above half the steel price**, because tearing down returns half: above it, rebuilding is cheaper. Make that a test over all buildings.
 
 **Tests:** cost in proportion to damage; the 10 seconds; refill and return; the headquarters refused; an oil well far cheaper than a vehicle plant.
+
+**As built (2026-12-22):** `UnderFire`, `RepairSteel`, `RepairCost`, `RepairRefusal`, `Repairers`, `TickRepairs` and `FetchSteel` in `BattleSim.Engineers.cs`; the figures are in `rules.json`, `construction`.
+- One engineer takes a building's construction time for 0 to 100%; up to four add up in a straight line, as construction does (it has no diminishing return).
+- An engineer's steel is `Unit.Store`, though it isn't a tender. It ignores the player's "keep" minimum, as tankers do. `Unit.LastFight` is set by a shot, a drone launch and a hit.
+- **For S7:** the price test requires `repairSteel` on every buildable building. **For O3:** `AssignBuild` on a damaged building is enough; fetching steel is automatic. Nothing starts a repair by itself.
 
 ## S7 Vehicle Repair Depot
 
