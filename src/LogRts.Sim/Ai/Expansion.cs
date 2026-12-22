@@ -59,14 +59,25 @@ public sealed class Expansion
         {
             if (here.Contains(lost.Id)) continue;
             if (lost.LostAt == 0) lost.LostAt = _view.Tick;
+            // A want for a place is dropped when the planner can't use the place just then, if only because an enemy drives by.
+            // So what was lost stays on the list until its replacement is begun, though not for ever.
+            if (lost.Asked)
+            {
+                if (_state.Wants.Exists(w => w.Type == lost.Type && w.Kind == WantKind.Building && w.Near == lost.At)) continue;
+                if (_view.OwnBuildings.Any(b => b.Type == lost.Type && b.Id > lost.Id && Vector2.Distance(b.Center, lost.At) < 150)) { _state.Standing.Remove(lost); continue; }
+                lost.Asked = false;
+                _state.Rebuilding.Remove(lost.Type);
+            }
             if (_view.SecondsSince(lost.LostAt) < Rules.RebuildSeconds || EnemyNear(lost.At)) continue;
-            bool placed = Digs(lost.Type) >= 0 || Def(lost.Type).Hub != null;
+            bool placed = Digs(lost.Type) >= 0 || Def(lost.Type).Hub != null, waits = placed && _view.SecondsSince(lost.LostAt) < Rules.RebuildWaitSeconds;
+            if (waits && _sites.Site(lost.Type, lost.At) == null) continue;
             _quartermaster.Ask(new Want
             {
                 Kind = WantKind.Building, Type = lost.Type, Count = Have(lost.Type) + 1, Near = placed ? lost.At : null,
                 Reason = "rebuilding what was destroyed",
             });
-            _state.Standing.Remove(lost);
+            if (waits) lost.Asked = true;
+            else _state.Standing.Remove(lost);
             _state.Rebuilding.Add(lost.Type);
         }
     }
@@ -97,7 +108,7 @@ public sealed class Expansion
     {
         if (_quartermaster.Income is not { } income) return;
         // One that was destroyed is put back once it is safe, not in a hurry somewhere else.
-        var awaited = _state.Standing.Where(s => s.LostAt > 0).Select(s => s.Type).ToHashSet();
+        var awaited = _state.Standing.Where(s => s.Awaited()).Select(s => s.Type).ToHashSet();
         foreach (var (id, rule) in Rules.Made)
             if (_view.Stock(_view.Data.Good(id)) < rule.Below) _quartermaster.AskForMore(_view.Data.Good(id), rule.Most, rule.Mines ?? Rules.MinesPerGood, awaited);
         // Nothing new while the last is still to be built.
@@ -134,4 +145,8 @@ public sealed class Standing
     public int Type { get; set; }
     public Vector2 At { get; set; }
     public long LostAt { get; set; }
+    /// <summary>Lost, and its replacement is asked for but not begun.</summary>
+    public bool Asked { get; set; }
+    /// <summary>Lost, and waiting until it can be asked for.</summary>
+    public bool Awaited() => LostAt > 0 && !Asked;
 }

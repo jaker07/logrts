@@ -203,7 +203,7 @@ public sealed class Strategist
     void Ask()
     {
         if (_state.Stance != Stance.BuildUp || _quartermaster.Income == null) return;
-        var awaited = _state.Standing.Where(s => s.LostAt > 0).Select(s => s.Type).ToHashSet();
+        var awaited = _state.Standing.Where(s => s.Awaited()).Select(s => s.Type).ToHashSet();
         foreach (var (id, enough) in new[] { ("ammunition", Rules.BuildUpAmmunition), ("fuel", Rules.BuildUpFuel) })
         {
             int good = _view.Data.Good(id);

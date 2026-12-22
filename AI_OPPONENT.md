@@ -261,7 +261,8 @@ and supply trucks come from the same list, so they compete fairly with tanks.
 **Base planner.** It tries legal spots and scores them by rules, not by a drawn plan:
 
 - plants near the headquarters, warehouses and generators behind them, seen from the enemy
-- mines where the most cells are on the deposit
+- mines where the most cells are on the deposit; only on deposits that aren't a longer drive for it than for the enemy, or, if all of them
+  are, on the one that comes closest to that
 - one free cell around every building, and no building on the straight line between the headquarters'
   gate and the nearest road
 - forward operating bases beside contested deposits or along the approach to the enemy, on ground that isn't seen
@@ -284,7 +285,8 @@ something, what makes that, down to the mine or well (at most five working oil w
 waiting to be rebuilt is left to the rebuilding rule.
 
 **Rebuilding.** A destroyed building that was part of the opening becomes a want again after 60 seconds,
-and only if no enemy is near its site.
+and only if no enemy is near its site. A lost mine or base stays on the list until its
+replacement is begun, for at most ten minutes (`rebuildWaitSeconds`): an enemy that drives by drops the want, but not the plan.
 
 **Rescue.** If nothing has been paid for or finished in 180 seconds, and the first want can't be paid, it
 is given what is missing: at most 60 of each good, at most once in five minutes, and at most four times a
@@ -536,6 +538,15 @@ Mistakes come from delay and misjudgment, never from random bad orders.
 | 4 | Both sides lose trucks to raids in at least 6 of 8 |
 | 5 | The first assault leaves between minutes 18 and 28 in at least 6 of 8; at least 6 end with a headquarters destroyed by minute 120 |
 | 6 | Half the battles last 55–95 minutes; Hard beats Easy in at least 7 of 8 |
+
+- **The opening check wants everything standing at once.** A side that has built all of its opening and lost a truck or a mine again before
+  minute 15 counts as late. For each late side the printout names what it lacked and whether it had every part once.
+- **What is left is fighting, not planning** (looked at 2026-12-22). In 8 late battles of 80, five had built everything once and
+  lost trucks, tanks, engineers or a mine again, two had a mine shot while it was being built, and one was short of steel. It raids more
+  often before minute 20 than it did before the logistics changes (1.35 raids a side, 0.36 before), so more is lost by then. Production speed isn't behind
+  it: with the slower mills, seeds 41 to 80 gave 34 of 40, not 38.
+- **Eight battles say little.** With the true rate at nine in ten, about one run of eight in five misses the limit of 7. Over seeds 1 to 80
+  (20 minutes, 2026-12-22) it was 72 of 80, against 74 before the logistics changes and 70 for the limit's share.
 
 ## 15. Accepted limits
 

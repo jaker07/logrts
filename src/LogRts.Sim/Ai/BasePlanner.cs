@@ -83,11 +83,14 @@ public sealed class BasePlanner : IBuildSites
 
     (int X, int Z)? Mine(int type, int good, Vector2? near)
     {
-        var patches = _map().Sites.Where(s => s.Good == good && s.FromHome < float.MaxValue);
-        // Without a place asked for: only what isn't nearer the enemy, those inside a base first.
+        var patches = _map().Sites.Where(s => s.Good == good && s.FromHome < float.MaxValue).ToList();
+        // Without a place asked for: only what isn't nearer the enemy, those inside a base first. Where even its own patch is
+        // a longer drive for it than for the enemy, that one: without the good its opening would never end.
+        var ours = patches.Where(s => s.FromHome <= s.FromEnemy * 1.15f).ToList();
+        if (ours.Count == 0) ours = patches.OrderBy(s => s.FromHome / s.FromEnemy).Take(1).ToList();
         var ordered = near is { } wanted
             ? patches.Where(s => Vector2.Distance(s.Center, wanted) < 150).OrderBy(s => Vector2.DistanceSquared(s.Center, wanted))
-            : patches.Where(s => s.FromHome <= s.FromEnemy * 1.15f).OrderBy(s => _view.BaseCovering(s.Center) == null).ThenBy(s => s.FromHome);
+            : ours.OrderBy(s => _view.BaseCovering(s.Center) == null).ThenBy(s => s.FromHome);
         var size = _view.Data.Buildings[type].Size;
         foreach (var patch in ordered)
         {
