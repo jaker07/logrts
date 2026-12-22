@@ -1,6 +1,6 @@
 # Logistics and repair plan
 
-Status (2026-12-22): **approved by the user. H1 done. O1, S1 to S6 and H2 are merged on logistics-convoys and wait for the user to see them. Next: S7.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
+Status (2026-12-22): **approved by the user. H1 done. O1, S1 to S7 and H2 are merged on logistics-convoys and wait for the user to see them. Next: S8.** The user's 13 suggestions for battles, the answers to the 24 questions about them,
 and three additions (a rename, headquarters that can't be repaired, faster production), split into tasks by model.
 
 ## Which model does what
@@ -49,7 +49,7 @@ too. Keep tasks 6 to 10 on one branch and merge them together, so your saves bre
 Tick a task when its tests pass and the user has seen the result.
 
 - [x] H1 · [ ] S1, S2, S3, S4 (built, not yet seen by the user)
-- [ ] O1 (built, not yet seen by the user) · [ ] S5, S6 (built, not yet seen by the user) · [ ] S7 · [ ] S8
+- [ ] O1 (built, not yet seen by the user) · [ ] S5, S6, S7 (built, not yet seen by the user) · [ ] S8
 - [ ] O2 · [ ] H2 (built, not yet seen by the user) · [ ] O3 · [ ] O4 · [ ] H3
 
 ## How to run a task
@@ -284,6 +284,12 @@ Add `repairSeconds` to `units.json`, the time from 0 to 100% **in the field**. T
 **Watch for:** a draw that empties the base below the player's set minimums; trucks at work on a line (leave them alone); a vehicle that is given an order while in the bay.
 
 **Tests:** two at once, a third waits; price and time for a tank and a robot; stops without steel or parts and says so; in-game, `base`.
+
+**As built (2026-12-22):** `BattleSim.VehicleRepairs.cs`. `RepairVehicle(ref u, ref steel, ref parts, limit, speed)` is one tick of the rule, for any repairer; `VehicleRepairCost`, `InFight`, `SendToRepair`,
+`AtDepot`, `Coming`. Every order calls `LeaveDepot`. The figures are in `buildings.json` (`repair`), `units.json` (`repairSeconds`) and `rules.json` (`vehicleRepair`).
+- Any damage is enough to come by itself (`Idle`); company vehicles come too once their march is over, and go back to where they stood. One ordered out isn't fetched again until it is hit, leaves the reach or is sent.
+- **For S8:** call `RepairVehicle` with limit 0.75 and speed 1; leave vehicles with `RepairAt != 0` to the depot; the new vehicle needs `repairSeconds` 60.
+- **For O3:** the opponent's own orders take vehicles out of a depot, so its withdrawals may need `SendToRepair`.
 
 ## S8 Field Maintenance Vehicle
 
