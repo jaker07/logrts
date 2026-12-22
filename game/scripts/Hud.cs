@@ -32,9 +32,7 @@ public partial class Hud : CanvasLayer
     readonly List<(Button Button, Func<bool> Active)> _toolButtons = new();
     readonly List<Warning> _warnings = new();
     PanelContainer _menu = null!;
-    public PopupMenu GoodMenu { get; private set; } = null!;
     public Minimap Minimap { get; private set; } = null!;
-    Action<int>? _onGood;
     Control _overlay = null!, _root = null!;
     double _nextUpdate, _messageUntil, _now;
 
@@ -80,6 +78,7 @@ public partial class Hud : CanvasLayer
         _overlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _overlay.Draw += () =>
         {
+            DrawLineMarks();
             DrawCargoMarks();
             if (_input.DragBox is not { } box) return;
             _overlay.DrawRect(box, new Color(0.8f, 0.9f, 1, 0.12f));
@@ -107,9 +106,7 @@ public partial class Hud : CanvasLayer
         Outline(_perf, 16);
         root.AddChild(_perf);
 
-        GoodMenu = new PopupMenu();
-        root.AddChild(GoodMenu);
-        GoodMenu.IdPressed += id => _onGood?.Invoke((int)id);
+        BuildList(root);
 
         BuildStores(root);
         BuildCompanyPanel(root);
@@ -203,6 +200,25 @@ public partial class Hud : CanvasLayer
             time.AddChild(b);
         }
         row.AddChild(Ui.Glyph("Menu", "menu", 18, ToggleMenu, "Menu (Esc)"));
+    }
+
+    /// <summary>Halfway along a line that carries several goods, their icons: its color says nothing about them.</summary>
+    void DrawLineMarks()
+    {
+        var camera = _main.Rig.Camera;
+        foreach (var (_, at, goods) in _main.Lines.Marks)
+        {
+            var point = UnitsView.Ground(_sim.Map, at) + Vector3.Up * 2;
+            if (camera.IsPositionBehind(point)) continue;
+            var screen = camera.UnprojectPosition(point) - new Vector2((goods.Count - 1) * 13, 0);
+            foreach (int good in goods)
+            {
+                var icon = Ui.Icon("good_" + _sim.Data.Goods[good].Id, 18);
+                _overlay.DrawCircle(screen, 13, Ui.Back with { A = 0.85f });
+                _overlay.DrawTexture(icon, (screen - icon.GetSize() / 2).Round(), Ui.GoodColor(_sim.Data.Goods[good]));
+                screen.X += 26;
+            }
+        }
     }
 
     /// <summary>Above each selected vehicle with something aboard, the good's icon.</summary>
@@ -362,35 +378,6 @@ public partial class Hud : CanvasLayer
         _messageUntil = _now + 4;
     }
 
-    /// <summary>
-    /// Pops up a list of goods at the mouse; what the origin has most of comes first. An entry point offers only
-    /// what home sends there, and what is waiting there. Returns false, with a message, when it has nothing to offer.
-    /// </summary>
-    public bool AskForGood(Building origin, Action<int> chosen)
-    {
-        var arriving = origin.EntryPoint == null ? null
-            : _sim.Arrivals(origin).GroupBy(a => a.Good).ToDictionary(a => a.Key, a => a.Sum(x => x.PerMinute));
-        var goods = Enumerable.Range(0, _sim.Data.Goods.Count).Where(g => _sim.Sends(origin, g))
-            .OrderByDescending(g => origin.Stock[g]).ToList();
-        if (goods.Count == 0)
-        {
-            Message($"Nothing arrives at the {PlaceName(origin.Id).ToLowerInvariant()}");
-            return false;
-        }
-        _onGood = chosen;
-        GoodMenu.Clear();
-        foreach (int g in goods)
-        {
-            string rate = arriving != null && arriving.TryGetValue(g, out float perMinute) ? $"   +{perMinute:0} a minute" : "";
-            GoodMenu.AddIconItem(Ui.Icon("good_" + _sim.Data.Goods[g].Id, 20), $"{_sim.Data.Goods[g].Name}   {origin.Stock[g]:0}{rate}", g);
-            GoodMenu.SetItemIconModulate(GoodMenu.ItemCount - 1, Ui.GoodColor(_sim.Data.Goods[g]));
-        }
-        GoodMenu.ResetSize();
-        GoodMenu.Position = (Vector2I)GetViewport().GetMousePosition();
-        GoodMenu.Popup();
-        return true;
-    }
-
     // ---- Warnings and alerts ----
 
     /// <summary>An icon and a count below the top bar. Pressing it selects the vehicles concerned, or goes to the place.</summary>
@@ -531,6 +518,7 @@ public partial class Hud : CanvasLayer
         foreach (var row in _supplyRows) row();
         UpdateBar();
         UpdateStores();
+        UpdateList();
         UpdateDemolish();
         foreach (var (b, active) in _toolButtons) b.SetPressedNoSignal(active());
         if (_company != 0) UpdateRoster();

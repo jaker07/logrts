@@ -568,7 +568,7 @@ public sealed class InputTest
         await Press(Key.C);
         await ClickBuilding(site);
         await ClickBuilding(depot);
-        Check(line != null && line.To == depot.Id && !_main.Hud.GoodMenu.Visible && Sim.State.Routes.Count(r => r.From == site.Id) == 1,
+        Check(line != null && line.To == depot.Id && !_main.Hud.ListOpen && Sim.State.Routes.Count(r => r.From == site.Id) == 1,
             "the convoy tool from a mine moves its line, with no good to choose");
         _main.Input.Select(0);
         Sim.Demolish(site.Id, Owners.Player);
@@ -889,11 +889,9 @@ public sealed class InputTest
         Check(_main.Input.Tool == Tool.RouteTo, "C starts a route from the selected base");
         await Click(OnScreen(depot.Center));
         await Frames(10);
-        if (_main.Hud.GoodMenu.Visible)
-        {
-            var popup = _main.Hud.GoodMenu;
-            await Click((Vector2)popup.Position + new Vector2(popup.Size.X / 2f, 16));
-        }
+        Check(_main.Hud.ListOpen && Offered().Count > 1, "the goods are listed to choose from");
+        await Snap("new_line_goods");
+        await ClickNamed($"Good{Offered()[0]}");
         Check(Sim.State.Routes.Count == 1 && Sim.State.Routes[0].To == depot.Id, "choosing a good creates the route");
         // From an entry point, only what home sends there is offered.
         var rail = Sim.Hubs.First(h => h.EntryPoint == "south_rail");
@@ -902,11 +900,12 @@ public sealed class InputTest
         await Press(Key.C);
         await Click(OnScreen(hq.Center));
         await Frames(10);
-        var offered = Enumerable.Range(0, _main.Hud.GoodMenu.ItemCount).Select(i => (int)_main.Hud.GoodMenu.GetItemId(i)).ToList();
-        Check(_main.Hud.GoodMenu.Visible && offered.Count > 0 && offered.All(g => arriving.Contains(g) || rail.Stock[g] >= 1),
+        var offered = Offered();
+        Check(_main.Hud.ListOpen && offered.Count > 0 && offered.All(g => arriving.Contains(g) || rail.Stock[g] >= 1),
             $"a route from the rail entry offers only what arrives there ({offered.Count} goods offered)");
         await Snap("entry_goods");
-        _main.Hud.GoodMenu.Hide();
+        await Press(Key.Escape);
+        Check(!_main.Hud.ListOpen && _main.Input.Tool == Tool.RouteTo, "Esc closes the list first");
         _main.Input.SetTool(Tool.None);
         // A line whose trucks gave up for want of anything to load is shown at the top.
         int parts = Sim.Data.Good("parts");
@@ -970,13 +969,20 @@ public sealed class InputTest
         await Click(OnScreen(_main.Lines.Middle(line.Id) ?? default));
         await Frames(15);
         Check(_main.Input.RouteId == line.Id, "clicking a supply line selects it");
-        Check(line.Max == 0, "a supply line has no maximum at first");
-        await ClickNamed($"MaxUp{line.Id}");
-        Check(line.Max == 10, "plus sets a maximum for the destination");
-        await ClickNamed($"MaxDown{line.Id}");
-        Check(line.Max == 0 && _main.Input.RouteId == line.Id, "minus takes it off again");
+        await ClickNamed("AddVehicle");
         await ClickNamed("Morecargo_truck");
+        await ClickNamed("AddVehicle");
+        await Snap("vehicle_list");
         await ClickNamed("Moremain_battle_tank");
+        int good = line.Good;
+        Check(line.Design.Count == 2 && line.Max == 0, $"the + lists vehicles to add, and no maximum is set at first ({line.Design.Count})");
+        await ClickNamed("RulesOut");
+        await ClickNamed($"MaxUp{good}");
+        Check(line.Max == 10, "plus sets a maximum for the destination");
+        await ClickNamed($"MaxDown{good}");
+        Check(line.Max == 0 && _main.Input.RouteId == line.Id && _main.Hud.ListOpen, "minus takes it off again, and the list stays open");
+        await Press(Key.Escape);
+        Check(!_main.Hud.ListOpen && _main.Input.RouteId == line.Id, "Esc closes it and leaves the line selected");
         await ClickNamed("MoreConvoys");
         Check(line.Convoys.Count == 2, "plus puts another convoy on the line");
         await ClickNamed("FewerConvoys");
@@ -991,14 +997,43 @@ public sealed class InputTest
         _main.Input.Select(far.Id);
         await Press(Key.C);
         await Click(OnScreen(near.Center));
-        await Frames(10);
-        await Click((Vector2)_main.Hud.GoodMenu.Position + new Vector2(_main.Hud.GoodMenu.Size.X / 2f, 16));
+        await ClickNamed($"Good{copper}");
         await Frames(10);
         Check(Sim.State.Routes.Count == lines && line.TwoWay && line.IsBack(copper), "a route back along a line becomes its load for the way back");
         _main.Input.SelectRoute(line.Id);
         await Frames(15);
+        // A second truck, given another load there: two goods out and one back.
+        int parts = Sim.Data.Good("parts"), truck = Sim.Data.Unit("cargo_truck");
+        await ClickNamed("AddVehicle");
+        await ClickNamed("Morecargo_truck");
+        await ClickNamed("Out1");
+        await Snap("load_list");
+        await ClickNamed($"Good{parts}");
+        Check(line.Places[1].Out == parts && line.Places[0].Out == good && line.Goods.Count == 3 && !_main.Hud.ListOpen,
+            "a vehicle's load is chosen from a list: two goods out and one back");
+        await ClickNamed("RulesOut");
+        await ClickNamed($"Wait{parts}");
+        Check(line.WaitsUntilFull(parts) && !line.WaitsUntilFull(good), "\"wait until full\" is switched on for one good");
+        await Snap("rules_list");
+        await ClickNamed("RulesOut");
+        Check(!_main.Hud.ListOpen, "pressing what opened a list closes it");
+        await ClickNamed("Back1");
+        await ClickNamed("GoodNone");
+        Check(line.Places[1].Back < 0 && line.Places[0].Back == copper, "one vehicle can be told to bring nothing back");
+        await ClickNamed("Drop1");
+        Check(line.Places.Count == 2 && line.Places.All(p => p.Out != parts) && Sim.State.Units.Take(Sim.State.UnitCount).Count(u => u.Route == line.Id && u.Type == truck && u.Place >= 0) <= 1,
+            "its cross takes that truck out of the convoy");
+        await Frames(15);
         BarFits("a line with loads both ways");
         await Snap("convoy_two_way");
+        // The most a convoy has.
+        Sim.SetDesign(line.Id, Sim.Data.Unit("main_battle_tank"), 6, Owners.Player);
+        await Frames(15);
+        Check(line.Places.Count == BattleSim.ConvoyLimit && Named("Drop6") != null && Named("AddVehicle") is { Disabled: true }, "seven vehicles fill the convoy");
+        BarFits("a convoy of seven");
+        await Snap("convoy_seven");
+        Sim.SetDesign(line.Id, Sim.Data.Unit("main_battle_tank"), 1, Owners.Player);
+        await Frames(15);
         if (!Looking) return;
         // With every other tank spoken for, losing the escort leaves the line short.
         var tank = Sim.Data.Unit("main_battle_tank");
@@ -1009,6 +1044,10 @@ public sealed class InputTest
         await Frames(90);
         await Snap("convoy_short");
     }
+
+    /// <summary>The goods an open list offers, as they stand in it.</summary>
+    List<int> Offered() => _main.Hud.FindChildren("Good*", "Button", true, false).OfType<Button>().Where(b => b.IsVisibleInTree())
+        .Select(b => int.TryParse(b.Name.ToString()[4..], out int good) ? good : -1).Where(good => good >= 0).ToList();
 
     Button? Named(string name) => ((Node?)_main.Campaign ?? _main.Hud).FindChildren(name, "Button", true, false).OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree());
 
@@ -1573,10 +1612,14 @@ public sealed class InputTest
         await Frames(20);
         var line = Sim.CompanyLine(1)!;
         Check(line != null && _main.Input.RouteId == line.Id && _main.Hud.OpenCompany == 0, "the panel's button opens the company's supply line");
+        await ClickNamed("AddVehicle");
         await ClickNamed("Morefuel_tanker");
+        await ClickNamed("AddVehicle");
         await ClickNamed("Moresupply_truck");
         await ClickNamed("MoreConvoys");
         Check(line!.Convoys.Count == 1 && Sim.ConvoyMembers(line, line.Convoys[0]).Count == 2, $"a convoy is made of the company's tanker and supply truck (design {line.Design.Count}, convoys {line.Convoys.Count}, {Sim.ConvoyShortfall(line)})");
+        BarFits("a company's line");
+        await Snap("company_convoy");
         if (Looking) await CompanyRun(line);
         await Press(Key.Key1); // back to fight mode, with the company selected
         await ClickNamed("Open");
