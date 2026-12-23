@@ -803,3 +803,23 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 9 | [ ] F4 | |
 | 10 | [ ] G1 | [ ] Playtest 4 |
 | 11 | [ ] G2 | |
+
+## As built
+
+What later tasks must know, added at each merge.
+
+**A1 Groundwork.** All figures equal those of wave 0, line for line.
+- Setup: `EnemyTech` (unset: the same as `Tech`; empty: none), `Structures` (with `Tag`; exact place by `X`/`Z`, or `At`/`Side`), `Roads`, `PlayerRaided`, `Region.RoadLevel`/`RailLevel`, and `Total` and `Source` on a supply line.
+  Not read yet: `EnemyTech`, `PlayerRaided` and the two levels. A line with a `Source` is kept when the home economy's lines are rolled. Structures don't count as a raid's targets.
+- Result: `Goods` and `EnemyGoods` (Used = Started + Arrived + Produced + Granted - Left; what is in tanks and magazines counts as used), `Arrivals` by line, `Structures` (health 0 when destroyed), `EnemyBuildingsLost`,
+  `Roads`, `Bridges`.
+- Anything new that gives a side goods from nowhere must add them to `Account(owner).Granted`, and anything that makes goods to `Produced`, or the sums stop adding up.
+- Empty calls wait for: A2 in `Battle.Tech.cs`, B2 in `Battle.Damage.cs` (`BattleDamage`), B3 in `Battle.Structures.cs` (`BattleStructures`, `KeepStructures`, `StructuresChangeHands`). B1 changes `SettleGoods` in `Battle.Goods.cs`.
+- The raid rules (`CheckOutcome`, `RaidTargetsLeft`) are in `BattleResult.cs`.
+
+**D2 Crew pay.** `campaigns --check` against wave 0: ends on time 299 to **316** (passes now), hard beats easy 285 to 283, no long shortage 339 to 335, regions change hands 374 to 392; money left a side about 71,200 to 42,000.
+- Figures: `crewPay` and `unpaidSupport` in `campaign/rules.json`, `payTurns` (turns of shortfall the AI keeps) in `campaign/ai.json`.
+- `NationView.MoneyOutlook()` gives income, trade, pay and what is left. D1: it counts sales agreements as delivered in full. D3: pay comes before operations, so money for battle supplies must show in it and leave the next pay covered.
+- `ReportKind` is saved as numbers: new kinds go at the end.
+- Goods are still brought to a region's plant that stands still for want of pay.
+- The money figure is in `CampaignScreen.Top.cs`; the money rules are in `CampaignData.cs`.
