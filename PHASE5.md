@@ -797,7 +797,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
 | 2 | [x] A2 · [x] C2 · [x] C3 | [ ] Playtest 1 |
 | 3 | [x] A3 · [x] A4 · [x] C1 | |
-| 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
+| 4 | [ ] B1 · [ ] B2 · [x] B3 | [ ] Playtest 2 |
 | 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
 | 6 | [ ] D4 · [ ] E2 · [ ] F1 | |
 | 7 | [ ] E3 · [ ] F2 | [ ] Playtest 3 |
@@ -897,3 +897,13 @@ A4 without A3 gave quite another picture (0 and 25, region taken): these are onl
 
 **Wave 3 as a whole.** All seven in-game sections pass; `campaigns --check` equals wave 2 (hard beats easy 277 of 400, needs 300, open); `bench` 1.89 and 2.36 ms, commander 0.064 ms. Open duel checks not rerun, as those battles have no goal: 4 passes, 5 at 2 of 16 headquarters, 6 at 2 and 3 of 16.
 Headless suite 24 s on a quiet computer (wave 2: 20 s, measured one after the other), up to 40 s beside other sessions. The four seconds are A4's three tests over all 28 regions, and more to do in `EveryTerrainMakesAFairMap` and `EveryRegionCanBeFoughtOver`. Over the 20 s of the guideline: the next tasks add only light tests, and G2 looks at the map tests.
+
+**B3 Buildings that stay.** 352 headless tests; `campaign` and `base` pass in the game; `campaigns --check`, the 12 battles and `duel --check=3` equal wave 3.
+
+- Read saved buildings with `CampaignSim.StandingIn(region)`, not `RegionState.Built`: it is empty where the player's side doesn't hold the region. Roads (`BuiltRoads`) and bridges that aren't whole (`BuiltBridges`) stay whoever holds it.
+- Restored buildings are in `State.Structures` with the tag `restored` (`BattleSim.Restored(id)`). They count as the player's own, start empty, and aren't targets in a raid: whoever has built more isn't easier to beat. The enemy has to find them, their roads and their bridges.
+- One whose place is taken by an entry point sits the battle out and is kept. Its `Health` equals its `StartHealth`, so it counts as undamaged; so does industry that found no room beside the player's buildings.
+- An enemy raid worked out by the computer takes the raid's damage (40%) from every saved building; one at zero is gone.
+- Demolishing a restored building gives steel back and counts as `Granted`.
+- F2: solar fields and charging stations are saved like any other building; stored charge isn't.
+- Known: a player who walls off the whole map with buildings could keep the next battle there from opening. It can still be left to the computer.

@@ -180,7 +180,7 @@ public sealed partial class InputTest
         await Press(Key.F9);
         await Frames(20);
         Check(_main.War != null && Sim.State.Tick < saved + 40, $"F5 and F9 save and load in the middle of it ({saved}, {Sim.State.Tick})");
-        await WreckTheirIndustry();
+        await WreckIndustry();
         await ClickNamed("Retreat");
         await Snap("campaign_retreat");
         await ClickNamed("RetreatConfirm");
@@ -283,6 +283,7 @@ public sealed partial class InputTest
         await Press(Key.Escape);
 
         await EnemyRaid();
+        await WhatWasBuiltStays();
         screen = _main.Campaign!;
 
         // The end of a war, as a saved one would show it.
