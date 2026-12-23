@@ -139,6 +139,7 @@ public partial class CampaignScreen
             deposits.AddChild(picture);
             deposits.AddChild(Ui.Text($"{region.Deposits[g]}  ", 14));
         }
+        SeenToBurn(_info);
         if (V.Region(Place) is { } friendly)
         {
             var more = Ui.Spaced(new HBoxContainer(), 12);

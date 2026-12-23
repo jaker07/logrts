@@ -40,7 +40,9 @@ public static partial class Tests
         {
             var played = CampaignSave.Read(CampaignSave.Write(sim), Campaign);
             played.PlayBattles = true;
-            played.EndBattle(new BattleResult { Outcome = held ? "victory" : "defeat", Seconds = 1200 });
+            var result = new BattleResult { Outcome = held ? "victory" : "defeat", Seconds = 1200 };
+            if (!held) result.Bridges.Add(new BridgeResult { Down = true }); // damage is what was wrecked (B2)
+            played.EndBattle(result);
             var told = played.State.Results.Single(r => r.Played);
             Check(!told.Captured && played.View(West).IsFriendly(told.Target), "a raid took the region");
             Check(told.TransportDamage > 0 != held, $"held {held}, damage {told.TransportDamage}");

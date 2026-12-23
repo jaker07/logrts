@@ -264,8 +264,19 @@ When the battle ends, it produces a **battle result** that the campaign applies:
 - **Casualties** reduce manpower.
 
 **Built so far:** control, surviving and damaged vehicles of both sides, and casualties. The attacker's fuel and ammunition are worked out from the
-length of the battle; damage to the region and captured vehicles follow the same rules as in auto-resolve. **Not yet:** what the
-defender used, real leftover goods, what was really built, destroyed or captured.
+length of the battle. **Not yet:** what the defender used, real leftover goods, what was really built.
+
+**Damage in a played battle is what was wrecked**, whoever won (a fight that is worked out goes by set figures):
+
+- **Facilities:** the buildings of a facility share its levels evenly. A destroyed one takes its share of what still worked, a damaged one in
+  proportion, and one repaired in the battle is repaired afterwards. The site's forward operating base and generators stand for nothing.
+- **Roads, rail and port:** only bridges can be destroyed in a battle, so they are what counts: the map's own, not those built during the battle. All
+  of them down is 60% damage.
+- **Fortification:** every two bunkers destroyed take a level. A taken region loses one level anyway, so only further ones count. Damaged bunkers are whole again.
+- **Stock:** a won raid that left the industry alone burns 15% of the region's goods. A taken region's stock goes by the set share.
+- **Captured vehicles** are drawn by the set share of the enemy's real losses.
+
+The turn report names what was destroyed, to both sides, and the region's panel shows it until the next turn ends.
 
 ## 10. Played battles and auto-resolve
 

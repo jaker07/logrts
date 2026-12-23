@@ -130,11 +130,43 @@ public partial class CampaignScreen
     {
         ReportKind.WarOver => 0,
         ReportKind.Taken or ReportKind.ForceLost or ReportKind.Joined => 1,
+        ReportKind.FacilityWrecked or ReportKind.BridgesWrecked or ReportKind.BunkersWrecked or ReportKind.StockBurned => 1,
         ReportKind.OrderDropped or ReportKind.ArmsOffered or ReportKind.CrewsUnpaid => 2,
         ReportKind.Short or ReportKind.Unsupplied or ReportKind.SentShort or ReportKind.ProjectWaits or ReportKind.NoCrews or ReportKind.DeliveryShort => 3,
         ReportKind.Researched or ReportKind.Completed or ReportKind.Built => 4,
         _ => 5,
     };
+
+    static string Counted(string count, string one) => $"{count} {one}{(count == "1" ? "" : "s")}";
+
+    string WreckedFacility(TurnReport r) => $"{Data.Game.Buildings[r.Item].Name.ToLowerInvariant()} damaged by {r.Amount * 100:0}%"
+        + (r.Note == "0" ? "" : $", {Counted(r.Note!, "building")} destroyed");
+
+    static string WreckedBridges(TurnReport r) => (r.Note == "0" ? "bridges damaged" : $"{Counted(r.Note!, "bridge")} down")
+        + $", roads {r.Amount * 100:0}% damaged";
+
+    static string WreckedBunkers(TurnReport r) => $"{Counted($"{r.Amount:0}", "bunker")} destroyed"
+        + (r.Note == "0" ? "" : $", fortification down by {r.Note}");
+
+    /// <summary>What last turn's battles were seen to wreck in a place, as figures for its panel.</summary>
+    void SeenToBurn(Container into)
+    {
+        var wrecked = V.Reports.Where(r => r.Region == Place && r.Nation == Me
+            && r.Kind is ReportKind.FacilityWrecked or ReportKind.BridgesWrecked or ReportKind.BunkersWrecked or ReportKind.StockBurned).ToList();
+        if (wrecked.Count == 0) return;
+        var row = Ui.Spaced(new HBoxContainer { Name = "SeenToBurn" }, 10);
+        into.AddChild(row);
+        var label = Ui.Text("Wrecked", 14, Ui.Dim);
+        label.MouseFilter = Control.MouseFilterEnum.Stop;
+        label.TooltipText = "What last turn's battle was seen to destroy here";
+        row.AddChild(label);
+        foreach (var r in wrecked)
+        {
+            var (icon, _, text) = Told(r)!.Value;
+            string figure = r.Kind == ReportKind.BunkersWrecked ? $"{r.Amount:0}" : $"{r.Amount * 100:0}%";
+            Figure(row, icon, figure, text, Ui.Warn);
+        }
+    }
 
     /// <summary>A report as an icon and a line, or null for what is told elsewhere or not at all.</summary>
     (string Icon, Color Color, string Text)? Told(TurnReport r)
@@ -172,6 +204,10 @@ public partial class CampaignScreen
             ReportKind.Moved => ("arrow", Colors.White, $"{place}: a force of {r.Amount:0} arrived"),
             ReportKind.Buildup => ("wrench", Colors.White, $"{place}: being built up"),
             ReportKind.WarSupport => ("war_support", Ui.Dim, $"War support {r.Amount:0}{(string.IsNullOrEmpty(r.Note) ? "" : $" ({r.Note})")}"),
+            ReportKind.FacilityWrecked => (Ui.BuildingIcon(Data.Game.Buildings[r.Item], Data.Game), Ui.Warn, $"{place}: {WreckedFacility(r)}"),
+            ReportKind.BridgesWrecked => ("road", Ui.Warn, $"{place}: {WreckedBridges(r)}"),
+            ReportKind.BunkersWrecked => ("fort", Ui.Warn, $"{place}: {WreckedBunkers(r)}"),
+            ReportKind.StockBurned => ("alert", Ui.Warn, $"{place}: {r.Amount * 100:0}% of the stock burned"),
             ReportKind.EventChoice => ("alert", Ui.Dim, $"{Data.Events[r.Item].Title}: {r.Note}"),
             _ => null,
         };

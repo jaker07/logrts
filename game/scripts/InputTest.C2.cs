@@ -66,7 +66,7 @@ public sealed partial class InputTest
         await ClickNamed("ResultCampaign");
         await Frames(20);
         var told = _main.Campaign!.Sim.State.Results.Last(r => r.Played);
-        Check(told.Kind == OperationKind.Raid && told.Target == target && !told.Captured && told.TransportDamage > 0, "the campaign takes the damage, but the region stays");
+        Check(told.Kind == OperationKind.Raid && told.Target == target && !told.Captured && told.StockLost > 0, "the campaign takes the damage, but the region stays");
         await Press(Key.Escape);
     }
 }

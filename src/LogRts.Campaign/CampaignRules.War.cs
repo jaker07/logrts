@@ -62,6 +62,7 @@ public sealed class OperationRules
     public float Casualties { get; set; }
     public BuildupRules Buildup { get; set; } = new();
     public RaidRules Raid { get; set; } = new();
+    public PlayedRules Played { get; set; } = new();
     public CaptureRules Capture { get; set; } = new();
     public ClashRules Clashes { get; set; } = new();
     public AggressionRules Aggression { get; set; } = new();
@@ -110,6 +111,15 @@ public sealed class RaidRules
     public float Transport { get; set; }
     /// <summary>The share of the stock that is burned.</summary>
     public float Stock { get; set; }
+}
+
+/// <summary>What the wreckage of a battle that was played comes to.</summary>
+public sealed class PlayedRules
+{
+    /// <summary>The damage to roads, rail and port when every bridge of the map is down.</summary>
+    public float Bridges { get; set; }
+    /// <summary>The share of the stock burned by a raid that gets through and leaves the industry alone.</summary>
+    public float RaidStock { get; set; }
 }
 
 public sealed class CaptureRules

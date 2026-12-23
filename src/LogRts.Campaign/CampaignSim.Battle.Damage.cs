@@ -2,12 +2,65 @@ using LogRts.Sim;
 
 namespace LogRts.Campaign;
 
-// What a fight wrecks in a region. A battle that was played goes by the same rules as one that is worked out, for now.
+// What a fight wrecks in a region. One that is worked out goes by the set figures (Aftermath); in one that was played,
+// the region is damaged by what was wrecked on its map (CAMPAIGN.md, section 9).
 public sealed partial class CampaignSim
 {
+    /// <summary>Health is told to two places, so a building that is out by less than this hasn't been touched.</summary>
+    const float Untouched = 0.006f;
+
     /// <summary>Called once the rules have set the damage, the stock lost and the vehicles captured.</summary>
     /// <param name="played">What came of the battle; null when the fight was worked out.</param>
     void BattleDamage(OperationResult result, bool won, BattleResult? played)
     {
+        if (played == null) return;
+        var rules = Data.Rules.Operations.Played;
+        var region = State.Regions[result.Target];
+        var buildings = Data.Game.Buildings;
+        result.Damage = new float[buildings.Count];
+        result.BuildingsDestroyed = new int[buildings.Count];
+
+        // A facility's buildings share its levels evenly: each stands for the same part of what still works.
+        bool industry = false;
+        foreach (var group in played.Structures.Where(s => s.Tag.StartsWith(FacilityTag)).GroupBy(s => s.Tag))
+        {
+            int b = Data.Game.Building(group.Key[FacilityTag.Length..]);
+            float working = 1 - region.Damage[b];
+            float after = group.Average(s => MathF.Abs(s.Health - s.StartHealth) < Untouched ? working
+                : s.Health > s.StartHealth ? s.Health // repaired in the battle
+                : working * s.Health / s.StartHealth);
+            result.Damage[b] = working - after;
+            result.BuildingsDestroyed[b] = group.Count(s => s.Health <= 0);
+            industry |= group.Any(s => s.Health < s.StartHealth - Untouched);
+        }
+
+        // Neither entry roads nor road cells can be destroyed, so what shows the damage to the roads is the map's own bridges.
+        var bridges = played.Bridges.Where(b => !b.Built).ToList();
+        float broken = bridges.Count == 0 ? 0 : bridges.Average(b => b.Down ? 1 : Math.Clamp(1 - b.Health, 0, 1));
+        result.TransportDamage = broken * rules.Bridges;
+        result.BridgesDestroyed = bridges.Count(b => b.Down);
+
+        result.BunkersDestroyed = played.Structures.Count(s => s.Tag == BunkerTag && s.Health <= 0);
+        result.FortificationLost = Math.Min(region.Fortification, result.BunkersDestroyed / BunkersPerLevel);
+
+        // What a taken region's stock loses stays by the rules. A raid that got through and left the industry alone burns some.
+        if (!result.Captured) result.StockLost = result.Kind == OperationKind.Raid && won && !industry ? rules.RaidStock : 0;
+
+        TellDamage(result);
+    }
+
+    /// <summary>What was wrecked, to everyone who was in the fight.</summary>
+    void TellDamage(OperationResult result)
+    {
+        int at = result.Target;
+        foreach (int nation in result.Defenders.Select(d => d.Nation).Append(result.Attacker.Nation).Distinct())
+        {
+            for (int b = 0; b < result.Damage.Length; b++)
+                if (result.Damage[b] >= 0.005f || result.BuildingsDestroyed[b] > 0)
+                    Report(ReportKind.FacilityWrecked, nation, at, amount: result.Damage[b], item: b, note: result.BuildingsDestroyed[b].ToString());
+            if (result.TransportDamage >= 0.005f) Report(ReportKind.BridgesWrecked, nation, at, amount: result.TransportDamage, note: result.BridgesDestroyed.ToString());
+            if (result.BunkersDestroyed > 0) Report(ReportKind.BunkersWrecked, nation, at, amount: result.BunkersDestroyed, note: result.FortificationLost.ToString());
+            if (result.Kind == OperationKind.Raid && result.StockLost > 0) Report(ReportKind.StockBurned, nation, at, amount: result.StockLost);
+        }
     }
 }
