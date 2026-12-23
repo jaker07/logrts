@@ -164,6 +164,7 @@ public sealed partial class InputTest
         await Press(Key.Escape);
         await Frames(5);
         Check(Named("BattleFight") != null, "Esc doesn't lead past it");
+        await BattleSupplyRows(screen);
         await Snap("campaign_battle");
         await ClickNamed("BattleFight");
         await Frames(30);

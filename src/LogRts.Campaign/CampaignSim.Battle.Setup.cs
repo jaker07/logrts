@@ -49,7 +49,7 @@ public sealed partial class CampaignSim
         Bring(ours ? Owners.Player : Owners.Enemy, going, attackers);
         Bring(ours ? Owners.Enemy : Owners.Player, meeting, defenders);
 
-        BattleSupply(setup, op, defenders, meeting);
+        BattleSupply(setup);
         BattleTech(setup);
         BattleStructures(setup, op.Target);
 

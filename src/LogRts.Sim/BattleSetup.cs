@@ -101,6 +101,12 @@ public sealed class EntrySpec
     /// <summary>"north", "south", "east" or "west".</summary>
     public string Edge { get; set; } = "west";
     public int Owner { get; set; } = 1;
+    /// <summary>What comes in there, when that isn't always the same: another kind, or "" when nothing does and it isn't there. The
+    /// map is made for <see cref="Kind"/> all the same, so the ground doesn't change with it. Unset: as the kind.</summary>
+    public string? Opens { get; set; }
+
+    /// <summary>Its id in the battle: the edge and the kind when something else comes in there, such as "south_port".</summary>
+    public string OpenId => Opens is null or "" || Opens == Kind ? Id : $"{Edge}_{Opens}";
 }
 
 public sealed class ForceSpec
@@ -136,6 +142,8 @@ public sealed class CommanderSpec
     public string? Opening { get; set; }
     /// <summary>Unset: from the map's seed.</summary>
     public int? Seed { get; set; }
+    /// <summary>The share more goods its side gets. Unset: what its difficulty says.</summary>
+    public float? GoodsBonus { get; set; }
 }
 
 public sealed class EconomySpec
