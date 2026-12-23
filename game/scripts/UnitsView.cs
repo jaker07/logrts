@@ -43,7 +43,7 @@ public partial class UnitsView : Node3D
 
     TypeView View(UnitDef def)
     {
-        if (ModelLibrary.Unit(def.Id) is not { } asset)
+        if (ModelLibrary.Unit(def.VariantOf ?? def.Id) is not { } asset)
             return new TypeView { Parts = new[] { (Transform3D.Identity, new[] { Batch(Models.Unit(def), true) }) } };
         return new TypeView
         {

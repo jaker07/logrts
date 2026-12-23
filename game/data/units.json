@@ -34,5 +34,22 @@
     "sight": 150, "jammer": { "radius": 250, "speedFactor": 0.4 } },
   { "id": "signals_vehicle", "name": "Signals-detection vehicle", "role": "signals", "size": [3.6, 3.6, 8.5], "armor": 2, "speed": 15, "offRoadFactor": 0.75, "accel": 5, "turnRate": 2.3,
     "drive": { "type": "diesel", "supply": "fuel", "capacity": 14, "perKm": 2.5, "idlePerMinute": 0.3 }, "repairSeconds": 70, "buildSeconds": 25, "cost": { "steel": 14, "parts": 12, "electronics": 18 }, "crew": 3, "health": 130,
-    "sight": 150, "detector": { "range": 900 } }
+    "sight": 150, "detector": { "range": 900 } },
+  { "id": "cargo_truck_hybrid", "variantOf": "cargo_truck", "name": "Hybrid cargo truck",
+    "drive": { "type": "hybrid", "supply": "fuel", "capacity": 16, "perKm": 0.6, "idlePerMinute": 0.12 }, "cost": {"steel": 8, "parts": 8, "electronics": 4} },
+  { "id": "recon_vehicle_hybrid", "variantOf": "recon_vehicle", "name": "Hybrid recon vehicle",
+    "drive": { "type": "hybrid", "supply": "fuel", "capacity": 12, "perKm": 1.5, "idlePerMinute": 0.12 }, "cost": {"steel": 10, "parts": 10, "electronics": 7} },
+  { "id": "armed_robot_hybrid", "variantOf": "armed_robot", "name": "Hybrid armed robot",
+    "drive": { "type": "hybrid", "supply": "fuel", "capacity": 6, "perKm": 1.2, "idlePerMinute": 0.06 }, "cost": {"steel": 5, "parts": 6, "electronics": 11} },
+  { "id": "main_battle_tank_hybrid", "variantOf": "main_battle_tank", "name": "Hybrid main battle tank",
+    "drive": { "type": "hybrid", "supply": "fuel", "capacity": 24, "perKm": 4.8, "idlePerMinute": 0.3 }, "cost": {"steel": 40, "parts": 20, "electronics": 16} },
+  { "id": "cargo_truck_electric", "variantOf": "cargo_truck", "name": "Electric cargo truck",
+    "drive": { "type": "electric", "supply": "charge", "capacity": 16, "perKm": 1.5, "idlePerMinute": 0.1 }, "cost": {"steel": 8, "parts": 6, "electronics": 6, "copper": 6, "rare_earths": 2} },
+  { "id": "recon_vehicle_electric", "variantOf": "recon_vehicle", "name": "Electric recon vehicle",
+    "drive": { "type": "electric", "supply": "charge", "capacity": 12, "perKm": 3.75, "idlePerMinute": 0.1 }, "cost": {"steel": 10, "parts": 8, "electronics": 9, "copper": 6, "rare_earths": 3} },
+  { "id": "armed_robot_electric", "variantOf": "armed_robot", "name": "Electric armed robot",
+    "drive": { "type": "electric", "supply": "charge", "capacity": 6, "perKm": 3.0, "idlePerMinute": 0.05 }, "cost": {"steel": 5, "parts": 5, "electronics": 12, "copper": 4, "rare_earths": 2} },
+  { "id": "battery_carrier", "name": "Battery carrier", "role": "battery", "size": [3.6, 3.6, 10.0], "armor": 1, "speed": 14, "offRoadFactor": 0.75, "accel": 4, "turnRate": 2.2,
+    "drive": { "type": "electric", "supply": "charge", "capacity": 16, "perKm": 2.25, "idlePerMinute": 0.1 }, "repairSeconds": 60, "buildSeconds": 25, "cost": { "steel": 12, "parts": 8, "electronics": 8, "copper": 15, "rare_earths": 5 }, "crew": 2, "health": 130,
+    "sight": 150, "tender": { "good": "charge", "capacity": 100, "range": 45, "perSecond": 1.5, "loadPerSecond": 1.5 } }
 ]

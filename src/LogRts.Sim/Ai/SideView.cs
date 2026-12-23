@@ -33,6 +33,8 @@ public sealed class SideView
     public float Seconds => Tick * BattleSim.TickSeconds;
     public float SecondsSince(long tick) => (Tick - tick) * BattleSim.TickSeconds;
     public GameData Data => _sim.Data;
+    /// <summary>What a vehicle counts as: a variant as its base.</summary>
+    public int KindOf(in Unit u) => Data.BaseOf(u.Type);
     /// <summary>What its own vehicles and buildings can do, by type.</summary>
     public ResolvedStats OwnStats => _sim.StatsFor(Owner);
     /// <summary>What the enemy's can, by type: the commander knows its enemy's technologies.</summary>

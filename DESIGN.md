@@ -290,6 +290,9 @@ the player brings.
 - **Aircraft stay on fuel.** Fighters, ground-attack jets, and cargo helicopters always need
   fuel at their airfields or helipads. Small drones are battery-powered from the start.
 
+**Built so far** (2026-12-23): hybrid and electric versions of the armed robot, the recon vehicle and the cargo truck, a hybrid main battle tank, the
+charging station and the battery carrier. Hybrids burn 40% less fuel; electric ones go two thirds as far as diesel. Running silent is not built.
+
 **Charge logistics:**
 
 - **Charge** is drawn from the power grid at **charging stations** in bases and forward operating bases.

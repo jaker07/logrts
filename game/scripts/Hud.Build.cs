@@ -587,11 +587,13 @@ public partial class Hud
         var def = _sim.Def(b);
         into.AddChild(Ui.Rule());
         // Two rows, as many across as that takes.
-        var grid = Ui.Spaced(new GridContainer { Columns = (def.Produces.Count + 1) / 2 }, 6);
+        // The hybrid and electric ones have no buttons yet (PHASE5.md, F2).
+        var makes = def.Produces.Where(id => _sim.Data.Units[_sim.Data.Unit(id)] is { VariantOf: null, Role: not "battery" }).ToList();
+        var grid = Ui.Spaced(new GridContainer { Columns = (makes.Count + 1) / 2 }, 6);
         into.AddChild(grid);
         // More than five across only fit the bar with narrower places.
-        var slotSize = new Vector2(def.Produces.Count > 10 ? 92 : 96, 76);
-        foreach (string id in def.Produces)
+        var slotSize = new Vector2(makes.Count > 10 ? 92 : 96, 76);
+        foreach (string id in makes)
         {
             int type = _sim.Data.Unit(id);
             var price = _sim.StatsFor(Owners.Player).UnitCosts[type];

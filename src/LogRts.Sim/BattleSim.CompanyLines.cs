@@ -64,12 +64,12 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0 || u.Joining != JoinPhase.None) continue;
-            if (Short(u, good == _fuel, share)) return true;
+            if (Short(u, good, share)) return true;
         }
         return false;
     }
 
-    bool Short(in Unit u, bool fuel, float share) => fuel ? BurnsFuel(u) && FuelShare(u) < share : UsesAmmo(u) && AmmoShare(u) < share;
+    bool Short(in Unit u, int good, float share) => Uses(u, good) && ShareOf(u, good) < share;
 
     /// <summary>Moves a company's convoys on from loading to driving out, delivering and going back.</summary>
     void DispatchCompany(ConvoyRoute route)
@@ -144,11 +144,7 @@ public sealed partial class BattleSim
         {
             case ConvoyPhase.AtBase or ConvoyPhase.Back:
                 if (tender != null && Vector2.Distance(u.Pos, from.Center) <= yard + 30)
-                {
-                    int good = TenderGood(tender);
-                    float take = MathF.Min(MathF.Min(tender.LoadPerSecond * TickSeconds, tender.Capacity - u.Store), Spare(from, good));
-                    if (take > 0) { u.Store += take; from.Stock[good] -= take; }
-                }
+                    LoadTender(ref u, tender, from, TenderGood(tender));
                 if (Vector2.Distance(u.Pos, from.Center) <= yard) Halt(ref u);
                 else Chase(ref u, from.Center + aside * 2);
                 break;
@@ -156,12 +152,12 @@ public sealed partial class BattleSim
                 var target = (CompanyCentre(route.Company, route.Owner) ?? from.Center) + aside;
                 if (tender != null)
                 {
-                    bool fuel = TenderGood(tender) == _fuel;
+                    int good = TenderGood(tender);
                     float before = u.Store;
-                    if (u.Store > 0) Serve(ref u, tender, fuel, topUp: true);
+                    if (u.Store > 0) Serve(ref u, tender, good, topUp: true);
                     route.Delivered += before - u.Store;
                     // Over to whoever is short and out of reach of the hose.
-                    if (convoy.Phase == ConvoyPhase.Delivering && u.Store >= 0.5f && NearestShort(u, route, fuel) is { } wanting)
+                    if (convoy.Phase == ConvoyPhase.Delivering && u.Store >= 0.5f && NearestShort(u, route, good) is { } wanting)
                     {
                         if (Vector2.Distance(u.Pos, wanting) <= tender.Range * 0.7f) { Halt(ref u); return; }
                         target = wanting;
@@ -178,14 +174,14 @@ public sealed partial class BattleSim
         }
     }
 
-    Vector2? NearestShort(in Unit tender, ConvoyRoute route, bool fuel)
+    Vector2? NearestShort(in Unit tender, ConvoyRoute route, int good)
     {
         Vector2? best = null;
         float bestD = float.MaxValue;
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0 || u.Joining != JoinPhase.None || !Short(u, fuel, EnoughShare)) continue;
+            if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0 || u.Joining != JoinPhase.None || !Short(u, good, EnoughShare)) continue;
             float d = Vector2.DistanceSquared(u.Pos, tender.Pos);
             if (d < bestD) { best = u.Pos; bestD = d; }
         }

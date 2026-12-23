@@ -110,7 +110,7 @@ public static class Models
     {
         float w = def.Size[0], h = def.Size[1], l = def.Size[2];
         var b = new MeshBuilder();
-        switch (def.Id)
+        switch (def.VariantOf ?? def.Id)
         {
             case "cargo_truck":
                 b.Box(0, 0.3f, 0, w * 0.85f, 1.0f, l, Palette.Trim)

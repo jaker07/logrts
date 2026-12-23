@@ -13,7 +13,7 @@ public sealed partial class BattleSim
 
     readonly Dictionary<int, (float Most, float Least)> _marches = new();
 
-    public bool IsSupport(int type) => Data.Units[type].Role is "engineer" or "command" or "tanker" or "ammo" or "maintenance" or "jammer" or "signals";
+    public bool IsSupport(int type) => Data.Units[type].Role is "engineer" or "command" or "tanker" or "ammo" or "battery" or "maintenance" or "jammer" or "signals";
 
     /// <summary>Where a type stands when a company halts: lower is farther forward.</summary>
     (int Support, float Armor) Rank(int type) => (IsSupport(type) ? 1 : 0, -Data.Units[type].Armor);

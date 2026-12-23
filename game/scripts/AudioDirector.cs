@@ -237,7 +237,7 @@ public partial class AudioDirector : Node3D
             for (int i = 0; i < _sim.State.UnitCount; i++)
             {
                 ref var u = ref _sim.State.Units[i];
-                if (_sim.IsVisible(u) && u.Mode is UnitMode.Moving or UnitMode.Road && emitters.Contains(_sim.Data.Units[u.Type].Id))
+                if (_sim.IsVisible(u) && u.Mode is UnitMode.Moving or UnitMode.Road && emitters.Contains(_sim.Data.Units[_sim.Data.BaseOf(u.Type)].Id))
                     found.Add((u.Id, UnitsView.Ground(_sim.Map, u.Pos)));
             }
         }

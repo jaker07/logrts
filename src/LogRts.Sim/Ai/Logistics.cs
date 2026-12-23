@@ -300,21 +300,21 @@ public sealed class Logistics
             }
             if (!raided || _view.Data.Goods[route.Good].Carrier != null) continue;
             wanted += Rules.Escorts;
-            if (_view.Own.Count(u => u.Type == escort && IdleAtBase(u)) < Rules.Escorts) continue;
+            if (_view.Own.Count(u => _view.KindOf(u) == escort && IdleAtBase(u)) < Rules.Escorts) continue;
             // A convoy only as big as can be filled: one waiting for trucks that don't exist would carry nothing.
-            int trucks = Math.Min(Rules.ConvoyTrucks, _view.Own.Count(u => u.Type == truck && (u.Route == route.Id || IdleAtBase(u))));
+            int trucks = Math.Min(Rules.ConvoyTrucks, _view.Own.Count(u => _view.KindOf(u) == truck && (u.Route == route.Id || IdleAtBase(u))));
             if (trucks == 0 || _orders.SetDesign(route.Id, truck, trucks) != null) continue;
             _orders.SetDesign(route.Id, escort, Rules.Escorts);
             _log.Write($"Escorts for the route for {Good(route.Good)}: {(Raided(note) ? "it was raided" : "its road is dangerous")}", Own(route.From)?.Center);
         }
         _state.EscortsWanted = wanted;
-        if (wanted > _view.Own.Count(u => u.Type == escort && u.Company == 0 && !_state.ScoutIds.Contains(u.Id)) && wanted > 0)
+        if (wanted > _view.Own.Count(u => _view.KindOf(u) == escort && u.Company == 0 && !_state.ScoutIds.Contains(u.Id)) && wanted > 0)
             _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = escort, Count = Have(escort) + 1, Reason = "to escort a raided route" });
     }
 
     // ---- Vehicles to keep it going ----
 
-    int Have(int type) => _view.Own.Count(u => u.Type == type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == type));
+    int Have(int type) => _view.Own.Count(u => _view.KindOf(u) == type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == type));
 
     void Keep(string unit, int count, string why)
     {
@@ -349,7 +349,7 @@ public sealed class Logistics
             int type = _view.Data.Unit(unit);
             if (_view.OwnBuildings.Any(b => b.Queue.Contains(type))) continue;
             // Those that belong to groups haul nothing.
-            if (Have(type) - _view.Own.Count(u => u.Type == type && u.Company != 0) >= (tanker ? Rules.MostTankers : Rules.MostTrucks)) continue;
+            if (Have(type) - _view.Own.Count(u => _view.KindOf(u) == type && u.Company != 0) >= (tanker ? Rules.MostTankers : Rules.MostTrucks)) continue;
             _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"the route for {Good(route.Good)} is short" });
             // One at a time: give it a while to get to work before asking again.
             note.ShortSince = _view.Tick;

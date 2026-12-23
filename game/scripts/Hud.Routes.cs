@@ -528,7 +528,7 @@ public partial class Hud
                     row.AddChild(free);
                     updates.Add(() => free.Text = $"{_sim.FreeCount(r, type)}");
                 }
-                foreach (int t in _sim.ConvoyTypes(r))
+                foreach (int t in _sim.ConvoyTypes(r).Where(Offered))
                 {
                     int type = t;
                     bool carries = _sim.Carries(r, type);
@@ -540,7 +540,7 @@ public partial class Hud
                     for (int t = 0; t < _sim.Data.Units.Count; t++)
                     {
                         int type = t;
-                        if (_sim.IsTender(type)) Row($"Support{_sim.Data.Units[type].Id}", type, "support, one a convoy", false, () => _sim.SetSupport(route, type, Owners.Player));
+                        if (_sim.IsTender(type) && Offered(type)) Row($"Support{_sim.Data.Units[type].Id}", type, "support, one a convoy", false, () => _sim.SetSupport(route, type, Owners.Player));
                     }
                 return () => { foreach (var u in updates) u(); };
             });

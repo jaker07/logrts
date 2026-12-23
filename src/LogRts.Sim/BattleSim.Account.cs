@@ -27,7 +27,7 @@ public sealed partial class BattleSim
             if (u.Cargo > 0) goods[u.CargoGood] += u.Cargo;
             if (Data.Units[u.Type].Tender is { } tender)
             {
-                goods[TenderGood(tender)] += u.Store;
+                if (TenderGood(tender) != ChargeGood) goods[TenderGood(tender)] += u.Store;
                 if (tender.Good2 != null) goods[Data.Good(tender.Good2)] += u.Store2;
             }
             else if (u.Store > 0) goods[_steel] += u.Store; // an engineer's, for repairs

@@ -143,6 +143,9 @@ public partial class Hud
         }
     }
 
+    /// <summary>Whether a type is worth a line in a list: a variant, or what only variants need, once the player has one.</summary>
+    bool Offered(int type) => _sim.Data.Units[type] is { VariantOf: null, Role: not "battery" } || Owned(type);
+
     bool Owned(int type) => _sim.State.Units.Take(_sim.State.UnitCount).Any(u => u.Owner == Owners.Player && u.Type == type);
 
     void RosterGroup(int type, List<int> ids)

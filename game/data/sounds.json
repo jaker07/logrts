@@ -25,7 +25,7 @@
   "amb_generator": { "loop": true, "volume": -10, "range": 350, "emitters": ["diesel_generator"] },
   "drone_buzz": { "loop": true, "volume": -12, "range": 300, "pitch": 0.1, "emitters": ["drone"] },
   "engine_tank": { "loop": true, "volume": -8, "range": 420, "emitters": ["main_battle_tank"] },
-  "engine_truck": { "loop": true, "volume": -10, "range": 380, "emitters": ["cargo_truck", "supply_truck", "field_maintenance_vehicle"] },
+  "engine_truck": { "loop": true, "volume": -10, "range": 380, "emitters": ["cargo_truck", "supply_truck", "field_maintenance_vehicle", "battery_carrier"] },
   "engine_heavy": { "loop": true, "volume": -10, "range": 380, "emitters": ["fuel_tanker", "engineering_vehicle"] },
   "engine_command": { "loop": true, "volume": -11, "range": 380, "emitters": ["mobile_command_post", "drone_launcher", "jammer_vehicle", "signals_vehicle"] },
   "engine_recon": { "loop": true, "volume": -10, "range": 380, "emitters": ["recon_vehicle"] },

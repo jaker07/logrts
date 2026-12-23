@@ -205,6 +205,7 @@ public sealed partial class StrategicAi
         }
 
         var can = Enumerable.Range(0, units.Count).Where(u => _view.StrengthOf(u) > 0
+            && units[u].VariantOf == null // hybrid and electric ones: PHASE5.md, F4
             && Enumerable.Range(0, Data.Game.Buildings.Count).Any(b => _view.Own.Facilities[b] > 0 && Data.Game.Buildings[b].Produces.Contains(units[u].Id))).ToList();
         if (can.Count == 0) return;
         float Value(int unit)

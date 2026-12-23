@@ -7,7 +7,7 @@ namespace LogRts.Sim;
 // return to their company.
 public sealed partial class BattleSim
 {
-    const byte FillingFuel = 1, FillingAmmo = 2;
+    const byte FillingFuel = 1, FillingAmmo = 2, FillingCharge = 4;
 
     public bool IsTender(int type) => Data.Units[type].Tender != null;
 
@@ -21,11 +21,12 @@ public sealed partial class BattleSim
     /// <summary>Whether it has run out of something it needs.</summary>
     public bool TenderEmpty(in Unit u) => Data.Units[u.Type].Tender is { } t && (u.Store < 1 || t.Good2 != null && u.Store2 < 1);
 
-    int TenderGood(TenderDef t) => Data.Good(t.Good);
+    int TenderGood(TenderDef t) => t.Good == ChargeId ? ChargeGood : Data.Good(t.Good);
 
     /// <summary>Takes a tick's worth of each of its goods on from a base.</summary>
     void LoadTender(ref Unit u, TenderDef t, Building from, int good)
     {
+        if (good == ChargeGood) return; // the stations see to that
         float take = MathF.Min(MathF.Min(t.LoadPerSecond * TickSeconds, t.Capacity - u.Store), Spare(from, good));
         if (take > 0) { u.Store += take; from.Stock[good] -= take; }
     }
@@ -49,28 +50,27 @@ public sealed partial class BattleSim
 
             u.Serving = false;
             if (t.RepairsTo > 0) FieldRepair(ref u, t);
-            else if (u.Store > 0) Serve(ref u, t, good == _fuel);
+            else if (u.Store > 0) Serve(ref u, t, good);
             if (u.RepairAt == 0 && u.SupplyNeed == SupplyNeed.None) TickResupply(ref u, t, good);
         }
     }
 
-    void Serve(ref Unit tender, TenderDef t, bool fuel, bool topUp = false)
+    void Serve(ref Unit tender, TenderDef t, int good, bool topUp = false)
     {
-        byte bit = fuel ? FillingFuel : FillingAmmo;
+        byte bit = good == _fuel ? FillingFuel : good == ChargeGood ? FillingCharge : FillingAmmo;
         for (int j = 0; j < State.UnitCount && tender.Store > 0; j++)
         {
             ref var u = ref State.Units[j];
             if (u.Owner != tender.Owner || u.Mode == UnitMode.Docked != (tender.Mode == UnitMode.Docked)) continue;
             // From inside a building, only those waiting in the same one.
             if (u.Mode == UnitMode.Docked ? u.Dock != tender.Dock : Vector2.DistanceSquared(u.Pos, tender.Pos) > t.Range * t.Range) continue;
-            if (fuel ? !BurnsFuel(u) : !UsesAmmo(u)) continue;
+            if (!Uses(u, good)) continue;
             // Starts at half, and then carries on until full.
-            if (topUp || (fuel ? FuelShare(u) : AmmoShare(u)) < Data.Rules.Fetch.Below) u.Filling |= bit;
+            if (topUp || ShareOf(u, good) < Data.Rules.Fetch.Below) u.Filling |= bit;
             if ((u.Filling & bit) == 0) continue;
-            float capacity = fuel ? StatsOf(u).FuelCapacity : StatsOf(u).AmmoCapacity;
-            float take = MathF.Min(MathF.Min(t.PerSecond * TickSeconds, capacity - (fuel ? u.Fuel : u.Ammo)), tender.Store);
+            float take = MathF.Min(MathF.Min(t.PerSecond * TickSeconds, RoomFor(u, good)), tender.Store);
             if (take <= 1e-5f) { u.Filling &= (byte)~bit; continue; }
-            if (fuel) u.Fuel += take; else u.Ammo += take;
+            Give(ref u, good, take);
             tender.Store -= take;
             tender.Serving = true;
         }

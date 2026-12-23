@@ -74,7 +74,7 @@ public sealed partial class BattleSim
         // Close enough that no amount of trees would matter: skip looking for them.
         float sure = sight * Data.Rules.Cover.InTrees * 0.5f;
         if (d <= sure * sure) return true;
-        float reach = sight * CoverFactor(from, scouting, target, fromAbove);
+        float reach = sight * StatsOf(target).Signature * CoverFactor(from, scouting, target, fromAbove);
         return d <= reach * reach;
     }
 

@@ -94,7 +94,7 @@ public sealed partial class BattleSim
             {
                 ref var u = ref State.Units[i];
                 int type = u.Type, seat = seats[i];
-                if (seat < 0) seat = route.Places.FindIndex(p => p.Type == type && !taken.Contains(route.Places.IndexOf(p)));
+                if (seat < 0) seat = route.Places.FindIndex(p => Data.Suits(type, p.Type) && !taken.Contains(route.Places.IndexOf(p)));
                 if (seat >= 0) { taken.Add(seat); u.Place = seat; u.Pace = pace; }
                 else if (route.Company == 0 && u.Mode != UnitMode.Docked && (IsTruck(type) || u.Cargo > 0)) { u.Place = -1; u.Retreating = false; }
                 else Release(ref u);
@@ -121,7 +121,7 @@ public sealed partial class BattleSim
     {
         int n = 0, load = route.Places.Find(p => p.Type == type)?.Out ?? route.Good;
         for (int i = 0; i < State.UnitCount; i++)
-            if (State.Units[i].Type == type && Available(State.Units[i], route, load)) n++;
+            if (Data.Suits(State.Units[i].Type, type) && Available(State.Units[i], route, load)) n++;
         return n;
     }
 
@@ -195,7 +195,7 @@ public sealed partial class BattleSim
                 for (int i = 0; i < State.UnitCount; i++)
                 {
                     ref var u = ref State.Units[i];
-                    if (u.Type != place.Type || !Available(u, route, place.Out)) continue;
+                    if (!Data.Suits(u.Type, place.Type) || !Available(u, route, place.Out)) continue;
                     float d = Vector2.DistanceSquared(u.Pos, from.Center);
                     if (d < bestD) { best = i; bestD = d; }
                 }
@@ -231,7 +231,7 @@ public sealed partial class BattleSim
         if (t.RepairsTo > 0) FieldRepair(ref u, t);
         var dock = u.Mode == UnitMode.Docked ? _buildingById[u.Dock] : null;
         // Where they wait, at a mine for one, those of its convoy that the place itself has nothing for.
-        if (t.RepairsTo <= 0 && u.Store > 0 && (dock == null || dock.Stock[good] <= 0)) Serve(ref u, t, good == _fuel);
+        if (t.RepairsTo <= 0 && u.Store > 0 && (dock == null || Holds(dock, good) <= 0)) Serve(ref u, t, good);
         if (dock == null) return;
         if (!Stores(dock)) return;
         LoadTender(ref u, t, dock, good);

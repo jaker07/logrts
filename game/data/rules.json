@@ -1,6 +1,7 @@
 {
   "road": { "cost": { "steel": 0.5 }, "bridgeCostMultiplier": 4, "cellsPerSecond": 3 },
   "fuel": { "emptySpeedFactor": 0.2, "lowShare": 0.25, "refuelPerSecond": 3, "generatorReserveSeconds": 120 },
+  "signature": { "diesel": 1, "hybrid": 0.9, "electric": 0.75 },
   "ammo": { "lowShare": 0.25, "rearmPerSecond": 1.5 },
   "network": { "uncoveredAccuracy": 0.6, "uncoveredReactionSeconds": 1.5 },
   "signals": { "errorShare": 0.2, "leastError": 60, "moveOn": 150, "forgetSeconds": 120 },

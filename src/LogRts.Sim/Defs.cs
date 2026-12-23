@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using LogRts.Sim.Ai;
 
 namespace LogRts.Sim;
@@ -20,6 +21,14 @@ public sealed class RecipeDef
     public string? Deposit { get; set; }
     public Dictionary<string, float> Inputs { get; set; } = new();
     public Dictionary<string, float> Outputs { get; set; } = new();
+}
+
+/// <summary>A station that charges the vehicles in its base's reach. It draws its building's power use at full output.</summary>
+public sealed class ChargingDef
+{
+    /// <summary>Charge a second for all of them together, and the most one vehicle takes.</summary>
+    public float PerSecond { get; set; } = 1.5f;
+    public float PerVehicle { get; set; } = 0.5f;
 }
 
 public sealed class HubDef
@@ -63,6 +72,8 @@ public sealed class BuildingDef
     public float ExtraStoragePerGood { get; set; }
     public HubDef? Hub { get; set; }
     public PowerDef Power { get; set; } = new();
+    /// <summary>For a building that charges electric vehicles.</summary>
+    public ChargingDef? Charging { get; set; }
     /// <summary>Zero means it can't be destroyed.</summary>
     public float Health { get; set; } = 500;
     /// <summary>How far it sees, in meters.</summary>
@@ -118,8 +129,9 @@ public sealed class FetchRules
 
 public sealed class DriveDef
 {
-    /// <summary>"diesel", "hybrid" or "electric". Consumption starts in Phase 3; the data is declared now.</summary>
+    /// <summary>"diesel", "hybrid" or "electric": how far away it is noticed (see <see cref="RulesDef.Signature"/>).</summary>
     public string Type { get; set; } = "diesel";
+    /// <summary>"fuel", or "charge" from the power grid, which isn't a good.</summary>
     public string Supply { get; set; } = "fuel";
     public float Capacity { get; set; }
     public float PerKm { get; set; }
@@ -166,6 +178,7 @@ public sealed class DroneRackDef
 /// maintenance vehicle two to repair with.</summary>
 public sealed class TenderDef
 {
+    /// <summary>A good, or "charge" for a battery carrier.</summary>
     public string Good { get; set; } = "fuel";
     public float Capacity { get; set; } = 100;
     /// <summary>A second good and how much of it, for a vehicle that needs two.</summary>
@@ -208,6 +221,8 @@ public sealed class SignalRules
 
 public sealed class UnitDef
 {
+    /// <summary>The vehicle this is a version of. In the data it states only what differs from that one; it counts as one wherever that is asked for.</summary>
+    public string? VariantOf { get; set; }
     /// <summary>Set for a jammer.</summary>
     public JammerDef? Jammer { get; set; }
     /// <summary>Set for a signals-detection vehicle.</summary>
@@ -370,6 +385,8 @@ public sealed class NetworkRules
 public sealed class RulesDef
 {
     public NetworkRules Network { get; set; } = new();
+    /// <summary>By type of drive: how far away a vehicle is noticed, as a share of the usual.</summary>
+    public Dictionary<string, float> Signature { get; set; } = new() { ["diesel"] = 1 };
     public SignalRules Signals { get; set; } = new();
     public CombatRules Combat { get; set; } = new();
     public CoverRules Cover { get; set; } = new();
@@ -419,6 +436,7 @@ public sealed class GameData
     public Dictionary<string, TerrainDef> Terrain { get; }
 
     readonly Dictionary<string, int> _good = new(), _building = new(), _unit = new();
+    readonly int[] _base;
 
     GameData(List<GoodDef> goods, List<RecipeDef> recipes, List<BuildingDef> buildings, List<UnitDef> units,
         List<TechDef> techs, RulesDef rules, AiRules aiRules, Dictionary<string, TerrainDef> terrain)
@@ -428,6 +446,7 @@ public sealed class GameData
         for (int i = 0; i < goods.Count; i++) AddUnique(_good, goods[i].Id, i, "good");
         for (int i = 0; i < buildings.Count; i++) AddUnique(_building, buildings[i].Id, i, "building");
         for (int i = 0; i < units.Count; i++) AddUnique(_unit, units[i].Id, i, "unit");
+        _base = units.Select((u, i) => u.VariantOf == null ? i : Unit(u.VariantOf)).ToArray();
         Validate();
     }
 
@@ -440,9 +459,34 @@ public sealed class GameData
             catch (JsonException e) { throw new InvalidDataException($"{file}: {e.Message}", e); }
         }
         return new GameData(Get<List<GoodDef>>("goods.json"), Get<List<RecipeDef>>("recipes.json"),
-            Get<List<BuildingDef>>("buildings.json"), Get<List<UnitDef>>("units.json"),
+            Get<List<BuildingDef>>("buildings.json"), ReadUnits(read("units.json")),
             Get<List<TechDef>>("tech.json"), Get<RulesDef>("rules.json"), Get<AiRules>("ai.json"), Get<Dictionary<string, TerrainDef>>("terrain.json"));
     }
+
+    /// <summary>Reads the vehicles, giving each variant everything of its base that it doesn't state itself.</summary>
+    static List<UnitDef> ReadUnits(string json)
+    {
+        try
+        {
+            var all = JsonNode.Parse(json, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsArray();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if ((string?)all[i]!["variantOf"] is not { } id) continue;
+                var origin = all.FirstOrDefault(u => (string?)u!["id"] == id && u["variantOf"] == null) ?? throw new InvalidDataException($"units.json: '{all[i]!["id"]}' is a variant of '{id}', which there isn't or is one itself");
+                var whole = origin.DeepClone().AsObject();
+                foreach (var (name, value) in all[i]!.AsObject()) whole[name] = value?.DeepClone();
+                all[i] = whole;
+            }
+            return all.Deserialize<List<UnitDef>>(Json)!;
+        }
+        catch (JsonException e) { throw new InvalidDataException($"units.json: {e.Message}", e); }
+    }
+
+    /// <summary>The vehicle a type is a variant of, or the type itself.</summary>
+    public int BaseOf(int type) => _base[type];
+
+    /// <summary>Whether a vehicle of a type will do where another is asked for: a variant does for its base, but not the other way round.</summary>
+    public bool Suits(int type, int wanted) => type == wanted || _base[type] == wanted;
 
     public static GameData LoadFrom(string directory) => Load(f => File.ReadAllText(Path.Combine(directory, f)));
 
@@ -552,6 +596,7 @@ public sealed class GameData
             if (b.Size.Length != 2 || b.Size[0] < 1 || b.Size[1] < 1) throw new InvalidDataException($"Building '{b.Id}' needs size [w, h]");
             if (b.Recipe != null) Recipe(b.Recipe);
             if (b.Power.Fuel != null) Good(b.Power.Fuel);
+            if (b.Charging is { } c && (c.PerSecond <= 0 || c.PerVehicle <= 0 || b.Power.Use <= 0)) throw new InvalidDataException($"Building '{b.Id}': a charging station needs a rate and power");
             foreach (var u in b.Produces) Unit(u);
             if (b.Shelter is { } s && (s.Radius <= 0 || s.Damage is <= 0 or > 1)) throw new InvalidDataException($"Building '{b.Id}': its shelter needs a radius above 0 and damage from 0 to 1");
         }
@@ -559,9 +604,12 @@ public sealed class GameData
         {
             Amounts(u.Cost);
             if (u.Size.Length != 3 || u.Speed <= 0) throw new InvalidDataException($"Unit '{u.Id}' needs size [w, h, l] and speed > 0");
+            if (u.Drive.Supply is not ("fuel" or "charge") || !Rules.Signature.ContainsKey(u.Drive.Type)) throw new InvalidDataException($"Unit '{u.Id}': unknown drive or supply");
+            if (u.Tender is { } t && t.Good != BattleSim.ChargeId) Good(t.Good);
             if (u.Jammer is { } j && (j.Radius <= 0 || j.SpeedFactor is <= 0 or > 1) || u.Detector is { Range: <= 0 })
                 throw new InvalidDataException($"Unit '{u.Id}': its jammer or detector has a figure out of range");
         }
+        if (Rules.Signature.Values.Any(s => s is <= 0 or > 1)) throw new InvalidDataException("rules.json: a figure under signature is out of range");
         if (Rules.Signals is var sig && (sig.ErrorShare < 0 || sig.LeastError <= 0 || sig.MoveOn <= 0 || sig.ForgetSeconds <= 0))
             throw new InvalidDataException("rules.json: a figure under signals is out of range");
         ValidateTechs();
@@ -579,6 +627,10 @@ public sealed class ResolvedStats
         public float Speed, OffRoadFactor, Accel, TurnRate, Radius, Cargo;
         /// <summary>Zero for vehicles that don't burn fuel.</summary>
         public float FuelCapacity, FuelPerKm, FuelIdle; // FuelIdle is per second
+        /// <summary>The same for those that run on charge, and zero for all others.</summary>
+        public float ChargeCapacity, ChargePerKm, ChargeIdle;
+        /// <summary>How far away it is noticed, as a share of the usual.</summary>
+        public float Signature;
         public bool IsTruck, Autonomous;
         public float Sight, Network, DroneCapacity;
         public float MaxHealth, Range, Damage, Cooldown, AmmoPerShot, AmmoCapacity; // Range is zero for unarmed units
@@ -628,11 +680,11 @@ public sealed class ResolvedStats
         foreach (var id in had)
             mods.AddRange((data.Techs.Find(t => t.Id == id) ?? throw new InvalidDataException($"Unknown tech '{id}'")).Modifiers);
 
-        float Apply(string kind, string id, string stat, float value)
+        float Apply(string kind, string id, string stat, float value, string? variantOf = null)
         {
             float add = 0, mul = 1;
             foreach (var m in mods)
-                if (m.Stat == stat && (m.Target == $"{kind}:{id}" || m.Target == $"{kind}:*")) { add += m.Add; mul *= m.Multiply; }
+                if (m.Stat == stat && (m.Target == $"{kind}:{id}" || m.Target == $"{kind}:*" || variantOf != null && m.Target == $"{kind}:{variantOf}")) { add += m.Add; mul *= m.Multiply; }
             return (value + add) * mul;
         }
 
@@ -650,32 +702,36 @@ public sealed class ResolvedStats
         for (int i = 0; i < Units.Length; i++)
         {
             var d = data.Units[i];
+            // What helps a vehicle helps its variants.
+            float Of(string stat, float value) => Apply("unit", d.Id, stat, value, d.VariantOf);
+            bool burns = d.Drive.Supply == "fuel";
+            float capacity = Of("fuelCapacity", d.Drive.Capacity), perKm = Of("fuelPerKm", d.Drive.PerKm), idle = Of("fuelIdle", d.Drive.IdlePerMinute / 60);
             Units[i] = new UnitStats
             {
-                Speed = Apply("unit", d.Id, "speed", d.Speed),
-                OffRoadFactor = Apply("unit", d.Id, "offRoadFactor", d.OffRoadFactor),
-                Accel = Apply("unit", d.Id, "accel", d.Accel),
-                TurnRate = Apply("unit", d.Id, "turnRate", d.TurnRate),
-                Cargo = Apply("unit", d.Id, "cargo", d.Cargo),
-                FuelCapacity = d.Drive.Supply == "fuel" ? Apply("unit", d.Id, "fuelCapacity", d.Drive.Capacity) : 0,
-                FuelPerKm = Apply("unit", d.Id, "fuelPerKm", d.Drive.PerKm),
-                FuelIdle = Apply("unit", d.Id, "fuelIdle", d.Drive.IdlePerMinute / 60),
+                Speed = Of("speed", d.Speed),
+                OffRoadFactor = Of("offRoadFactor", d.OffRoadFactor),
+                Accel = Of("accel", d.Accel),
+                TurnRate = Of("turnRate", d.TurnRate),
+                Cargo = Of("cargo", d.Cargo),
+                FuelCapacity = burns ? capacity : 0, FuelPerKm = burns ? perKm : 0, FuelIdle = burns ? idle : 0,
+                ChargeCapacity = burns ? 0 : capacity, ChargePerKm = burns ? 0 : perKm, ChargeIdle = burns ? 0 : idle,
+                Signature = data.Rules.Signature[d.Drive.Type],
                 Radius = (d.Size[0] + d.Size[2]) * 0.25f * data.Rules.VehicleScale,
                 IsTruck = d.Cargo > 0,
                 Autonomous = d.Autonomous,
-                Sight = Apply("unit", d.Id, "sight", d.Sight),
-                Network = Apply("unit", d.Id, "network", d.Network),
-                DroneCapacity = Apply("unit", d.Id, "droneCapacity", d.Drones?.Capacity ?? 0),
-                MaxHealth = Apply("unit", d.Id, "health", d.Health),
-                Range = d.Weapon == null ? 0 : Apply("unit", d.Id, "range", d.Weapon.Range),
-                Damage = Apply("unit", d.Id, "damage", d.Weapon?.Damage ?? 0),
-                Cooldown = 60 / Apply("unit", d.Id, "fireRate", d.Weapon?.FireRate ?? 60),
-                Armor = Apply("unit", d.Id, "armor", d.Armor),
-                Concealment = Apply("unit", d.Id, "concealment", 1),
-                Scouting = Apply("unit", d.Id, "scouting", 1),
-                Piercing = Apply("unit", d.Id, "piercing", d.Weapon?.Piercing ?? 0),
+                Sight = Of("sight", d.Sight),
+                Network = Of("network", d.Network),
+                DroneCapacity = Of("droneCapacity", d.Drones?.Capacity ?? 0),
+                MaxHealth = Of("health", d.Health),
+                Range = d.Weapon == null ? 0 : Of("range", d.Weapon.Range),
+                Damage = Of("damage", d.Weapon?.Damage ?? 0),
+                Cooldown = 60 / Of("fireRate", d.Weapon?.FireRate ?? 60),
+                Armor = Of("armor", d.Armor),
+                Concealment = Of("concealment", 1),
+                Scouting = Of("scouting", 1),
+                Piercing = Of("piercing", d.Weapon?.Piercing ?? 0),
                 AmmoPerShot = d.Weapon?.AmmoPerShot ?? 0,
-                AmmoCapacity = Apply("unit", d.Id, "ammoCapacity", d.Weapon?.AmmoCapacity ?? 0),
+                AmmoCapacity = Of("ammoCapacity", d.Weapon?.AmmoCapacity ?? 0),
             };
             UnitCosts[i] = data.Amounts(d.Cost);
         }

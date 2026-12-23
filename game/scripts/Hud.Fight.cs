@@ -128,6 +128,7 @@ public partial class Hud
         : u.SupplyNeed == SupplyNeed.None ? null
         : _sim.ReturnsFromSupply(u) ? ("overlay_supply", Ui.Dim, ": going back to its place")
         : u.SupplyNeed == SupplyNeed.Fuel ? ("good_fuel", Ui.Accent, ": at a tanker for fuel")
+        : u.SupplyNeed == SupplyNeed.Charge ? ("power", Ui.Accent, ": at a battery carrier to charge")
         : u.SupplyNeed == SupplyNeed.Ammunition ? ("good_ammunition", Ui.Accent, ": at a supply truck for ammunition")
         : ("wrench", Ui.Accent, ": at a maintenance vehicle for repair");
 

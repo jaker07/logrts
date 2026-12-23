@@ -52,7 +52,7 @@ public sealed class FeintHandler : IOperationHandler
         int source = 0;
         foreach (var group in _view.Mission.Groups.Where(g => g.Purpose == "raid" && !Busy(g.Company)))
         {
-            var some = Squads.Present(_squads.Free(group.Company)).Where(u => u.Type == type && !_state.ScoutIds.Contains(u.Id) && _squads.FuelShare(u) >= 0.5f).ToList();
+            var some = Squads.Present(_squads.Free(group.Company)).Where(u => _view.KindOf(u) == type && !_state.ScoutIds.Contains(u.Id) && _squads.FuelShare(u) >= 0.5f).ToList();
             if (some.Count > fast.Count) (fast, source) = (some, group.Company);
         }
         if (fast.Count < Rules.Fewest) { _log.Again("No feint: no fast vehicles to spare"); return null; }

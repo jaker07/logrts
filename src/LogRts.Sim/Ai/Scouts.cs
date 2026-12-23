@@ -44,7 +44,7 @@ public sealed class Scouts : IOperationHandler
         foreach (var u in _view.Own.OrderBy(u => u.Company != 0).ThenBy(u => u.Id).ToList())
         {
             if (_state.ScoutIds.Count >= Rules.Count) break;
-            if (u.Type != type || u.Route != 0 || _state.ScoutIds.Contains(u.Id)) continue;
+            if (_view.KindOf(u) != type || u.Route != 0 || _state.ScoutIds.Contains(u.Id)) continue;
             if (u.Company != 0)
             {
                 _orders.LeaveCompany(u.Id);

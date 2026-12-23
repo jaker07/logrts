@@ -24,7 +24,7 @@ public enum UnitMode : byte
 public enum UnitOrder : byte { None, Attack, AttackMove }
 
 /// <summary>What a vehicle has gone to a support vehicle of its company for.</summary>
-public enum SupplyNeed : byte { None, Fuel, Ammunition, Repair }
+public enum SupplyNeed : byte { None, Fuel, Ammunition, Charge, Repair }
 
 /// <summary>How a vehicle is getting on with joining its company, or with going to the rally point of the building that made it.</summary>
 public enum JoinPhase : byte
@@ -51,6 +51,8 @@ public struct Unit
     public float Stuck;
 
     public float Fuel;
+    /// <summary>For those that run on charge instead of fuel.</summary>
+    public float Charge;
     /// <summary>1 is undamaged, 0 destroyed.</summary>
     public float Health;
 
@@ -78,7 +80,7 @@ public struct Unit
     public int Patient;
     public bool Resupplying, Serving;
     public Vector2 Home;
-    /// <summary>Being topped up by a tender: 1 fuel, 2 ammunition.</summary>
+    /// <summary>Being topped up by a tender: 1 fuel, 2 ammunition, 4 charge.</summary>
     public byte Filling;
 
     // Sight and network, refreshed twice a second
@@ -273,6 +275,9 @@ public sealed class Building
     // Hubs only: last tick's power balance, shown in the HUD.
     public float PowerSupply { get; set; }
     public float PowerDemand { get; set; }
+    /// <summary>Hubs: the charge a second its charging stations have the power to give, and what the vehicles there asked of them last tick.</summary>
+    public float ChargeRate { get; set; }
+    public float ChargeAsked { get; set; }
 
     /// <summary>The hub serving this building (itself for hubs), or null. Derived.</summary>
     [JsonIgnore] public Building? Hub;

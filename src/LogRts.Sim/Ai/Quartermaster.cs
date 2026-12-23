@@ -152,7 +152,7 @@ public sealed class Quartermaster
     bool Met(Want want) => want.Kind switch
     {
         WantKind.Building => Have(want.Type) >= want.Count,
-        WantKind.Unit => _view.Own.Count(u => u.Type == want.Type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == want.Type)) >= want.Count,
+        WantKind.Unit => _view.Own.Count(u => _view.KindOf(u) == want.Type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == want.Type)) >= want.Count,
         WantKind.Depot => _view.OwnBuildings.Any(b => b.Type == want.Type && Vector2.Distance(b.Center, want.Near ?? _view.Home) <= _view.StatsOf(b).HubRadius),
         _ => false,
     };

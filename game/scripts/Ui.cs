@@ -31,7 +31,7 @@ public static class Ui
         return Icons[(id, height)] = ImageTexture.CreateFromImage(image);
     }
 
-    public static string UnitIcon(UnitDef def) => Known($"unit_{def.Id}") ?? "unit_cargo_truck";
+    public static string UnitIcon(UnitDef def) => Known($"unit_{def.Id}") ?? Known($"unit_{def.VariantOf}") ?? "unit_cargo_truck";
     public static string BuildingIcon(BuildingDef def, GameData data) => Known($"bld_{def.Id}") ?? (def.Recipe != null && data.Recipe(def.Recipe).Deposit != null ? "bld_mine" : "bld_factory");
     static string? Known(string id) => FileAccess.FileExists($"res://assets/ui/{id}.svg") ? id : null;
 

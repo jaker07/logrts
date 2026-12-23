@@ -145,6 +145,7 @@ public sealed partial class BattleSim
             ref var u = ref state.Units[unit];
             u.Health = Math.Clamp(as_.Health, 0.05f, 1);
             u.Fuel *= Math.Clamp(as_.Fuel, 0.25f, 1); // enough to get somewhere
+            u.Charge *= Math.Clamp(as_.Fuel, 0.25f, 1);
             u.Ammo *= Math.Clamp(as_.Ammunition, 0, 1);
             u.Drones *= Math.Clamp(as_.Ammunition, 0, 1);
         }

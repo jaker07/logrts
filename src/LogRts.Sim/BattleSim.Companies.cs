@@ -10,10 +10,10 @@ public sealed partial class BattleSim
     bool CanJoinCompany(in Unit u, int owner) => u.Owner == owner && !OnHaul(u);
 
     /// <summary>How many of a type one company may have.</summary>
-    public int CompanyLimit(int type) => Data.Units[type].Role switch { "command" or "jammer" => 1, "tanker" or "ammo" => 3, "maintenance" or "signals" => 2, _ => int.MaxValue };
+    public int CompanyLimit(int type) => Data.Units[type].Role switch { "command" or "jammer" => 1, "tanker" or "ammo" or "battery" => 3, "maintenance" or "signals" => 2, _ => int.MaxValue };
 
     bool HasRoom(int number, int type, int owner) =>
-        CompanyMembers(number, owner).Count(id => State.Units[UnitIndex(id)].Type == type) < CompanyLimit(type);
+        CompanyMembers(number, owner).Count(id => Data.BaseOf(State.Units[UnitIndex(id)].Type) == Data.BaseOf(type)) < CompanyLimit(type);
 
     public List<int> CompanyMembers(int number, int owner)
     {
@@ -71,7 +71,7 @@ public sealed partial class BattleSim
         return points.Aggregate(Vector2.Zero, (a, b) => a + b) / points.Count;
     }
 
-    /// <summary>The closest vehicle of a type that is in no company and can take orders, or 0 if there is none.</summary>
+    /// <summary>The closest vehicle of a type, or a variant of it, that is in no company and can take orders, or 0 if there is none.</summary>
     public int NearestUnassigned(int number, int type, int owner)
     {
         var members = CompanyMembers(number, owner);
@@ -83,7 +83,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Type != type || u.Company != 0 || !CanJoinCompany(u, owner) || IsOutOfNetwork(u)) continue;
+            if (!Data.Suits(u.Type, type) || u.Company != 0 || !CanJoinCompany(u, owner) || IsOutOfNetwork(u)) continue;
             // An engineer in the middle of a job is only taken when no other will do.
             bool busy = u.BuildJob != 0;
             float d = Vector2.DistanceSquared(u.Pos, at);

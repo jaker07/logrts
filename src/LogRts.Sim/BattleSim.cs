@@ -103,6 +103,7 @@ public sealed partial class BattleSim
         TickJoining();
         TickMovement();
         TickFuel();
+        TickCharge();
         TickSupplies();
         TickTenders();
         TickCombat();
@@ -148,6 +149,7 @@ public sealed partial class BattleSim
             Id = State.NextId++, Type = type, Owner = owner, Pos = pos, PrevPos = pos, Heading = heading, PrevHeading = heading, CargoGood = -1,
             // Forces arrive with full tanks.
             Fuel = stats.FuelCapacity,
+            Charge = stats.ChargeCapacity,
             Health = 1,
             Ammo = stats.AmmoCapacity,
         };

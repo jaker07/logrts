@@ -14,7 +14,7 @@
   "roles": {
     "combat": {
       "voice": "am_michael", "speed": 1.08, "radio": 1.0,
-      "units": ["main_battle_tank", "recon_vehicle", "drone_launcher", "jammer_vehicle", "signals_vehicle"],
+      "units": ["main_battle_tank", "main_battle_tank_hybrid", "recon_vehicle", "recon_vehicle_hybrid", "recon_vehicle_electric", "drone_launcher", "jammer_vehicle", "signals_vehicle"],
       "lines": {
         "select": ["Ready.", "Standing by.", "Go ahead.", "Awaiting orders.", "Combat ready."],
         "move": ["Moving out.", "On the move.", "Copy, moving.", "Roger that.", "Rolling."],
@@ -24,7 +24,7 @@
     },
     "logistics": {
       "voice": "am_liam", "speed": 1.02, "radio": 1.0,
-      "units": ["cargo_truck", "fuel_tanker", "supply_truck", "field_maintenance_vehicle"],
+      "units": ["cargo_truck", "cargo_truck_hybrid", "cargo_truck_electric", "battery_carrier", "fuel_tanker", "supply_truck", "field_maintenance_vehicle"],
       "lines": {
         "select": ["Hauling, ready.", "Loaded up.", "Where to?", "Supplies ready.", "Truck here."],
         "move": ["On our way.", "Heading out.", "Rolling.", "Delivering.", "Copy, driving."],
@@ -52,7 +52,7 @@
     },
     "robot": {
       "voice": "am_onyx", "speed": 1.0, "radio": 1.3, "robot": true,
-      "units": ["armed_robot"],
+      "units": ["armed_robot", "armed_robot_hybrid", "armed_robot_electric"],
       "lines": {
         "select": ["Online.", "Unit active.", "Awaiting task.", "Systems nominal.", "Ready."],
         "move": ["Moving.", "Proceeding.", "Task accepted.", "Route set.", "Acknowledged."],

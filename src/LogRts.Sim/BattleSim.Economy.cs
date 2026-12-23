@@ -54,7 +54,7 @@ public sealed partial class BattleSim
     /// <summary>What vehicles, tankers and trucks may take of a hub's good. Fuel kept for its generators isn't theirs:
     /// otherwise vehicles refuelling at a base drink every drop a refinery makes, the power fails, the refinery slows,
     /// and the base never gets out of it.</summary>
-    float Spare(Building hub, int good) => good == _fuel ? MathF.Max(0, hub.Stock[good] - hub.FuelKept) : hub.Stock[good];
+    float Spare(Building hub, int good) => good == _fuel ? MathF.Max(0, hub.Stock[good] - hub.FuelKept) : Holds(hub, good);
 
     /// <summary>What the player wants kept of a good in a building, 0 if nothing was set.</summary>
     public static float Minimum(Building b, int good) => good < b.Min.Length ? b.Min[good] : 0;
@@ -201,7 +201,10 @@ public sealed partial class BattleSim
             if (s.PowerFuel < 0) builtIn += s.PowerOutput;
             else if (b.Stock[s.PowerFuel] > 0) generated += s.PowerOutput;
         }
-        float load = generated > 0 ? Math.Clamp((demand - builtIn) / generated, 0, 1) : 0;
+        hub.PowerSupply = builtIn + generated;
+        hub.PowerDemand = demand;
+        float drawn = demand + PowerStations(hub, members, hub.PowerSupply - demand);
+        float load = generated > 0 ? Math.Clamp((drawn - builtIn) / generated, 0, 1) : 0;
         foreach (var b in members)
         {
             ref readonly var s = ref StatsOf(b);
@@ -210,8 +213,6 @@ public sealed partial class BattleSim
             b.Status = !fueled ? BuildingStatus.NoFuel : load > 0 ? BuildingStatus.Working : BuildingStatus.Idle;
             if (fueled) b.Stock[s.PowerFuel] = MathF.Max(0, b.Stock[s.PowerFuel] - s.FuelPerSecond * load * TickSeconds);
         }
-        hub.PowerSupply = builtIn + generated;
-        hub.PowerDemand = demand;
         return demand <= 0 ? 1 : MathF.Min(1, hub.PowerSupply / demand);
     }
 

@@ -22,7 +22,10 @@
   { "id": "munitions_factory", "name": "Munitions factory", "category": "arms", "size": [4, 3], "height": 8, "color": "#A09A82", "buildSeconds": 40, "cost": { "steel": 60, "parts": 30 }, "repairSteel": 30, "recipe": "make_ammunition", "throughput": 3, "power": { "use": 3 } },
   { "id": "drone_factory", "name": "Drone factory", "category": "arms", "size": [4, 3], "height": 8, "color": "#939CA0", "buildSeconds": 45, "cost": { "steel": 60, "parts": 30, "electronics": 20 }, "repairSteel": 30, "recipe": "make_strike_drones", "throughput": 3, "power": { "use": 4 } },
   { "id": "vehicle_plant", "name": "Vehicle plant", "category": "arms", "size": [5, 4], "height": 10, "color": "#A39C8C", "buildSeconds": 50, "cost": { "steel": 80, "parts": 40 }, "repairSteel": 40, "throughput": 5, "power": { "use": 4 },
-    "produces": ["cargo_truck", "engineering_vehicle", "fuel_tanker", "supply_truck", "field_maintenance_vehicle", "recon_vehicle", "armed_robot", "main_battle_tank", "mobile_command_post", "drone_launcher", "jammer_vehicle", "signals_vehicle"] },
+    "produces": ["cargo_truck", "engineering_vehicle", "fuel_tanker", "supply_truck", "field_maintenance_vehicle", "recon_vehicle", "armed_robot", "main_battle_tank", "mobile_command_post", "drone_launcher", "jammer_vehicle", "signals_vehicle",
+      "cargo_truck_hybrid", "recon_vehicle_hybrid", "armed_robot_hybrid", "main_battle_tank_hybrid", "cargo_truck_electric", "recon_vehicle_electric", "armed_robot_electric", "battery_carrier"] },
   { "id": "bunker", "name": "Bunker", "size": [2, 2], "height": 4, "color": "#9A958A", "buildable": false, "buildSeconds": 40, "health": 3000, "sight": 120,
-    "shelter": { "radius": 48, "damage": 0.6 } }
+    "shelter": { "radius": 48, "damage": 0.6 } },
+  { "id": "charging_station", "name": "Charging station", "category": "base", "size": [2, 2], "height": 5, "color": "#93A3A6", "buildSeconds": 25, "cost": { "steel": 25, "parts": 10, "electronics": 10, "copper": 15 }, "repairSteel": 10,
+    "power": { "use": 12 }, "charging": { "perSecond": 1.5, "perVehicle": 0.5 } }
 ]

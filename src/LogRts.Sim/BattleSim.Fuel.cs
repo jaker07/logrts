@@ -31,17 +31,17 @@ public sealed partial class BattleSim
     /// <summary>True where the vehicle can take on fuel right now: inside a hub that has some.</summary>
     public bool CanRefuel(in Unit u) => SupplySource(u, _fuel) != null;
 
-    float SpeedFactor(in Unit u) => IsOutOfFuel(u) ? Data.Rules.Fuel.EmptySpeedFactor : 1;
+    float SpeedFactor(in Unit u) => IsOutOfFuel(u) || IsOutOfCharge(u) ? Data.Rules.Fuel.EmptySpeedFactor : 1;
 
     /// <summary>The hub a vehicle would draw a good from: the one it is docked in, or the nearest in reach with some.</summary>
     Building? SupplySource(in Unit u, int good)
     {
-        if (u.Mode == UnitMode.Docked) return FindBuilding(u.Dock) is { } dock && dock.Stock[good] > 0 ? dock : null;
+        if (u.Mode == UnitMode.Docked) return FindBuilding(u.Dock) is { } dock && Holds(dock, good) > 0 ? dock : null;
         Building? best = null;
         float bestD = float.MaxValue;
         foreach (var hub in _hubs)
         {
-            if (hub.Owner != u.Owner || !hub.Complete || hub.Stock[good] <= 0) continue;
+            if (hub.Owner != u.Owner || !hub.Complete || Holds(hub, good) <= 0) continue;
             float radius = StatsOf(hub).HubRadius, d = Vector2.DistanceSquared(hub.Center, u.Pos);
             if (d <= radius * radius && d < bestD) { best = hub; bestD = d; }
         }

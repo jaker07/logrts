@@ -799,7 +799,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 3 | [x] A3 · [x] A4 · [x] C1 | |
 | 4 | [x] B1 · [x] B2 · [x] B3 | [ ] Playtest 2 |
 | 5 | [x] D1 · [x] D3 · [x] E1 | |
-| 6 | [ ] D4 · [x] E2 · [ ] F1 | |
+| 6 | [ ] D4 · [x] E2 · [x] F1 | |
 | 7 | [ ] E3 · [ ] F2 | [ ] Playtest 3 |
 | 8 | [ ] C4 · [ ] F3 | |
 | 9 | [ ] F4 | |
@@ -945,3 +945,10 @@ Headless suite 24 s on a quiet computer (wave 2: 20 s, measured one after the ot
 - Jammed ground is hatched in the network overlay, which also opens for a selected jammer or detector. An enemy jammer that is only roughly located isn't hatched: nobody knows where its circle is. Its victims still show the sign.
 - A company that is jammed is told of once, and again only after 20 seconds without it.
 - Left out: radio dropouts in the voices. They need new recordings or effects for each voice.
+
+**F1 Hybrid and electric drives.** `BattleSim.Charge.cs`; `variantOf` in `units.json` (a variant states only what differs); `signature` in `rules.json`; building `charging_station`, unit `battery_carrier`; battle save version 28.
+
+- Charge is its own figure on a vehicle (`Unit.Charge`), so everything that reads fuel sees zero for an electric one. `Data.BaseOf` and `Data.Suits` say what counts as what: a variant fills a place meant for its base, never the other way round. A technology that names a vehicle also helps its variants.
+- A station gives 1.5 charge a second for 12 power, a whole generator's worth, and at most 0.5 to one vehicle. It draws only what is asked of it, and only what the factories leave. An electric robot fills up in 12 seconds, a diesel one in 2.
+- Battles without variants came out line for line as before (`duel --check=3`, `campaigns --check`); `bench` didn't move.
+- **F3:** nothing is locked yet. **F4:** the strategic AI skips variants (`SetLines` in `StrategicAi.Economy.cs`), the commander never orders them, and its supply checks count fuel only.

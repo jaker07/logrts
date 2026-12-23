@@ -92,11 +92,11 @@ public sealed class Forces
         {
             if (u.Company != 0 || u.Route != 0 || _state.ScoutIds.Contains(u.Id)) continue;
             // Some are left for the convoys that want an escort.
-            if (u.Type == escort && held < _state.EscortsWanted) { held++; continue; }
-            int type = u.Type;
+            if (_view.KindOf(u) == escort && held < _state.EscortsWanted) { held++; continue; }
+            int type = _view.KindOf(u);
             neediest ??= Neediest();
             if (!lacking.TryGetValue(type, out var group))
-                lacking[type] = group = neediest.Find(g => _squads.Members(g.Company).Count(m => m.Type == type) < Planned(g, type))
+                lacking[type] = group = neediest.Find(g => _squads.Members(g.Company).Count(m => _view.KindOf(m) == type) < Planned(g, type))
                     ?? (_view.Mission.Role.Everyone && _squads.Armed(type) ? Smallest() : null);
             if (group == null) continue;
             if (_orders.JoinCompany(u.Id, group.Company) != null) continue;
@@ -115,9 +115,9 @@ public sealed class Forces
         if (_state.OpeningDoneAt == 0 || !_view.Mission.Role.Builds) return;
         if (_state.Wants.Exists(w => w.Kind == WantKind.Unit && w.Reason.StartsWith("for "))) return;
         int Queued(int type) => _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == type));
-        int Have(int type) => _view.Own.Count(u => u.Type == type) + Queued(type);
+        int Have(int type) => _view.Own.Count(u => _view.KindOf(u) == type) + Queued(type);
         // One hauling on a convoy route isn't there for a group.
-        int ForGroups(int type) => _view.Own.Count(u => u.Type == type && (u.Company != 0 || u.Route == 0)) + Queued(type);
+        int ForGroups(int type) => _view.Own.Count(u => _view.KindOf(u) == type && (u.Company != 0 || u.Route == 0)) + Queued(type);
         int scout = Type(_view.Rules.Scouting.Unit);
         if (_view.CanMake(scout) && _state.ScoutIds.Count < _view.Rules.Scouting.Count && !_view.OwnBuildings.Any(b => b.Queue.Contains(scout)))
         {
@@ -131,7 +131,7 @@ public sealed class Forces
         {
             var members = _squads.Members(group.Company);
             var plan = PlanOf(group);
-            int Lacks(string id) => plan[id] - members.Count(m => m.Type == Type(id));
+            int Lacks(string id) => plan[id] - members.Count(m => _view.KindOf(m) == Type(id));
             // Once it has vehicles enough to fight, what keeps them going comes before more of them.
             // The tanker and the supply truck first; what repairs them only for a group that can spare the price of a tank.
             int fighting = members.Count(m => _squads.Armed(m));
@@ -189,7 +189,7 @@ public sealed class Forces
                 var into = Groups.Where(g => g.Company != group.Company && !Busy(g.Company))
                     .OrderBy(g => g.Purpose != group.Purpose)
                     .ThenByDescending(g => _squads.Members(g.Company).Count)
-                    .FirstOrDefault(g => _squads.Members(g.Company) is var m && m.Count > 0 && m.Count(x => x.Type == u.Type) < Planned(g, u.Type));
+                    .FirstOrDefault(g => _squads.Members(g.Company) is var m && m.Count > 0 && m.Count(x => _view.KindOf(x) == _view.KindOf(u)) < Planned(g, _view.KindOf(u)));
                 if (into == null) continue;
                 _orders.LeaveCompany(u.Id);
                 _view.Joined(u.Id, 0);

@@ -32,10 +32,10 @@ public sealed partial class BattleSim
         return !fighting ? rules.Below : need == SupplyNeed.Repair ? rules.FightHealth : rules.FightBelow;
     }
 
-    float ShareOf(in Unit u, SupplyNeed need) => need switch { SupplyNeed.Fuel => FuelShare(u), SupplyNeed.Ammunition => AmmoShare(u), _ => u.Health };
+    float ShareOf(in Unit u, SupplyNeed need) => need == SupplyNeed.Repair ? u.Health : ShareOf(u, GoodFor(need));
 
     bool Supplies(in Unit tender, SupplyNeed need) => Data.Units[tender.Type].Tender is { } t && !TenderEmpty(tender)
-        && (need == SupplyNeed.Repair ? t.RepairsTo > 0 : t.RepairsTo <= 0 && TenderGood(t) == (need == SupplyNeed.Fuel ? _fuel : _ammo));
+        && (need == SupplyNeed.Repair ? t.RepairsTo > 0 : t.RepairsTo <= 0 && TenderGood(t) == GoodFor(need));
 
     /// <summary>Whether a support vehicle stands with the company, ready to be driven to. One that is going somewhere itself,
     /// for whatever reason, isn't: the two would chase each other.</summary>
@@ -83,7 +83,7 @@ public sealed partial class BattleSim
             float share = ShareOf(u, need);
             if (share >= FetchBelow(need, fighting) || worst is { } w && share >= w.Share) continue;
             if (need == SupplyNeed.Repair ? Data.Units[u.Type].RepairSeconds <= 0
-                : SupplySource(u, need == SupplyNeed.Fuel ? _fuel : _ammo) != null) continue; // a base is filling it up
+                : SupplySource(u, GoodFor(need)) != null) continue; // a base is filling it up
             int from = ReadySupplier(u, need);
             if (from == 0) continue;
             // It would leave a fight for nothing if the enemy could still shoot at it there.
@@ -201,7 +201,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.SupplyDeclined && MathF.Min(MathF.Min(FuelShare(u), AmmoShare(u)), u.Health) >= Data.Rules.Fetch.Below) u.SupplyDeclined = false;
+            if (u.SupplyDeclined && MathF.Min(MathF.Min(MathF.Min(FuelShare(u), ChargeShare(u)), AmmoShare(u)), u.Health) >= Data.Rules.Fetch.Below) u.SupplyDeclined = false;
             if (!MayFetch(u) || !HasLeave(u) || Wants(u, InFight(u)) is not { } want || StillMarching(u.March)) continue;
             _wanting.Add((want.Share, u.Id, want.From, want.Need));
         }
