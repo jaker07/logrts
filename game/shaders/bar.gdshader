@@ -3,7 +3,7 @@ render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shad
 
 // A unit's status display (style guide section 8), the same size on screen at any zoom and drawn over everything.
 // It is either a health bar or a row of warning badges; fuel and ammunition have no bars.
-// Instance data: x is health 0..1 (negative for no bar), y is fuel and z ammunition (0 fine, 1 low, 2 empty),
+// Instance data: x is health 0..1 (negative for no bar), y is fuel (0 fine, 1 low, 2 empty; 3 and 4 for charge) and z ammunition,
 // w adds 1 when a robot has lost the network, 4 when that is an enemy jammer's doing, and 2 when the display hangs below its
 // anchor instead of above it.
 const vec2 SIZE = vec2(62.0, 27.0);
@@ -11,6 +11,8 @@ const float BAR = 42.0;
 const float HEALTH_TOP = 20.0;
 // The pump, 11 by 10 dots; each row's highest bit is its left edge.
 const int PUMP[10] = {992, 548, 546, 994, 1018, 1002, 1006, 992, 992, 2032};
+// A bolt: charge.
+const int BOLT[10] = {56, 112, 224, 508, 56, 112, 224, 384, 256, 0};
 // Signal bars struck through.
 const int NOLINK[10] = {1027, 515, 259, 155, 91, 59, 251, 219, 1759, 1755};
 // Two jagged waves: jammed.
@@ -61,13 +63,14 @@ void fragment() {
 		if (x >= 20.0) discard;
 		// Which badge is in this slot.
 		int kind = fuel > 0 && slot == 0 ? 0 : ammo > 0 && slot == (fuel > 0 ? 1 : 0) ? 1 : 2;
-		int level = kind == 0 ? fuel : ammo;
+		bool charge = fuel > 2;
+		int level = kind == 0 ? (charge ? fuel - 2 : fuel) : ammo;
 		color = kind == 2 ? (jammed ? jammed_color.rgb : no_link_color.rgb) : level == 2 ? empty_color.rgb : low_color.rgb;
 		// White on red and purple; dark on yellow, where white would not show.
 		vec3 ink = kind != 2 && level == 1 ? back_color.rgb : vec3(1.0);
 		ivec2 dot_at = ivec2(floor((vec2(x, p.y) - vec2(2.0, 1.5)) / 1.5));
 		if (dot_at.x >= 0 && dot_at.x < 11 && dot_at.y >= 0 && dot_at.y < 10) {
-			int row = kind == 0 ? PUMP[dot_at.y] : kind == 1 ? ROUNDS[dot_at.y] : jammed ? JAMMED[dot_at.y] : NOLINK[dot_at.y];
+			int row = kind == 0 ? (charge ? BOLT[dot_at.y] : PUMP[dot_at.y]) : kind == 1 ? ROUNDS[dot_at.y] : jammed ? JAMMED[dot_at.y] : NOLINK[dot_at.y];
 			if (((row >> (10 - dot_at.x)) & 1) == 1) color = ink;
 		}
 	}

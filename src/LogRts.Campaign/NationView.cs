@@ -70,10 +70,17 @@ public sealed partial class NationView
     }
 
     /// <summary>The fuel, ammunition and drones some vehicles use in a turn.</summary>
-    public float[] Upkeep(int[] units) => _sim.Uses(Nation, units, Data.Rules.Upkeep.Tanks, Data.Rules.Upkeep.Loads);
+    public float[] Upkeep(int[] units, int region = CampaignSim.Home) => _sim.Uses(Nation, units, Data.Rules.Upkeep.Tanks, Data.Rules.Upkeep.Loads, region);
 
     /// <summary>What an operation with some vehicles uses on top of that.</summary>
-    public float[] OperationNeeds(int[] units) => _sim.OperationNeeds(Nation, units);
+    public float[] OperationNeeds(int[] units, int from = CampaignSim.Home) => _sim.OperationNeeds(Nation, units, from);
+
+    /// <summary>The electric vehicles that would go on an operation, and the part of its fuel that generators burn to charge them.</summary>
+    public (int Vehicles, float Fuel) Charging(OperationKind kind, int from, IReadOnlyList<Force> forces, float leave)
+    {
+        var units = _sim.Committed(kind, forces, leave).Select((n, u) => Data.Game.Units[u].Drive.Supply == BattleSim.ChargeId ? n : 0).ToArray();
+        return (units.Sum(), _sim.OperationNeeds(Nation, units, from)[Data.FuelGood]);
+    }
 
     // ---- The map: who holds what is no secret ----
 

@@ -741,6 +741,7 @@ Like the open duel checks, a miss here doesn't hold up a phase. On the same seed
 | Other fights per turn | 1.5 to 3.5 | 1.7 | 1.7 |
 | At least 10 regions change hands | 350 | 362 | 374 |
 
+- **Since PHASE5.md D4 (2026-12-23):** 305, 209, **299**, 373, 381, 400, 1.8 and 392, in the order of the table; its section there has the rounds.
 - **The pace is at its limit, not safely inside it:** over 600 wars it is 450, exactly the share asked for.
 - **Hard doesn't beat easy often enough.** The eight turns have no part in it, nor do the logistics changes (135 of 192 before them, 139 after).
 - **Steel, and sometimes ammunition, runs out** for more than 5 turns in 15% of the wars. The faster mills of the logistics plan (H2) and the

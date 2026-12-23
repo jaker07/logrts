@@ -64,6 +64,14 @@ public partial class Hud
 
     Action CostRow(Container into, float[] cost, Func<int, bool> lacking, int size = 13) => Widgets.CostRow(into, _sim.Data.Goods, cost, lacking, size);
 
+    /// <summary>A price in a slot: more than three goods take a second row.</summary>
+    Action CostRows(Container into, float[] cost, Func<int, bool> lacking, int size = 13)
+    {
+        var rows = Enumerable.Range(0, cost.Length).Where(g => cost[g] > 0).Chunk(3)
+            .Select(part => CostRow(into, cost.Select((p, g) => part.Contains(g) ? p : 0).ToArray(), lacking, size)).ToList();
+        return () => { foreach (var row in rows) row(); };
+    }
+
     /// <summary>A building's picture, with what it makes in the corner.</summary>
     Control BuildingPicture(BuildingDef def, int height)
     {
@@ -110,6 +118,11 @@ public partial class Hud
         }
         if (def.Power.Output > 0) Power($"+{def.Power.Output:0.#}");
         if (def.Power.Use > 0) Power($"−{def.Power.Use:0.#}");
+        if (def.Power.Storage > 0)
+        {
+            row.AddChild(Ui.Picture("charge", 18, PowerColor));
+            row.AddChild(Ui.Text($"{def.Power.Storage / 60:0}", 15));
+        }
     }
 
     static Label Corner(Control slot, string text, int size = 14, bool left = false) => Widgets.Corner(slot, text, size, left);
@@ -121,22 +134,30 @@ public partial class Hud
         var updates = new List<Action>();
         var tiles = Ui.Spaced(new HBoxContainer(), 8);
         into.AddChild(tiles);
+        // More than five only fit the bar with narrower places, where long names take two lines.
+        bool narrow = _sim.Data.Buildings.Count(d => d.Buildable && d.Category == _category) > 5;
         for (int t = 0; t < _sim.Data.Buildings.Count; t++)
         {
             var def = _sim.Data.Buildings[t];
             if (!def.Buildable || def.Category != _category) continue;
             int type = t;
             bool Placing() => _input.Tool == Tool.Build && _input.BuildType == type;
-            var (b, column) = Ui.Slot($"Build_{def.Id}", new Vector2(116, 0), () => _input.SetTool(Placing() ? Tool.None : Tool.Build, type), toggle: true);
+            var (b, column) = Ui.Slot($"Build_{def.Id}", new Vector2(narrow ? 105 : 116, 0), () => _input.SetTool(Placing() ? Tool.None : Tool.Build, type), toggle: true);
             b.MouseEntered += () => { _described = type; _nextUpdate = 0; };
             column.AddThemeConstantOverride("separation", 8);
             var picture = BuildingPicture(def, 48);
             column.AddChild(picture);
             var name = Ui.Text(def.Name, 14);
             name.HorizontalAlignment = HorizontalAlignment.Center;
+            if (narrow)
+            {
+                name.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                name.CustomMinimumSize = new Vector2(94, 0);
+                column.AddThemeConstantOverride("separation", 5);
+            }
             column.AddChild(name);
             List<string> missing = new();
-            var cost = CostRow(column, _sim.StatsFor(Owners.Player).Buildings[type].Cost, g => missing.Contains(_sim.Data.Goods[g].Name.ToLowerInvariant()));
+            var cost = CostRows(column, _sim.StatsFor(Owners.Player).Buildings[type].Cost, g => missing.Contains(_sim.Data.Goods[g].Name.ToLowerInvariant()));
             tiles.AddChild(b);
             string tip = BuildTooltip(def);
             var locked = _sim.BuildingLocked(type, Owners.Player);
@@ -173,7 +194,7 @@ public partial class Hud
             var def = _sim.Data.Buildings[shown];
             about.AddChild(Ui.Text(def.Name, 19));
             RecipeRow(about, def);
-            string note = def.Repair != null ? $"Repairs vehicles, {def.Repair.Bays} at once" : def.Hub != null ? "Starts a new base, supplied by road" : def.ExtraStoragePerGood > 0 ? $"+{def.ExtraStoragePerGood:0} storage for each good"
+            string note = def.Repair != null ? $"Repairs vehicles, {def.Repair.Bays} at once" : def.Charging != null ? "Charges electric vehicles in the base's reach" : def.Power.Storage > 0 ? "Keeps power that nobody uses for later" : def.Hub != null ? "Starts a new base, supplied by road" : def.ExtraStoragePerGood > 0 ? $"+{def.ExtraStoragePerGood:0} storage for each good"
                 : def.Produces.Count > 0 ? "Builds vehicles" : def.Recipe != null && _sim.Data.Recipe(def.Recipe).Deposit != null ? "Place on a deposit" : "";
             if (note != "") about.AddChild(Ui.Text(note, 14, Ui.Dim));
             if (_sim.BuildingLocked(shown, Owners.Player) is { } locked) about.AddChild(Ui.Text(locked, 14, Ui.Warn));
@@ -192,6 +213,8 @@ public partial class Hud
         }
         if (def.Power.Use > 0) lines.Add($"Uses {def.Power.Use:0.#} power");
         if (def.Power.Output > 0) lines.Add($"Makes {def.Power.Output:0.#} power" + (def.Power.Fuel != null ? " from fuel" : ""));
+        if (def.Power.Storage > 0) lines.Add($"Keeps up to {def.Power.Storage / 60:0} minutes' worth of 1 power that nobody uses, and gives back up to {def.Power.StorageOutput:0.#} at once.\nNeeds no fuel, but is large and easily destroyed");
+        if (def.Charging is { } charging) lines.Add($"Charges electric vehicles in the base's reach, with the power that factories leave.\n{charging.PerVehicle * 60:0} charge a minute for each, {charging.PerSecond * 60:0} for all together");
         if (def.Hub != null) lines.Add($"Starts a new base network ({def.Hub.Radius:0} m). Supply it with convoys over roads.\nVehicles within that range refuel from its stock.");
         if (def.ExtraStoragePerGood > 0) lines.Add($"Adds {def.ExtraStoragePerGood:0} storage for each good");
         if (def.Produces.Count > 0) lines.Add("Builds vehicles");
@@ -206,6 +229,8 @@ public partial class Hud
     {
         var s = _sim.StatsFor(Owners.Player).Units[type];
         var lines = new List<string> { $"Armor {s.Armor:0}   Health {s.MaxHealth:0}" };
+        lines.Add(s.ChargeCapacity > 0 ? $"Electric: goes {s.ChargeCapacity / s.ChargePerKm:0} km on a charge, uses no fuel, seen from less far"
+            : $"{(_sim.Data.Units[type].Drive.Type == "hybrid" ? "Hybrid" : "Diesel")}: goes {s.FuelCapacity / s.FuelPerKm:0} km on {s.FuelCapacity:0} fuel");
         if (s.Range > 0) lines.Add($"Damage {s.Damage:0} (pierces {s.Piercing:0} armor), {60 / s.Cooldown:0} shots a minute, range {s.Range:0} m");
         if (_sim.Data.Units[type].Drones is { } rack) lines.Add($"Drones: damage {rack.Damage:0} (pierces {rack.Piercing:0} armor), {rack.FireRate:0} launches a minute, range {rack.Range:0} m");
         if (_sim.Data.Units[type].Jammer is { } jammer)
@@ -350,7 +375,7 @@ public partial class Hud
             work.Visible = !b.Complete || b.Working && def.Repair == null; // a depot has its bays instead
             work.Set(b.Complete ? b.RecipeProgress : b.Progress);
         });
-        if (def.Recipe != null || def.Power.Use > 0 || def.Power.Fuel != null) RecipeRow(main, def);
+        if (def.Recipe != null || def.Power.Use > 0 || def.Power.Output > 0 && def.Hub == null) RecipeRow(main, def);
         if (def.Repair != null) updates.Add(RepairStock(main, b));
 
         var tools = Ui.Spaced(new HBoxContainer(), 6);
@@ -581,13 +606,29 @@ public partial class Hud
         });
     }
 
+    /// <summary>The version of a vehicle that the plants' panel offers, by the diesel one's type.</summary>
+    readonly Dictionary<int, int> _drives = new();
+
+    /// <summary>A vehicle and its versions with other drives, as far as a building makes them.</summary>
+    List<int> Drives(BuildingDef plant, int origin)
+    {
+        string id = _sim.Data.Units[origin].Id;
+        return Enumerable.Range(0, _sim.Data.Units.Count).Where(u => u == origin || plant.Produces.Contains(_sim.Data.Units[u].Id)
+            && (_sim.Data.Units[u].VariantOf == id || id == "fuel_tanker" && _sim.Data.Units[u].Role == "battery")).ToList();
+    }
+
+    string DriveIcon(int type) => _sim.Data.Units[type] is var u && u.Role == "battery" ? "charge" : u.Drive.Type switch { "hybrid" => "drive_hybrid", "electric" => "power", _ => "good_fuel" };
+
+    string DriveName(int type) => _sim.Data.Units[type] is var u && (u.Role == "battery" || u.Drive.Type == "diesel" && u.Tender?.Good == "fuel") ? u.Name
+        : u.Drive.Type switch { "hybrid" => "Hybrid drive", "electric" => "Electric drive", _ => "Diesel drive" };
+
     /// <summary>Vehicles to order.</summary>
     void Production(Container into, Building b, List<Action> updates)
     {
         var def = _sim.Def(b);
         into.AddChild(Ui.Rule());
         // Two rows, as many across as that takes.
-        // The hybrid and electric ones have no buttons yet (PHASE5.md, F2).
+        // Versions with another drive share the place of the diesel one, and the battery carrier that of the tanker: its corner switches.
         var makes = def.Produces.Where(id => _sim.Data.Units[_sim.Data.Unit(id)] is { VariantOf: null, Role: not "battery" }).ToList();
         var grid = Ui.Spaced(new GridContainer { Columns = (makes.Count + 1) / 2 }, 6);
         into.AddChild(grid);
@@ -595,7 +636,9 @@ public partial class Hud
         var slotSize = new Vector2(makes.Count > 10 ? 92 : 96, 76);
         foreach (string id in makes)
         {
-            int type = _sim.Data.Unit(id);
+            int origin = _sim.Data.Unit(id);
+            var drives = Drives(def, origin);
+            int type = _drives.TryGetValue(origin, out int picked) && drives.Contains(picked) ? picked : origin;
             var price = _sim.StatsFor(Owners.Player).UnitCosts[type];
             var (order, column) = Ui.Slot($"Order_{id}", slotSize, () =>
             {
@@ -605,8 +648,18 @@ public partial class Hud
             var picture = Ui.Picture(Ui.UnitIcon(_sim.Data.Units[type]), 28);
             column.AddThemeConstantOverride("separation", 7);
             column.AddChild(picture);
-            var cost = CostRow(column, price, g => b.Hub == null || b.Hub.Stock[g] < price[g], 12);
+            if (price.Count(p => p > 0) > 3) column.AddThemeConstantOverride("separation", 2);
+            var cost = CostRows(column, price, g => b.Hub == null || b.Hub.Stock[g] < price[g], 12);
             grid.AddChild(order);
+            if (drives.Count > 1)
+            {
+                int next = drives[(drives.IndexOf(type) + 1) % drives.Count];
+                var drive = Ui.Glyph($"Drive_{id}", DriveIcon(type), 16, () => { _drives[origin] = next; _buildPane.Key = ""; _nextUpdate = 0; },
+                    $"{DriveName(type)}. Press for {DriveName(next).ToLowerInvariant()}");
+                if (type != origin) drive.Modulate = PowerColor;
+                order.AddChild(drive);
+                drive.Position = new Vector2(1, 1);
+            }
             string tip = _sim.Data.Units[type].Name + "\nCost: " + CostText(price) + "\n" + UnitStatsText(type);
             var locked = _sim.UnitLocked(type, Owners.Player);
             updates.Add(() =>
@@ -655,6 +708,9 @@ public partial class Hud
         if (!b.Complete) return $"{status}, {b.Progress * 100:0}%";
         if (_sim.Def(b).Hub != null) return $"Holds up to {b.Capacity:0} of each good";
         if (_sim.Def(b).Shelter is { } shelter) return $"Your vehicles within {shelter.Radius:0} m take {(1 - shelter.Damage) * 100:0}% less damage";
+        if (_sim.Def(b).Charging != null && b.Hub is { } home)
+            return b.Status == BuildingStatus.NoPower ? "Needs power" : b.Status == BuildingStatus.Working ? $"Charging, {home.ChargeRate * 60:0} a minute at most" : "Ready to charge";
+        if (_sim.StatsOf(b).PowerStorage is > 0 and var room) return $"Stored power: {b.PowerStored / 60:0} of {room / 60:0}";
         if (_sim.StatsOf(b).Recipe is { } recipe)
         {
             if (b.Working) status += $", {b.RecipeProgress * 100:0}%";

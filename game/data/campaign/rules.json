@@ -19,7 +19,8 @@
   // war support, up to "unpaidSupport" a turn, and stops the vehicle plants.
   "money": { "start": 5000, "home": 500, "perPopulation": 0.25, "crewPay": 2, "unpaidSupport": 2 },
   // What a force uses in a turn: this many full tanks, and this many full loads of ammunition and drones.
-  "upkeep": { "tanks": 1, "loads": 0.5 },
+  // Electric vehicles use no fuel themselves. Charging them burns "charge" of what the diesel version would, in generators.
+  "upkeep": { "tanks": 1, "loads": 0.5, "charge": 0.3333 },
   // People to crew vehicles. Each region's population is in thousands.
   "manpower": { "start": 600, "home": 100, "perPopulation": 0.05 },
   // What home gives each turn, split between what is being researched. Tier 1 costs about 400.

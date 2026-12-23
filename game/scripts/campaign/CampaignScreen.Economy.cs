@@ -291,7 +291,7 @@ public partial class CampaignScreen
         if (!Mine(Place)) return;
         var list = Ui.Spaced(new VBoxContainer(), 4);
         var options = Enumerable.Range(0, Data.Game.Buildings.Count)
-            .Where(b => Data.Game.Buildings[b] is { Buildable: true } d && (d.Recipe != null || d.Produces.Count > 0) && V.MaxFacilityLevel(Place, b) > 0)
+            .Where(b => Data.Game.Buildings[b] is { Buildable: true } && Data.IsFacility(b) && V.MaxFacilityLevel(Place, b) > 0)
             .Select(b => (Kind: ProjectKind.Facility, Building: b)).ToList();
         if (Place != CampaignSim.Home)
         {

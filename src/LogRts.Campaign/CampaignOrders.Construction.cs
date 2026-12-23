@@ -17,7 +17,8 @@ public sealed class Build : CampaignOrder
         {
             if (Building < 0 || Building >= sim.Data.Game.Buildings.Count) return "There is no such building";
             var def = sim.Data.Game.Buildings[Building];
-            if (!def.Buildable || def.Recipe == null && def.Produces.Count == 0) return $"A {def.Name.ToLowerInvariant()} can't be built in the campaign";
+            if (!sim.Data.IsFacility(Building)) return $"A {def.Name.ToLowerInvariant()} can't be built in the campaign";
+            if (Region == CampaignSim.Home && sim.Data.IsSolar(Building)) return "That is built in the theater";
             if (!sim.Unlocked(nation, def.Id, true)) return "That hasn't been developed yet";
             most = sim.MaxFacilityLevel(nation, Region, Building);
             if (most == 0) return "There is no deposit there";

@@ -42,12 +42,15 @@ public sealed class HubDef
 
 public sealed class PowerDef
 {
-    /// <summary>"none", "built_in" or "diesel" today; solar and reactors are further values, not new code paths.</summary>
+    /// <summary>"none", "built_in", "diesel" or "solar"; reactors are a further value, not a new code path.</summary>
     public string Source { get; set; } = "none";
     public float Output { get; set; }
     public float Use { get; set; }
     public string? Fuel { get; set; }
     public float FuelPerSecond { get; set; }
+    /// <summary>What it can keep of the power nobody uses, in power times seconds, and the most it gives back at once.</summary>
+    public float Storage { get; set; }
+    public float StorageOutput { get; set; }
 }
 
 public sealed class BuildingDef
@@ -596,6 +599,7 @@ public sealed class GameData
             if (b.Size.Length != 2 || b.Size[0] < 1 || b.Size[1] < 1) throw new InvalidDataException($"Building '{b.Id}' needs size [w, h]");
             if (b.Recipe != null) Recipe(b.Recipe);
             if (b.Power.Fuel != null) Good(b.Power.Fuel);
+            if (b.Power.Storage < 0 || b.Power.Storage > 0 && b.Power.StorageOutput <= 0) throw new InvalidDataException($"Building '{b.Id}': stored power needs a rate to give it back at");
             if (b.Charging is { } c && (c.PerSecond <= 0 || c.PerVehicle <= 0 || b.Power.Use <= 0)) throw new InvalidDataException($"Building '{b.Id}': a charging station needs a rate and power");
             foreach (var u in b.Produces) Unit(u);
             if (b.Shelter is { } s && (s.Radius <= 0 || s.Damage is <= 0 or > 1)) throw new InvalidDataException($"Building '{b.Id}': its shelter needs a radius above 0 and damage from 0 to 1");
@@ -641,7 +645,7 @@ public sealed class ResolvedStats
 
     public struct BuildingStats
     {
-        public float Sight, Network, MaxHealth, ProductionSpeed, Throughput, PowerOutput, PowerUse, FuelPerSecond, Storage, HubRadius, HubThroughput;
+        public float Sight, Network, MaxHealth, ProductionSpeed, Throughput, PowerOutput, PowerUse, PowerStorage, FuelPerSecond, Storage, HubRadius, HubThroughput;
         public int PowerFuel; // good index or -1
         public RecipeDef? Recipe;
         public float[] Inputs, Outputs, Cost;
@@ -660,7 +664,7 @@ public sealed class ResolvedStats
         "droneCapacity", "health", "range", "damage", "fireRate", "armor", "concealment", "scouting", "piercing", "ammoCapacity",
     };
     public static readonly string[] BuildingStatNames =
-        { "health", "sight", "network", "productionSpeed", "throughput", "powerOutput", "powerUse", "fuelPerSecond", "storage" };
+        { "health", "sight", "network", "productionSpeed", "throughput", "powerOutput", "powerUse", "powerStorage", "fuelPerSecond", "storage" };
     public static readonly (string Subject, string Stat)[] CampaignStatNames =
         { ("road", "capacity"), ("rail", "capacity"), ("port", "capacity"), ("power_fuel", "fuel"), ("research", "points") };
 
@@ -750,6 +754,7 @@ public sealed class ResolvedStats
                 Throughput = Apply("building", d.Id, "throughput", d.Throughput),
                 PowerOutput = Apply("building", d.Id, "powerOutput", d.Power.Output),
                 PowerUse = Apply("building", d.Id, "powerUse", d.Power.Use),
+                PowerStorage = Apply("building", d.Id, "powerStorage", d.Power.Storage),
                 FuelPerSecond = Apply("building", d.Id, "fuelPerSecond", d.Power.FuelPerSecond),
                 PowerFuel = d.Power.Fuel == null ? -1 : data.Good(d.Power.Fuel),
                 Storage = Apply("building", d.Id, "storage", d.Hub?.StoragePerGood ?? d.ExtraStoragePerGood),

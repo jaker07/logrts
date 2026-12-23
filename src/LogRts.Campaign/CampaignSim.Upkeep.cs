@@ -84,10 +84,13 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>What a force uses in a turn, by good: fuel, ammunition and drones.</summary>
-    public float[] NeedsOf(Force force) => Uses(force.Nation, force.Units, Data.Rules.Upkeep.Tanks, Data.Rules.Upkeep.Loads);
+    public float[] NeedsOf(Force force) => Uses(force.Nation, force.Units, Data.Rules.Upkeep.Tanks, Data.Rules.Upkeep.Loads, force.Region);
 
-    /// <summary>What it takes to fill some vehicles' tanks and magazines so many times.</summary>
-    internal float[] Uses(int nation, int[] units, float tanks, float loads)
+    /// <summary>
+    /// What it takes to fill some vehicles' tanks and magazines so many times. Electric ones have no tank: generators burn
+    /// fuel to charge them, unless there is solar where they are.
+    /// </summary>
+    internal float[] Uses(int nation, int[] units, float tanks, float loads, int region = Home)
     {
         var needs = new float[Data.Game.Goods.Count];
         // Local nations supply their own garrisons, as they do their industry: they have no home to ship it from.
@@ -97,7 +100,9 @@ public sealed partial class CampaignSim
         {
             int count = units[u];
             if (count == 0) continue;
-            needs[Data.FuelGood] += count * stats.Units[u].FuelCapacity * tanks;
+            needs[Data.FuelGood] += count * tanks * (stats.Units[u].ChargeCapacity > 0
+                ? stats.Units[Data.Game.BaseOf(u)].FuelCapacity * Data.Rules.Upkeep.Charge * (1 - Math.Min(1, SolarAt(region)))
+                : stats.Units[u].FuelCapacity);
             needs[Data.Ammunition] += count * stats.Units[u].AmmoCapacity * loads;
             needs[Data.Drones] += count * stats.Units[u].DroneCapacity * loads;
         }
@@ -146,7 +151,7 @@ public sealed partial class CampaignSim
                 takes[good] += amount;
                 if (priority == Priority.High || priority == Priority.Normal && rank[good] == Priority.Low) rank[good] = priority;
             }
-            Need(Data.FuelGood, FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant));
+            Need(Data.FuelGood, FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant, place));
             var capacity = Capacity(nation, place, plant, lines);
             for (int i = 0; i < lines.Count; i++)
                 for (int g = 0; g < takes.Length; g++)

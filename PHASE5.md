@@ -584,6 +584,23 @@ Money should be worth having: neither piled up nor always gone. Also compare war
 
 **Touches:** `campaign/*.json` except `descriptions.json`, and `StrategicAi*.cs` if data isn't enough.
 
+**As built (2026-12-23).** Three causes: the computer bought only the good it was worst short of (one war went 33 turns without steel with 160,000 money, because fuel was always worse);
+the nation that ordered second found the best offers gone; and the west had two borders the east lacked. Now it buys all it lacks, the nations take turns at ordering first, and the two halves
+of the map mirror each other. Of 400 even wars and 400 of hard against easy:
+
+| Version | On time (300) | One nation wins (at most 275) | Hard beats easy (300) | No long shortage (350) | Nothing piled up (300) | Money left |
+|---|---|---|---|---|---|---|
+| Before | 314 | 206 | 277 | 329 | 389 | 48,270 |
+| Buys all it lacks | 295 | 273 | 274 | 388 | 381 | 14,385 |
+| and takes turns at going first | 295 | 290 | 278 | 390 | 371 | 14,195 |
+| and counts only what has arrived (not kept) | 298 | 281 | 268 | 376 | 393 | 12,567 |
+| **Takes turns, and the map mended (kept)** | **305** | **209** | **299** | **373** | **381** | **13,321** |
+| and counts only what has arrived (not kept) | 319 | 219 | 295 | 362 | 384 | 12,188 |
+
+Still missing, for the user to judge at the end: hard beats easy, by one war. `campaigns --played` fights the west's battles in real time: in 12 wars of up to 20 turns it won 236 of 338 battles (70%)
+and 6 of the wars by turn 19; worked out, none of the 12 was over by turn 20. A side that plays its battles does clearly better, which is for G1 to weigh.
+Tests: `TheTheaterIsFair`, `TheComputerBuysAllItLacks`, `TheNationsTakeTurnsAtGoingFirst`.
+
 ---
 
 # E. Electronic warfare
@@ -682,6 +699,12 @@ to jamming; the voices' radio dropouts if they cost little.
 **Done when** the interface checklist is met, with screenshots. **Your check:** a base on solar with electric vehicles.
 
 **Touches:** the files named, `Defs.cs`, `buildings.json`, `campaign/rules.json`, `campaign/descriptions.json`, `CampaignRules.cs`, `CampaignScreen.Military.cs`, `Models.cs` (gray boxes). DESIGN.md 8.5.
+
+**As built (2026-12-23).** The solar field makes 8 power and stores what nobody uses; stored power goes before generators' fuel. In the campaign it stands in regions only, spares its industry's fuel
+and charges electric vehicles there. In a plant's panel the drives share one place, switched in its corner (the battery carrier shares the tanker's). Charge has its own bar, badge and warning.
+The build bar's places are narrower with more than five buildings in a group. Save version 29. All headless tests and in-game sections pass.
+Not done yet: `campaigns --check` and `duel --check=3` after this change. The computer doesn't build solar fields; that belongs to F4.
+Tests: `SolarNeedsNoFuel`, `StorageCarriesAShortage`, `AnElectricForceNeedsLessFuelBrought`, `SolarStandsInRegions`.
 
 ## F3 The technologies
 
@@ -799,8 +822,8 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 3 | [x] A3 · [x] A4 · [x] C1 | |
 | 4 | [x] B1 · [x] B2 · [x] B3 | [ ] Playtest 2 |
 | 5 | [x] D1 · [x] D3 · [x] E1 | |
-| 6 | [ ] D4 · [x] E2 · [x] F1 | |
-| 7 | [ ] E3 · [ ] F2 | [ ] Playtest 3 |
+| 6 | [x] D4 · [x] E2 · [x] F1 | |
+| 7 | [ ] E3 · [x] F2 | [ ] Playtest 3 |
 | 8 | [ ] C4 · [ ] F3 | |
 | 9 | [ ] F4 | |
 | 10 | [ ] G1 | [ ] Playtest 4 |

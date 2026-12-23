@@ -320,6 +320,17 @@ public static class Models
                 for (int i = -1; i <= 1; i++) b.Box(w * 0.43f * i, 0.3f, d * 0.11f, 0.8f, h * 0.8f, 0.8f, Palette.Trim);
                 for (int i = -1; i <= 1; i += 2) b.Box(w * 0.215f * i, 0.3f, d * 0.12f, w * 0.3f, 0.12f, d * 0.55f, Palette.Trim).Box(w * 0.215f * i, 0.45f, d * 0.36f, w * 0.3f, 0.12f, 0.9f, Palette.Hazard);
                 break;
+            case "solar_field":
+                // Rows of tilted panels on low posts, and the battery box at one corner.
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 5; c++)
+                    {
+                        float x = w * (-0.38f + 0.19f * c), z = d * (-0.34f + 0.21f * r);
+                        if (r == 3 && c == 4) { b.Box(x, 0.3f, z, w * 0.14f, 2.4f, d * 0.12f, Palette.Metal).Box(x, 2.7f, z, w * 0.1f, 0.2f, d * 0.08f, def.Color, 1); continue; }
+                        b.Box(x, 0.3f, z, 0.4f, 1.1f, 0.4f, Palette.Trim).Box(x, 1.4f, z, w * 0.17f, 0.25f, d * 0.15f, def.Color)
+                            .Box(x, 1.66f, z, w * 0.005f, 0.05f, d * 0.15f, Palette.Metal).Box(x, 1.66f, z, w * 0.17f, 0.05f, 0.12f, Palette.Metal);
+                    }
+                break;
             case "headquarters":
                 b.Box(0, 0.3f, 0, w * 0.75f, h * 0.55f, d * 0.75f, def.Color).Box(0, h * 0.55f, 0, w * 0.5f, h * 0.45f, d * 0.5f, def.Color)
                     .Box(0, h, 0, w * 0.4f, 0.3f, d * 0.4f, def.Color, 1).Box(w * 0.18f, h, d * 0.18f, 0.5f, 9, 0.5f, Palette.Trim).Box(-w * 0.3f, h * 0.55f + 0.3f, d * 0.3f, 3, 1.5f, 3, Palette.Roof);

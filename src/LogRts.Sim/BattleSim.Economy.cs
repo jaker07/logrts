@@ -188,23 +188,30 @@ public sealed partial class BattleSim
             }
     }
 
-    /// <summary>Runs the generators and returns the share of demand that is met, 0..1.</summary>
+    /// <summary>
+    /// Runs the generators and returns the share of demand that is met, 0..1. What the base makes without fuel goes first,
+    /// then what solar fields have stored, and generators burn fuel only for the rest.
+    /// </summary>
     float BalancePower(Building hub, List<Building> members)
     {
-        float builtIn = StatsOf(hub).PowerOutput, generated = 0, demand = 0;
+        float builtIn = StatsOf(hub).PowerOutput, generated = 0, demand = 0, kept = 0;
         foreach (var b in members)
         {
             if (!b.Complete) continue;
             ref readonly var s = ref StatsOf(b);
             if (b.Working && !b.Paused) demand += s.PowerUse;
+            if (s.PowerStorage > 0) kept += MathF.Min(Def(b).Power.StorageOutput, b.PowerStored / TickSeconds);
             if (s.PowerOutput <= 0) continue;
             if (s.PowerFuel < 0) builtIn += s.PowerOutput;
             else if (b.Stock[s.PowerFuel] > 0) generated += s.PowerOutput;
         }
-        hub.PowerSupply = builtIn + generated;
+        float most = builtIn + kept + generated;
         hub.PowerDemand = demand;
-        float drawn = demand + PowerStations(hub, members, hub.PowerSupply - demand);
-        float load = generated > 0 ? Math.Clamp((drawn - builtIn) / generated, 0, 1) : 0;
+        float drawn = demand + PowerStations(hub, members, most - demand);
+        float released = Math.Clamp(drawn - builtIn, 0, kept);
+        hub.PowerSupply = builtIn + released + generated;
+        float load = generated > 0 ? Math.Clamp((drawn - builtIn - released) / generated, 0, 1) : 0;
+        StorePower(members, (builtIn - drawn) * TickSeconds);
         foreach (var b in members)
         {
             ref readonly var s = ref StatsOf(b);
@@ -213,7 +220,21 @@ public sealed partial class BattleSim
             b.Status = !fueled ? BuildingStatus.NoFuel : load > 0 ? BuildingStatus.Working : BuildingStatus.Idle;
             if (fueled) b.Stock[s.PowerFuel] = MathF.Max(0, b.Stock[s.PowerFuel] - s.FuelPerSecond * load * TickSeconds);
         }
-        return demand <= 0 ? 1 : MathF.Min(1, hub.PowerSupply / demand);
+        return demand <= 0 ? 1 : MathF.Min(1, most / demand);
+    }
+
+    /// <summary>Puts power that nobody uses in the solar fields, or takes it from them if there is less than none.</summary>
+    void StorePower(List<Building> members, float power)
+    {
+        foreach (var b in members)
+        {
+            if (!b.Complete || StatsOf(b).PowerStorage is not (> 0 and var room)) continue;
+            float most = Def(b).Power.StorageOutput * TickSeconds;
+            float change = power >= 0 ? MathF.Min(power, room - b.PowerStored) : -MathF.Min(-power, MathF.Min(b.PowerStored, most));
+            b.PowerStored += change;
+            power = power >= 0 ? MathF.Max(0, power - change) : MathF.Min(0, power - change);
+            b.Status = BuildingStatus.Working;
+        }
     }
 
     void Produce(Building b, Building hub, float power)

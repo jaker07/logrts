@@ -413,6 +413,13 @@ public partial class CampaignScreen
                 box.AddChild(Ui.Text($"{stock[g]:0} there now", 13, Ui.Dim));
                 goods.AddChild(box);
             }
+            if (V.Charging(_kind, _from, going, _leave) is { Vehicles: > 0 } charging)
+            {
+                var line = Line("charge", charging.Fuel <= 0 ? $"{Forces(charging.Vehicles)} electric: solar in {NameOf(_from)} charges them, without fuel"
+                    : $"{Forces(charging.Vehicles)} electric: generators burn {charging.Fuel:0} of the fuel to charge them. A solar field in {NameOf(_from)} would save it", null, 780);
+                line.Name = "OperationCharging";
+                into.AddChild(line);
+            }
             BuyRow(into, _kind, _bought, V.Own.Money, n => _bought = n);
             order.Supplies = Within(_bought, V.BoughtLimit(_kind));
             if (_supplies.Count > 0)

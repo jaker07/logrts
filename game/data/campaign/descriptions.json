@@ -42,7 +42,8 @@
     "chemical_plant": "Turns crude oil into explosives.",
     "munitions_factory": "Turns explosives and steel into ammunition.",
     "drone_factory": "Turns parts, electronics and explosives into strike drones.",
-    "vehicle_plant": "Builds vehicles, which wait in the pool until they are sent to the front."
+    "vehicle_plant": "Builds vehicles, which wait in the pool until they are sent to the front.",
+    "solar_field": "Gives this region's industry power and charges electric vehicles here, without any fuel."
   },
   "orders": {
     "priority": "Says which facility gets its inputs first when there are not enough for all.",

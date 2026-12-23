@@ -1671,7 +1671,7 @@ public static partial class Tests
             foreach (string id in written.Keys) Check(wanted.Contains(id), $"descriptions.json describes an unknown {what}, '{id}'");
         }
         Each("region", data.Theater.Regions.Select(r => r.Def.Id), texts.Regions);
-        Each("facility", Data.Buildings.Where(b => b.Buildable && (b.Recipe != null || b.Produces.Count > 0)).Select(b => b.Id), texts.Facilities);
+        Each("facility", Data.Buildings.Where((_, b) => data.IsFacility(b)).Select(b => b.Id), texts.Facilities);
         var orders = typeof(CampaignOrder).GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonDerivedTypeAttribute), false)
             .Cast<System.Text.Json.Serialization.JsonDerivedTypeAttribute>().Select(a => (string)a.TypeDiscriminator!);
         Each("order", orders, texts.Orders);

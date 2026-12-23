@@ -35,7 +35,7 @@ public sealed partial class CampaignSim
         var owner = State.Nations[nation];
         foreach (var (plant, lines) in LinesAt(nation, place).ToList())
         {
-            float fuel = FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant);
+            float fuel = FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant, place);
             float powered = fuel > 0 ? Math.Min(1, stock[Data.FuelGood] / fuel) : 1;
             stock[Data.FuelGood] = Math.Max(0, stock[Data.FuelGood] - fuel * powered);
             if (powered < 0.999f) Report(ReportKind.Short, nation, place, Data.FuelGood, powered, item: plant);

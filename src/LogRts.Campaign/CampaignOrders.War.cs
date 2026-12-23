@@ -161,7 +161,7 @@ public sealed class PlanOperation : CampaignOrder
         Kind = Kind, Region = From, Target = Kind == OperationKind.Buildup ? -1 : Target, Leave = Kind == OperationKind.Offensive ? Leave : 0,
         Forces = Kind == OperationKind.Buildup ? new List<int>() : Forces.ToList(),
         Goods = Kind == OperationKind.Buildup ? new float[sim.Data.Game.Goods.Count]
-            : Goods ?? sim.OperationNeeds(nation, sim.Committed(Kind, Forces.Select(id => sim.FindForce(id)!), Leave)),
+            : Goods ?? sim.OperationNeeds(nation, sim.Committed(Kind, Forces.Select(id => sim.FindForce(id)!), Leave), From),
         Supplies = Kind == OperationKind.Buildup || Supplies == null ? Array.Empty<float>() : Supplies,
     };
 }

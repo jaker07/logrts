@@ -311,6 +311,7 @@ public sealed partial class InputTest
         await ConvoyDesign();
         await MineLine(hq, depot);
         await RepairDepot(hq);
+        await SolarAndCharging(hq);
         if (!Looking) return;
         await VehiclePlant();
         await RemoteMine();

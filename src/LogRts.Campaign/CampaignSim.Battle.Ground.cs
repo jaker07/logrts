@@ -61,7 +61,7 @@ public sealed partial class CampaignSim
         var depot = buildings[Data.Game.Building("depot")];
         var generator = buildings[Data.Generator];
         Add(depot.Id, SiteTag + depot.Id);
-        for (float lack = works.Sum(b => buildings[b].Power.Use) - depot.Power.Output; lack > 0; lack -= generator.Power.Output) Add(generator.Id, SiteTag + generator.Id);
+        for (float lack = works.Sum(b => buildings[b].Power.Use - buildings[b].Power.Output) - depot.Power.Output; lack > 0; lack -= generator.Power.Output) Add(generator.Id, SiteTag + generator.Id);
     }
 
     /// <summary>Round the holder's headquarters, on the side the attacker comes from. Another level adds two and moves none.</summary>

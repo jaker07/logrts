@@ -89,7 +89,7 @@ public sealed partial class CampaignSim
         // What the headquarters starts with: the usual, and what the forces take to an operation.
         var usual = ByGood(rules.Goods);
         float supplied = SupplyOf(defenders);
-        var needs = attacker ? BroughtTo(op) : OperationNeeds(nation, Meeting(op, defenders)).Select(n => n * supplied).ToArray();
+        var needs = attacker ? BroughtTo(op) : OperationNeeds(nation, Meeting(op, defenders), place).Select(n => n * supplied).ToArray();
         float[] start = new float[goods], startFree = new float[goods];
         for (int g = 0; g < goods; g++)
         {

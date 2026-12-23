@@ -430,6 +430,11 @@ public partial class Hud : CanvasLayer
             int empty = Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.IsLowOnFuel(u) && !_sim.CanRefuel(u), (in Unit u) => _sim.IsOutOfFuel(u));
             return (w.Units.Count, empty > 0, $"Low fuel: {w.Units.Count} vehicle{S(w.Units.Count)}" + (empty == 0 ? "" : $", {empty} out and crawling"));
         });
+        Add("WarnCharge", "charge", w =>
+        {
+            int empty = Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.ChargeLevel(u) > 0 && !_sim.CanCharge(u), (in Unit u) => _sim.IsOutOfCharge(u));
+            return (w.Units.Count, empty > 0, $"Low charge: {w.Units.Count} vehicle{S(w.Units.Count)}" + (empty == 0 ? "" : $", {empty} out and crawling"));
+        });
         Add("WarnAmmo", "good_ammunition", w =>
         {
             int silent = Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.IsLowOnAmmo(u) && !_sim.CanRearm(u), (in Unit u) => !_sim.CanFire(u));

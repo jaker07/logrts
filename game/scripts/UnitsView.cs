@@ -148,7 +148,7 @@ public partial class UnitsView : Node3D
             if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.StatsOf(u).Radius + 1.6f)), at + up * 0.5f, default);
             float top = _sim.Data.Units[u.Type].Size[1] * Scale + 2.5f;
             // Fuel and ammunition are only the player's to see.
-            float fuel = u.Owner == Owners.Player ? _sim.FuelLevel(u) : 0;
+            float fuel = u.Owner != Owners.Player ? 0 : _sim.ChargeLevel(u) is > 0 and var flat ? flat + 2 : _sim.FuelLevel(u);
             bool cut = u.Owner == Owners.Player && _sim.IsOutOfNetwork(u);
             float ammo = u.Owner == Owners.Player ? _sim.AmmoLevel(u) : 0;
             bool hurt = JustHurt(u.Id, u.Health, now);

@@ -142,6 +142,8 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   a vehicle's load and the vehicles that can join a convoy are lists of this kind (the `Dropdown` in
   `Widgets.cs`). Each row of a store list ends with a **Keep** figure (minus, number to type, plus; 0 by default): the
   least of that good the place holds back from production. Enter or a click elsewhere ends typing.
+- **Versions with another drive** share the slot of the diesel one in a plant's panel; the glyph in its top left corner switches (fuel can, hollow bolt, full bolt).
+  Charge has the battery icon and yellow, where fuel would be.
 - **Pause** is a toggle glyph (pause icon, amber while on) beside a producing building's other tools. A
   mine without a line says so and has **Make supply line**.
 - **A supply line's panel:** name, from → to, status (which names what is waited for), and the word buttons

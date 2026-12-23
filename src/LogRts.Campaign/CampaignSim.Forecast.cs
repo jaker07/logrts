@@ -34,7 +34,7 @@ public sealed partial class CampaignSim
         var dice = new Rng(((ulong)(uint)State.Turn << 40) ^ ((ulong)(uint)target << 32) ^ ((ulong)(uint)nation << 48) ^ (uint)BitConverter.SingleToInt32Bits(strength));
         var (chance, own, enemy) = AutoResolve.Forecast(Data.Rules.Combat, new FightSide(strength, supply),
             new FightSide(seen.Strength * met, 1, CoverOf(target, seen.Fortification)), seen.Error, dice);
-        return new Forecast(chance, own, enemy * met, OperationNeeds(nation, units), strength, seen.Strength, seen.Error, seen.Turn);
+        return new Forecast(chance, own, enemy * met, OperationNeeds(nation, units, forces.Count > 0 ? forces[0].Region : Home), strength, seen.Strength, seen.Error, seen.Turn);
     }
 
     /// <summary>
@@ -44,7 +44,7 @@ public sealed partial class CampaignSim
     internal float SupplyExpected(int nation, OperationKind kind, int from, IReadOnlyList<Force> forces, float leave = 0)
     {
         var units = Committed(kind, forces, leave);
-        var needs = OperationNeeds(nation, units);
+        var needs = OperationNeeds(nation, units, from);
         var own = State.Nations[nation];
         var (planned, goods) = (own.Operation, own.Goods);
         var stocks = State.Regions.Select(r => r.Stock).ToList();
@@ -81,7 +81,7 @@ public sealed partial class CampaignSim
     /// </summary>
     internal void Look()
     {
-        int recon = Data.Game.Unit("recon_vehicle");
+        var recon = Enumerable.Range(0, Data.Game.Units.Count).Where(Data.IsRecon).ToArray();
         for (int n = 0; n < State.Nations.Count; n++)
         {
             if (!Data.Nations[n].Def.Major) continue;
@@ -94,7 +94,7 @@ public sealed partial class CampaignSim
                 float error = 0, wrong = 0;
                 if (!friend)
                 {
-                    int scouts = State.Forces.Where(f => Friendly(f.Nation, n) && near.Contains(f.Region)).Sum(f => f.Units[recon]);
+                    int scouts = State.Forces.Where(f => Friendly(f.Nation, n) && near.Contains(f.Region)).Sum(f => recon.Sum(u => f.Units[u]));
                     error = Data.Rules.View.Error * (State.Nations[n].Level is { } level ? Data.Ai.Levels[level].Error : 1);
                     error = Math.Min(0.9f, error) / (1 + Data.Rules.View.Recon * scouts);
                     wrong = State.Rng.Range(-error, error);

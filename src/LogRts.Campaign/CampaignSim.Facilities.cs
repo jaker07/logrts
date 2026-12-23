@@ -43,7 +43,7 @@ public sealed partial class CampaignSim
             float cycles = working * TurnSeconds / building.Recipe.Seconds * building.ProductionSpeed;
             // Only the hardest level gets more from home, and the player is told so.
             float bonus = place == Home && State.Nations[nation].Level is { } level ? 1 + Data.Ai.Levels[level].Goods : 1;
-            plans.Add(new FacilityPlan(b, priority, working * PowerFuel(nation, b),
+            plans.Add(new FacilityPlan(b, priority, working * PowerFuel(nation, b, place),
                 building.Inputs.Select(a => a * cycles).ToArray(), building.Outputs.Select(a => a * cycles * bonus).ToArray(),
                 Data.Depth(building.Recipe.Id), Data.IsFuelChain(building.Recipe.Id)));
         }
@@ -53,13 +53,39 @@ public sealed partial class CampaignSim
     /// <summary>
     /// The fuel one level of a building burns in a turn for its power: what a diesel generator burns to make as much.
     /// </summary>
-    internal float PowerFuel(int nation, int building)
+    /// <param name="place">Where it stands: solar fields there take over what they can of it.</param>
+    internal float PowerFuel(int nation, int building, int place = Home)
     {
         // Local nations' industry runs on their own civil power: they have no home to ship them fuel.
         if (!Data.Nations[nation].Def.Major) return 0;
         var stats = Stats(nation);
         var generator = stats.Buildings[Data.Generator];
-        return stats.Buildings[building].PowerUse / generator.PowerOutput * generator.FuelPerSecond * TurnSeconds * stats.Campaign.PowerFuel;
+        return stats.Buildings[building].PowerUse / generator.PowerOutput * generator.FuelPerSecond * TurnSeconds * stats.Campaign.PowerFuel * (1 - SolarShare(nation, place));
+    }
+
+    /// <summary>The working levels of solar in a region.</summary>
+    float SolarAt(int place)
+    {
+        if (place == Home) return 0;
+        float working = 0;
+        for (int b = 0; b < State.Regions[place].Facilities.Length; b++)
+            if (State.Regions[place].Facilities[b] > 0 && Data.IsSolar(b)) working += State.Regions[place].Facilities[b] * (1 - DamageAt(place, b));
+        return working;
+    }
+
+    /// <summary>The share of its industry's power that a region's solar fields give.</summary>
+    float SolarShare(int nation, int place)
+    {
+        if (SolarAt(place) <= 0) return 0;
+        var stats = Stats(nation);
+        float made = 0, used = 0;
+        for (int b = 0; b < State.Regions[place].Facilities.Length; b++)
+        {
+            float working = State.Regions[place].Facilities[b] * (1 - DamageAt(place, b));
+            if (Data.IsSolar(b)) made += working * stats.Buildings[b].PowerOutput;
+            else if (State.Regions[place].Priorities[b] != Priority.Off) used += working * stats.Buildings[b].PowerUse;
+        }
+        return used <= 0 ? 0 : Math.Min(1, made / used);
     }
 
     /// <summary>Shares an amount among those that want it: the higher priority first, and in proportion within one.</summary>

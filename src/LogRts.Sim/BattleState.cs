@@ -272,6 +272,9 @@ public sealed class Building
     /// <summary>Entry points: which map entry this is.</summary>
     public string? EntryPoint { get; set; }
 
+    /// <summary>What a solar field has kept of its power, in power times seconds.</summary>
+    public float PowerStored { get; set; }
+
     // Hubs only: last tick's power balance, shown in the HUD.
     public float PowerSupply { get; set; }
     public float PowerDemand { get; set; }

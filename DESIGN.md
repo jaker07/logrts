@@ -291,7 +291,7 @@ the player brings.
   fuel at their airfields or helipads. Small drones are battery-powered from the start.
 
 **Built so far** (2026-12-23): hybrid and electric versions of the armed robot, the recon vehicle and the cargo truck, a hybrid main battle tank, the
-charging station and the battery carrier. Hybrids burn 40% less fuel; electric ones go two thirds as far as diesel. Running silent is not built.
+charging station, the battery carrier and the solar field with storage. Hybrids burn 40% less fuel; electric ones go two thirds as far as diesel. Running silent is not built.
 
 **Charge logistics:**
 

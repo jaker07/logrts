@@ -171,7 +171,7 @@ public sealed partial class CampaignSim
     float[] AttackNeeds(int nation, OperationStore op)
     {
         var forces = op.Forces.Select(FindForce).OfType<Force>().Where(f => f.Nation == nation && f.Region == op.Region);
-        return OperationNeeds(nation, Committed(op.Kind, forces, op.Leave));
+        return OperationNeeds(nation, Committed(op.Kind, forces, op.Leave), op.Region);
     }
 
     void SendByOrder(Network network)

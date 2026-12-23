@@ -84,6 +84,8 @@ public sealed class UpkeepRules
     public float Tanks { get; set; }
     /// <summary>Full loads of ammunition and drones for each vehicle that carries them.</summary>
     public float Loads { get; set; }
+    /// <summary>The fuel that charging an electric vehicle burns, as a share of what the diesel version uses.</summary>
+    public float Charge { get; set; }
 }
 
 public sealed class ManpowerRules
@@ -445,6 +447,13 @@ public sealed partial class CampaignData
         return deposits;
     }
 
+    /// <summary>A recon vehicle, whatever drives it.</summary>
+    public bool IsRecon(int unit) => Game.Units[Game.BaseOf(unit)].Id == "recon_vehicle";
+    /// <summary>Whether a building stands for itself in the campaign: it makes something, or power without fuel.</summary>
+    public bool IsFacility(int building) => Game.Buildings[building] is { Buildable: true } b && (b.Recipe != null || b.Produces.Count > 0 || IsSolar(building));
+    /// <summary>Solar only stands in regions, where it spares the fuel that is hard to bring.</summary>
+    public bool IsSolar(int building) => Game.Buildings[building].Power.Source == "solar";
+
     /// <summary>A facility is a building that makes something. One that extracts needs a deposit at least as large as its level.</summary>
     int[] Facilities(Dictionary<string, int> byId, int[] deposits, Func<string, InvalidDataException> bad)
     {
@@ -453,7 +462,7 @@ public sealed partial class CampaignData
         {
             int type = Known(Game.Building, id, bad);
             var building = Game.Buildings[type];
-            if (!building.Buildable || (building.Recipe == null && building.Produces.Count == 0)) throw bad($"'{id}' is not a facility");
+            if (!IsFacility(type)) throw bad($"'{id}' is not a facility");
             if (level < 1) throw bad($"facility '{id}' needs a level of at least 1, not {level}");
             string? deposit = building.Recipe == null ? null : Game.Recipe(building.Recipe).Deposit;
             if (deposit != null && level > deposits[Game.Good(deposit)])

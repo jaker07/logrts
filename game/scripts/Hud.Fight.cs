@@ -9,7 +9,7 @@ namespace LogRts.Game;
 // Fight mode: the selected vehicles by type, the orders they can be given, and the companies.
 public partial class Hud
 {
-    static readonly Color FuelColor = Color.FromHtml("#F2A93B"), AmmoColor = Color.FromHtml("#B9B45A"), DroneColor = Color.FromHtml("#9DB4C4"), LoadColor = Color.FromHtml("#7FC6DE");
+    static readonly Color FuelColor = Color.FromHtml("#F2A93B"), AmmoColor = Color.FromHtml("#B9B45A"), DroneColor = Color.FromHtml("#9DB4C4"), LoadColor = Color.FromHtml("#7FC6DE"), ChargeColor = PowerColor;
     static readonly Vector2 CardSize = new(76, 76);
 
     /// <summary>The selection by type, as indices; with nothing selected, all the player's vehicles that could be.</summary>
@@ -95,7 +95,9 @@ public partial class Hud
         return new (string, Color, Func<(float, string, int)?>)[]
         {
             ("health", Ui.Health, () => Percent(u => true, u => u.Health, u => u.Health < 0.5f ? 1 : 0)),
-            ("good_fuel", FuelColor, () => Percent(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u), u => _sim.FuelLevel(u))),
+            // An electric vehicle has its battery where the others have their tank.
+            _sim.Data.Units[type].Drive.Supply == BattleSim.ChargeId ? ("charge", ChargeColor, () => Percent(u => _sim.RunsOnCharge(u), u => _sim.ChargeShare(u), u => _sim.ChargeLevel(u)))
+                : ("good_fuel", FuelColor, () => Percent(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u), u => _sim.FuelLevel(u))),
             _sim.Data.Units[type].Drones != null ? ("good_strike_drones", DroneColor, Drones)
                 // An engineering vehicle shows the steel it has aboard for repairs.
                 : _sim.Data.Units[type].Role == "engineer" ? ("good_steel", Ui.GoodColor(_sim.Data.Goods[_sim.Data.Good("steel")]), Steel)
@@ -128,7 +130,7 @@ public partial class Hud
         : u.SupplyNeed == SupplyNeed.None ? null
         : _sim.ReturnsFromSupply(u) ? ("overlay_supply", Ui.Dim, ": going back to its place")
         : u.SupplyNeed == SupplyNeed.Fuel ? ("good_fuel", Ui.Accent, ": at a tanker for fuel")
-        : u.SupplyNeed == SupplyNeed.Charge ? ("power", Ui.Accent, ": at a battery carrier to charge")
+        : u.SupplyNeed == SupplyNeed.Charge ? ("charge", Ui.Accent, ": at a battery carrier to charge")
         : u.SupplyNeed == SupplyNeed.Ammunition ? ("good_ammunition", Ui.Accent, ": at a supply truck for ammunition")
         : ("wrench", Ui.Accent, ": at a maintenance vehicle for repair");
 
@@ -193,10 +195,13 @@ public partial class Hud
         // Gone to a depot or, in the field, to a support vehicle of its company, and there until it is done.
         Note("wrench", Ui.Accent, "for repair", u => u.RepairAt != 0 || u.SupplyNeed == SupplyNeed.Repair && !_sim.ReturnsFromSupply(u));
         Note("good_fuel", Ui.Accent, "for fuel", u => u.SupplyNeed == SupplyNeed.Fuel && !_sim.ReturnsFromSupply(u));
+        Note("charge", Ui.Accent, "for charge", u => u.SupplyNeed == SupplyNeed.Charge && !_sim.ReturnsFromSupply(u));
         Note("good_ammunition", Ui.Accent, "for ammunition", u => u.SupplyNeed == SupplyNeed.Ammunition && !_sim.ReturnsFromSupply(u));
         Note("overlay_supply", Ui.Dim, "going back", u => _sim.ReturnsFromSupply(u));
         Note("good_fuel", Ui.Alarm, "empty", u => _sim.IsOutOfFuel(u));
         Note("good_fuel", Ui.Health, "refueling", u => _sim.BurnsFuel(u) && _sim.FuelShare(u) < 0.98f && _sim.CanRefuel(u));
+        Note("charge", Ui.Alarm, "empty", u => _sim.IsOutOfCharge(u));
+        Note("charge", Ui.Health, "charging", u => _sim.RunsOnCharge(u) && _sim.ChargeShare(u) < 0.98f && _sim.CanCharge(u));
         return () => { foreach (var u in updates) u(); };
     }
 
@@ -382,20 +387,23 @@ public partial class Hud
             var units = _sim.CompanyMembers(number, Owners.Player).Select(id => _sim.State.Units[_sim.UnitIndex(id)]).ToList();
             if (units.Count == 0) return;
             float Share(Func<Unit, bool> applies, Func<Unit, float> share) => units.Where(applies).Select(share).DefaultIfEmpty(1).Average();
-            float healthy = units.Average(u => u.Health), fueled = Share(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u)), armed = Share(u => _sim.UsesAmmo(u), u => _sim.AmmoShare(u));
-            int lowFuel = units.Max(u => _sim.FuelLevel(u)), lowAmmo = units.Max(u => _sim.AmmoLevel(u)), low = Mathf.Max(lowFuel, lowAmmo);
+            float healthy = units.Average(u => u.Health), fueled = Share(u => _sim.BurnsFuel(u), u => _sim.FuelShare(u)), charged = Share(u => _sim.RunsOnCharge(u), u => _sim.ChargeShare(u)), armed = Share(u => _sim.UsesAmmo(u), u => _sim.AmmoShare(u));
+            bool burns = units.Any(u => _sim.BurnsFuel(u)), electric = units.Any(u => _sim.RunsOnCharge(u));
+            int lowFuel = units.Max(u => Mathf.Max(_sim.FuelLevel(u), _sim.ChargeLevel(u))), lowAmmo = units.Max(u => _sim.AmmoLevel(u)), low = Mathf.Max(lowFuel, lowAmmo);
             picture.Texture = Ui.Icon(Ui.UnitIcon(_sim.Data.Units[units.GroupBy(u => u.Type).MaxBy(g => g.Count())!.Key]), 22);
             size.Text = $"{units.Count}";
             size.Modulate = low > 0 ? LevelColor(low) : Ui.Dim;
             health.Set(healthy);
             // A bar turns red as soon as one vehicle has run out.
-            fuel.Set(fueled, lowFuel == 2 ? Ui.Alarm : FuelColor);
+            // One bar for what drives them: the emptier of tanks and batteries.
+            bool battery = electric && (!burns || charged < fueled);
+            fuel.Set(battery ? charged : fueled, lowFuel == 2 ? Ui.Alarm : battery ? ChargeColor : FuelColor);
             ammo.Set(armed, lowAmmo == 2 ? Ui.Alarm : AmmoColor);
             // Red while its supply line is missing vehicles.
             bool shortLine = _sim.CompanyLine(number) is { Short: true };
             picture.Modulate = shortLine ? Ui.Alarm : Colors.White;
             static string Level(int level) => level == 2 ? " (some out)" : level == 1 ? " (some low)" : "";
-            card.TooltipText = $"Company {KeyName(number)}: {units.Count} vehicle{(units.Count == 1 ? "" : "s")}\nHealth {healthy * 100:0}%\nFuel {fueled * 100:0}%{Level(lowFuel)}\nAmmunition {armed * 100:0}%{Level(lowAmmo)}"
+            card.TooltipText = $"Company {KeyName(number)}: {units.Count} vehicle{(units.Count == 1 ? "" : "s")}\nHealth {healthy * 100:0}%{(burns ? $"\nFuel {fueled * 100:0}%{Level(units.Max(u => _sim.FuelLevel(u)))}" : "")}{(electric ? $"\nCharge {charged * 100:0}%{Level(units.Max(u => _sim.ChargeLevel(u)))}" : "")}\nAmmunition {armed * 100:0}%{Level(lowAmmo)}"
                 + (shortLine ? "\nIts supply line is short of vehicles" : "") + $"\nPress {KeyName(number)} to select it";
             card.SetPressedNoSignal(_input.Units.SetEquals(units.Select(u => u.Id)));
         };

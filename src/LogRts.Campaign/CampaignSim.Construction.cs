@@ -7,6 +7,7 @@ public sealed partial class CampaignSim
     /// <summary>The highest level a facility can have in a place: the deposit's size for extraction.</summary>
     public int MaxFacilityLevel(int nation, int place, int building)
     {
+        if (place == Home && Data.IsSolar(building)) return 0;
         var recipe = Stats(nation).Buildings[building].Recipe;
         if (recipe?.Deposit == null) return Data.Rules.Construction.MaxLevel;
         int[] deposits = place == Home ? Data.Nations[nation].Deposits : Data.Theater.Regions[place].Deposits;

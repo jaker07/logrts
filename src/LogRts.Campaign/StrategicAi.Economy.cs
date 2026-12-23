@@ -12,9 +12,9 @@ public sealed partial class StrategicAi
         (_makes, _takes) = _view.Industry();
         foreach (var force in _view.Forces)
         {
-            var upkeep = _view.Upkeep(force.Units);
+            var upkeep = _view.Upkeep(force.Units, force.Region);
             // An army that eats all there is has nothing left to attack with, so that is counted from the start.
-            var attack = force.Region == Memory.From ? _view.OperationNeeds(force.Units) : null;
+            var attack = force.Region == Memory.From ? _view.OperationNeeds(force.Units, force.Region) : null;
             for (int g = 0; g < Goods; g++) _takes[g] += upkeep[g] + (attack == null ? 0 : attack[g] * _rules.Army.Attack);
         }
         _missed = Missed();
@@ -240,7 +240,7 @@ public sealed partial class StrategicAi
         var share = new float[units.Count];
         if (best.Count > 0) share[best[0]] = 3;
         if (best.Count > 1 && Value(best[1]) > Value(best[0]) * 0.6f) share[best[1]] = 2;
-        int all = _view.Forces.Sum(f => f.Units.Sum()), scouts = _view.Forces.Sum(f => f.Units[recon]) + _view.Own.Pool[recon];
+        int all = _view.Forces.Sum(f => f.Units.Sum()), scouts = Enumerable.Range(0, units.Count).Where(Data.IsRecon).Sum(u => _view.Forces.Sum(f => f.Units[u]) + _view.Own.Pool[u]);
         if (can.Contains(recon) && scouts < all * _rules.Army.Recon / 100) share[recon] = 0.5f;
         for (int u = 0; u < units.Count; u++)
         {

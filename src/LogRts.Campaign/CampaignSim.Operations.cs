@@ -50,10 +50,11 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>The fuel, ammunition and drones an operation uses besides upkeep, by good.</summary>
-    public float[] OperationNeeds(int nation, int[] units)
+    /// <param name="from">The region it starts from, whose solar fields charge electric vehicles.</param>
+    public float[] OperationNeeds(int nation, int[] units, int from = Home)
     {
         var rules = Data.Rules.Operations;
-        return Uses(nation, units, rules.Tanks, rules.Loads);
+        return Uses(nation, units, rules.Tanks, rules.Loads, from);
     }
 
     /// <summary>
@@ -148,7 +149,7 @@ public sealed partial class CampaignSim
         var defenders = State.Forces.Where(f => f.Region == op.Target && Friendly(f.Nation, region.Controller)).ToList();
 
         var units = Sum(going);
-        var needs = OperationNeeds(nation, units);
+        var needs = OperationNeeds(nation, units, op.Region);
         var brought = BroughtTo(op);
         float Got(int good) => needs[good] <= 0 ? 1 : Math.Min(1, brought[good] / needs[good]);
         float supply = Math.Min(SupplyOf(going), Math.Min(Got(Data.FuelGood), AmmunitionShare(nation, units, Got(Data.Ammunition), Got(Data.Drones))));
@@ -416,7 +417,7 @@ public sealed partial class CampaignSim
         };
         float[] Spent(int nation, List<Force> forces, int region)
         {
-            var needs = OperationNeeds(nation, Sum(forces));
+            var needs = OperationNeeds(nation, Sum(forces), region);
             return needs.Select((v, g) => Math.Min(State.Regions[region].Stock[g], v * rules.Share * rules.Goods)).ToArray();
         }
         result.Attacker.GoodsUsed = Spent(a[0].Nation, a, from);

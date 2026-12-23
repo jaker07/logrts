@@ -229,12 +229,14 @@ public partial class Hud
             float share = kit != null ? u.Store / kit.Capacity : tender ? _sim.LoadShare(u) : launcher ? u.Drones / _sim.StatsFor(Owners.Player).Units[type].DroneCapacity : _sim.AmmoShare(u);
             int level = tender ? (_sim.TenderEmpty(u) ? 2 : _sim.LoadShare(u) < 0.25f ? 1 : 0) : _sim.AmmoLevel(u);
             health.Set(u.Health);
-            fuel.Visible = _sim.BurnsFuel(u);
-            fuel.Set(_sim.FuelShare(u), _sim.FuelLevel(u) == 2 ? Ui.Alarm : FuelColor);
+            bool electric = _sim.RunsOnCharge(u);
+            int driven = Mathf.Max(_sim.FuelLevel(u), _sim.ChargeLevel(u));
+            fuel.Visible = electric || _sim.BurnsFuel(u);
+            fuel.Set(electric ? _sim.ChargeShare(u) : _sim.FuelShare(u), driven == 2 ? Ui.Alarm : electric ? ChargeColor : FuelColor);
             load.Visible = loaded;
             load.Set(share, level == 2 && kit == null ? Ui.Alarm : loadColor);
             second?.Set(u.Store2 / kit!.Capacity2);
-            picture.Modulate = LevelColor(Mathf.Max(u.Health < 0.5f ? 1 : 0, Mathf.Max(_sim.FuelLevel(u), level)));
+            picture.Modulate = LevelColor(Mathf.Max(u.Health < 0.5f ? 1 : 0, Mathf.Max(driven, level)));
 
             // The one thing most worth knowing about it, as an icon.
             var (icon, color, text) = NetworkNote(u) is { } network ? network
@@ -245,7 +247,7 @@ public partial class Hud
                 : u.Serving ? ("overlay_supply", Ui.Health, ": supplying") : ("", Colors.White, "");
             state.Visible = icon != "";
             if (icon != "") { state.Texture = Ui.Icon(icon, 14); state.Modulate = color; }
-            slot.TooltipText = _sim.Data.Units[type].Name + text + $"\nHealth {u.Health * 100:0}%" + (_sim.BurnsFuel(u) ? $"\nFuel {_sim.FuelShare(u) * 100:0}%" : "")
+            slot.TooltipText = _sim.Data.Units[type].Name + text + $"\nHealth {u.Health * 100:0}%" + (electric ? $"\nCharge {_sim.ChargeShare(u) * 100:0}%" : _sim.BurnsFuel(u) ? $"\nFuel {_sim.FuelShare(u) * 100:0}%" : "")
                 + (kit != null ? $"\nSteel {Mathf.Floor(u.Store):0}/{kit.Capacity:0}\nParts {Mathf.Floor(u.Store2):0}/{kit.Capacity2:0}"
                     : launcher ? $"\nDrones {(int)u.Drones}" : loaded ? $"\n{(tender ? "Load" : "Ammunition")} {share * 100:0}%" : "");
         });
