@@ -99,6 +99,7 @@ public sealed class Scouts : IOperationHandler
 
     void FindPlaces()
     {
+        foreach (var at in _view.Mission.Search) _state.Places.Add(new PlaceSeen { At = _squads.Inside(at), Tier = -1, Search = true });
         foreach (var site in _map().Sites)
         {
             if (site.FromHome == float.MaxValue) continue;

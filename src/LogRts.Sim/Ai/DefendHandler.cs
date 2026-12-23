@@ -105,6 +105,9 @@ public sealed class DefendHandler : IOperationHandler
     /// <summary>Adds groups until they are enough: the home guard first, then the nearest, those on a raid last.</summary>
     void Call(Operation op)
     {
+        // In a side's last hour its main force is for the attack: the guard has to do.
+        var main = _view.Mission.AllIn ? _view.Mission.Groups.Where(g => g.Purpose == "main").Select(g => g.Company).ToHashSet() : new HashSet<int>();
+        if (main.Count > 0) op.Companies.RemoveAll(main.Contains);
         float need = op.Enemy * Rules.Odds;
         op.Companies.RemoveAll(c => _squads.Free(c).Count == 0);
         if (Strong(op.Companies) >= need) return;
@@ -113,9 +116,9 @@ public sealed class DefendHandler : IOperationHandler
         // Groups on an assault are left to it, unless the strategist has called everyone home.
         var assaulting = _state.Stance == Stance.Defend ? new HashSet<int>()
             : _state.Operations.Where(o => o.Kind == OperationKind.Assault).SelectMany(o => o.Companies).ToHashSet();
-        var guard = _view.Rules.Forces.Groups.Where(g => g.Purpose == "guard").Select(g => g.Company).ToHashSet();
-        foreach (int company in _view.Rules.Forces.Groups.Select(g => g.Company)
-            .Where(c => !taken.Contains(c) && !assaulting.Contains(c) && _squads.Free(c).Any(u => _squads.Armed(u)))
+        var guard = _view.Mission.Groups.Where(g => g.Purpose == "guard").Select(g => g.Company).ToHashSet();
+        foreach (int company in _view.Mission.Groups.Select(g => g.Company)
+            .Where(c => !taken.Contains(c) && !main.Contains(c) && !assaulting.Contains(c) && _squads.Free(c).Any(u => _squads.Armed(u)))
             .OrderBy(c => !guard.Contains(c)).ThenBy(c => raiding.Contains(c))
             .ThenBy(c => Vector2.DistanceSquared(Squads.Centre(_squads.Free(c)), op.Target)).ToList())
         {

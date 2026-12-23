@@ -23,6 +23,8 @@ public sealed class AiRules
     public FeintRules Feints { get; set; } = new();
     public PacingRules Pacing { get; set; } = new();
     public TimelineRules Timeline { get; set; } = new();
+    /// <summary>What changes for a side when the battle has a goal: "attacker", "defender", "raider" and "raided".</summary>
+    public Dictionary<string, RoleDef> Roles { get; set; } = new();
     /// <summary>"easy", "normal" and "hard", and any a test names.</summary>
     public Dictionary<string, DifficultyDef> Difficulties { get; set; } = new();
     public Dictionary<string, OpeningDef> Openings { get; set; } = new();
@@ -505,6 +507,58 @@ public sealed class AiRules
         public float LossGapMinutes { get; set; } = 10;
     }
 
+    /// <summary>
+    /// How a side plays that has a goal (section 11, Goals). Whatever a role leaves out stays as in an even battle, so an
+    /// empty one changes nothing. The levels count on top: a role only stretches or shortens their times.
+    /// </summary>
+    public sealed class RoleDef
+    {
+        /// <summary>The groups it forms instead of the usual ones.</summary>
+        public List<GroupDef> Groups { get; set; } = new();
+        /// <summary>Fighting vehicles that no group has a place for join the main force: a campaign's army is all there from the start.</summary>
+        public bool Everyone { get; set; }
+        /// <summary>A force of more than this many vehicles is given more room to gather and arrive in; 0 for no such rule.</summary>
+        public float CrowdFrom { get; set; }
+        /// <summary>Whether it builds and makes anything at all, and whether raider groups go out.</summary>
+        public bool Builds { get; set; } = true;
+        public bool SmallRaids { get; set; } = true;
+        /// <summary>No building is begun with less than this left; 0 for no such rule.</summary>
+        public float PaybackMinutes { get; set; }
+        /// <summary>Instead of the strategist's openMinutes.</summary>
+        public float? OpenMinutes { get; set; }
+        /// <summary>Shares of the level's firstAssaultMinute and assaultGapMinutes.</summary>
+        public float FirstAssault { get; set; } = 1;
+        public float AssaultGap { get; set; } = 1;
+        /// <summary>Instead of those of the assaults; the odds go from the first to the last as the last hour comes nearer.</summary>
+        public float? Odds { get; set; }
+        public float? LastOdds { get; set; }
+        public float? PullBack { get; set; }
+        public float? FewLeft { get; set; }
+        /// <summary>Whether an assault far off gets a forward depot first.</summary>
+        public bool Forward { get; set; } = true;
+        /// <summary>An assault that has gathered goes after this long, whatever it still lacks; 0 to wait until it lacks nothing.</summary>
+        public float ReadySeconds { get; set; }
+        /// <summary>Its last hour is so long before the limit: to get ready, to drive there at this pace in meters a second,
+        /// and to fight. With strikeMinutes at 0 it has none.</summary>
+        public float PrepareMinutes { get; set; }
+        public float StrikeMinutes { get; set; }
+        public float Pace { get; set; } = 7;
+        /// <summary>In its last hour nothing calls it back.</summary>
+        public bool ToTheEnd { get; set; }
+        /// <summary>It attacks only when its army is this many times the most it has seen of the enemy's within so many minutes; 0 for no such rule.</summary>
+        public float CounterOdds { get; set; }
+        public float CounterMinutes { get; set; } = 10;
+        /// <summary>An assault needs its odds against the most it has seen of the enemy's army within counterMinutes, not only against what stands by the target.</summary>
+        public bool CountsArmy { get; set; }
+        /// <summary>With no more than this left it shoots at the headquarters alone and leaves the defenders be; 0 for no such rule.</summary>
+        public float OnlyGoalMinutes { get; set; }
+        /// <summary>With less than this share of the strength it came with, it stays at home.</summary>
+        public float StopBelow { get; set; }
+        /// <summary>Where to look for the bases a raid is after: how far along the line between the headquarters, and how far to
+        /// one side of it, as shares of its length.</summary>
+        public List<float[]> Search { get; set; } = new();
+    }
+
     /// <summary>How well it plays (AI_OPPONENT.md, section 12).</summary>
     public sealed class DifficultyDef
     {
@@ -565,11 +619,22 @@ public sealed class AiRules
         Need(Logistics.TrucksPerRoute > 0 && Logistics.MostTrucksPerRoute >= Logistics.TrucksPerRoute, "routes need trucks");
         foreach (string id in Economy.ReserveExempt) data.Building(id);
         data.Unit(Scouting.Unit);
-        Need(Forces.Groups.Select(g => g.Company).Distinct().Count() == Forces.Groups.Count, "each group needs a number of its own");
-        foreach (var group in Forces.Groups)
+        void Groups(List<GroupDef> groups)
         {
-            Need(group.Company is >= 1 and <= 10 && group.Purpose is "guard" or "raid" or "main", $"group {group.Company} needs a number from 1 to 10 and a purpose");
-            foreach (string id in group.Plan.Keys) data.Unit(id);
+            Need(groups.Select(g => g.Company).Distinct().Count() == groups.Count, "each group needs a number of its own");
+            foreach (var group in groups)
+            {
+                Need(group.Company is >= 1 and <= 10 && group.Purpose is "guard" or "raid" or "main", $"group {group.Company} needs a number from 1 to 10 and a purpose");
+                foreach (string id in group.Plan.Keys) data.Unit(id);
+            }
+        }
+        Groups(Forces.Groups);
+        foreach (var (name, role) in Roles)
+        {
+            Need(name is "attacker" or "defender" or "raider" or "raided", $"'{name}' is no role a goal gives");
+            Groups(role.Groups);
+            Need(role.Groups.Count == 0 || role.Groups.Exists(g => g.Purpose == "main") && !role.Groups.Exists(g => g.Company == Feints.Company), $"role '{name}' needs a main force group, and the feints' company number left free");
+            Need(role.Pace > 0 && role.FirstAssault >= 0 && role.AssaultGap >= 0 && role.Search.All(s => s.Length == 2), $"role '{name}' has a figure out of range");
         }
         Need(Raids.GapMinutes.Length == 2 && Raids.GapMinutes[0] <= Raids.GapMinutes[1], "raids need gapMinutes [shortest, longest]");
         foreach (var stance in Enum.GetValues<Stance>())

@@ -22,6 +22,7 @@ public sealed class SideView
     {
         _sim = sim;
         Owner = owner;
+        Mission = new Mission(this);
         Supply = sim.State.Setup.StrategicSupply
             .Select(s => (Entry: sim.State.Buildings.Find(b => b.EntryPoint == s.EntryPoint)!, Line: s))
             .Where(x => x.Entry.Owner == owner).Select(x => new HomeSupply(x.Entry, sim.Data.Good(x.Line.Good), x.Line.PerMinute)).ToList();
@@ -49,6 +50,14 @@ public sealed class SideView
     public Vector2 Home => Corner(Owner);
     public Vector2 EnemyHome => Corner(Owners.Other(Owner));
     Vector2 Corner(int owner) => Map.Center(owner == Owners.Player ? Map.Index(Map.StartX, Map.StartZ) : Map.Index(Map.EnemyX, Map.EnemyZ));
+
+    // ---- The goal: both sides know it, and the time that is left ----
+
+    public GoalSpec? Goal => _sim.State.Setup.Goal;
+    /// <summary>What the attacker has left, or null when there is no limit.</summary>
+    public float? SecondsLeft => _sim.SecondsLeft;
+    /// <summary>What that asks of this side.</summary>
+    public Mission Mission { get; }
 
     // ---- Its own side. The lists are refreshed when the commander thinks. ----
 
@@ -104,8 +113,9 @@ public sealed class SideView
     public IReadOnlyList<Contact> Reacted => _reacted;
     public IReadOnlyList<BuildingContact> ReactedBuildings => _reactedBuildings;
     internal Reaction? Reaction { get; set; }
-    /// <summary>From this minute it plays for the end: the headquarters is the goal and little is kept at home.</summary>
-    public bool Pushing => Seconds >= Rules.Pacing.PushMinute * 60;
+    /// <summary>It plays for the end: the headquarters is the goal and little is kept at home. From a certain minute on, or
+    /// where the battle has a goal, in the last hour of the side that has one.</summary>
+    public bool Pushing => Goal == null ? Seconds >= Rules.Pacing.PushMinute * 60 : Mission.AllIn;
     public bool Explored(int cell) => _sim.CellExplored(cell, Owner);
     public bool InSight(int cell) => _sim.CellInSight(cell, Owner);
 

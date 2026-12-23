@@ -45,6 +45,7 @@ public sealed class Strategist
     }
 
     AiRules.StrategistRules Rules => _view.Rules.Strategist;
+    Mission Mission => _view.Mission;
     AiRules.DifficultyDef Level => _view.Rules.Difficulties[_state.Difficulty];
 
     /// <summary>A stance, its score, and why it would be taken, with the numbers behind it.</summary>
@@ -77,6 +78,17 @@ public sealed class Strategist
             v.At = u.Pos;
         }
         _state.Army.RemoveRange(k, _state.Army.Count - k);
+        if (Mission.Role.StopBelow > 0 && _state.Began == 0) _state.Began = Ours();
+        if (Mission.Role.CounterOdds > 0 || Mission.Role.CountsArmy) WatchTheirArmy();
+    }
+
+    /// <summary>The most it has seen of their army at once lately: what is out of sight again hasn't gone.</summary>
+    void WatchTheirArmy()
+    {
+        float now = Theirs();
+        if (now < _state.EnemyMost && _view.SecondsSince(_state.EnemyMostAt) < Mission.Role.CounterMinutes * 60) return;
+        _state.EnemyMost = now;
+        _state.EnemyMostAt = _view.Tick;
     }
 
     // ---- Its turn ----
@@ -88,7 +100,7 @@ public sealed class Strategist
         var best = reasons[0];
         if (best.Stance != _state.Stance)
         {
-            bool may = best.Stance == Stance.Defend || _state.Stance == Stance.Defend || _view.SecondsSince(_state.StanceSince) >= Rules.HoldSeconds;
+            bool may = Mission.AllIn || best.Stance == Stance.Defend || _state.Stance == Stance.Defend || _view.SecondsSince(_state.StanceSince) >= Rules.HoldSeconds;
             if (may)
             {
                 _log.Write($"{_state.Stance} -> {best.Stance}: {best.Why}");
@@ -122,8 +134,9 @@ public sealed class Strategist
         // A force near a base that matters, not a scout or a raid on a mine, a road or a depot out on its own, which
         // base defense meets without calling the assaults home; and stronger than what the side has there: the home
         // guard and the groups waiting by it, or an assault gathering at a forward depot.
+        // Nothing of this holds a side back once its last hour has come: then only the attack counts.
         float reach = _view.Rules.Defense.Reach;
-        foreach (var op in _state.Operations.Where(o => o.Kind == OperationKind.Defend && o.Phase < OperationPhase.Withdraw && o.Enemy >= Rules.DefendLeast)
+        foreach (var op in _state.Operations.Where(o => !Mission.AllIn && o.Kind == OperationKind.Defend && o.Phase < OperationPhase.Withdraw && o.Enemy >= Rules.DefendLeast)
             .OrderByDescending(o => o.Enemy))
         {
             if (_view.Bases.Where(b => Vector2.Distance(b.Center, op.Target) <= reach && DefendHandler.Matters(_view, _state, b))
@@ -135,13 +148,14 @@ public sealed class Strategist
         }
 
         var (lost, have) = Lost();
-        if (lost >= Rules.LossFewest && lost >= Rules.LossShare * (lost + have))
+        if (Mission.AllIn) { }
+        else if (lost >= Rules.LossFewest && lost >= Rules.LossShare * (lost + have))
             Add(Stance.Recover, $"lost {lost} of its {lost + have} fighting vehicles in {Rules.LossMinutes:0} minutes");
         else if (_state.Assaults.LastOrDefault(a => a.Outcome != AssaultOutcome.NotReady) is { Outcome: AssaultOutcome.Failed } failed
             && _view.SecondsSince(failed.Tick) < Rules.FailedMinutes * 60)
             Add(Stance.Recover, $"its last assault failed against strength {failed.Held:0}, with {failed.Sent:0}");
 
-        if (_state.OpeningDoneAt == 0 && _view.Seconds < Rules.OpenMinutes * 60) Add(Stance.Open, "the opening isn't done yet");
+        if (_state.OpeningDoneAt == 0 && _view.Seconds < Mission.OpenMinutes * 60) Add(Stance.Open, "the opening isn't done yet");
 
         string? building = null;
         if (_state.Operations.Exists(o => o.Kind == OperationKind.Assault && o.Phase < OperationPhase.Withdraw)) Add(Stance.Assault, "an assault is under way");
@@ -149,7 +163,7 @@ public sealed class Strategist
         else if (_assaults.Plan(out string shortfall) is { } plan) Add(Stance.Assault, plan.Why);
         else building = shortfall;
 
-        if (_raids.ReadyGroup() != 0 && _raids.KnowsConvoys(out string convoys)) Add(Stance.Harass, $"raiders are ready and {convoys}");
+        if (Mission.Role.SmallRaids && _raids.ReadyGroup() != 0 && _raids.KnowsConvoys(out string convoys)) Add(Stance.Harass, $"raiders are ready and {convoys}");
 
         if (Short() is { } shortOf && Ours() >= Rules.Weaker * Theirs()) Add(Stance.Expand, shortOf);
 
@@ -167,12 +181,20 @@ public sealed class Strategist
     }
 
     /// <summary>The time between assaults on this level; in the final push, shorter.</summary>
-    float Gap() => Level.AssaultGapMinutes * 60 * (_view.Pushing ? _view.Rules.Pacing.GapShare : 1);
+    float Gap() => Level.AssaultGapMinutes * 60 * Mission.Role.AssaultGap * (_view.Pushing ? _view.Rules.Pacing.GapShare : 1);
 
     /// <summary>Why it may not start an assault yet, or null if the time allows it.</summary>
     string? MayAssault()
     {
-        if (_view.Seconds < Level.FirstAssaultMinute * 60) return $"no assault before minute {Level.FirstAssaultMinute:0}";
+        if (_state.Began > 0 && Ours() < Mission.Role.StopBelow * _state.Began) return $"with strength {Ours():0} of the {_state.Began:0} it came with, it stays at home";
+        if (Mission.AllIn) return null;
+        float first = Level.FirstAssaultMinute * Mission.Role.FirstAssault;
+        if (_view.Seconds < first * 60) return $"no assault before minute {first:0}";
+        if (Mission.Role.CounterOdds > 0)
+        {
+            if (_state.EnemyMost < Rules.DefendLeast) return "it only has to hold, and hasn't seen their army lately";
+            if (Ours() < Mission.Role.CounterOdds * _state.EnemyMost) return $"it only has to hold: strength {Ours():0} is not clearly more than the {_state.EnemyMost:0} it has seen";
+        }
         if (_state.AssaultAt > 0 && _view.SecondsSince(_state.AssaultAt) < Gap()) return $"the last assault set out {_view.SecondsSince(_state.AssaultAt) / 60:0} minutes ago";
         if (_view.Tick < _state.NextAssaultAt) return "the last assault couldn't get ready; it tries again soon";
         return null;
@@ -202,7 +224,7 @@ public sealed class Strategist
     /// looks for sites more often in Expand, and base defense may take assaulting groups home in Defend.</summary>
     void Ask()
     {
-        if (_state.Stance != Stance.BuildUp || _quartermaster.Income == null) return;
+        if (_state.Stance != Stance.BuildUp || !Mission.Role.Builds || _quartermaster.Income == null) return;
         var awaited = _state.Standing.Where(s => s.Awaited()).Select(s => s.Type).ToHashSet();
         foreach (var (id, enough) in new[] { ("ammunition", Rules.BuildUpAmmunition), ("fuel", Rules.BuildUpFuel) })
         {
@@ -223,11 +245,11 @@ public sealed class Strategist
             foreach (var op in running.Where(o => o.Kind == OperationKind.Assault && o.Phase <= OperationPhase.Approach).ToList())
                 _assaults.CallHome(op);
 
-        if (_state.Stance == Stance.Assault && !assaulting && running.Count < Level.Operations && MayAssault() == null
+        if (_state.Stance == Stance.Assault && !assaulting && (running.Count < Level.Operations || Mission.AllIn) && MayAssault() == null
             && _assaults.Plan(out _) is { } plan)
         {
             // Whether it feints is drawn only on a level that does, so that the others' draws stay as they are.
-            bool feint = Level.FeintShare > 0 && _state.Rng.Range(0, 1) < Level.FeintShare;
+            bool feint = Level.FeintShare > 0 && !Mission.AllIn && _state.Rng.Range(0, 1) < Level.FeintShare;
             _assaults.Start(plan);
             running.Add(_state.Operations[^1]);
             assaulting = true;
@@ -235,7 +257,7 @@ public sealed class Strategist
                 running.Add(plannedFeint);
         }
 
-        if (_state.Stance is Stance.Defend or Stance.Recover) return;
+        if (_state.Stance is Stance.Defend or Stance.Recover || !Mission.Role.SmallRaids) return;
         if (_view.Seconds < Level.FirstRaidMinute * 60 || _view.Tick < _state.NextRaidAt) return;
         // While it means to assault, one place is kept for that.
         int room = Level.Operations - (_state.Stance == Stance.Assault && !assaulting ? 1 : 0);

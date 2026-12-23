@@ -50,7 +50,7 @@ public sealed class FeintHandler : IOperationHandler
         // The raider group with the most vehicles of the kind to spare.
         List<Unit> fast = new();
         int source = 0;
-        foreach (var group in _view.Rules.Forces.Groups.Where(g => g.Purpose == "raid" && !Busy(g.Company)))
+        foreach (var group in _view.Mission.Groups.Where(g => g.Purpose == "raid" && !Busy(g.Company)))
         {
             var some = Squads.Present(_squads.Free(group.Company)).Where(u => u.Type == type && !_state.ScoutIds.Contains(u.Id) && _squads.FuelShare(u) >= 0.5f).ToList();
             if (some.Count > fast.Count) (fast, source) = (some, group.Company);

@@ -83,7 +83,11 @@ public sealed class Commander
     public void Think()
     {
         var rhythm = View.Rules.Rhythm;
-        if (View.Tick == 0) Log.Write($"Takes command: {State.Difficulty}, opening '{State.Opening}'", View.Home);
+        if (View.Tick == 0)
+        {
+            Log.Write($"Takes command: {State.Difficulty}, opening '{State.Opening}'{(View.Mission.Name == "" ? "" : $", as {View.Mission.Name}")}", View.Home);
+            Quartermaster.Begin();
+        }
         Orders.SendWaiting();
         if (Due(rhythm.Operations, OperationsTick))
         {
