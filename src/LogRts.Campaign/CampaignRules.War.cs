@@ -82,8 +82,6 @@ public sealed class BattleRules
     public Dictionary<string, int> Support { get; set; } = new();
     /// <summary>What each headquarters has besides the goods brought for the operation.</summary>
     public Dictionary<string, float> Goods { get; set; } = new();
-    /// <summary>How rough the ground is, by terrain: hills and water, 0 to 1.</summary>
-    public Dictionary<string, float[]> Ground { get; set; } = new();
 }
 
 public sealed class BuildupRules

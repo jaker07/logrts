@@ -232,7 +232,7 @@ starting state of the real-time battle:
   supply and reinforcement schedule.
 - **Operation rules:** goals, time limits, and retreat options for this operation type.
 
-**Built so far:** the region's seed, deposits and urbanization, with hills and water from its terrain; both sides' forces with their health,
+**Built so far:** the region's seed, deposits and urbanization, on ground made by its terrain type (`terrain.json`); both sides' forces with their health,
 fuel and ammunition; the goods gathered for the operation; the enemy commander; and the operation rules. **Not yet:** strategic supply (a
 fixed rate for now), available tech, the region's industry, roads and fortifications, and the air situation.
 

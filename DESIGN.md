@@ -344,7 +344,7 @@ and solar the smallest. This ties the energy transition into the near-future det
 - **Deposits at the start.** Every base has one oil and one iron deposit in its headquarters' reach (128 m) and one more of each a short drive away (about 180 to 380 m, never over a third farther for one side on an even map). The generator adds what a region's list lacks; a map made by hand sets `"exactDeposits": true` in its region to have only what it lists.
 - **Hand-tuned templates are allowed** where generation falls short (a key city, a capital), but they are the exception.
 - **Entry points** (rail heads, ports, airfields, map-edge roads, drop zones) are placed by the generator according to the region's infrastructure and the operation type.
-- **First terrain type:** industrial / mixed. Campaign battles use it for every region, with hills and water set by the region's terrain; real other types are left for Phases 5 and 6.
+- **Terrain types:** six, each a set of figures in `game/data/terrain.json` (hills, water, sea, woods, tree lines, towns). Plains are open farmland, forest is a third woods with a village or two, hills are high with rock on the slopes, a coast has the sea along one edge, and a city takes up a third of an urban map. Industrial / mixed was the first and is what the others are measured by. They share one look for now: colors, plants and buildings of their own belong to Phase 6.
 
 ## 11. Art and audio pipeline
 

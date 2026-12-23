@@ -432,6 +432,39 @@ public static partial class Tests
         Check(got.SequenceEqual(expected), string.Join(", ", got.Select(h => $"\"{h}\"")));
     }
 
+    /// <summary>Neither side has much farther to drive than the other, to its entry points or to any deposit.</summary>
+    static void CheckFair(MapState map, string name, System.Collections.Concurrent.ConcurrentBag<string> bad)
+    {
+        var fields = new[] { new FlowField(), new FlowField() };
+        var homes = new[] { map.Index(map.StartX, map.StartZ), map.Index(map.EnemyX, map.EnemyZ) };
+        for (int side = 0; side < 2; side++) fields[side].Build(map, homes[side]);
+        void Level(string what, int cell, int otherCell)
+        {
+            float a = fields[0].Meters(map, cell), b = fields[1].Meters(map, otherCell);
+            if (!fields[0].Reaches(cell) || !fields[1].Reaches(otherCell) || MathF.Max(a, b) > MathF.Min(a, b) * 4 / 3)
+                bad.Add($"{name}: {what} {a:0} m against {b:0} m");
+        }
+        foreach (string kind in new[] { "road", "rail" })
+        {
+            var entries = map.EntryPoints.Where(e => e.Kind == kind).OrderBy(e => e.Owner).ToList();
+            Level(kind, map.Index(entries[0].X, entries[0].Z), map.Index(entries[1].X, entries[1].Z));
+        }
+        // Each deposit is one patch: take the patches of a good and match them by which start they are nearer.
+        foreach (string id in new[] { "crude_oil", "iron_ore", "copper", "rare_earths" })
+        {
+            var patches = Patches(map, Data.Good(id));
+            float Far(int patch, int side) => Vector2.Distance(map.Center(patch), map.Center(homes[side]));
+            var lists = new[] { 0, 1 }.Select(side => patches.Where(p => Far(p, side) < Far(p, 1 - side) - 14.5f * MapState.CellSize)
+                .OrderBy(p => Far(p, side)).ToList()).ToArray();
+            if (lists[0].Count != lists[1].Count) { bad.Add($"{name}: {id} {lists[0].Count} against {lists[1].Count}"); continue; }
+            for (int k = 0; k < lists[0].Count; k++) Level(id, lists[0][k], lists[1][k]);
+            foreach (int middle in patches.Except(lists[0]).Except(lists[1])) Level($"middle {id}", middle, middle);
+            if (id is "crude_oil" or "iron_ore")
+                foreach (int side in new[] { 0, 1 })
+                    if (lists[side].Count == 0 || Far(lists[side][0], side) > 128) bad.Add($"{name}: no {id} near side {side + 1}");
+        }
+    }
+
     [Long]
     public static void EvenMapsAreFairOnManySeeds()
     {
@@ -446,34 +479,7 @@ public static partial class Tests
             MapState map;
             try { map = ReadOnlyMap(region, Data); }
             catch (InvalidDataException e) { bad.Add($"{seed}: {e.Message}"); return; }
-            var fields = new[] { new FlowField(), new FlowField() };
-            var homes = new[] { map.Index(map.StartX, map.StartZ), map.Index(map.EnemyX, map.EnemyZ) };
-            for (int side = 0; side < 2; side++) fields[side].Build(map, homes[side]);
-            void Level(string what, int cell, int otherCell)
-            {
-                float a = fields[0].Meters(map, cell), b = fields[1].Meters(map, otherCell);
-                if (!fields[0].Reaches(cell) || !fields[1].Reaches(otherCell) || MathF.Max(a, b) > MathF.Min(a, b) * 4 / 3)
-                    bad.Add($"{seed}: {what} {a:0} m against {b:0} m");
-            }
-            foreach (string kind in new[] { "road", "rail" })
-            {
-                var entries = map.EntryPoints.Where(e => e.Kind == kind).OrderBy(e => e.Owner).ToList();
-                Level(kind, map.Index(entries[0].X, entries[0].Z), map.Index(entries[1].X, entries[1].Z));
-            }
-            // Each deposit is one patch: take the patches of a good and match them by which start they are nearer.
-            foreach (string id in new[] { "crude_oil", "iron_ore", "copper", "rare_earths" })
-            {
-                var patches = Patches(map, Data.Good(id));
-                float Far(int patch, int side) => Vector2.Distance(map.Center(patch), map.Center(homes[side]));
-                var lists = new[] { 0, 1 }.Select(side => patches.Where(p => Far(p, side) < Far(p, 1 - side) - 14.5f * MapState.CellSize)
-                    .OrderBy(p => Far(p, side)).ToList()).ToArray();
-                if (lists[0].Count != lists[1].Count) { bad.Add($"{seed}: {id} {lists[0].Count} against {lists[1].Count}"); continue; }
-                for (int k = 0; k < lists[0].Count; k++) Level(id, lists[0][k], lists[1][k]);
-                foreach (int middle in patches.Except(lists[0]).Except(lists[1])) Level($"middle {id}", middle, middle);
-                if (id is "crude_oil" or "iron_ore")
-                    foreach (int side in new[] { 0, 1 })
-                        if (lists[side].Count == 0 || Far(lists[side][0], side) > 128) bad.Add($"{seed}: no {id} near side {side + 1}");
-            }
+            CheckFair(map, $"{seed}", bad);
         });
         Check(bad.Count == 0, $"{bad.Count} problems: " + string.Join("; ", bad.Take(15)));
     }

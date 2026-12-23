@@ -1,0 +1,20 @@
+// What each terrain type makes of a battle map. "industrial_mixed" is the first one, and what the others are measured by:
+// changing it changes the maps of every setup.
+{
+  "industrial_mixed": { "hills": 0.5, "water": 0.5 },
+  // Wide fields with few trees and small, scattered towns
+  "plains": { "hills": 0.25, "water": 0.3, "swell": 0.6, "heights": -0.1, "woods": 0.78, "treeLines": 0.6, "groves": 0.4, "dry": 0.44,
+    "towns": { "count": 2, "countBuiltUp": 3, "smallest": 6, "largest": 9, "largestBuiltUp": 4, "industrial": 0 } },
+  // Woods that leave clearings, and a village or two
+  "forest": { "hills": 0.5, "water": 0.4, "woods": 0.5, "treeLines": 0.5, "groves": 3, "dry": 0.62,
+    "towns": { "count": 1, "countBuiltUp": 2, "smallest": 5, "largest": 7, "largestBuiltUp": 3, "industrial": 0 } },
+  // High ground with rock on the slopes; the valleys carry the roads
+  "hills": { "hills": 0.9, "water": 0.3, "swell": 1.4, "heights": 0.1, "woods": 0.66, "treeLines": 0.4, "groves": 1.2,
+    "towns": { "count": 1, "countBuiltUp": 3, "smallest": 6, "largest": 8, "largestBuiltUp": 4, "industrial": 0 } },
+  // The sea along one edge
+  "coast": { "hills": 0.35, "water": 0.4, "swell": 0.8, "heights": -0.05, "sea": 58, "woods": 0.72, "treeLines": 0.6, "groves": 0.8, "dry": 0.48,
+    "towns": { "count": 2, "countBuiltUp": 4, "industrial": 1 } },
+  // Mostly streets, with room round the headquarters
+  "urban": { "hills": 0.3, "water": 0.4, "swell": 0.5, "heights": -0.1, "woods": 0.78, "treeLines": 0.5, "groves": 1,
+    "towns": { "count": 12, "countBuiltUp": 8, "smallest": 16, "largest": 22, "largestBuiltUp": 4, "apart": 24, "oneGrid": true, "industrial": 3 } }
+}
