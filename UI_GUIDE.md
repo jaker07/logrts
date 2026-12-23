@@ -219,6 +219,11 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   buttons, each with one line on what it means beside it, and Cancel (Esc) back to the menu. The result screen names the
   level and, under **What the enemy was doing**, lists the enemy's main moves (time, then words) in a list that scrolls,
   with a line on rescues if there were any. Play again keeps the level.
+- **A custom battle** is chosen in a window opened by **Custom battle** in the menu: the region in a list, then a row of
+  toggle buttons for each other choice (nation, operation, side, both armies, supply, technology, enemy level), what each
+  side brings as vehicle icons with counts, and Cancel (Esc) and **Start the battle** (accent). Its result offers Play again,
+  Look at the map and Back to the menu.
+- **The length of the war** is a row of two toggle buttons in the window that starts a campaign: Normal war, Short war.
 - **The battle result** shows units, buildings and goods as icons with counts in rows with a word at the left; the name is in
   each one's tooltip. Damaged survivors are a wrench with their count, roads the road icon with their length.
 - **Windows** are for details that need more room than the bar, one at a time, over a dimmed world.

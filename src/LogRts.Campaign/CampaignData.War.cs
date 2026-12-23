@@ -50,6 +50,16 @@ public sealed partial class CampaignData
         Need(w.Start is > 0 and <= 100 && w.Middle is >= 0 and <= 100 && w.Drift >= 0, "warSupport: start, middle or drift is out of range");
         foreach (string good in w.Goods) Known(Game.Good, good, what => Wrong(RulesFile, what));
         Need(Rules.Victory.Keys >= 1 && Rules.Victory.Turns >= 1 && Rules.Victory.LastTurn >= 1, "victory needs keys, turns and lastTurn of at least 1");
+        Need(Rules.Victory.Short.Turns >= 1 && Rules.Victory.Short.LastTurn >= 1, "victory.short needs turns and lastTurn of at least 1");
+        foreach (var size in Enum.GetNames<CustomSize>().Select(s => s.ToLowerInvariant()))
+        {
+            Need(Rules.Custom.Armies.TryGetValue(size, out var army) && army.Values.Sum() > 0, $"custom.armies needs a '{size}' army");
+            foreach (var (unit, count) in Rules.Custom.Armies[size])
+            {
+                Known(Game.Unit, unit, what => Wrong(RulesFile, what));
+                Need(count >= 0, "custom.armies can't have less than none of a vehicle");
+            }
+        }
         Need(Rules.Events.Chance is >= 0 and <= 1, "events: chance must be 0 to 1");
 
         var ids = new HashSet<string>();

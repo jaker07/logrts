@@ -31,14 +31,15 @@ public sealed partial class CampaignSim
     public NationView View(int nation) => new(this, nation);
 
     /// <param name="playerNation">The id of one of the two major nations. The computer plays the other.</param>
-    public static CampaignSim New(CampaignData data, ulong seed, string playerNation, string difficulty)
+    /// <param name="shortWar">The key regions are held for fewer turns, and the armistice comes sooner.</param>
+    public static CampaignSim New(CampaignData data, ulong seed, string playerNation, string difficulty, bool shortWar = false)
     {
         int player = data.Nation(playerNation);
         if (!data.Nations[player].Def.Major) throw new ArgumentException($"'{playerNation}' is not a nation that can be played");
         if (!Difficulties.Contains(difficulty)) throw new ArgumentException($"Unknown difficulty '{difficulty}'");
 
         int goods = data.Game.Goods.Count, buildings = data.Game.Buildings.Count;
-        var state = new CampaignState { Rng = new Rng(seed), PlayerNation = player, Difficulty = difficulty };
+        var state = new CampaignState { Rng = new Rng(seed), PlayerNation = player, Difficulty = difficulty, ShortWar = shortWar };
         for (int n = 0; n < data.Nations.Count; n++)
             state.Nations.Add(new NationState
             {

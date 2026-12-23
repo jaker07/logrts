@@ -123,10 +123,25 @@ public partial class Main : Node3D
     public CampaignData CampaignData => _campaignData ??= CampaignData.Load(f => ReadText("res://data/" + f), _data);
 
     /// <summary>Puts a new campaign on screen in place of a battle.</summary>
-    public void StartCampaign(ulong seed, string nation = "west", string level = "normal") => Show(CampaignSim.New(CampaignData, seed, nation, level));
+    public void StartCampaign(ulong seed, string nation = "west", string level = "normal", bool shortWar = false) => Show(CampaignSim.New(CampaignData, seed, nation, level, shortWar));
 
     /// <summary>A campaign chosen from a menu: every one goes its own way.</summary>
-    public void NewCampaign(string nation, string level) => StartCampaign((ulong)Time.GetUnixTimeFromSystem(), nation, level);
+    public void NewCampaign(string nation, string level, bool shortWar) => StartCampaign((ulong)Time.GetUnixTimeFromSystem(), nation, level, shortWar);
+
+    /// <summary>What was chosen for the last custom battle, so that the window opens on it again.</summary>
+    public CustomBattle CustomChoice { get; set; } = new();
+
+    /// <summary>A custom battle: a battle on its own, made by the campaign's code.</summary>
+    public void StartCustom(CustomBattle choice)
+    {
+        CustomChoice = choice;
+        Speed = 1;
+        Paused = false;
+        Show(BattleSim.New(_data, CampaignSim.CustomSetup(CampaignData, choice)));
+    }
+
+    /// <summary>The same custom battle again, from the setup the one on screen began with.</summary>
+    public void ReplayCustom() => Show(BattleSim.New(_data, BattleSetup.Parse(System.Text.Json.JsonSerializer.Serialize(Sim.State.Setup, GameData.Json))));
 
     /// <summary>The campaign that the battle on screen belongs to; null for a battle on its own.</summary>
     public CampaignSim? War { get; private set; }

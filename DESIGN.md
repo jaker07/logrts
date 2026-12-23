@@ -92,7 +92,7 @@ These applied from the first prototype and still do:
 
 1. **Sandbox / economy builder (first).** Build and run the economy with low or tunable enemy pressure. Combat still exists so that field supply matters: raids on convoys and forward operating bases (scripted at first, now by the computer opponent in base-against-base battles), enemy outposts to clear, and neutral targets. In the campaign a buildup has no battle of its own so far.
 2. **Campaign (the main mode; playable).** The turn-based strategic war with real-time operations; see [CAMPAIGN.md](CAMPAIGN.md).
-3. **Custom battle.** Any operation type played on its own from a chosen battle setup (region type, forces, supplies, tech level). Not built. The campaign's battle setup it was waiting for now exists.
+3. **Custom battle.** One operation played on its own: a region of the theater, offensive or raid, attacking or defending, the size of both armies, supply, technology and the enemy's level. Built: it is a campaign state made for the choice and stopped at that battle, so the setup comes from the campaign's own code; only the supply is set directly (a third of the usual, the usual, or half as much again, whatever the region's links), and there are no stocks to take it from. A region without a land neighbor can't be chosen.
 
 The campaign requires an enemy that can fight in battles: an AI commander that builds a real base, pays real costs and knows only what its side has seen. It is built ([AI_OPPONENT.md](AI_OPPONENT.md)) for an even battle, base against base, and also plays the enemy in campaign battles.
 

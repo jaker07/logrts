@@ -45,7 +45,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Right-click a damaged bridge | With engineering vehicles selected: repair it (costs steel) |
 | F5, F9, F3 | Save, load, performance display |
 | F4 | Look into the computer opponent: what it wants and why, what it has seen (again: the next one, then off) |
-| Esc | Cancel the current tool, or open the menu; closes the Sound window or the choice of enemy level back to the menu |
+| Esc | Cancel the current tool, or open the menu; closes the Sound window, the choice of enemy level or the custom battle window back to the menu |
 
 **Sound** (in the menu) sets master, music, voices and effects volume separately. Releasing a slider plays a sample, and
 the settings are kept between runs. The music is turned down by 9 dB while a voice speaks.
@@ -57,13 +57,19 @@ feint from another direction. Choosing it in the menu asks how strong the enemy 
 **Hard** (which starts with 25% more goods and gets 25% more from home). The result screen says which level it was and
 lists what the enemy did, minute by minute, under **What the enemy was doing**; **Play again** keeps the level.
 
+**Custom battle** (in the menu) is one battle of the campaign on its own. Choose the region, your nation, an offensive or a raid,
+whether you attack or defend, the size of both armies (small, medium, large), supply (poor, normal, rich), technology (none, the
+first tier, all) and the enemy's level. The window shows what each side brings; a raid takes only part of each army, as in the
+campaign. The result screen offers **Play again** and **Back to the menu**.
+
 The **Skirmish** (in the menu) is a combat test against a few scripted enemies and an outpost. End any battle early
 from the menu. Each finished battle writes a result file to `%APPDATA%\Godot\app_userdata\LogRTS\results\`.
 
 ## Campaign
 
-The turn-based war: choose **Campaign** in the battle menu, then a nation and a level, or run `.\run.ps1 --campaign`
-(`--seed=N` for another one). Each turn is two weeks. Give your orders, then end the turn.
+The turn-based war: choose **Campaign** in the battle menu, then a nation, the war's length and a level, or run `.\run.ps1 --campaign`
+(`--seed=N` for another one). Each turn is two weeks. Give your orders, then end the turn. In a **short war** the key
+regions are held for 4 turns instead of 8, and an armistice comes after turn 30 instead of 80.
 
 | Input | What it does |
 |---|---|

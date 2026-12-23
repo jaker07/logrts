@@ -118,6 +118,7 @@ public sealed partial class InputTest
         await ModesAndMinimap();
         await OpponentView();
         await Levels();
+        await CustomBattles();
     }
 
     /// <summary>A selected truck says what it has aboard, and shows the good above it.</summary>
