@@ -18,6 +18,8 @@ public partial class Hud
         CloseCompany();
         _result?.QueueFree();
         _result = new PanelContainer();
+        // As opaque as a window: the names in the world would read through it.
+        _result.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Back with { A = 0.93f }, 20, 16, new Color(1, 1, 1, 0.85f), Side.Left));
         Pin(_result, _root, 0.5f, 0.5f, 0, 0);
         var column = new VBoxContainer { CustomMinimumSize = new Vector2(520, 0) };
         column.AddThemeConstantOverride("separation", 8);
@@ -40,27 +42,62 @@ public partial class Hud
         var rows = new GridContainer { Columns = 2 };
         rows.AddThemeConstantOverride("h_separation", 24);
         column.AddChild(rows);
-        void Row(string name, string value)
+        void Row(string name, Control value)
         {
             rows.AddChild(Ui.Text(name, color: Ui.Dim));
-            var v = Ui.Text(value);
-            v.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-            v.CustomMinimumSize = new Vector2(320, 0);
-            rows.AddChild(v);
+            rows.AddChild(value);
         }
+        Control Words(string text) => Ui.Text(text);
+        // Icons with counts; the name is in the tooltip. The cells are named for the in-game test.
+        Control Counts(string row, IEnumerable<(string Id, string Name, Control Picture, string Count)> cells)
+        {
+            var box = new HFlowContainer { Name = "Result" + row, CustomMinimumSize = new Vector2(380, 0) };
+            box.AddThemeConstantOverride("h_separation", 16);
+            box.AddThemeConstantOverride("v_separation", 4);
+            foreach (var c in cells)
+            {
+                var cell = Ui.Spaced(new HBoxContainer { Name = c.Id, TooltipText = c.Name, MouseFilter = Control.MouseFilterEnum.Stop }, 4);
+                cell.AddChild(c.Picture);
+                cell.AddChild(Ui.Text(c.Count));
+                box.AddChild(cell);
+            }
+            if (box.GetChildCount() == 0) box.AddChild(Ui.Text("none", color: Ui.Dim));
+            return box;
+        }
+        IEnumerable<(string, string, Control, string)> Units(IEnumerable<KeyValuePair<string, int>> counts) => counts.Select(c =>
+        {
+            var def = _sim.Data.Units[_sim.Data.Unit(c.Key)];
+            return (c.Key, def.Name, (Control)Ui.Picture(Ui.UnitIcon(def), 20), c.Value.ToString());
+        });
+        IEnumerable<(string, string, Control, string)> Buildings(IEnumerable<KeyValuePair<string, int>> counts) => counts.Select(c =>
+        {
+            var def = _sim.Data.Buildings[_sim.Data.Building(c.Key)];
+            // The product in the corner of a shared icon reaches past it.
+            var holder = new MarginContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+            holder.AddThemeConstantOverride("margin_right", def.Recipe == null ? 0 : 10);
+            holder.AddChild(BuildingPicture(def, 22));
+            return (c.Key, def.Name, (Control)holder, c.Value.ToString());
+        });
 
-        Row("Time", $"{result.Seconds / 60}:{result.Seconds % 60:00}");
-        if (_main.War == null) Row("Region", result.RegionControl == "lost" ? "Lost" : "Held");
-        if (result.Difficulty != "") Row("Enemy level", char.ToUpperInvariant(result.Difficulty[0]) + result.Difficulty[1..]);
-        if (result.EnemyOutposts > 0) Row("Outposts cleared", $"{result.EnemyOutpostsDestroyed} of {result.EnemyOutposts}");
+        Row("Time", Words($"{result.Seconds / 60}:{result.Seconds % 60:00}"));
+        if (_main.War == null) Row("Region", Words(result.RegionControl == "lost" ? "Lost" : "Held"));
+        if (result.Difficulty != "") Row("Enemy level", Words(char.ToUpperInvariant(result.Difficulty[0]) + result.Difficulty[1..]));
+        if (result.EnemyOutposts > 0) Row("Outposts cleared", Words($"{result.EnemyOutpostsDestroyed} of {result.EnemyOutposts}"));
+        var survivors = Units(result.Survivors.GroupBy(s => s.Unit).ToDictionary(g => g.Key, g => g.Count()));
         int damaged = result.Survivors.Count(s => s.Health < 1);
-        Row("Surviving units", Count(result.Survivors.GroupBy(s => s.Unit).ToDictionary(g => g.Key, g => g.Count()), Unit) + (damaged == 0 ? "" : $"\n{damaged} need repairs"));
-        Row("Units lost", Count(result.UnitsLost, Unit));
-        Row("Enemies destroyed", Count(result.EnemyUnitsDestroyed, Unit));
-        Row("Buildings built", Count(result.BuildingsBuilt.GroupBy(b => b.Type).ToDictionary(g => g.Key, g => g.Count()), Building)
-            + (result.RoadCellsBuilt == 0 ? "" : $"\n{result.RoadCellsBuilt * MapState.CellSize / 1000f:0.0} km of road"));
-        Row("Buildings lost", Count(result.BuildingsLost, Building));
-        Row("Goods left over", Count(result.LeftoverGoods, id => _sim.Data.Goods[_sim.Data.Good(id)].Name.ToLowerInvariant()));
+        if (damaged > 0) survivors = survivors.Append(("Damaged", "Damaged: they need repairs", Ui.Picture("wrench", 18, Ui.Warn), damaged.ToString()));
+        Row("Surviving units", Counts("Survivors", survivors));
+        Row("Units lost", Counts("Lost", Units(result.UnitsLost)));
+        Row("Enemies destroyed", Counts("Destroyed", Units(result.EnemyUnitsDestroyed)));
+        var built = Buildings(result.BuildingsBuilt.GroupBy(b => b.Type).ToDictionary(g => g.Key, g => g.Count()));
+        if (result.RoadCellsBuilt > 0) built = built.Append(("Road", "Road", Ui.Picture("road", 20), $"{result.RoadCellsBuilt * MapState.CellSize / 1000f:0.0} km"));
+        Row("Buildings built", Counts("Built", built));
+        Row("Buildings lost", Counts("BuildingsLost", Buildings(result.BuildingsLost)));
+        Row("Goods left over", Counts("Goods", result.LeftoverGoods.Select(c =>
+        {
+            int good = _sim.Data.Good(c.Key);
+            return (c.Key, _sim.Data.Goods[good].Name, (Control)GoodPicture(good, 20), c.Value.ToString());
+        })));
 
         if (result.EnemyTimeline.Count > 0) column.AddChild(EnemyAccount(result));
 
@@ -121,9 +158,4 @@ public partial class Hud
         return box;
     }
 
-    string Unit(string id) => _sim.Data.Units[_sim.Data.Unit(id)].Name.ToLowerInvariant();
-    string Building(string id) => _sim.Data.Buildings[_sim.Data.Building(id)].Name.ToLowerInvariant();
-
-    static string Count(Dictionary<string, int> counts, System.Func<string, string> name) =>
-        counts.Count == 0 ? "none" : string.Join(", ", counts.Select(c => $"{c.Value} {name(c.Key)}"));
 }

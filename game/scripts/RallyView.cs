@@ -17,7 +17,7 @@ public partial class RallyView : Node3D
     readonly Label3D _label = new()
     {
         Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, RenderPriority = 12, OutlineRenderPriority = 11,
-        FixedSize = true, FontSize = 26, OutlineSize = 8, PixelSize = 0.00042f, Position = new Vector3(0, 14, 0), Offset = new Vector2(0, 22),
+        FixedSize = true, Font = Ui.Font, FontSize = 26, OutlineSize = 8, PixelSize = 0.00042f, Position = new Vector3(0, 14, 0), Offset = new Vector2(0, 22),
     };
     (int Building, Vec2 At) _drawn;
 

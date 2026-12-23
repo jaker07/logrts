@@ -17,6 +17,7 @@ if (args.Contains("campaigns") && args.Contains("--clash")) return Clash.Run(arg
 if (args.Contains("campaigns") && args.Contains("--battles")) return CampaignBattles.Run(args);
 if (args.Contains("campaigns")) return Campaigns.Run(args);
 
+BattleSim.MapSource = Tests.MapOfItsOwn;
 bool times = args.Contains("--times");
 args = args.Where(a => a != "--times").ToArray();
 var tests = typeof(Tests).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)

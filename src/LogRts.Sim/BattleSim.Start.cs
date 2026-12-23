@@ -10,7 +10,7 @@ public sealed partial class BattleSim
     public static BattleSim New(GameData data, BattleSetup setup)
     {
         RollSupply(data, setup);
-        var map = MapGenerator.Generate(setup.Region, data);
+        var map = MapSource(setup.Region, data);
         var state = new BattleState { Setup = setup, Map = map, Rng = new Rng((ulong)setup.Region.Seed) };
         if (setup.Commanders.Select(c => c.Owner).Distinct().Count(Sides.Contains) != setup.Commanders.Count) throw new InvalidDataException("Each commander needs a side of its own");
         state.Commanders = setup.Commanders.Select(c => CommanderState.New(c, data, setup.Region.Seed)).ToList();

@@ -58,11 +58,12 @@ public static class Ui
         return s;
     }
 
+    /// <summary>The one font. Ships with Windows, the only system the game runs on. Text in the world (Label3D) takes no theme, so it asks for this.</summary>
+    public static readonly Font Font = new SystemFont { FontNames = new[] { "Bahnschrift", "Segoe UI" }, FontStretch = 87 };
+
     public static Theme MakeTheme()
     {
-        // Ships with Windows, the only system the game runs on.
-        var font = new SystemFont { FontNames = new[] { "Bahnschrift", "Segoe UI" }, FontStretch = 87 };
-        var t = new Theme { DefaultFontSize = 16, DefaultFont = font };
+        var t = new Theme { DefaultFontSize = 16, DefaultFont = Font };
         t.SetStylebox("panel", "PanelContainer", Box(Back, 14, 8));
         t.SetStylebox("normal", "Button", Box(new Color(1, 1, 1, 0.06f), 8, 5));
         t.SetStylebox("hover", "Button", Box(new Color(1, 1, 1, 0.16f), 8, 5));

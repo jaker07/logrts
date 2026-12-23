@@ -104,6 +104,7 @@ public static partial class Tests
     }
 
     /// <summary>The generator has to hold up over many seeds, not just the ones in the setup files.</summary>
+    [Long]
     public static void ManySeedsGivePlayableMaps()
     {
         var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -135,6 +136,7 @@ public static partial class Tests
     }
 
     /// <summary>Oil and iron in the headquarters' reach, and one more of each a short drive away, unless the map says otherwise.</summary>
+    [Long]
     public static void EveryStartHasASecondOilAndIronDeposit()
     {
         var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -146,7 +148,7 @@ public static partial class Tests
             region.Urbanization = seed % 5 / 4f;
             region.Hilliness = seed % 3 / 2f;
             region.Water = seed % 4 / 3f;
-            var map = MapGenerator.Generate(region, Data);
+            var map = ReadOnlyMap(region, Data);
             foreach (var (x, z) in k % 2 == 0 ? new[] { (map.StartX, map.StartZ) } : new[] { (map.StartX, map.StartZ), (map.EnemyX, map.EnemyZ) })
             {
                 var field = new FlowField();
@@ -1419,6 +1421,7 @@ public static partial class Tests
 
     static int Count(BattleSim sim, Func<Unit, bool> test) => Enumerable.Range(0, sim.State.UnitCount).Count(i => test(sim.State.Units[i]));
 
+    [Long]
     public static void OutpostsStandOnManyMaps()
     {
         var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();

@@ -88,7 +88,8 @@ Rules for modes:
 ## 5. Type
 
 - One font: **Bahnschrift**, slightly condensed (stretch 87). It comes with Windows. It is set in the
-  theme (`Ui.MakeTheme`), so new panels must sit under a control that has that theme.
+  theme (`Ui.MakeTheme`), so new panels must sit under a control that has that theme. Text in the world (`Label3D`: names over
+  buildings, supply lines and flags) takes no theme: give it `Font = Ui.Font`.
 - Sizes: 24 window title, 19–21 name of the selection, 18 main figures, 14–16 text, 13 cost and
   status, 11 key hints.
 - Sentence case, no capitals for emphasis, no bold. Names without an article ("Vehicle plant").
@@ -199,6 +200,8 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 
 - **Every control has a tooltip:** what it does, with its key in brackets: "Build a road (R)". Then the
   figures that aren't on screen, one per line. An icon or figure that isn't obvious has one too.
+- **A tooltip never covers its neighbors in a bar.** For anything in a panel pinned to the foot of the screen it stands above the
+  whole panel (`Widgets.Pin` sees to it).
 - **Questions** come before anything that destroys what the player built. They name the thing with
   its icon, show in goods icons what comes back and what is lost, and mention side effects ("Its
   supply line is removed too"). The figures come from the simulation, not from the interface.
@@ -210,6 +213,8 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   buttons, each with one line on what it means beside it, and Cancel (Esc) back to the menu. The result screen names the
   level and, under **What the enemy was doing**, lists the enemy's main moves (time, then words) in a list that scrolls,
   with a line on rescues if there were any. Play again keeps the level.
+- **The battle result** shows units, buildings and goods as icons with counts in rows with a word at the left; the name is in
+  each one's tooltip. Damaged survivors are a wrench with their count, roads the road icon with their length.
 - **Windows** are for details that need more room than the bar, one at a time, over a dimmed world.
   The battle goes on behind them, so what they show stays current.
 
@@ -300,6 +305,4 @@ Where things are (the places in section 2 stay):
 
 Parts that don't follow this guide yet. Fix them when working nearby; don't copy them.
 
-- Names over buildings and supply lines in the world (`Label3D`) use the engine's font, not Bahnschrift.
-- The battle result lists units and goods in words; they should be icons with counts.
-- Tooltips in the bar can cover the slots beside the one pointed at.
+None known.

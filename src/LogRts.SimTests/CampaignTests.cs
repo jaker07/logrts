@@ -1737,6 +1737,7 @@ public static partial class Tests
         }
     }
 
+    [Long]
     public static void EveryRegionCanBeFoughtOver()
     {
         var failed = new System.Collections.Concurrent.ConcurrentBag<string>();
