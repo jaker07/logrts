@@ -32,6 +32,7 @@ public sealed class CampaignRules
     public WarSupportRules WarSupport { get; set; } = new();
     public VictoryRules Victory { get; set; } = new();
     public EventRules Events { get; set; } = new();
+    public CustomRules Custom { get; set; } = new();
 }
 
 public sealed class ConstructionRules

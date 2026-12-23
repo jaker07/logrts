@@ -86,6 +86,8 @@ public sealed partial class CampaignSim
         var stock = State.Regions[place].Stock;
         var reserved = new Dictionary<(int Place, int Good), (float Starts, float Arrives)>();
 
+        if (SupplyShare is { } share) return GivenSupply(share, attacker, nation, op, place);
+
         // What the headquarters starts with: the usual, and what the forces take to an operation.
         var usual = ByGood(rules.Goods);
         float supplied = SupplyOf(defenders);
@@ -163,6 +165,18 @@ public sealed partial class CampaignSim
             Nation = nation, Start = start, StartFree = startFree, Rate = rate, RateFree = rateFree, By = Spread(entries, rate), Entries = entries,
             Reserved = reserved.OrderBy(r => r.Key.Good).ThenBy(r => r.Key.Place).Select(r => new ReservedGoods(r.Key.Place, r.Key.Good, r.Value.Starts, r.Value.Arrives)).ToList(),
         };
+    }
+
+    /// <summary>A custom battle's supply: the usual, more or less, all of it from nowhere. It comes in where the links are.</summary>
+    BattleSupply GivenSupply(float share, bool attacker, int nation, OperationStore op, int place)
+    {
+        var (going, meeting) = BattleForces();
+        var usual = ByGood(Data.Rules.Operations.Battle.Goods);
+        var needs = OperationNeeds(nation, attacker ? going : meeting, place);
+        var start = usual.Select((u, g) => MathF.Ceiling((u + needs[g]) * share - 0.001f)).ToArray();
+        var rate = ByGood(Data.Rules.Operations.Battle.Supply).Select(n => MathF.Ceiling(n * share - 0.001f)).ToArray();
+        var entries = Entries(attacker ? new[] { LinksToFront(nation, op.Region, op.Target) } : LinksInto(nation, place, new Network(this)));
+        return new BattleSupply { Nation = nation, Start = start, StartFree = start, Rate = rate, RateFree = rate, By = Spread(entries, rate), Entries = entries };
     }
 
     /// <summary>What an attacker's region can send on to the battle. Only its own roads, rail, port and damage count: what the

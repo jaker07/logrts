@@ -16,7 +16,7 @@ public partial class Hud
     public void OpenCampaignWindow()
     {
         Ui.Clear(_campaignColumn);
-        CampaignStart.Fill(_campaignColumn, _main.CampaignData, (nation, level) => _main.NewCampaign(nation, level), CancelCampaignWindow);
+        CampaignStart.Fill(_campaignColumn, _main.CampaignData, _main.NewCampaign, CancelCampaignWindow);
         foreach (var (name, text, path, autosave) in new[]
         {
             ("CampaignContinue", "Continue the saved campaign", _main.CampaignPath, false),

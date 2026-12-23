@@ -118,6 +118,7 @@ public partial class Hud : CanvasLayer
         BuildSoundWindow(root);
         BuildLevelWindow(root);
         BuildCampaignWindow(root);
+        BuildCustomWindow(root);
     }
 
     void BuildTopBar(Control root)
@@ -366,6 +367,9 @@ public partial class Hud : CanvasLayer
         var campaign = Ui.Button("Campaign", () => { _menu.Visible = false; OpenCampaignWindow(); }, "Lead a nation through the whole war, turn by turn");
         campaign.Name = "MenuCampaign";
         column.AddChild(campaign);
+        var custom = Ui.Button("Custom battle", () => { _menu.Visible = false; OpenCustomWindow(); }, "One battle in a region of your choice, with armies, supply and technology as you like");
+        custom.Name = "MenuCustom";
+        column.AddChild(custom);
         var sound = Ui.Button("Sound", () => { _menu.Visible = false; OpenSound(); }, "Volume of music, voices and effects");
         sound.Name = "MenuSound";
         column.AddChild(sound);

@@ -83,7 +83,7 @@ public partial class CampaignScreen
         meter.Set(own.WarSupport / 100);
         support.AddChild(meter);
         Figure(_figures, "power", $"{V.PowerFuel():0}", "Fuel your working facilities burn for power each turn");
-        Figure(_figures, "map_key", $"{V.KeyRegions} / {Data.Rules.Victory.Keys}", $"Key regions your side holds. Hold {Data.Rules.Victory.Keys} for {Data.Rules.Victory.Turns} turns to win.");
+        Figure(_figures, "map_key", $"{V.KeyRegions} / {Sim.Victory.Keys}", $"Key regions your side holds. Hold {Sim.Victory.Keys} for {Sim.Victory.Turns} turns to win.");
         _figures.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0) });
         var turn = Ui.Text($"Turn {Sim.State.Turn + 1}  ·  {Sim.DateText}", 18);
         turn.Name = "CampaignTurn";

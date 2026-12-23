@@ -57,10 +57,20 @@ public sealed partial class CampaignSim
     public int KeyRegions(int major) =>
         Enumerable.Range(0, State.Regions.Count).Count(r => Data.Theater.Regions[r].Def.Key && Friendly(State.Regions[r].Controller, major));
 
+    /// <summary>What wins this war: the figures of the length that was chosen.</summary>
+    public VictoryRules Victory
+    {
+        get
+        {
+            var rules = Data.Rules.Victory;
+            return State.ShortWar ? new VictoryRules { Keys = rules.Keys, Turns = rules.Short.Turns, LastTurn = rules.Short.LastTurn, Short = rules.Short } : rules;
+        }
+    }
+
     /// <summary>The end of the turn: has somebody won, or has it gone on too long?</summary>
     void CheckVictory()
     {
-        var rules = Data.Rules.Victory;
+        var rules = Victory;
         var majors = Enumerable.Range(0, State.Nations.Count).Where(n => Data.Nations[n].Def.Major).ToList();
         foreach (int n in majors)
             State.Nations[n].KeyTurns = KeyRegions(n) >= rules.Keys ? State.Nations[n].KeyTurns + 1 : 0;

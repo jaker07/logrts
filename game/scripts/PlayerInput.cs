@@ -234,6 +234,11 @@ public partial class PlayerInput : Node3D
             if (key.Keycode == Key.Escape) _main.Hud.CancelCampaignWindow();
             return;
         }
+        if (_main.Hud.CustomOpen)
+        {
+            if (key.Keycode == Key.Escape) _main.Hud.CancelCustomWindow();
+            return;
+        }
         // The sound window takes Esc and nothing else.
         if (_main.Hud.SoundOpen)
         {

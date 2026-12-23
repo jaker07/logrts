@@ -92,7 +92,16 @@
     "start": 70, "middle": 50, "drift": 0.25, "casualties": -6, "shortage": -0.75, "goods": ["fuel", "steel", "parts", "ammunition"],
     "regionLost": -1.5, "keyLost": -4, "regionTaken": 0.5, "keyTaken": 2, "win": 1, "decisiveWin": 2, "loss": -1, "decisiveLoss": -2
   },
-  "victory": { "keys": 5, "turns": 8, "lastTurn": 80 },
+  // A short war, chosen at the start, has its own turns and lastTurn.
+  "victory": { "keys": 5, "turns": 8, "lastTurn": 80, "short": { "turns": 4, "lastTurn": 30 } },
   // The chance of an event for each major nation each turn, and the turns before the same one can come again.
-  "events": { "chance": 0.25, "again": 8 }
+  "events": { "chance": 0.25, "again": 8 },
+  // What each side brings to a custom battle, besides what every battle lends. A raid takes its part, as in the campaign.
+  "custom": {
+    "armies": {
+      "small": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 1 },
+      "medium": { "main_battle_tank": 10, "armed_robot": 8, "recon_vehicle": 2, "drone_launcher": 1 },
+      "large": { "main_battle_tank": 22, "armed_robot": 16, "recon_vehicle": 4, "drone_launcher": 3 }
+    }
+  }
 }
