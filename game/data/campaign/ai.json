@@ -12,6 +12,8 @@
     "projects": 3, "coverTurns": 1.5,
     // The most of its money it spends on goods in a turn, and what it keeps.
     "spend": 0.5, "reserve": 1000,
+    // Where crew pay is more than what comes in, this many turns of the difference are kept, and no vehicle is built without them.
+    "payTurns": 6,
     // Sold down to this share of the home store.
     "sellAbove": 0.03,
     // The entry links are full enough to be worth widening.

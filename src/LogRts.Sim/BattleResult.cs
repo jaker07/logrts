@@ -4,7 +4,8 @@ namespace LogRts.Sim;
 
 public enum BattleOutcome { None, Victory, Defeat, Withdrawn }
 
-/// <summary>What a battle leaves behind (CAMPAIGN.md section 9). The campaign will apply it; for now it is written to a file.</summary>
+/// <summary>What a battle leaves behind (CAMPAIGN.md section 9). A campaign battle goes back into the campaign, which reads only part
+/// of it so far; a battle on its own is written to a file.</summary>
 public sealed class BattleResult
 {
     public string Setup { get; set; } = "";
@@ -31,6 +32,18 @@ public sealed class BattleResult
     public List<TimelineEntry> EnemyTimeline { get; set; } = new();
     /// <summary>Times the enemy commander gave its side goods to get out of a hole.</summary>
     public int EnemyRescues { get; set; }
+    /// <summary>The player's goods and the enemy's: what each had, got and used.</summary>
+    public SideGoods Goods { get; set; } = new();
+    public SideGoods EnemyGoods { get; set; } = new();
+    /// <summary>What came in at each supply line, both sides'.</summary>
+    public List<ArrivedResult> Arrivals { get; set; } = new();
+    /// <summary>Every structure of the setup, in the setup's order, destroyed or not.</summary>
+    public List<StructureResult> Structures { get; set; } = new();
+    public Dictionary<string, int> EnemyBuildingsLost { get; set; } = new();
+    /// <summary>Road cells laid during this battle, by either side.</summary>
+    public List<RoadCellResult> Roads { get; set; } = new();
+    /// <summary>Every bridge on the map as the battle left it.</summary>
+    public List<BridgeResult> Bridges { get; set; } = new();
 
     static readonly JsonSerializerOptions Options = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -55,6 +68,64 @@ public sealed class BuiltResult
     public string Type { get; set; } = "";
     public int X { get; set; }
     public int Z { get; set; }
+    public float Health { get; set; } = 1;
+}
+
+/// <summary>One side's goods over a battle, by good. What it has is what is in its buildings, in its trucks, and in what its
+/// support vehicles and engineers carry; what is in tanks and magazines counts as used. Used is Started + Arrived + Produced +
+/// Granted - Left.</summary>
+public sealed class SideGoods
+{
+    public Dictionary<string, float> Started { get; set; } = new();
+    public Dictionary<string, float> Arrived { get; set; } = new();
+    /// <summary>Made or dug up in the battle. What went into making it is in Used.</summary>
+    public Dictionary<string, float> Produced { get; set; } = new();
+    /// <summary>From nowhere: a commander's rescue, and what demolishing a building of the setup gave back.</summary>
+    public Dictionary<string, float> Granted { get; set; } = new();
+    public Dictionary<string, float> Left { get; set; } = new();
+    public Dictionary<string, float> Used { get; set; } = new();
+}
+
+public sealed class ArrivedResult
+{
+    public string EntryPoint { get; set; } = "";
+    public int Owner { get; set; }
+    public string Good { get; set; } = "";
+    public string Source { get; set; } = "";
+    public float Amount { get; set; }
+}
+
+public sealed class StructureResult
+{
+    public string Tag { get; set; } = "";
+    public string Type { get; set; } = "";
+    public int Owner { get; set; }
+    public int X { get; set; }
+    public int Z { get; set; }
+    public float StartHealth { get; set; }
+    /// <summary>0 when destroyed.</summary>
+    public float Health { get; set; }
+}
+
+public sealed class RoadCellResult
+{
+    public int X { get; set; }
+    public int Z { get; set; }
+    public int Owner { get; set; }
+}
+
+public sealed class BridgeResult
+{
+    /// <summary>The middle of the span, in cells.</summary>
+    public int X { get; set; }
+    public int Z { get; set; }
+    /// <summary>Cells of road it carries.</summary>
+    public int Length { get; set; }
+    public float Health { get; set; }
+    /// <summary>Can't be crossed.</summary>
+    public bool Down { get; set; }
+    /// <summary>It carries a road that was built, not one the map had.</summary>
+    public bool Built { get; set; }
 }
 
 public sealed partial class BattleSim
@@ -69,7 +140,8 @@ public sealed partial class BattleSim
     }
 
     /// <summary>The enemy's first depots and works that still stand, for a raid.</summary>
-    public int RaidTargetsLeft => State.Buildings.Count(b => b.Owner == Owners.Enemy && (State.FirstBuiltId == 0 || b.Id < State.FirstBuiltId) && b.EntryPoint == null && Def(b).Id != "headquarters");
+    public int RaidTargetsLeft => State.Buildings.Count(b => b.Owner == Owners.Enemy && (State.FirstBuiltId == 0 || b.Id < State.FirstBuiltId) && b.EntryPoint == null && Def(b).Id != "headquarters"
+        && !State.Structures.Exists(s => s.Id == b.Id));
     /// <summary>How many more a raid has to destroy.</summary>
     public int RaidLeft => State.Setup.Goal is { Raid: > 0 } goal ? Math.Max(0, goal.Raid - (State.RaidTargets - RaidTargetsLeft)) : 0;
     /// <summary>What the attacker has left, or null when there is no limit.</summary>
@@ -113,7 +185,7 @@ public sealed partial class BattleSim
         {
             if (b.Stock != null)
                 for (int g = 0; g < goods.Length; g++) goods[g] += b.Stock[g];
-            if (b.Id >= State.FirstBuiltId && b.Complete) result.BuildingsBuilt.Add(new BuiltResult { Type = Data.Buildings[b.Type].Id, X = b.X, Z = b.Z });
+            if (b.Id >= State.FirstBuiltId && b.Complete) result.BuildingsBuilt.Add(new BuiltResult { Type = Data.Buildings[b.Type].Id, X = b.X, Z = b.Z, Health = MathF.Round(b.Health, 2) });
         }
         for (int g = 0; g < goods.Length; g++)
             if (goods[g] >= 1) result.LeftoverGoods[Data.Goods[g].Id] = (int)goods[g];
@@ -123,6 +195,9 @@ public sealed partial class BattleSim
             if (State.EnemyUnitsLost[t] > 0) result.EnemyUnitsDestroyed[Data.Units[t].Id] = State.EnemyUnitsLost[t];
         }
         foreach (var group in State.BuildingsLost.GroupBy(t => t)) result.BuildingsLost[Data.Buildings[group.Key].Id] = group.Count();
+        foreach (var group in State.EnemyBuildingsLost.GroupBy(t => t)) result.EnemyBuildingsLost[Data.Buildings[group.Key].Id] = group.Count();
+        ReportGoods(result);
+        ReportGround(result);
         if (State.Commanders.Find(c => c.Owner == Owners.Enemy) is { } enemy)
         {
             result.Difficulty = enemy.Difficulty;

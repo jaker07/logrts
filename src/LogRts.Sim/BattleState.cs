@@ -377,6 +377,29 @@ public sealed class RescueGrant
     public float Amount { get; set; }
 }
 
+/// <summary>What one side has had of goods besides what arrives at its entry points, by good.</summary>
+public sealed class GoodsAccount
+{
+    public int Owner { get; set; }
+    public double[] Started { get; set; } = Array.Empty<double>();
+    public double[] Produced { get; set; } = Array.Empty<double>();
+    public double[] Granted { get; set; } = Array.Empty<double>();
+}
+
+/// <summary>Where a structure of the setup was put.</summary>
+public sealed class PlacedStructure
+{
+    public int Id { get; set; }
+    public int X { get; set; }
+    public int Z { get; set; }
+}
+
+public sealed class LaidRoad
+{
+    public int Cell { get; set; }
+    public int Owner { get; set; }
+}
+
 /// <summary>Everything that changes during a battle. Saving a battle is saving this.</summary>
 public sealed class BattleState
 {
@@ -418,6 +441,14 @@ public sealed class BattleState
     /// <summary>The types of the player's destroyed buildings.</summary>
     public List<int> BuildingsLost { get; set; } = new();
     public int RoadsBuilt { get; set; }
+    public List<int> EnemyBuildingsLost { get; set; } = new();
+    /// <summary>Every road cell laid during the battle, by either side.</summary>
+    public List<LaidRoad> RoadsLaid { get; set; } = new();
+    /// <summary>The setup's structures, in its order.</summary>
+    public List<PlacedStructure> Structures { get; set; } = new();
+    /// <summary>What has come in on each of the setup's supply lines.</summary>
+    public double[] Arrived { get; set; } = Array.Empty<double>();
+    public List<GoodsAccount> Accounts { get; set; } = new();
 
     /// <summary>What a side knows, started if it has nothing yet.</summary>
     public SideMemory Memory(int owner)

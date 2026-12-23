@@ -212,6 +212,8 @@ public sealed class StrategicAiRules
         public float CoverTurns { get; set; }
         public float Spend { get; set; }
         public float Reserve { get; set; }
+        /// <summary>Turns of crew pay, beyond what comes in, that it keeps in hand and builds no vehicles without.</summary>
+        public float PayTurns { get; set; }
         public float SellAbove { get; set; }
         public float FullLink { get; set; }
     }

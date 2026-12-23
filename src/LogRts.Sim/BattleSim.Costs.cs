@@ -103,6 +103,7 @@ public sealed partial class BattleSim
         var home = _hubs.Where(h => IsBase(h, owner)).OrderByDescending(h => Stats.Buildings[h.Type].HubRadius).FirstOrDefault();
         if (home == null) return "No base to give it to";
         home.Stock[good] += amount;
+        Account(owner).Granted[good] += amount;
         State.Rescued.Add(new RescueGrant { Owner = owner, Tick = State.Tick, Good = good, Amount = amount });
         return null;
     }

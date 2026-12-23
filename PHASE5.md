@@ -203,6 +203,8 @@ into `main`. Finish a campaign you care about before each. B3, D2 and D3 add fie
 - **The orchestrator** checks each result itself (reads the diff, runs the tests below), merges it into `phase-5`, ticks it here, adds an "As built" note with what later tasks must know, and starts the
   next wave. A task doesn't merge, and doesn't edit this file.
 - **`main`** changes only when the user says so. Proposed: after each playtest.
+- **Nothing waits between waves** (user, 2026-12-22): the orchestrator checks, merges and starts the next wave without asking. It stops only for a decision that is the user's, and before `main`.
+  Playtests are prepared and announced, but the work goes on; what they turn up is fixed in a later wave.
 - **You play** from `phase-5`, in a worktree of its own that no task uses, so that your copy in `C:/Dev/logrts` stays as it is until you merge.
 
 **At once:** at most **three** task sessions. The computer has 6 cores, and only one Godot test and one set of duels can run at a time. A task that needs either waits for the lock file in the shared notes
@@ -784,6 +786,8 @@ Not to be cut: A1 to A3, B1 to B3 and C1. Without them the finish line isn't met
 
 # Progress
 
+Wave 1 started on 2026-12-22.
+
 Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for the user.
 
 | Wave | Built | Seen |
@@ -799,3 +803,23 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 9 | [ ] F4 | |
 | 10 | [ ] G1 | [ ] Playtest 4 |
 | 11 | [ ] G2 | |
+
+## As built
+
+What later tasks must know, added at each merge.
+
+**A1 Groundwork.** All figures equal those of wave 0, line for line.
+- Setup: `EnemyTech` (unset: the same as `Tech`; empty: none), `Structures` (with `Tag`; exact place by `X`/`Z`, or `At`/`Side`), `Roads`, `PlayerRaided`, `Region.RoadLevel`/`RailLevel`, and `Total` and `Source` on a supply line.
+  Not read yet: `EnemyTech`, `PlayerRaided` and the two levels. A line with a `Source` is kept when the home economy's lines are rolled. Structures don't count as a raid's targets.
+- Result: `Goods` and `EnemyGoods` (Used = Started + Arrived + Produced + Granted - Left; what is in tanks and magazines counts as used), `Arrivals` by line, `Structures` (health 0 when destroyed), `EnemyBuildingsLost`,
+  `Roads`, `Bridges`.
+- Anything new that gives a side goods from nowhere must add them to `Account(owner).Granted`, and anything that makes goods to `Produced`, or the sums stop adding up.
+- Empty calls wait for: A2 in `Battle.Tech.cs`, B2 in `Battle.Damage.cs` (`BattleDamage`), B3 in `Battle.Structures.cs` (`BattleStructures`, `KeepStructures`, `StructuresChangeHands`). B1 changes `SettleGoods` in `Battle.Goods.cs`.
+- The raid rules (`CheckOutcome`, `RaidTargetsLeft`) are in `BattleResult.cs`.
+
+**D2 Crew pay.** `campaigns --check` against wave 0: ends on time 299 to **316** (passes now), hard beats easy 285 to 283, no long shortage 339 to 335, regions change hands 374 to 392; money left a side about 71,200 to 42,000.
+- Figures: `crewPay` and `unpaidSupport` in `campaign/rules.json`, `payTurns` (turns of shortfall the AI keeps) in `campaign/ai.json`.
+- `NationView.MoneyOutlook()` gives income, trade, pay and what is left. D1: it counts sales agreements as delivered in full. D3: pay comes before operations, so money for battle supplies must show in it and leave the next pay covered.
+- `ReportKind` is saved as numbers: new kinds go at the end.
+- Goods are still brought to a region's plant that stands still for want of pay.
+- The money figure is in `CampaignScreen.Top.cs`; the money rules are in `CampaignData.cs`.

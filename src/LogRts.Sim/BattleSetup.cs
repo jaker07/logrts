@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace LogRts.Sim;
 
-/// <summary>Everything that defines the start of a battle. Hand-written files now; produced by the campaign later.</summary>
+/// <summary>Everything that defines the start of a battle: written by hand, or produced by the campaign. A field left empty changes
+/// nothing.</summary>
 public sealed class BattleSetup
 {
     public string Id { get; set; } = "";
@@ -15,16 +16,27 @@ public sealed class BattleSetup
     public Dictionary<string, float>? EnemyStartingGoods { get; set; }
     /// <summary>What decides the battle besides a headquarters falling; unset for nothing.</summary>
     public GoalSpec? Goal { get; set; }
+    /// <summary>The supply lines of both sides: an entry point belongs to a side, so each line does too.</summary>
     public List<SupplySpec> StrategicSupply { get; set; } = new();
     /// <summary>Set to have the supply rates rolled from the home economy instead of listed.</summary>
     public EconomySpec? Economy { get; set; }
+    /// <summary>The player's technologies; with <see cref="EnemyTech"/> unset, both sides'.</summary>
     public List<string> Tech { get; set; } = new();
+    /// <summary>The enemy's technologies; unset, the same as <see cref="Tech"/>, and empty for none. Not read yet.</summary>
+    public List<string>? EnemyTech { get; set; }
     /// <summary>The enemy follows the same rules as the player: it pays, hauls, builds and needs supply.</summary>
     public bool EqualSides { get; set; }
     /// <summary>The sides an AI commander plays. They need equal sides.</summary>
     public List<CommanderSpec> Commanders { get; set; } = new();
     /// <summary>Buildings already standing, besides the headquarters and entry points.</summary>
     public List<BuildingSpec> Buildings { get; set; } = new();
+    /// <summary>Buildings that stand for something outside the battle, such as a region's facility or a base saved there. The
+    /// result says what became of each, by its tag. A raid's goal doesn't count them.</summary>
+    public List<StructureSpec> Structures { get; set; } = new();
+    /// <summary>Road cells the player built here before, to be there again. Over water they make bridges.</summary>
+    public List<CellSpec> Roads { get; set; } = new();
+    /// <summary>The player is the one raided: the goal's bases to destroy are the player's. Not read yet.</summary>
+    public bool PlayerRaided { get; set; }
 
     public static BattleSetup Parse(string json) =>
         JsonSerializer.Deserialize<BattleSetup>(json, GameData.Json) ?? throw new InvalidDataException("Battle setup is empty");
@@ -58,6 +70,9 @@ public sealed class RegionSpec
     /// the usual start: oil and iron in the headquarters' reach, and one more of each a short drive away.</summary>
     public bool ExactDeposits { get; set; }
     public List<EntrySpec> EntryPoints { get; set; } = new();
+    /// <summary>The region's road and rail levels; unset, the map as the generator makes it. Not read yet.</summary>
+    public int? RoadLevel { get; set; }
+    public int? RailLevel { get; set; }
 
     /// <summary>The same region from another seed, for when a seed gives an unfair even map.</summary>
     public RegionSpec Variation(int offset)
@@ -135,4 +150,30 @@ public sealed class SupplySpec
     public string EntryPoint { get; set; } = "";
     public string Good { get; set; } = "";
     public float PerMinute { get; set; }
+    /// <summary>The line stops once this much has arrived; 0 for no limit.</summary>
+    public float Total { get; set; }
+    /// <summary>What the goods are, for the battle result, such as ones that were bought. A line with a source is kept when
+    /// the home economy's lines are rolled.</summary>
+    public string Source { get; set; } = "";
+}
+
+/// <summary>A building that the battle reports on by its tag.</summary>
+public sealed class StructureSpec
+{
+    public int Owner { get; set; } = 2;
+    public string Type { get; set; } = "";
+    public string Tag { get; set; } = "";
+    /// <summary>The lowest corner of the footprint, in cells, for one that must stand exactly there. Unset, it is put at the
+    /// nearest free spot to <see cref="At"/> and <see cref="Side"/>.</summary>
+    public int? X { get; set; }
+    public int? Z { get; set; }
+    public float At { get; set; } = 1;
+    public float Side { get; set; }
+    public float Health { get; set; } = 1;
+}
+
+public sealed class CellSpec
+{
+    public int X { get; set; }
+    public int Z { get; set; }
 }

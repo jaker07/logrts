@@ -11,6 +11,38 @@ namespace LogRts.Game;
 /// <summary>The campaign section and its steps. How the test works is in InputTest.cs.</summary>
 public sealed partial class InputTest
 {
+    /// <summary>The money's tooltip says what pay takes, and it and a warning say when the money runs short (PHASE5.md, D2).</summary>
+    async Task CrewPayTooltip(CampaignScreen screen)
+    {
+        var nation = screen.Sim.State.Nations[screen.Sim.State.PlayerNation];
+        Control Money() => (Control)screen.FindChild("CampaignMoney", true, false);
+        bool Warned() => screen.FindChildren("Warning*", "Button", true, false).OfType<Button>().Any(b => b.Text.Contains("crew pay"));
+        async Task Look(string name)
+        {
+            await Move(Money().GetGlobalRect().GetCenter());
+            await Frames(60); // the tooltip waits a moment
+            await Snap(name);
+            await Move(screen.View.Size / 2);
+        }
+
+        var tip = Money().TooltipText;
+        Check(tip.Contains("Income next turn") && tip.Contains("Crew pay") && tip.Contains("Left next turn") && !tip.Contains("can't all be paid") && !Warned(),
+            "the money's tooltip shows income, pay and what is left");
+        await Look("campaign_money");
+
+        // More vehicles at home than the money carries, as a long war can leave it.
+        float money = nation.Money;
+        int truck = screen.Sim.Data.Game.Unit("cargo_truck"), trucks = nation.Pool[truck];
+        nation.Money = 0;
+        nation.Pool[truck] += 2000;
+        await ClickNamed("ModeEconomy");
+        Check(Money().TooltipText.Contains("At the end of this turn the crews can't all be paid") && Warned(), "and warns before the crews go unpaid");
+        await Look("campaign_money_short");
+        nation.Money = money;
+        nation.Pool[truck] = trucks;
+        await ClickNamed("ModeMilitary");
+    }
+
     /// <summary>
     /// The campaign through its interface: the map, a production line, a technology, an agreement and an operation over five
     /// turns, saving and loading, the end of a war and starting another from a battle's menu.
@@ -32,6 +64,7 @@ public sealed partial class InputTest
         Check(view.Unfilled.Count == 0, $"every region's shape can be filled ({string.Join(", ", view.Unfilled)})");
         Check(Named("CampaignEndTurn")?.Text == "End turn" && view.Attacks.Count > 0, $"the map shows what can be attacked ({view.Attacks.Count})");
         await Snap("campaign_map");
+        await CrewPayTooltip(screen);
 
         int valdoro = theater.Region("valdoro");
         await Move(view.OnScreen(valdoro));

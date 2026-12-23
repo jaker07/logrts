@@ -40,79 +40,6 @@ public sealed partial class CampaignSim
         return Sum(defenders).Select(n => (int)MathF.Ceiling(n * met - 0.001f)).ToArray();
     }
 
-    /// <summary>The vehicles each side brings to the battle the turn has stopped for.</summary>
-    public (int[] Attackers, int[] Defenders) BattleForces()
-    {
-        var op = BattleOperation ?? throw new InvalidOperationException("There is no battle");
-        return (Committed(op.Kind, GoingOn(State.Battle!.Nation, op), op.Leave), Meeting(op, DefendersOf(op)));
-    }
-
-    /// <summary>
-    /// The battle the turn has stopped for, as a battle setup. The player is always side 1. The ground is the region's own and the
-    /// same every time; both sides have a headquarters, and losing it loses the battle.
-    /// </summary>
-    public BattleSetup BattleSetup()
-    {
-        var op = BattleOperation ?? throw new InvalidOperationException("There is no battle");
-        var rules = Data.Rules.Operations.Battle;
-        var def = Data.Theater.Regions[op.Target].Def;
-        int attacker = State.Battle!.Nation;
-        bool ours = PlayerAttacks, raid = op.Kind == OperationKind.Raid;
-        var (going, meeting) = BattleForces();
-        List<Force> attackers = GoingOn(attacker, op), defenders = DefendersOf(op);
-
-        var ground = rules.Ground[def.Terrain];
-        var setup = new BattleSetup
-        {
-            Id = "campaign", Name = $"{(raid ? "Raid on" : ours ? "Attack on" : "Defense of")} {def.Name}", Operation = raid ? "raid" : ours ? "offensive" : "defense",
-            EqualSides = true, Economy = new EconomySpec { Strength = 1 },
-            Goal = new GoalSpec { Attacker = ours ? Owners.Player : Owners.Enemy, Minutes = raid ? rules.Raid : ours ? rules.Attack : rules.Defense, Raid = raid ? rules.DepotsToDestroy : 0 },
-            Commanders = { new CommanderSpec { Owner = Owners.Enemy, Difficulty = State.Difficulty } },
-            Region = new RegionSpec { Seed = def.Seed, Layout = "even", Urbanization = def.Urbanization, Hilliness = ground[0], Water = ground[1] },
-        };
-        setup.Region.EntryPoints = new()
-        {
-            new() { Id = "west_road", Kind = "road", Edge = "west", Owner = Owners.Player }, new() { Id = "south_rail", Kind = "rail", Edge = "south", Owner = Owners.Player },
-            new() { Id = "east_road", Kind = "road", Edge = "east", Owner = Owners.Enemy }, new() { Id = "north_rail", Kind = "rail", Edge = "north", Owner = Owners.Enemy },
-        };
-        // Each side has what it takes to build near it; what the region is known for lies between them.
-        foreach (int owner in new[] { Owners.Player, Owners.Enemy })
-        {
-            setup.Region.Deposits.Add(new DepositSpec { Good = "crude_oil", Amount = 12000, Place = "near", Owner = owner });
-            setup.Region.Deposits.Add(new DepositSpec { Good = "iron_ore", Amount = 12000, Place = "near", Owner = owner });
-            setup.Region.Deposits.Add(new DepositSpec { Good = "copper", Amount = 9000, Place = "home", Owner = owner });
-            setup.Region.Deposits.Add(new DepositSpec { Good = "rare_earths", Amount = 5000, Place = "home", Owner = owner });
-        }
-        foreach (var (good, size) in def.Deposits.OrderBy(d => d.Key))
-            setup.Region.Deposits.Add(new DepositSpec { Good = good, Amount = 5000 * size, Place = "middle" });
-
-        void Bring(int owner, int[] units, List<Force> from)
-        {
-            float fuel = from.Count == 0 ? 1 : from.Average(f => f.Fuel), ammunition = from.Count == 0 ? 1 : from.Average(f => f.Ammunition);
-            for (int u = 0; u < units.Length; u++)
-            {
-                string id = Data.Game.Units[u].Id;
-                if (units[u] > 0) setup.Forces.Add(new ForceSpec { Owner = owner, Unit = id, Count = units[u], Health = HealthOf(from, u), Fuel = fuel, Ammunition = ammunition });
-                int lent = rules.Support.GetValueOrDefault(id) - units[u];
-                if (lent > 0) setup.Forces.Add(new ForceSpec { Owner = owner, Unit = id, Count = lent });
-            }
-        }
-        Bring(ours ? Owners.Player : Owners.Enemy, going, attackers);
-        Bring(ours ? Owners.Enemy : Owners.Player, meeting, defenders);
-
-        // The attacker has what was gathered for the operation, the defender what ground and fortification are worth.
-        Dictionary<string, float> Goods(Func<string, float, float> amount) => rules.Goods.ToDictionary(g => g.Key, g => MathF.Round(amount(g.Key, g.Value)));
-        var brought = Goods((id, base_) => base_ + (op.Goods.Length > 0 ? Math.Min(op.Goods[Data.Game.Good(id)], State.Regions[op.Region].Stock[Data.Game.Good(id)]) : 0));
-        float cover = CoverOf(op.Target, State.Regions[op.Target].Fortification);
-        var kept = Goods((id, base_) => base_ * cover + OperationNeeds(defenders[0].Nation, meeting)[Data.Game.Good(id)] * SupplyOf(defenders));
-        (setup.StartingGoods, setup.EnemyStartingGoods) = ours ? (brought, kept) : (kept, brought);
-
-        if (raid)
-            for (int i = 0; i < rules.Depots; i++)
-                setup.Buildings.Add(new BuildingSpec { Owner = Owners.Enemy, Type = "depot", At = 0.68f + 0.07f * (i % 2), Side = -0.3f + 0.6f * i / Math.Max(1, rules.Depots - 1) });
-        return setup;
-    }
-
     static float HealthOf(List<Force> forces, int unit)
     {
         int count = forces.Sum(f => f.Units[unit]);
@@ -181,12 +108,8 @@ public sealed partial class CampaignSim
             Outcome = won ? decisive ? FightOutcome.DecisiveWin : FightOutcome.Win : decisive ? FightOutcome.DecisiveLoss : FightOutcome.Loss,
             Captured = won && op.Kind != OperationKind.Raid,
         };
-        // As in a fight that is worked out: half goes on the way, the rest over the time it takes.
-        var stock = State.Regions[op.Region].Stock;
-        float spent = Math.Min(1, 0.5f + battle.Seconds / 3600f);
-        result.Attacker.GoodsUsed = stock.Select((v, g) => Math.Min(v, op.Goods.Length > g ? op.Goods[g] : 0) * spent).ToArray();
-        result.LeftoverGoods = stock.Select((v, g) => Math.Min(v, op.Goods.Length > g ? op.Goods[g] : 0) * (1 - spent)).ToArray();
-        Aftermath(result, won);
+        SettleGoods(result, op, battle);
+        Aftermath(result, won, battle);
         return result;
     }
 

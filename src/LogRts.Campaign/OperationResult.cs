@@ -1,8 +1,8 @@
 namespace LogRts.Campaign;
 
 /// <summary>
-/// What a fight leaves behind (CAMPAIGN.md, section 9), kept close to <see cref="LogRts.Sim.BattleResult"/>: in Phase 5 a
-/// battle that was played fills in the same figures, and <see cref="CampaignSim"/> applies them the same way.
+/// What a fight leaves behind (CAMPAIGN.md, section 9), whether it was worked out or played: <see cref="CampaignSim"/> turns a
+/// <see cref="LogRts.Sim.BattleResult"/> into one of these and applies both the same way.
 /// </summary>
 public sealed class OperationResult
 {

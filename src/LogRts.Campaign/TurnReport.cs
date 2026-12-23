@@ -64,6 +64,8 @@ public enum ReportKind
     Reason,
     /// <summary>The war is over. Nation won, or -1; Note says how.</summary>
     WarOver,
+    /// <summary>Crews weren't all paid, so war support fell and the vehicle plants stand. Amount is the share missing.</summary>
+    CrewsUnpaid, // added at the end: saves hold these as numbers
 }
 
 /// <summary>One thing that happened in a turn, for the interface and the logs.</summary>

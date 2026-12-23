@@ -6,7 +6,7 @@ namespace LogRts.Campaign;
 /// <summary>Saves and loads a whole campaign as compressed JSON, the way <see cref="LogRts.Sim.SaveGame"/> does a battle.</summary>
 public sealed class CampaignSave
 {
-    public const int CurrentVersion = 4;
+    public const int CurrentVersion = 5;
 
     public int Version { get; set; } = CurrentVersion;
     /// <summary>The data ids the state's indices refer to. A save only loads with matching definitions.</summary>
