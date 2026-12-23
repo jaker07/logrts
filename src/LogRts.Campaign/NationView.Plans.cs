@@ -93,6 +93,7 @@ public sealed partial class NationView
     public float[] Instalment(Project project) => _sim.Instalment(project);
     public bool Unlocked(string id, bool building) => _sim.Unlocked(Nation, id, building);
     /// <summary>The fuel its working facilities burn for power in a turn.</summary>
+    public float PowerFuel(int place) => _sim.Plans(Nation, place).Sum(plan => plan.Fuel);
     public float PowerFuel() => Places.Sum(p => _sim.Plans(Nation, p).Sum(plan => plan.Fuel));
 
     // ---- Others ----

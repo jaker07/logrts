@@ -871,7 +871,7 @@ public sealed class AssaultHandler : IOperationHandler
         _runner.Start(next);
     }
 
-    bool Reaches(in Unit u, float meters) => _view.StatsOf(u) is not { FuelCapacity: > 0, FuelPerKm: > 0 } s || u.Fuel / s.FuelPerKm * 1000 >= meters;
+    bool Reaches(in Unit u, float meters) => _squads.Reaches(u, meters);
 
     /// <summary>The nearest base with fuel and ammunition to fill up at, or failing that the nearest.</summary>
     Building? Haven(Vector2 from) =>

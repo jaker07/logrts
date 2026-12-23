@@ -762,6 +762,13 @@ It also has to learn to build and send vehicles without a weapon: today it skips
 
 **Touches:** `Ai/*`, `ai.json`, `StrategicAi*.cs`, `campaign/ai.json`.
 
+**As built (2026-12-23).** Battles: `Drives` in `Ai/`, figures under `drives` in `ai.json`, rules in AI_OPPONENT.md section 7. Campaign: `ChooseDrives`, `Solar`, `Support` and `SendSupport` in the strategic AI, rules in CAMPAIGN.md section 11.
+- **Found and mended:** in the campaign a hybrid used as much fuel as a diesel vehicle, because upkeep went by the size of the tank. It now uses 40% less, as in a battle.
+- `duel --check=3` gives the same figures as before, as battles on their own have no technologies. The twelve campaign battles have the same winners. `duel --tech=ID,ID` gives both sides technologies:
+  in 8 battles of 60 minutes with the four energy ones, 8 of 16 sides made electric vehicles, and those had an empty battery at most 2.5% of the time.
+- 800 wars at equal levels and 800 of Hard against Easy, seeds 1 to 800: electric vehicles in 254 of 897 that pass turn 30 (28%), first in turn 37; hybrids in nearly all; jammers in 108 of the 897.
+- Hard beats Easy in 553 of 800 with it and 587 without (needs three quarters, 600; missed without it too). Less time in the plants, fewer such vehicles, or support research in one slot only made no difference beyond chance and aren't kept.
+
 ---
 
 # S and G. Small things and closing
@@ -839,7 +846,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 6 | [x] D4 · [x] E2 · [x] F1 | |
 | 7 | [x] E3 · [x] F2 | [ ] Playtest 3 |
 | 8 | [x] C4 · [x] F3 | |
-| 9 | [ ] F4 | |
+| 9 | [x] F4 | |
 | 10 | [ ] G1 | [ ] Playtest 4 |
 | 11 | [ ] G2 | |
 

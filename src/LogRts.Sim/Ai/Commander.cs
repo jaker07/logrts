@@ -39,7 +39,8 @@ public sealed class Commander
         Electronic = new ElectronicWarfare(state, View, Orders, Log, squads);
         Repairs = new Repairs(state, View, Orders, Log, squads, Strength, Quartermaster);
         Scouts = new Scouts(state, View, Orders, Log, squads, () => Map, Operations, Danger);
-        Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts, Repairs, Electronic);
+        Drives = new Drives(state, View, squads, Quartermaster);
+        Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts, Repairs, Electronic, Drives);
         Defense = new DefendHandler(state, View, Orders, Log, squads, Strength, Logistics, Operations, Electronic);
         Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger, Repairs, Electronic);
         Targets = new Targets(state, View, Strength, squads);
@@ -68,6 +69,7 @@ public sealed class Commander
     public RescueRule Rescues { get; }
     public Repairs Repairs { get; }
     public ElectronicWarfare Electronic { get; }
+    public Drives Drives { get; }
     public Scouts Scouts { get; }
     public Forces Forces { get; }
     public DefendHandler Defense { get; }

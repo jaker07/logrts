@@ -10,6 +10,7 @@ public sealed partial class StrategicAi
         ChooseEffort();
         var needs = Needs();
         Reinforce(needs);
+        SendSupport();
         Shift(needs, committed);
     }
 
@@ -217,6 +218,21 @@ public sealed partial class StrategicAi
             }
             else Order(new FormForce { Region = region, Units = send }, why);
         }
+    }
+
+    /// <summary>Sends what doesn't fight to the forces that lack it, by the vehicles each has: where it gathers first, then the largest.</summary>
+    void SendSupport()
+    {
+        var pool = _view.Own.Pool;
+        if (!Support().Any(s => pool[s.Unit] > 0)) return;
+        var left = Support().ToDictionary(s => s.Unit, s => pool[s.Unit]);
+        foreach (var force in _view.Forces.Where(f => f.Id > 0 && _view.StrengthOf(f) > 0).OrderByDescending(f => f.Region == Memory.From).ThenByDescending(_view.StrengthOf).ThenBy(f => f.Id).ToList())
+            foreach (var (unit, wanted) in Support(new[] { force }))
+            {
+                int count = Math.Min(left[unit], wanted - force.Units[unit]);
+                if (count <= 0 || !Order(new ReinforceForce { Force = force.Id, Unit = unit, Count = count }, $"{count} {Data.Game.Units[unit].Name.ToLowerInvariant()}s to {Name(force.Region)}")) continue;
+                left[unit] -= count;
+            }
     }
 
     /// <summary>

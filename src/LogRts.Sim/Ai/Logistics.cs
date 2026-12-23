@@ -314,7 +314,7 @@ public sealed class Logistics
 
     // ---- Vehicles to keep it going ----
 
-    int Have(int type) => _view.Own.Count(u => _view.KindOf(u) == type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == type));
+    int Have(int type) => _view.Own.Count(u => _view.KindOf(u) == type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => _view.Data.BaseOf(t) == type));
 
     void Keep(string unit, int count, string why)
     {

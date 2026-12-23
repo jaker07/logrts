@@ -248,6 +248,10 @@ public sealed class StrategicAiRules
         public float SellAbove { get; set; }
         public float SellTurns { get; set; }
         public float FullLink { get; set; }
+        /// <summary>How badly fuel, or electronics, must be missed for it to change its mind about drives.</summary>
+        public float DriveShort { get; set; }
+        /// <summary>A solar field is built where it saves at least this much fuel a turn.</summary>
+        public float SolarSaves { get; set; }
     }
 
     public sealed class ArmySection
@@ -268,6 +272,12 @@ public sealed class StrategicAiRules
         public float Buy { get; set; }
         public float Recon { get; set; }
         public float Horizon { get; set; }
+        /// <summary>Vehicles without a weapon that go along, by id, for each hundred that fight.</summary>
+        public Dictionary<string, float> Support { get; set; } = new();
+        /// <summary>Those that charge others, for each hundred electric ones.</summary>
+        public Dictionary<string, float> Chargers { get; set; } = new();
+        /// <summary>The share of the plants' time that goes to them while some are lacking.</summary>
+        public float SupportShare { get; set; }
     }
 
     public sealed class TargetSection

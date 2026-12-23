@@ -168,6 +168,8 @@ public sealed class AiMemory
     public int From { get; set; } = -1;
     /// <summary>Turns without an offensive.</summary>
     public int Idle { get; set; }
+    /// <summary>Fuel has held it up more than electronics have: it wants vehicles that burn less, or none.</summary>
+    public bool Electrifies { get; set; }
 }
 
 /// <summary>Vehicles to go from a nation's pool to a region.</summary>

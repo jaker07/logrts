@@ -152,7 +152,7 @@ public sealed class Quartermaster
     bool Met(Want want) => want.Kind switch
     {
         WantKind.Building => Have(want.Type) >= want.Count,
-        WantKind.Unit => _view.Own.Count(u => _view.KindOf(u) == want.Type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == want.Type)) >= want.Count,
+        WantKind.Unit => _view.Data.BaseOf(want.Type) is var kind && _view.Own.Count(u => _view.KindOf(u) == kind) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => _view.Data.BaseOf(t) == kind)) >= want.Count,
         WantKind.Depot => _view.OwnBuildings.Any(b => b.Type == want.Type && Vector2.Distance(b.Center, want.Near ?? _view.Home) <= _view.StatsOf(b).HubRadius),
         _ => false,
     };
@@ -222,6 +222,7 @@ public sealed class Quartermaster
         for (int t = 0; t < _view.Data.Buildings.Count; t++)
             if (_view.CanBuild(t) && Def(t).Hub == null && _view.OwnStats.Buildings[t].PowerOutput > 0
                 && (best < 0 || _view.OwnStats.Buildings[t].PowerOutput > _view.OwnStats.Buildings[best].PowerOutput)) best = t;
+        if (SolarInstead(want) is { } solar) best = solar;
         if (best < 0 || _state.Wants[0].Type == best && _state.Wants[0].Kind == WantKind.Building) return false;
         var hub = HubFor(want)!;
         var power = new Power(_view, hub, planned: true);
@@ -229,6 +230,15 @@ public sealed class Quartermaster
         _state.Wants.RemoveAll(w => w.Kind == WantKind.Building && w.Type == best && w.Count <= Have(best) + 1);
         Insert(0, best, $"the {Name(want).ToLowerInvariant()} would bring power use to {power.Use + _view.OwnStats.Buildings[want.Type].PowerUse:0} of {power.Supply:0}", want.Near);
         return true;
+    }
+
+    /// <summary>Power without fuel, for a base that is short of fuel and has what a solar field costs.</summary>
+    int? SolarInstead(Want want)
+    {
+        if (HubFor(want) is not { } hub || hub.Stock[_view.Data.Good("fuel")] >= _view.Rules.Drives.SolarBelowFuel) return null;
+        for (int t = 0; t < _view.Data.Buildings.Count; t++)
+            if (Def(t).Power.Source == "solar" && _view.CanBuild(t) && Missing(new Want { Kind = WantKind.Building, Type = t }, hub).Sum() <= 0) return t;
+        return null;
     }
 
     /// <summary>The base a building would belong to.</summary>

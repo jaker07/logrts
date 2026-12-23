@@ -25,6 +25,8 @@ static class Campaigns
         /// <summary>The longest run of turns that an essential good was at nothing at home, and that one was piled up.</summary>
         public int Empty, Piled;
         public string EmptyGood = "", PiledGood = "";
+        /// <summary>The turn in which a force first had a kind of new vehicle.</summary>
+        public Dictionary<string, int> FirstSeen = new();
         /// <summary>The longest run piled up of every good that was, for more turns than the check allows.</summary>
         public Dictionary<string, int> AllPiled = new();
         /// <summary>Goods that left home in the first ten turns.</summary>
@@ -76,6 +78,13 @@ static class Campaigns
             string winner = sim.State.Winner < 0 ? "nobody" : data.Nations[sim.State.Winner].Def.Id;
             Console.WriteLine($"     {winner} won ({sim.State.End}); offensives {game.Offensives} ({game.Won} won), raids {game.Raids}, buildups {game.Buildups}, regions taken {game.Taken}, "
                 + $"longest without an offensive {game.LongestIdle[0]} and {game.LongestIdle[1]}, none left: {game.EmptyGood} {game.Empty}, piled up: {string.Join(", ", game.AllPiled.OrderByDescending(p => p.Value).Select(p => $"{p.Key} {p.Value}"))}");
+        }
+        var late = games.Where(g => g.Sim != null && g.Sim.State.Turn > 30).ToList();
+        foreach (string kind in new[] { "hybrid", "electric", "battery", "jammer", "signals" })
+        {
+            var seen = games.Where(g => g.FirstSeen.ContainsKey(kind)).Select(g => g.FirstSeen[kind]).Order().ToList();
+            Console.WriteLine($"{kind,-8} vehicles in {seen.Count} of {games.Count} wars, {late.Count(g => g.FirstSeen.ContainsKey(kind))} of the {late.Count} past turn 30"
+                + (seen.Count > 0 ? $"; first in turn {seen[0]}, half of them by {seen[seen.Count / 2]}" : ""));
         }
         Console.WriteLine($"{games.Count} campaigns of up to {turns} turns in {clock.Elapsed.TotalSeconds:0.0} s of real time");
         if (games.Any(g => g.Failed != null)) return 1;
@@ -175,6 +184,10 @@ static class Campaigns
                     if (run > 5) game.AllPiled[data.Game.Goods[g].Id] = Math.Max(run, game.AllPiled.GetValueOrDefault(data.Game.Goods[g].Id));
                 }
             }
+            foreach (var force in sim.State.Forces.Where(f => majors.Contains(f.Nation)))
+                for (int u = 0; u < force.Units.Length; u++)
+                    if (force.Units[u] > 0 && data.Game.Units[u] is var unit && (unit.Drive.Type is "hybrid" or "electric" && unit.Role != "battery" || unit.Role is "jammer" or "signals" or "battery"))
+                        game.FirstSeen.TryAdd(unit.Role is "jammer" or "signals" or "battery" ? unit.Role : unit.Drive.Type, sim.State.Turn);
             if (log == null) continue;
             foreach (var report in reports) log.WriteLine(Line(data, report, date));
             if (t % 10 == 9)

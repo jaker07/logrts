@@ -3,7 +3,7 @@
 Status (2026-12-22): **the prototype is playable from start to finish**, and the player's own battles can be fought in real time.
 This document is the full design, so it also describes parts that aren't built. The main ones not built yet: aircraft,
 air superiority, naval forces and cyber (sections 3 to 6), amphibious and airborne operations (7), much of what passes between the
-layers (8 and 9), saved battle maps (12), and separate rosters and technology trees for the two nations (5).
+layers (8 and 9), and separate rosters and technology trees for the two nations (5).
 What was built: [PHASE4.md](PHASE4.md). What comes next: [PHASE5.md](PHASE5.md). Items marked **Draft** are starting points to
 refine; decisions are collected in section 14.
 
@@ -160,6 +160,7 @@ the Energy tech branch ([DESIGN.md](DESIGN.md), section 8.5). On the strategic l
   player's other structures, so a developed region can power and recharge forces without
   fuel imports.
 - **Reactor fuel** becomes a small but strategic import, and a trade and blockade target.
+- **Upkeep:** a hybrid uses 40% less fuel a turn than the vehicle it is a version of, as in a battle.
 
 ## 5. Tech tree
 
@@ -329,11 +330,16 @@ The turn report names what was destroyed, to both sides, and the region's panel 
 
 - **Strategic AI:** Other nations take turns: production, research, trade, and attacks.
   Turn-based AI is much simpler to build than real-time AI.
+  - **Drives:** when it misses fuel, and misses it more than electronics, it works on nothing but the technologies for hybrid and electric
+    vehicles; when electronics are what it lacks, it stops. Its plants make the version of each vehicle that gives the most strength for its
+    price and upkeep, with whatever is short counted dearer. While fuel is short it builds solar fields in regions where they save at least 40 fuel a turn.
+  - **Vehicles without a weapon:** once it has the technologies, about two jammers and two signals-detection vehicles for every hundred that fight, and
+    twelve battery carriers for every hundred electric ones. They go to the forces that lack them, where it gathers first.
 - **Battle AI:** one AI commander that builds a real base, runs production chains and convoys, and fights
   under the player's rules. It follows prepared build orders and gets a small rescue if its economy
   stalls. Raiding its supply lines works because it depends on them. Design:
-  [AI_OPPONENT.md](AI_OPPONENT.md). It is built for even, base-against-base battles. In campaign battles it gets
-  the enemy's forces and goods from the campaign, but plays as in an even battle: it doesn't know goals or time limits yet.
+  [AI_OPPONENT.md](AI_OPPONENT.md). In campaign battles it gets the forces and goods of
+  its nation, and plays for the battle's goal and time limit.
 
 ## 12. Persistence of battle maps (hybrid)
 
@@ -400,10 +406,10 @@ When the player returns to a region:
 | Turn length | Two weeks |
 | Victory and defeat | Hold most key regions for several turns, or drive the enemy's war support to zero |
 | Pace of a war | After a capture, three turns before an offensive can start from that region. Key regions are to be held for 8 turns. A short war (4 turns, armistice after 30) is an option at the start |
-| Money | Pays crews, a little for every vehicle each turn (built), and buys extra supplies for a battle (decided 2026-12-22, not built yet) |
+| Money | Pays crews, a little for every vehicle each turn and buys extra supplies for a battle (built 2026-12-23) |
 | Battle time limits | 90 minutes for an attack, 45 for a defense, 30 for a raid; adjusted after the user has fought a few full battles |
 | Enemy raids | Can be played or left to the computer (built 2026-12-22); buildups stay worked out by the computer |
-| Local nations | Own regions, trade (also buying a few goods each; not built yet), allow or deny transit, can join a side through events, and defend themselves; they never attack, and their forces never leave their own land (those that lose it with nowhere of their own to fall back to are lost) |
+| Local nations | Own regions, trade (also buying a few goods each), allow or deny transit, can join a side through events, and defend themselves; they never attack, and their forces never leave their own land (those that lose it with nowhere of their own to fall back to are lost) |
 | Nations in the prototype | Both playable, with the existing vehicles, one shared tech tree and a few nation bonuses; separate rosters and trees in Phase 6 |
 
 ## 15. Remaining open questions

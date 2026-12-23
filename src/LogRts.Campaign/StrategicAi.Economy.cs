@@ -18,12 +18,14 @@ public sealed partial class StrategicAi
             for (int g = 0; g < Goods; g++) _takes[g] += upkeep[g] + (attack == null ? 0 : attack[g] * _rules.Army.Attack);
         }
         _missed = Missed();
+        ChooseDrives();
         // What the crews will need beyond what comes in is not there to be spent.
         var outlook = _view.MoneyOutlook();
         float held = _rules.Economy.PayTurns * Math.Max(0, outlook.Pay - outlook.Income - outlook.Recurring);
         _money = Math.Max(0, _view.Own.Money - _rules.Economy.Reserve - held) * _rules.Economy.Spend;
 
         FixWorst();
+        Solar();
         BuyMissing();
         SetLines();
         Research();
@@ -222,8 +224,7 @@ public sealed partial class StrategicAi
         }
 
         var can = Enumerable.Range(0, units.Count).Where(u => _view.StrengthOf(u) > 0
-            && units[u].VariantOf == null // hybrid and electric ones: PHASE5.md, F4
-            && Enumerable.Range(0, Data.Game.Buildings.Count).Any(b => _view.Own.Facilities[b] > 0 && Data.Game.Buildings[b].Produces.Contains(units[u].Id))).ToList();
+            && CanMake(u)).ToList();
         if (can.Count == 0) return;
         float Value(int unit)
         {
@@ -235,13 +236,18 @@ public sealed partial class StrategicAi
             for (int g = 0; g < Goods; g++) price += (cost[g] + keep[g] * _rules.Army.Horizon) * Data.BasePrice[g] * (1 + Math.Min(2, _missed[g]));
             return _view.StrengthOf(unit) / price;
         }
-        int recon = Data.Game.Unit("recon_vehicle");
+        // Of each vehicle the drive that is worth the most now: electronics short, diesel; fuel short, something that burns less.
+        can = can.GroupBy(Data.Game.BaseOf).Select(drives => drives.MaxBy(Value)).ToList();
+        int recon = can.FindIndex(Data.IsRecon) is >= 0 and var at ? can[at] : -1;
         var best = can.Where(u => u != recon).OrderByDescending(Value).ToList();
         var share = new float[units.Count];
         if (best.Count > 0) share[best[0]] = 3;
         if (best.Count > 1 && Value(best[1]) > Value(best[0]) * 0.6f) share[best[1]] = 2;
         int all = _view.Forces.Sum(f => f.Units.Sum()), scouts = Enumerable.Range(0, units.Count).Where(Data.IsRecon).Sum(u => _view.Forces.Sum(f => f.Units[u]) + _view.Own.Pool[u]);
-        if (can.Contains(recon) && scouts < all * _rules.Army.Recon / 100) share[recon] = 0.5f;
+        if (recon >= 0 && scouts < all * _rules.Army.Recon / 100) share[recon] = 0.5f;
+        // A few that don't fight go along, once there is an army for them.
+        foreach (var (unit, wanted) in Support())
+            if (CanMake(unit) && _view.Own.Pool[unit] + _view.Forces.Sum(f => f.Units[unit]) < wanted) share[unit] = _rules.Army.SupportShare;
         for (int u = 0; u < units.Count; u++)
         {
             float now = _view.Lines.Where(l => l.Place == CampaignSim.Home && l.Unit == u).Sum(l => l.Share);
@@ -249,20 +255,107 @@ public sealed partial class StrategicAi
         }
     }
 
-    /// <summary>Two technologies at a time: what helps with something short comes first, then what costs least.</summary>
+    bool CanMake(int unit) => _view.PlantFor(CampaignSim.Home, unit) >= 0 && _view.Unlocked(Data.Game.Units[unit].Id, false);
+
+    /// <summary>How many it wants of the vehicles that go along without fighting.</summary>
+    IEnumerable<(int Unit, int Wanted)> Support() => Support(_view.Forces);
+
+    IEnumerable<(int Unit, int Wanted)> Support(IEnumerable<Force> forces)
+    {
+        var units = Data.Game.Units;
+        int fighting = 0, electric = 0;
+        foreach (var force in forces)
+            for (int u = 0; u < units.Count; u++)
+                if (force.Units[u] > 0 && _view.StrengthOf(u) > 0)
+                {
+                    fighting += force.Units[u];
+                    if (IsElectric(u)) electric += force.Units[u];
+                }
+        foreach (var (id, each) in _rules.Army.Support) yield return (Data.Game.Unit(id), (int)MathF.Round(fighting * each / 100));
+        foreach (var (id, each) in _rules.Army.Chargers) yield return (Data.Game.Unit(id), (int)MathF.Ceiling(electric * each / 100));
+    }
+
+    bool IsElectric(int unit) => Data.Game.Units[unit].Drive.Supply == LogRts.Sim.BattleSim.ChargeId;
+
+    /// <summary>Whether vehicles that save fuel are what it needs: more fuel is missed than the electronics they take.</summary>
+    void ChooseDrives()
+    {
+        float fuel = _missed[Data.FuelGood], electronics = _missed[Data.Game.Good("electronics")];
+        if (!Memory.Electrifies && fuel >= _rules.Economy.DriveShort && fuel > electronics)
+        {
+            Memory.Electrifies = true;
+            _why("Fuel holds it up: it works toward vehicles that burn less");
+        }
+        else if (Memory.Electrifies && electronics >= _rules.Economy.DriveShort && electronics > fuel)
+        {
+            Memory.Electrifies = false;
+            _why("Electronics are shorter than fuel: it stays with diesel");
+        }
+    }
+
+    /// <summary>With fuel short, a solar field where it saves the most: it charges the electric vehicles there and runs the industry.</summary>
+    void Solar()
+    {
+        if (_missed[Data.FuelGood] <= 0) return;
+        int solar = Enumerable.Range(0, Data.Game.Buildings.Count).Where(Data.IsSolar).DefaultIfEmpty(-1).First();
+        if (solar < 0 || !_view.Unlocked(Data.Game.Buildings[solar].Id, true) || _view.Projects.Any(p => p.Kind == ProjectKind.Facility && p.Building == solar)) return;
+        float Saves(int place)
+        {
+            float use = _view.FacilitiesOf(place).Select((level, b) => b == solar ? 0 : level * _view.Stats.Buildings[b].PowerUse).Sum();
+            float power = use <= 0 ? 0 : _view.PowerFuel(place) * Math.Min(1, _view.Stats.Buildings[solar].PowerOutput / use);
+            // The first field charges all that stand there.
+            var electric = _view.ForcesIn(place).Select(f => f.Units.Select((n, u) => IsElectric(u) ? n : 0).ToArray());
+            return power + electric.Sum(units => _view.Upkeep(units, place)[Data.FuelGood]);
+        }
+        var places = _view.Regions.Where(r => _view.Region(r)!.Unsettled == 0 && _view.LevelOf(r, ProjectKind.Facility, solar) == 0).Select(r => (Place: r, Saves: Saves(r)))
+            .Where(p => p.Saves >= _rules.Economy.SolarSaves).OrderByDescending(p => p.Saves).ThenBy(p => p.Place).ToList();
+        if (places.Count > 0) Start(new Build { Region = places[0].Place, Kind = ProjectKind.Facility, Building = solar }, Text($"Saves {places[0].Saves:0} fuel a turn"));
+    }
+
+    /// <summary>What it has to know before it can make vehicles that burn less: the technologies that unlock them, and all before those.</summary>
+    HashSet<string> TowardDrives() => Toward(id => Data.Game.Units[Data.Game.Unit(id)].VariantOf != null);
+
+    HashSet<string> Toward(Func<string, bool> unit)
+    {
+        var techs = Data.Game.Techs;
+        var open = new Queue<string>(techs.Where(t => t.Unlocks.Units.Any(unit)).Select(t => t.Id));
+        var all = new HashSet<string>();
+        while (open.TryDequeue(out var id))
+            if (all.Add(id))
+                foreach (string before in techs.Find(t => t.Id == id)!.Needs) open.Enqueue(before);
+        return all;
+    }
+
+    /// <summary>Two technologies at a time: what helps with something short comes first, then what vehicles for its support need, then what costs least.</summary>
     void Research()
     {
+        if (Memory.Electrifies && Finish(TowardDrives())) return;
+        var support = Toward(_rules.Army.Support.ContainsKey);
         var techs = Data.Game.Techs;
         bool Helps(LogRts.Sim.TechDef tech) => tech.Modifiers.Any(m => m.Target.StartsWith("building:")
                 && MakerTypes(Enumerable.Range(0, Goods).MaxBy(g => _missed[g])).Any(b => m.Target == "building:" + Data.Game.Buildings[b].Id)
             || m.Target == "campaign:power_fuel" && _missed[Data.FuelGood] > 0);
         int free = CampaignSim.ResearchSlots - _view.Own.Researching.Count;
         foreach (int t in Enumerable.Range(0, techs.Count).Where(t => techs[t].Tier > 0 && !_view.Own.Techs.Contains(t))
-            .OrderByDescending(t => Helps(techs[t])).ThenBy(t => techs[t].Cost).ThenBy(t => t))
+            .OrderByDescending(t => Helps(techs[t])).ThenByDescending(t => support.Contains(techs[t].Id)).ThenBy(t => techs[t].Cost).ThenBy(t => t))
         {
             if (free <= 0) return;
             if (Order(new StartResearch { Tech = t }, $"Researches {techs[t].Name.ToLowerInvariant()}")) free--;
         }
+    }
+
+    /// <summary>Works on nothing but some technologies until it has them all, or all that can be begun.</summary>
+    bool Finish(HashSet<string> wanted)
+    {
+        var techs = Data.Game.Techs;
+        bool Is(int tech) => wanted.Contains(techs[tech].Id);
+        var lacking = Enumerable.Range(0, techs.Count).Where(t => Is(t) && !_view.Own.Techs.Contains(t)).OrderBy(t => techs[t].Cost).ThenBy(t => t).ToList();
+        if (lacking.Count == 0) return false;
+        // What was begun before keeps its points, and is taken up again afterward.
+        foreach (int other in _view.Own.Researching.Where(t => !Is(t)).ToList()) Order(new StopResearch { Tech = other }, $"Sets {techs[other].Name.ToLowerInvariant()} aside");
+        foreach (int tech in lacking.Where(t => !_view.Own.Researching.Contains(t)))
+            Order(new StartResearch { Tech = tech }, $"Researches {techs[tech].Name.ToLowerInvariant()}, to burn less fuel");
+        return true;
     }
 
     void BuyArms()

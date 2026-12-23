@@ -450,6 +450,9 @@ public sealed partial class CampaignData
 
     /// <summary>A recon vehicle, whatever drives it.</summary>
     public bool IsRecon(int unit) => Game.Units[Game.BaseOf(unit)].Id == "recon_vehicle";
+    /// <summary>What a vehicle burns on the same drive, as a share of what the one it is a variant of does.</summary>
+    public float Thrift(int unit) =>
+        Game.Units[Game.BaseOf(unit)].Drive is { PerKm: > 0 } plain && Game.Units[unit].Drive is { Supply: "fuel" } own ? own.PerKm / plain.PerKm : 1;
     /// <summary>Whether a building stands for itself in the campaign: it makes something, or power without fuel.</summary>
     public bool IsFacility(int building) => Game.Buildings[building] is { Buildable: true } b && (b.Recipe != null || b.Produces.Count > 0 || IsSolar(building));
     /// <summary>Solar only stands in regions, where it spares the fuel that is hard to bring.</summary>

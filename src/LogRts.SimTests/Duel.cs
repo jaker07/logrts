@@ -7,7 +7,7 @@ namespace LogRts.SimTests;
 
 /// <summary>
 /// Whole battles between two commanders, several seeds side by side (AI_OPPONENT.md, section 14):
-///   -- duel [--seeds=1-8] [--minutes=90] [--a=normal] [--b=normal] [--openings=x,y] [--log=FOLDER] [--raids] [--check=3]
+///   -- duel [--seeds=1-8] [--minutes=90] [--a=normal] [--b=normal] [--openings=x,y] [--log=FOLDER] [--raids] [--tech=electric_drive,...] [--check=3]
 /// --check=3 without --seeds or --minutes plays seeds 1 to 80 to minute 20, and the first 8 of them to minute 90: the opening is over
 /// by minute 15 and needs many battles to judge, while rescues and refused orders need long ones.
 /// </summary>
@@ -21,6 +21,9 @@ static class Duel
         public int Buildings, Built, Lost, TrucksLost, Rescues, Refused;
         /// <summary>Vehicles built, lost and alive at each of the minutes in Marks that the battle reached.</summary>
         public List<(int Built, int Lost, int Alive)> At = new();
+        /// <summary>For --tech: the ids of those with another drive or for charging, and the looks at electric ones, all and those with an empty battery.</summary>
+        public Dictionary<string, HashSet<int>> Drives = new();
+        public int Charged, Empty;
         /// <summary>When each step of the opening was first met, 0 for never, and which weren't met at minute 15.</summary>
         public float[] Steps = Array.Empty<float>();
         public string Missing = "";
@@ -60,7 +63,7 @@ static class Duel
         var battles = Enumerable.Range(first, last - first + 1).Select(seed => new Battle { Seed = seed, Limit = openingCheck && seed > 8 ? 20 : minutes }).ToList();
         Parallel.ForEach(battles, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, battle =>
         {
-            try { Play(battle, battle.Limit, levels, openings, logs, args.Contains("--raids")); }
+            try { Play(battle, battle.Limit, levels, openings, logs, args.Contains("--raids"), Value("tech")?.Split(',') ?? Array.Empty<string>()); }
             catch (Exception e) { battle.Failed = e.ToString(); }
         });
 
@@ -80,6 +83,10 @@ static class Duel
         foreach (var battle in battles.Where(b => b.Failed == null))
             foreach (var s in battle.Sides.Where(s => s.Missing != ""))
                 Console.WriteLine($"seed {battle.Seed} {(s == battle.Sides[0] ? "A" : "B")} at minute 15 lacks {s.Missing}; {(s.Steps.All(t => t > 0) ? $"had each part once by {s.Steps.Max():0.0}" : "never had every part")}");
+        if (Value("tech") != null)
+            foreach (var battle in battles)
+                foreach (var side in battle.Sides)
+                    Console.WriteLine($"{battle.Seed,4} drives: {string.Join(", ", side.Drives.OrderBy(d => d.Key).Select(d => $"{d.Value.Count} {d.Key}"))}; electric ones stood empty {(side.Charged == 0 ? 0 : (float)side.Empty / side.Charged):P1} of the time");
         if (args.Contains("--raids"))
             foreach (var battle in battles.Where(b => b.Failed == null))
                 for (int s = 0; s < 2; s++) battle.Raids[s].Print($"{battle.Seed}-{(s == 0 ? "A" : "B")}");
@@ -125,12 +132,29 @@ static class Duel
         return $"{mean:0.0} ±{Math.Sqrt(all.Sum(n => (n - mean) * (n - mean)) / Math.Max(1, all.Count - 1) / all.Count):0.0}";
     }
 
+    static void Drives(BattleSim sim, Side[] sides)
+    {
+        for (int i = 0; i < sim.State.UnitCount; i++)
+        {
+            ref var u = ref sim.State.Units[i];
+            var def = sim.Data.Units[u.Type];
+            if (def.VariantOf == null && def.Role != "battery") continue;
+            var side = sides[u.Owner - 1];
+            if (!side.Drives.TryGetValue(def.Id, out var ids)) side.Drives[def.Id] = ids = new();
+            ids.Add(u.Id);
+            if (def.Drive.Supply != BattleSim.ChargeId) continue;
+            side.Charged++;
+            if (sim.ChargeShare(u) <= 0.01f) side.Empty++;
+        }
+    }
+
     static string Minute(float at) => at <= 0 ? "-" : at.ToString("0.0");
 
-    static void Play(Battle battle, float minutes, string[] levels, string[]? openings, string? logs, bool raids)
+    static void Play(Battle battle, float minutes, string[] levels, string[]? openings, string? logs, bool raids, string[] tech)
     {
         var setup = Tests.Setup("base_vs_base");
         setup.Region.Seed = battle.Seed;
+        (setup.Tech, setup.EnemyTech) = (tech.ToList(), tech.ToList());
         setup.Commanders = new[] { Owners.Player, Owners.Enemy }.Select((owner, i) => new CommanderSpec
         {
             Owner = owner, Difficulty = levels[i], Opening = openings?[i % openings.Length],
@@ -157,6 +181,7 @@ static class Duel
             // Operations are cleared away as they end, so the reports look right after each commander's turn.
             for (int s = 0; s < battle.Raids.Length; s++)
                 if (sim.State.Tick % 10 == s * 5 + 1) battle.Raids[s].Look();
+            if (tech.Length > 0 && sim.State.Tick % 100 == 0) Drives(sim, battle.Sides);
             if (sim.State.Tick % 10 != 0) continue;
             Count();
             spending.Look();

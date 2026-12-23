@@ -11,6 +11,8 @@ namespace LogRts.SimTests;
 /// Shows how long they take, whether the side auto-resolve expects to win does, and whether the attacker got to the enemy's base.
 /// With --kind, only battles of that kind: the player's attacks and raids, or the enemy's (defense, raided). Each seed then looks for
 /// one from another turn on, 1 to 12, so that the battles differ. --log writes what each side's commander did.
+/// Each is also worked out many times, as when the player leaves it to the computer: how often the attacker wins then, and
+/// the share of its strength each side loses either way (CAMPAIGN.md, section 10).
 /// </summary>
 static class CampaignBattles
 {
@@ -29,11 +31,13 @@ static class CampaignBattles
         // Real seconds after which battles still going are left where they are.
         int stop = int.Parse(Value("stop") ?? "50");
         int played = 0, reached = 0, won = 0, cut = 0, bases = 0;
+        var compared = new System.Collections.Concurrent.ConcurrentBag<Compared>();
         var lines = Enumerable.Range(range[0], range[^1] - range[0] + 1).AsParallel().AsOrdered().WithDegreeOfParallelism(Math.Max(1, Environment.ProcessorCount - 2)).Select(seed =>
         {
             var sim = Find(seed, int.Parse(Value("turn") ?? (kind == null ? "1" : $"{1 + (seed - 1) % 12}")), kind);
             if (sim == null) return $"{seed,3} no battle";
             var (a, d) = sim.BattleForces();
+            byte[] before = CampaignSave.Write(sim);
             var setup = sim.BattleSetup();
             setup.Commanders.Add(new CommanderSpec { Owner = Owners.Player, Difficulty = Value("a") ?? "normal" });
             var battle = BattleSim.New(Tests.Data, setup);
@@ -57,12 +61,54 @@ static class CampaignBattles
             if (battle.State.Outcome == BattleOutcome.Victory == (setup.Goal!.Attacker == Owners.Player)) Interlocked.Increment(ref won);
             sim.EndBattle(result);
             var told = sim.State.Results.First(r => r.Played);
-            return text + $"  {told.Outcome,-12} lost {told.Attacker.UnitsLost.Sum(),3} and {told.Defenders.Sum(s => s.UnitsLost.Sum()),3}  {attack}{(told.Captured ? "  taken" : "")}";
+            var both = Compare(before, told);
+            compared.Add(both);
+            return text + $"  worked out {both.Chance,4:P0}  {told.Outcome,-12} lost {told.Attacker.UnitsLost.Sum(),3} and {told.Defenders.Sum(s => s.UnitsLost.Sum()),3}  {attack}{(told.Captured ? "  taken" : "")}";
         }).ToList();
         foreach (string line in lines) Console.WriteLine(line);
         Console.WriteLine($"{kind ?? "all"}: the attacker reached the enemy's base in {reached} of {played} and won {won}{(kind is "raid" or "raided" ? $", with {bases} bases destroyed" : "")}{(cut > 0 ? $"; {cut} cut off by --stop" : "")}");
+        foreach (var (name, some) in new (string, Func<Compared, bool>)[] { ("likely to win", c => c.Chance >= 0.75f), ("open", c => c.Chance is > 0.25f and < 0.75f), ("likely to lose", c => c.Chance <= 0.25f) })
+        {
+            var of = compared.Where(some).ToList();
+            if (of.Count > 0)
+                Console.WriteLine($"attacker {name,-15} {of.Count,3}: won {of.Count(c => c.Won),3} played; loses {of.Average(c => c.PlayedA):P0} played, {of.Average(c => c.WorkedA):P0} worked out; "
+                    + $"defender loses {of.Average(c => c.PlayedD):P0} played, {of.Average(c => c.WorkedD):P0} worked out");
+        }
         Console.WriteLine($"{lines.Count} battles in {clock.Elapsed.TotalSeconds:0} s");
         return 0;
+    }
+
+    /// <summary>One battle both ways: how often the attacker wins when it is worked out, and each side's losses as a share of its strength.</summary>
+    record Compared(float Chance, bool Won, float PlayedA, float PlayedD, float WorkedA, float WorkedD);
+
+    const int Times = 60;
+
+    static Compared Compare(byte[] before, OperationResult played)
+    {
+        var start = CampaignSave.Read(before, Tests.Campaign);
+        int met = start.State.Battle!.Nation;
+        float Lost(SideResult side)
+        {
+            float lost = 0;
+            for (int u = 0; u < side.UnitsLost.Length; u++) lost += start.View(side.Nation).StrengthOf(u) * (side.UnitsLost[u] + side.Wounds[u]);
+            return lost;
+        }
+        float Had(SideResult side) => start.State.Forces.Where(f => side.Forces.Contains(f.Id)).Sum(f => start.View(side.Nation).StrengthOf(f));
+        float ShareA(OperationResult r) => Lost(r.Attacker) / MathF.Max(1, Had(r.Attacker));
+        float ShareD(OperationResult r) => r.Defenders.Sum(Lost) / MathF.Max(1, r.Defenders.Sum(Had));
+        float won = 0, lostA = 0, lostD = 0;
+        for (int i = 0; i < Times; i++)
+        {
+            var sim = CampaignSave.Read(before, Tests.Campaign);
+            sim.State.Rng.State += (ulong)(i + 1) * 7919;
+            sim.PlayBattles = false;
+            sim.EndBattle(null);
+            var r = sim.State.Results.First(r => !r.Minor && r.Attacker.Nation == met && r.Target == played.Target);
+            if (r.Outcome <= FightOutcome.Win) won++;
+            lostA += ShareA(r);
+            lostD += ShareD(r);
+        }
+        return new Compared(won / Times, played.Outcome <= FightOutcome.Win, ShareA(played), ShareD(played), lostA / Times, lostD / Times);
     }
 
     /// <summary>How near the attacker gets to what it is there for: the headquarters, or the bases a raid counts.</summary>

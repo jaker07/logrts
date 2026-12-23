@@ -66,6 +66,7 @@ BattleSim.Tick
        ├─ Quartermaster   what to build next               every 2 s
        ├─ BasePlanner     where it goes                    when asked
        ├─ Repairs         buildings, damaged vehicles      every 2 s
+       ├─ Drives          hybrid or electric, charging     when asked
        ├─ ElectronicWarfare  jammers, located transmitters  every 1 s
        ├─ Scouts          where to look                    every 5 s
        └─ Operations      raids, defense, assaults         every 1 s
@@ -320,6 +321,22 @@ the limit.
 
 Those away at repairs or fetching supplies are left out of repeated orders, and aren't waited for where a group must stand still or
 be gathered (`Squads.Present`).
+
+### Hybrid and electric vehicles
+
+`Drives` (figures: `drives` in `ai.json`) decides which version of a vehicle is made. A side without the technologies, as in battles on
+their own, does none of it.
+
+- **Out of plenty only.** A hybrid or electric version, a charging station and a battery carrier are ordered only while the headquarters
+  holds twice their price beyond the reserve. Otherwise it makes the plain vehicle, so nothing waits for them.
+- **The charging station first.** No electric vehicle is ordered until a finished station has power. If it was sent electric vehicles, the station goes to
+  the front of the list of wants. One station; if it is lost, another.
+- **No group is stranded.** A group takes at most five electric vehicles for each battery carrier it has, and the home guard, which
+  stands beside the station, six. Others wait at the base, and a carrier is ordered for them. If it can't make carriers, they join any group. One carrier each for up to
+  two main force groups with four fighting vehicles is ordered beforehand. Carriers come on top of a group's plan, and one drives in its
+  convoy beside the tanker and the supply truck.
+- **Charge counts like fuel** when it asks whether vehicles are full before an operation and whether they can reach a target.
+- **Solar instead of a generator** when a base that needs more power has less than 150 fuel and what a solar field costs.
 
 ## 8. Knowledge and scouting
 

@@ -22,6 +22,7 @@ public sealed class AiRules
     public JudgmentRules Judgment { get; set; } = new();
     public FeintRules Feints { get; set; } = new();
     public ElectronicRules Electronic { get; set; } = new();
+    public DriveRules Drives { get; set; } = new();
     public PacingRules Pacing { get; set; } = new();
     public TimelineRules Timeline { get; set; } = new();
     /// <summary>What changes for a side when the battle has a goal: "attacker", "defender", "raider" and "raided".</summary>
@@ -530,6 +531,23 @@ public sealed class AiRules
         public float ListenApart { get; set; } = 160;
     }
 
+    /// <summary>Hybrid and electric vehicles (section 7).</summary>
+    public sealed class DriveRules
+    {
+        public string Station { get; set; } = "charging_station";
+        public string Carrier { get; set; } = "battery_carrier";
+        /// <summary>Anything of this is made only while its base has so many times its price beyond the reserve.</summary>
+        public float AffordTimes { get; set; } = 2;
+        /// <summary>Electric vehicles that the home guard can have beside a station, and any other group for each battery carrier.</summary>
+        public int ByStation { get; set; } = 6;
+        public int ByCarrier { get; set; } = 5;
+        /// <summary>At most so many battery carriers while no electric vehicle wants one, each for a main force group with this many fighting vehicles.</summary>
+        public int Carriers { get; set; } = 2;
+        public int CarrierFrom { get; set; } = 4;
+        /// <summary>With less fuel than this in a base that needs more power, it builds a solar field in place of a generator.</summary>
+        public float SolarBelowFuel { get; set; } = 150;
+    }
+
     /// <summary>The long game (section 11, pacing).</summary>
     public sealed class PacingRules
     {
@@ -698,6 +716,9 @@ public sealed class AiRules
         Need(data.Units[data.Unit(Electronic.Jammer)].Jammer != null, $"electronic: {Electronic.Jammer} can't jam");
         Need(data.Units[data.Unit(Electronic.Detector)].Detector != null, $"electronic: {Electronic.Detector} can't locate anything");
         Need(Electronic.JammedShare is > 0 and <= 1 && Electronic.AffordTimes >= 1 && Electronic.StrikeSeconds > 0, "electronic needs jammedShare above 0 and at most 1, affordTimes from 1 and strikeSeconds above 0");
+        Need(data.Buildings[data.Building(Drives.Station)].Charging != null, $"drives: {Drives.Station} can't charge anything");
+        Need(data.Units[data.Unit(Drives.Carrier)].Role == "battery", $"drives: {Drives.Carrier} carries no charge");
+        Need(Drives.AffordTimes >= 1 && Drives.ByCarrier >= 1, "drives needs affordTimes and byCarrier from 1");
         foreach (string id in Pacing.Guard.Keys) data.Unit(id);
         Need(Pacing.GapShare > 0 && Pacing.Guard.Count > 0, "pacing needs a gapShare above zero and a guard plan");
         Need(Timeline.Most > Timeline.KeepFirst && Timeline.KeepFirst >= 0, "the timeline keeps fewer first moves than it shows");

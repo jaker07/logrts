@@ -19,7 +19,11 @@
     // A local nation's offer to buy is taken up when this many turns of it are there above what is kept.
     "sellTurns": 2,
     // The entry links are full enough to be worth widening.
-    "fullLink": 0.85
+    "fullLink": 0.85,
+    // Missing this much fuel, and more than electronics, it works toward hybrid and electric vehicles; the other way round it stops.
+    "driveShort": 0.3,
+    // While it is short of fuel, a solar field goes where it saves at least this much a turn.
+    "solarSaves": 40
   },
   "army": {
     // Strength in every entry and key region, front or not, and the share of the strongest enemy next door it answers with.
@@ -39,7 +43,9 @@
     // Recon vehicles for each hundred others.
     "recon": 8,
     // Turns of upkeep that count in what a vehicle costs.
-    "horizon": 6
+    "horizon": 6,
+    // Vehicles without a weapon for each hundred that fight, and for each hundred electric ones; the plants' time for them.
+    "support": { "jammer_vehicle": 2, "signals_vehicle": 2 }, "chargers": { "battery_carrier": 12 }, "supportShare": 0.5
   },
   "targets": {
     "key": 10, "entry": 7, "deposit": 1.5, "facility": 1.5, "link": 0.5, "plain": 2,

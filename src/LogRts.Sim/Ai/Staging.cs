@@ -137,10 +137,12 @@ public sealed class Staging
             ref readonly var s = ref _view.StatsOf(u);
             bool lowFuel = s.FuelCapacity > 0 && u.Fuel < s.FuelCapacity * Rules.FullShare;
             bool lowAmmo = s.AmmoCapacity > 0 && u.Ammo < s.AmmoCapacity * Rules.FullShare;
+            // Without a station with power there, nothing is gained by waiting for charge.
+            bool lowCharge = s.ChargeCapacity > 0 && u.Charge < s.ChargeCapacity * Rules.FullShare && hub.ChargeRate > 0;
             // Only those still to fill up draw on the base: the rest top up as they go, or not at all.
             if (lowFuel) fuelNeed += s.FuelCapacity - u.Fuel;
             if (lowAmmo) ammoNeed += s.AmmoCapacity - u.Ammo;
-            if (lowFuel || lowAmmo || s.DroneCapacity > 0 && u.Drones < s.DroneCapacity * Rules.FullShare) empty++;
+            if (lowFuel || lowCharge || lowAmmo || s.DroneCapacity > 0 && u.Drones < s.DroneCapacity * Rules.FullShare) empty++;
         }
         // The base first: nobody fills up from one that has nothing. A forward depot only keeps a reserve, to fall back
         // on: the groups' own tankers and supply trucks fill them on the way there.

@@ -19,9 +19,11 @@ public sealed class Forces
     readonly Scouts _scouts;
     readonly Repairs _repairs;
     readonly ElectronicWarfare _electronic;
+    readonly Drives _drives;
 
-    public Forces(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Quartermaster quartermaster, Scouts scouts, Repairs repairs, ElectronicWarfare electronic)
+    public Forces(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Quartermaster quartermaster, Scouts scouts, Repairs repairs, ElectronicWarfare electronic, Drives drives)
     {
+        _drives = drives;
         _electronic = electronic;
         _state = state;
         _view = view;
@@ -62,8 +64,8 @@ public sealed class Forces
         _electronic.Listen();
     }
 
-    /// <summary>What a group has of what is planned for it: jammers and detectors come on top.</summary>
-    int Filled(int company) => _squads.Members(company).Count(u => !_electronic.Uses(u));
+    /// <summary>What a group has of what is planned for it: jammers and detectors and battery carriers come on top.</summary>
+    int Filled(int company) => _squads.Members(company).Count(u => !_electronic.Uses(u) && !_drives.Carrier(u));
 
     /// <summary>The groups being filled: of the raiders, and of the main force, only one that isn't ready at a time.</summary>
     List<AiRules.GroupDef> Filling()
@@ -94,7 +96,8 @@ public sealed class Forces
         // Worked out again only once someone has joined: many may find no group that wants them.
         List<AiRules.GroupDef>? neediest = null;
         var lacking = new Dictionary<int, AiRules.GroupDef?>();
-        foreach (var u in _view.Own.OrderBy(u => u.Id).ToList())
+        // Battery carriers first: how many electric vehicles a group takes on depends on them.
+        foreach (var u in _view.Own.OrderByDescending(u => _drives.Carrier(u)).ThenBy(u => u.Id).ToList())
         {
             if (u.Company != 0 || u.Route != 0 || _state.ScoutIds.Contains(u.Id)) continue;
             // Some are left for the convoys that want an escort.
@@ -104,11 +107,16 @@ public sealed class Forces
                 if (_electronic.GroupFor(u) is > 0 and var with && _orders.JoinCompany(u.Id, with) == null) _view.Joined(u.Id, with);
                 continue;
             }
-            int type = _view.KindOf(u);
+            if (_drives.Carrier(u))
+            {
+                if (_drives.GroupForCarrier() is > 0 and var with && _orders.JoinCompany(u.Id, with) == null) _view.Joined(u.Id, with);
+                continue;
+            }
+            int type = _view.KindOf(u), own = u.Type;
             neediest ??= Neediest();
-            if (!lacking.TryGetValue(type, out var group))
-                lacking[type] = group = neediest.Find(g => _squads.Members(g.Company).Count(m => _view.KindOf(m) == type) < Planned(g, type))
-                    ?? (_view.Mission.Role.Everyone && _squads.Armed(type) ? Smallest() : null);
+            if (!lacking.TryGetValue(own, out var group))
+                lacking[own] = group = neediest.Find(g => _drives.Takes(g, own) && _squads.Members(g.Company).Count(m => _view.KindOf(m) == type) < Planned(g, type))
+                    ?? (_view.Mission.Role.Everyone && _squads.Armed(type) ? Smallest(own) : null);
             if (group == null) continue;
             if (_orders.JoinCompany(u.Id, group.Company) != null) continue;
             _view.Joined(u.Id, group.Company);
@@ -118,14 +126,14 @@ public sealed class Forces
     }
 
     /// <summary>The main force group with the fewest vehicles, for those that no plan has a place for.</summary>
-    AiRules.GroupDef? Smallest() => Groups.Where(g => g.Purpose == "main" && !Busy(g.Company)).OrderBy(g => _squads.Members(g.Company).Count).ThenBy(g => g.Company).FirstOrDefault();
+    AiRules.GroupDef? Smallest(int type) => Groups.Where(g => g.Purpose == "main" && !Busy(g.Company) && _drives.Takes(g, type)).OrderBy(g => _squads.Members(g.Company).Count).ThenBy(g => g.Company).FirstOrDefault();
 
     /// <summary>One vehicle at a time is asked for, of the kind the neediest group lacks most.</summary>
     void Ask()
     {
         if (_state.OpeningDoneAt == 0 || !_view.Mission.Role.Builds) return;
         if (_state.Wants.Exists(w => w.Kind == WantKind.Unit && w.Reason.StartsWith("for "))) return;
-        int Queued(int type) => _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == type));
+        int Queued(int type) => _view.OwnBuildings.Sum(b => b.Queue.Count(t => _view.Data.BaseOf(t) == type));
         int Have(int type) => _view.Own.Count(u => _view.KindOf(u) == type) + Queued(type);
         // One hauling on a convoy route isn't there for a group.
         int ForGroups(int type) => _view.Own.Count(u => _view.KindOf(u) == type && (u.Company != 0 || u.Route == 0)) + Queued(type);
@@ -134,6 +142,12 @@ public sealed class Forces
         {
             _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = scout, Count = Have(scout) + 1, Reason = "for scouting" });
             return;
+        }
+        // What charges electric vehicles, before any more of them.
+        if (_drives.Wanted() is { } drives)
+        {
+            _quartermaster.Ask(drives.Want, drives.First);
+            if (drives.Want.Kind == WantKind.Unit) return;
         }
         // An army it can't fuel is worse than a smaller one.
         if (_view.Stock(_view.Data.Good("fuel")) < Rules.FuelToGrow) return;
@@ -160,7 +174,7 @@ public sealed class Forces
                 if (Lacks(id) <= 0 || Rank(id) == 3 || _repairs.Mends(type) && !CanFill(type)) continue;
                 // One already on its way, or waiting to join, will do.
                 if (ForGroups(type) >= filling.Sum(g => Planned(g, type)) + (type == scout ? _view.Rules.Scouting.Count : 0)) continue;
-                _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"for group {group.Company}" });
+                _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = _drives.Choose(type, group), Count = Have(type) + 1, Reason = $"for group {group.Company}" });
                 return;
             }
         }
@@ -180,7 +194,8 @@ public sealed class Forces
             var kept = new Dictionary<int, int>();
             foreach (var u in _squads.Members(group.Company).OrderBy(u => u.Id))
             {
-                if (kept.GetValueOrDefault(u.Type) < Planned(group, u.Type)) { kept[u.Type] = kept.GetValueOrDefault(u.Type) + 1; continue; }
+                int type = _view.KindOf(u);
+                if (kept.GetValueOrDefault(type) < Planned(group, type)) { kept[type] = kept.GetValueOrDefault(type) + 1; continue; }
                 _orders.LeaveCompany(u.Id);
                 _view.Joined(u.Id, 0);
                 released++;
@@ -223,7 +238,7 @@ public sealed class Forces
         foreach (var line in _view.OwnRoutes.Where(r => r.Company > 0).ToList())
         {
             var members = _squads.Members(line.Company);
-            foreach (string id in new[] { "fuel_tanker", "supply_truck" })
+            foreach (string id in new[] { "fuel_tanker", "supply_truck", _view.Rules.Drives.Carrier })
             {
                 // One that is lost is left out until there is another: a convoy waits for all of its vehicles. An
                 // assault on a headquarters may have given a group a second supply truck.

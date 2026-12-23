@@ -45,7 +45,15 @@ public sealed class Squads
     public static float Gathered(IReadOnlyList<Unit> units, Vector2 at, float meters) =>
         units.Count == 0 ? 0 : units.Count(u => Vector2.Distance(u.Pos, at) <= meters) / (float)units.Count;
 
-    public float FuelShare(in Unit u) => _view.StatsOf(u).FuelCapacity <= 0 ? 1 : u.Fuel / _view.StatsOf(u).FuelCapacity;
+    /// <summary>How full its tank is, or its battery.</summary>
+    public float FuelShare(in Unit u) => _view.StatsOf(u) is { ChargeCapacity: > 0 } e ? u.Charge / e.ChargeCapacity : _view.StatsOf(u).FuelCapacity <= 0 ? 1 : u.Fuel / _view.StatsOf(u).FuelCapacity;
+    /// <summary>Whether what is in its tank or battery takes it so far.</summary>
+    public bool Reaches(in Unit u, float meters) => _view.StatsOf(u) switch
+    {
+        { ChargeCapacity: > 0, ChargePerKm: > 0 } e => u.Charge / e.ChargePerKm * 1000 >= meters,
+        { FuelCapacity: > 0, FuelPerKm: > 0 } s => u.Fuel / s.FuelPerKm * 1000 >= meters,
+        _ => true,
+    };
 
     /// <summary>Average share of a full load of ammunition among those that shoot with it.</summary>
     public float AmmoShare(IReadOnlyList<Unit> units)

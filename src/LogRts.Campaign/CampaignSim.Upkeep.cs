@@ -102,7 +102,7 @@ public sealed partial class CampaignSim
             if (count == 0) continue;
             needs[Data.FuelGood] += count * tanks * (stats.Units[u].ChargeCapacity > 0
                 ? stats.Units[Data.Game.BaseOf(u)].FuelCapacity * Data.Rules.Upkeep.Charge * (1 - Math.Min(1, SolarAt(region)))
-                : stats.Units[u].FuelCapacity);
+                : stats.Units[u].FuelCapacity * Data.Thrift(u));
             needs[Data.Ammunition] += count * stats.Units[u].AmmoCapacity * loads;
             needs[Data.Drones] += count * stats.Units[u].DroneCapacity * loads;
         }
