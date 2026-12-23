@@ -35,6 +35,8 @@ public sealed class CombatRules
     public int LeastRounds { get; set; }
     /// <summary>The loss at which a side retreats.</summary>
     public float BreakAt { get; set; }
+    /// <summary>The minutes for which the free goods of a battle that is played arrive in one that is worked out.</summary>
+    public float FreeMinutes { get; set; }
     /// <summary>The spread of each side's luck for a whole fight.</summary>
     public float Luck { get; set; }
     /// <summary>What ground does for the defender's effect, by terrain.</summary>

@@ -1,6 +1,6 @@
 # Phase 5: the campaign and its battles joined
 
-Status (2026-12-22): **approved by the user; wave 2 is under way** on the branch `phase-5`. This is the only list of what is left of Phase 5.
+Status (2026-12-23): **all 25 tasks are built** on the branch `phase-5`. What is left is one playtest of the whole phase and the user's word on `main`.
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a short campaign can be played with real-time operations that affect the map.
 
@@ -801,6 +801,22 @@ report it; the limits are the user's. At most three rounds.
 
 **Touches:** `AutoResolve.cs`, `campaign/rules.json`, the runners.
 
+**As built (2026-12-23).** `campaigns --battles` now also works each battle out 60 times and compares winners and losses. Two rounds of three; about 110 battles each time, of all four kinds, from turns 1 to 36, computers on both sides.
+- **Losses:** in a battle the beaten side's fighting vehicles are nearly all destroyed; worked out it lost only a third. It now holds out until 70% are lost (40% before) and loses 40% of the rest when driven off (10%).
+- **Free supply:** a battle gives both sides goods for nothing, a fight worked out gave none, so raids without supply were rated at 0 to 8% and then won. The free goods now count, always as many: they carry a raid, not an army. A flat third for everyone was tried first and rated large armies without supply at 100%, so it isn't kept.
+
+| Attacks and defenses the attacker should win | Before | Now | Played |
+|---|---|---|---|
+| Share the attacker loses | 4% | 5 to 6% | 11 to 16% |
+| Share the defender loses | 32% | 58 to 62% | 96% |
+
+- **Winner:** where the odds aren't close (under 25% or over 75%) both ways agree in 93 of 102 battles, 94 of 105 before. Before, raids without supply were most of the misses; now 7 of the 9 are raids that ran out of time.
+- **Fighting yourself** still destroys more of a beaten enemy and costs more vehicles. Neither is clearly cheaper.
+- **Length against the limits (the user's to judge):** the middle attack takes 16 of its 90 minutes, a defense 15 of 45, a raid 10 to 11 of 30. Of the 10 raids that failed, 6 had destroyed two of the three bases when the time ran out. Three attacks of 23 ran the whole 90 minutes.
+- `campaigns --check`: Hard beats Easy 275 of 400 (needs 300; 269 after F4); every other limit holds.
+- `AnUnsuppliedForceFightsPoorly` now shows it at two to one instead of four to one, because of the free goods.
+- The short war to its end is the user's part, in the playtest.
+
 ## G2 Closing the docs
 
 **Haiku, medium.** Go through DESIGN.md, CAMPAIGN.md, UNITS.md, AI_OPPONENT.md, UI_GUIDE.md, README.md and CLAUDE.md, one at a time, and make "Built so far" and "Not yet" agree with the notes here. Report contradictions between code and docs; don't decide them.
@@ -847,8 +863,8 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 7 | [x] E3 · [x] F2 | [ ] Playtest 3 |
 | 8 | [x] C4 · [x] F3 | |
 | 9 | [x] F4 | |
-| 10 | [ ] G1 | [ ] Playtest 4 |
-| 11 | [ ] G2 | |
+| 10 | [x] G1 | [ ] Playtest 4 |
+| 11 | [x] G2 | |
 
 ## As built
 

@@ -39,15 +39,17 @@
   // How wrong the count of an enemy next door can be, as a share, and how much each recon vehicle near him improves it.
   "view": { "error": 0.3, "recon": 0.1 },
   // Auto-resolve. "exponent" and "unsupplied" are fitted to the real battle: run campaigns --clash (PHASE4.md, C2).
-  // A round costs each side roundLoss times (enemy's effect / its own) to half the exponent. A side retreats at breakAt.
+  // A round costs each side roundLoss times (enemy's effect / its own) to half the exponent. A side retreats at breakAt. How long it
+  // holds out and what the beaten lose are set by battles that are played (PHASE5.md, G1). The free goods of such a battle
+  // ("leastSupply" below) count for "freeMinutes", about as long as one takes.
   "combat": {
-    "exponent": 1.77, "unsupplied": 0.18, "roundLoss": 0.05, "rounds": 20, "leastRounds": 3, "breakAt": 0.4, "luck": 0.18,
+    "exponent": 1.77, "unsupplied": 0.18, "roundLoss": 0.05, "rounds": 35, "leastRounds": 3, "breakAt": 0.7, "freeMinutes": 15, "luck": 0.18,
     "terrain": { "plains": 1, "coast": 1, "desert": 1, "industrial_mixed": 1.1, "forest": 1.15, "hills": 1.2, "urban": 1.3 },
     "fortification": 0.12,
     // Of the strength lost, the part that is wrecks; the rest is damage. Unarmed vehicles are hit less.
     "destroyed": 0.6, "supportLoss": 0.4,
     // What a side loses on top when it is driven off, and the most a winner may have lost in a decisive win.
-    "pursuit": 0.1, "decisive": 0.15,
+    "pursuit": 0.4, "decisive": 0.15,
     "forecasts": 200
   },
   "operations": {

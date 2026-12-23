@@ -63,7 +63,7 @@ static class CampaignBattles
             var told = sim.State.Results.First(r => r.Played);
             var both = Compare(before, told);
             compared.Add(both);
-            return text + $"  worked out {both.Chance,4:P0}  {told.Outcome,-12} lost {told.Attacker.UnitsLost.Sum(),3} and {told.Defenders.Sum(s => s.UnitsLost.Sum()),3}  {attack}{(told.Captured ? "  taken" : "")}";
+            return text + $"  worked out {both.Chance,4:P0}  {told.Outcome,-12} lost {told.Attacker.UnitsLost.Sum(),3} and {told.Defenders.Sum(s => s.UnitsLost.Sum()),3}  {attack}{(told.Captured ? "  taken" : "")}, still standing {result.Survivors.Count} and {result.EnemySurvivors.Count}";
         }).ToList();
         foreach (string line in lines) Console.WriteLine(line);
         Console.WriteLine($"{kind ?? "all"}: the attacker reached the enemy's base in {reached} of {played} and won {won}{(kind is "raid" or "raided" ? $", with {bases} bases destroyed" : "")}{(cut > 0 ? $"; {cut} cut off by --stop" : "")}");
@@ -87,15 +87,18 @@ static class CampaignBattles
     {
         var start = CampaignSave.Read(before, Tests.Campaign);
         int met = start.State.Battle!.Nation;
+        var (sent, meeting) = start.BattleForces();
+        // Of all that defend, also those a raid doesn't meet: the share is what the campaign loses.
+        float hadA = Enumerable.Range(0, sent.Length).Sum(u => sent[u] * start.View(met).StrengthOf(u));
+        float hadD = played.Defenders.Sum(s => start.State.Forces.Where(f => s.Forces.Contains(f.Id)).Sum(f => start.View(s.Nation).StrengthOf(f)));
         float Lost(SideResult side)
         {
             float lost = 0;
             for (int u = 0; u < side.UnitsLost.Length; u++) lost += start.View(side.Nation).StrengthOf(u) * (side.UnitsLost[u] + side.Wounds[u]);
             return lost;
         }
-        float Had(SideResult side) => start.State.Forces.Where(f => side.Forces.Contains(f.Id)).Sum(f => start.View(side.Nation).StrengthOf(f));
-        float ShareA(OperationResult r) => Lost(r.Attacker) / MathF.Max(1, Had(r.Attacker));
-        float ShareD(OperationResult r) => r.Defenders.Sum(Lost) / MathF.Max(1, r.Defenders.Sum(Had));
+        float ShareA(OperationResult r) => Math.Min(1, Lost(r.Attacker) / MathF.Max(1, hadA));
+        float ShareD(OperationResult r) => Math.Min(1, r.Defenders.Sum(Lost) / MathF.Max(1, hadD));
         float won = 0, lostA = 0, lostD = 0;
         for (int i = 0; i < Times; i++)
         {

@@ -155,8 +155,8 @@ public sealed partial class CampaignSim
         float supply = Math.Min(SupplyOf(going), Math.Min(Got(Data.FuelGood), AmmunitionShare(nation, units, Got(Data.Ammunition), Got(Data.Drones))));
 
         float met = raid ? rules.Operations.Raid.Met : 1;
-        var fight = AutoResolve.Fight(rules.Combat, new FightSide(StrengthOf(going), supply),
-            new FightSide(StrengthOf(defenders) * met, SupplyOf(defenders), CoverOf(op.Target, region.Fortification)), State.Rng);
+        var fight = AutoResolve.Fight(rules.Combat, new FightSide(StrengthOf(going), Fed(nation, units, op.Region, supply)),
+            new FightSide(StrengthOf(defenders) * met, Fed(region.Controller, Sum(defenders), op.Target, SupplyOf(defenders)), CoverOf(op.Target, region.Fortification)), State.Rng);
         bool won = fight.Outcome <= FightOutcome.Win;
 
         // Half of what was brought is used on the way; the rest as the fight goes on.
@@ -203,6 +203,21 @@ public sealed partial class CampaignSim
                 for (int u = 0; u < side.UnitsLost.Length; u++) result.VehiclesCaptured[u] += Dice(side.UnitsLost[u] * capture.Vehicles);
         }
         BattleDamage(result, won, played);
+    }
+
+    /// <summary>The supply a side counts with in an operation. A battle that is played has goods in it that cost nothing, always as many: enough
+    /// for a raid, little for an army. So they count here too, for as long as such a battle takes.</summary>
+    float Fed(int nation, int[] units, int from, float supply)
+    {
+        var battle = Data.Rules.Operations.Battle;
+        var needs = OperationNeeds(nation, units, from);
+        float Free(int good)
+        {
+            string id = Data.Game.Goods[good].Id;
+            float free = battle.LeastSupply * (battle.Goods.GetValueOrDefault(id) + battle.Supply.GetValueOrDefault(id) * Data.Rules.Combat.FreeMinutes);
+            return needs[good] <= 0 ? 1 : Math.Min(1, free / needs[good]);
+        }
+        return Math.Min(1, supply + Math.Min(Free(Data.FuelGood), AmmunitionShare(nation, units, Free(Data.Ammunition), Free(Data.Drones))));
     }
 
     /// <summary>What ground and fortification do for whoever defends a region.</summary>

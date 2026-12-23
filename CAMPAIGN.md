@@ -323,8 +323,12 @@ The turn report names what was destroyed, to both sides, and the region's panel 
   force strength (with tech), supply, terrain and fortification, and later air superiority.
 - The player can auto-resolve their own operations to skip routine ones.
 - Auto-resolve must roughly agree with what happens when the same battle is fought in real
-  time, so neither choice is always better. Its losses are fitted to clashes on open ground in the real
-  battle; what it can't cover yet is listed in [PHASE4.md](PHASE4.md), Phase 4C.
+  time, so neither choice is always better. How strength and supply count is fitted to clashes on open ground in the real
+  battle (`campaigns --clash`). How long a side holds out is set by whole battles (`campaigns --battles`, which works each one out too): a side is
+  beaten when it has lost 70% of its strength, and loses 40% of the rest as it is driven off, because in a battle hardly anyone gets away.
+- Both sides of an operation also have the free goods of a battle (`leastSupply`, section 8), those of 15 minutes. They are always as many, so they
+  carry a raid without supply and do little for an army. Small clashes don't get them.
+- What it leaves out: the time limits, what is built during a battle, supply lines cut while it goes on.
 
 ## 11. Opponents
 

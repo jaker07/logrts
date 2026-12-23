@@ -32,7 +32,7 @@ public sealed partial class CampaignSim
         var seen = State.Nations[nation].Seen[target];
         float met = kind == OperationKind.Raid ? Data.Rules.Operations.Raid.Met : 1;
         var dice = new Rng(((ulong)(uint)State.Turn << 40) ^ ((ulong)(uint)target << 32) ^ ((ulong)(uint)nation << 48) ^ (uint)BitConverter.SingleToInt32Bits(strength));
-        var (chance, own, enemy) = AutoResolve.Forecast(Data.Rules.Combat, new FightSide(strength, supply),
+        var (chance, own, enemy) = AutoResolve.Forecast(Data.Rules.Combat, new FightSide(strength, Fed(nation, units, forces.Count > 0 ? forces[0].Region : Home, supply)),
             new FightSide(seen.Strength * met, 1, CoverOf(target, seen.Fortification)), seen.Error, dice);
         return new Forecast(chance, own, enemy * met, OperationNeeds(nation, units, forces.Count > 0 ? forces[0].Region : Home), strength, seen.Strength, seen.Error, seen.Turn);
     }

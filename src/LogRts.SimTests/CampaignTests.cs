@@ -1176,11 +1176,11 @@ public static partial class Tests
         float half = WinsOf(new(1000, 1), new(1000, 0.5f));
         Check(half > 0.6f, $"against half supply an equal force wins {half:0%}");
 
-        // The same in an operation: with nothing brought, the attack fails that would have won.
+        // The same in an operation, where the least supply of a battle is free (G1): with nothing brought, the attack fails that would have won.
         FightOutcome Attack(bool stocked)
         {
             var sim = Quiet();
-            var force = Army(sim, West, "merrow", 40);
+            var force = Army(sim, West, "merrow", 20);
             Army(sim, East, "ashfields", 10);
             Stocked(sim, "ashfields");
             if (stocked) Stocked(sim, "merrow");
@@ -1189,7 +1189,7 @@ public static partial class Tests
             sim.EndTurn();
             return sim.State.Results.Single(r => !r.Minor).Outcome;
         }
-        Check(Attack(true) <= FightOutcome.Win, "a supplied attack at four to one failed");
+        Check(Attack(true) <= FightOutcome.Win, "a supplied attack at two to one failed");
         Check(Attack(false) >= FightOutcome.Loss, "an attack without fuel or ammunition got through");
     }
 
@@ -1242,9 +1242,10 @@ public static partial class Tests
     {
         // From campaigns --clash --seeds=1-16: strength ratio, and what each side had lost when one had lost 0.4.
         (float Ratio, float A, float B)[] real = { (0.52f, 0.41f, 0.12f), (0.77f, 0.41f, 0.27f), (1.00f, 0.39f, 0.39f), (1.46f, 0.22f, 0.41f), (1.93f, 0.11f, 0.41f), (2.89f, 0.07f, 0.42f) };
-        var data = CampaignData.Load(f => f == "campaign/rules.json" ? DataFile(f).Replace("\"luck\": 0.18", "\"luck\": 0").Replace("\"pursuit\": 0.1", "\"pursuit\": 0") : DataFile(f), Data);
+        var data = CampaignData.Load(f => f == "campaign/rules.json" ? DataFile(f).Replace("\"luck\": 0.18", "\"luck\": 0").Replace("\"pursuit\": 0.4", "\"pursuit\": 0")
+            .Replace("\"breakAt\": 0.7", "\"breakAt\": 0.4") : DataFile(f), Data); // looked at when one side had lost 0.4, as the clashes were
         var rules = data.Rules.Combat;
-        Check(rules is { Luck: 0, Pursuit: 0 }, "luck is still in it");
+        Check(rules is { Luck: 0, Pursuit: 0, BreakAt: 0.4f }, "luck is still in it");
         foreach (var (ratio, a, b) in real)
         {
             var fight = AutoResolve.Fight(rules, new(ratio * 1000, 1), new(1000, 1), new Rng(1));
