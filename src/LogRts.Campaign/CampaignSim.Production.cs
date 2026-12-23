@@ -20,11 +20,16 @@ public sealed partial class CampaignSim
         for (int n = 0; n < State.Nations.Count; n++)
             if (Data.Nations[n].Def.Major)
             {
-                float people = Held(n).Sum(r => Data.Theater.Regions[r].Def.Population * Yield(State.Regions[r]));
-                State.Nations[n].Manpower += rules.Home + rules.PerPopulation * people;
-                State.Nations[n].Money += Data.Rules.Money.Home + Data.Rules.Money.PerPopulation * people;
+                State.Nations[n].Manpower += rules.Home + rules.PerPopulation * PeopleOf(n);
+                State.Nations[n].Money += IncomeOf(n);
             }
     }
+
+    /// <summary>The thousands of people in the regions it holds, as far as they give it anything yet.</summary>
+    float PeopleOf(int nation) => Held(nation).Sum(r => Data.Theater.Regions[r].Def.Population * Yield(State.Regions[r]));
+
+    /// <summary>The money a major nation takes in each turn.</summary>
+    public float IncomeOf(int nation) => Data.Rules.Money.Home + Data.Rules.Money.PerPopulation * PeopleOf(nation);
 
     /// <summary>Runs a place's facilities: power first, then what each takes, down the chain.</summary>
     void ProduceAt(int nation, int place)

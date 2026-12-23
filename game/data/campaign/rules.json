@@ -15,7 +15,9 @@
   },
   // Relations run from -100 to 100. Each delivery warms them; breaking an agreement and embargoes cool them.
   "relations": { "transit": 25, "trade": 0, "forDelivery": 1, "forCancel": -5, "forEmbargo": -20 },
-  "money": { "start": 5000, "home": 500, "perPopulation": 0.25 },
+  // Each vehicle of a major nation, in a force or in the pool, costs "crewPay" a turn, after trade. What can't be paid costs
+  // war support, up to "unpaidSupport" a turn, and stops the vehicle plants.
+  "money": { "start": 5000, "home": 500, "perPopulation": 0.25, "crewPay": 2, "unpaidSupport": 2 },
   // What a force uses in a turn: this many full tanks, and this many full loads of ammunition and drones.
   "upkeep": { "tanks": 1, "loads": 0.5 },
   // People to crew vehicles. Each region's population is in thousands.

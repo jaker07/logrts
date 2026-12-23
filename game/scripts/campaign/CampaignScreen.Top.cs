@@ -50,12 +50,33 @@ public partial class CampaignScreen
         return box;
     }
 
+    /// <summary>The treasury, with what the next turn brings and takes in its tooltip, and a warning when pay runs short.</summary>
+    void MoneyFigure(NationState own)
+    {
+        var outlook = V.MoneyOutlook();
+        var lines = new List<string>
+        {
+            "Money: pays the crews, and buys goods, agreements and arms",
+            $"Income next turn: +{outlook.Income:N0}",
+        };
+        if (System.MathF.Abs(outlook.Trade) >= 0.5f) lines.Add($"Agreements and orders: {(outlook.Trade > 0 ? "+" : "–")}{System.MathF.Abs(outlook.Trade):N0}");
+        lines.Add($"Crew pay: –{outlook.Pay:N0} ({outlook.Vehicles:N0} vehicles at {Data.Rules.Money.CrewPay:0.#})");
+        lines.Add($"Left next turn: {outlook.Left:N0}");
+        if (own.CrewsUnpaid > 0) lines.Add($"Last turn {own.CrewsUnpaid:P0} of the pay was missing: the vehicle plants stand until all are paid");
+        if (outlook.ShortIn > 0) lines.Add($"{(outlook.ShortIn == 1 ? "At the end of this turn" : "In two turns")} the crews can't all be paid: war support falls and the vehicle plants stop");
+
+        Color? color = own.CrewsUnpaid > 0 || outlook.ShortIn == 1 ? Ui.Alarm : outlook.ShortIn == 2 ? Ui.Warn : null;
+        var box = Figure(_figures, "money", $"{own.Money:N0}", string.Join("\n", lines), color);
+        box.Name = "CampaignMoney";
+        if (color is { } warned) box.GetChild<Label>(1).AddThemeColorOverride("font_color", warned);
+    }
+
     void RefreshTop()
     {
         var own = V.Own;
         Ui.Clear(_figures);
         _figures.AddChild(Ui.Glyph("CampaignMenu", "menu", 18, () => _menu.Show(), "Menu (Esc)"));
-        Figure(_figures, "money", $"{own.Money:N0}", "Money: buys goods on the world market and pays for agreements and arms");
+        MoneyFigure(own);
         Figure(_figures, "manpower", $"{own.Manpower:N0}", "Manpower: people free to crew vehicles");
         var support = Figure(_figures, "war_support", $"{own.WarSupport:0}", $"War support of 100: at 0 the war is lost. The enemy's is its own affair.");
         var meter = new Meter(Ui.Health, 90, 7);
@@ -119,6 +140,10 @@ public partial class CampaignScreen
         var warnings = new List<(string Icon, Color Color, string Text, System.Action Pressed)>();
         foreach (var pending in V.Unanswered)
             warnings.Add(("alert", Ui.Accent, $"A decision waits: {Data.Events[pending.Event].Title}", () => _reports.Show()));
+        var outlook = V.MoneyOutlook();
+        if (V.Own.CrewsUnpaid > 0) warnings.Add(("money", Ui.Alarm, "Crews unpaid: the vehicle plants stand still", () => _market.Show()));
+        else if (outlook.ShortIn > 0)
+            warnings.Add(("money", outlook.ShortIn == 1 ? Ui.Alarm : Ui.Warn, $"The money won't cover crew pay {(outlook.ShortIn == 1 ? "this turn" : "in two turns")}", () => _market.Show()));
         if (V.ResearchIdle) warnings.Add(("mode_research", Ui.Warn, "Nothing is being researched", () => _tree.Show()));
         foreach (var group in V.Shortages().GroupBy(s => s.Good).Take(4))
         {

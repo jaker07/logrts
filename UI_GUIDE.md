@@ -244,7 +244,7 @@ Where things are (the places in section 2 stay):
 | Place | Strategic layer |
 |---|---|
 | Top center | Two rows: menu, money, manpower, war support, fuel burned for power, key regions, date, turn report; below them the national total of every good |
-| Top left | Warnings: decisions, shortages, unsupplied forces, offers about to lapse, research standing idle. Pressing one goes there |
+| Top left | Warnings: decisions, crew pay running short, shortages, unsupplied forces, offers about to lapse, research standing idle. Pressing one goes there |
 | Top right | Goods arriving under agreements |
 | Bottom center | The bar: the three mode buttons with their names, what the chosen place is, then what the mode has there |
 | Right, above the bar | **This turn**: the attack ordered (or that there is none), what else is ordered, and **End turn**, the largest button on the screen |

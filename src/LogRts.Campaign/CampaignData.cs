@@ -128,6 +128,10 @@ public sealed class MoneyRules
     public float Home { get; set; }
     /// <summary>What it gets each turn for each thousand people in the regions it holds.</summary>
     public float PerPopulation { get; set; }
+    /// <summary>What the crew of each vehicle of a major nation costs a turn, in a force or in the pool.</summary>
+    public float CrewPay { get; set; }
+    /// <summary>War support lost in a turn when no pay at all reaches the crews; less for the part that does.</summary>
+    public float UnpaidSupport { get; set; }
 }
 
 /// <summary>The world market, local nations' offers and arms for sale: market.json.</summary>
@@ -266,7 +270,8 @@ public sealed partial class CampaignData
         if (!(rules.Storage.Home > 0 && rules.Storage.Region > 0)) throw Wrong(RulesFile, "storage must be more than zero");
         if (!(rules.Upkeep.Tanks >= 0 && rules.Upkeep.Loads >= 0)) throw Wrong(RulesFile, "upkeep can't be below zero");
         if (!(rules.Manpower.Start >= 0 && rules.Manpower.Home >= 0 && rules.Manpower.PerPopulation >= 0)) throw Wrong(RulesFile, "manpower can't be below zero");
-        if (!(rules.Money.Start >= 0 && rules.Money.Home >= 0 && rules.Money.PerPopulation >= 0)) throw Wrong(RulesFile, "money can't be below zero");
+        if (!(rules.Money.Start >= 0 && rules.Money.Home >= 0 && rules.Money.PerPopulation >= 0 && rules.Money.CrewPay >= 0
+            && rules.Money.UnpaidSupport >= 0)) throw Wrong(RulesFile, "money can't be below zero");
         Market = market;
         BasePrice = new float[game.Goods.Count];
         foreach (var (id, price) in market.Prices)
