@@ -53,10 +53,11 @@
     "traits": [ "mass_firepower", "cheap_relays", "swarm_drones" ]
   },
   // Local nations have no home economy: what they make is in their regions (theater.json).
-  { "id": "local_a", "name": "Ursa Federation", "major": false, "color": "#8C7A9E", "goods": { "fuel": 300, "steel": 200 },
+  // "wants" is what each would buy of the major nations: goods it doesn't make, and how much of each in a turn.
+  { "id": "local_a", "name": "Ursa Federation", "major": false, "color": "#8C7A9E", "goods": { "fuel": 300, "steel": 200 }, "wants": { "steel": 300, "ammunition": 200, "parts": 150 },
     "forces": { "ursk": { "main_battle_tank": 4, "recon_vehicle": 2 }, "pinewold": { "main_battle_tank": 5, "recon_vehicle": 2 }, "vessle": { "main_battle_tank": 10, "recon_vehicle": 3 } }, "traits": [] },
-  { "id": "local_b", "name": "Fuji Federation", "major": false, "color": "#6F9488", "goods": { "fuel": 300, "steel": 200 },
+  { "id": "local_b", "name": "Fuji Federation", "major": false, "color": "#6F9488", "goods": { "fuel": 300, "steel": 200 }, "wants": { "ammunition": 200, "parts": 150, "electronics": 60 },
     "forces": { "mirosawa": { "main_battle_tank": 4, "recon_vehicle": 2 }, "takenami": { "main_battle_tank": 5, "recon_vehicle": 2 }, "oruhama": { "main_battle_tank": 10, "recon_vehicle": 3 } }, "traits": [] },
-  { "id": "local_c", "name": "Kingdom of Leon", "major": false, "color": "#9E8F7A", "goods": { "fuel": 300, "steel": 200 },
+  { "id": "local_c", "name": "Kingdom of Leon", "major": false, "color": "#9E8F7A", "goods": { "fuel": 300, "steel": 200 }, "wants": { "fuel": 300, "steel": 250, "ammunition": 150 },
     "forces": { "valdoro": { "main_battle_tank": 16, "recon_vehicle": 4 }, "castrel": { "main_battle_tank": 6, "recon_vehicle": 2 }, "montrova": { "main_battle_tank": 4, "recon_vehicle": 2 }, "lirio": { "main_battle_tank": 5, "recon_vehicle": 1 } }, "traits": [] }
 ]

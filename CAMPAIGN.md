@@ -77,6 +77,15 @@ Politics exists mainly to give the economy outside options.
   - **Buy and sell goods** (steel, fuel, ammunition, etc.) on a market.
   - **Trade agreements:** a recurring delivery of goods each turn in exchange for money or
     other goods.
+  - **Local nations buy too:** each wants two or three goods it doesn't make, so much a turn
+    (`wants` in `campaign/nations.json`). It offers to buy them from every major nation it trades
+    with, at 1.1 times the market price for 6 turns (the market itself pays half); the first to
+    take it up has it. The goods go each turn over the network, from what the seller has to spare
+    at home and in its regions, after what is kept back and needed there; the buyer's land is open
+    to them. Only what arrives is paid, from outside the game, as local nations keep no accounts.
+    Deliveries improve relations. A buyer the seller attacks, or that holds no land, buys no more.
+    The computer sells only what it has
+    enough of in store and more coming in than it uses, and breaks a sale off when it runs short.
   - **Arms purchases:** buy finished equipment (vehicles, aircraft, ammunition), delivered to
     the national pool. Purchased equipment can be a foreign design.
   - **Embargoes and blockades:** trade needs a route (shared border, sea lane, or air route),

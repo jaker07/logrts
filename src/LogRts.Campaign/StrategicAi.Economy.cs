@@ -27,6 +27,7 @@ public sealed partial class StrategicAi
         SetLines();
         Research();
         BuyArms();
+        SellToNations();
         SellSurplus();
     }
 
@@ -83,7 +84,11 @@ public sealed partial class StrategicAi
                     $"{Data.Game.Buildings[building].Name} at {Name(place)} goes first, for {GoodName(root)}");
 
         if (Widen(worst)) return;
-        foreach (int good in new[] { root, worst }.Distinct()) Acquire(good);
+        foreach (int good in new[] { root, worst }.Distinct())
+        {
+            StopSelling(good);
+            Acquire(good);
+        }
         if (!Expand(root) && root != worst) Expand(worst);
     }
 
@@ -139,7 +144,7 @@ public sealed partial class StrategicAi
     {
         float need = Math.Max(_takes[good] * _rules.Economy.CoverTurns - _makes[good], 200);
         float coming = _view.Agreements.Where(a => a.Buyer == _view.Nation && a.Good == good).Sum(a => a.Amount);
-        var offer = _view.Offers.Where(o => o.Good == good && o.Amount * o.Price <= _money).MinBy(o => o.Price);
+        var offer = _view.Offers.Where(o => o.Buyer == _view.Nation && o.Good == good && o.Amount * o.Price <= _money).MinBy(o => o.Price);
         if (offer != null && coming < need && CanPay(_rules.Economy.PayTurns, each: offer.Amount * offer.Price) && Order(new AcceptOffer { Offer = offer.Id }, Text($"Takes up {offer.Amount:0} {GoodName(good)} a turn from {Data.Nations[offer.Seller].Def.Name}")))
         {
             _money -= offer.Amount * offer.Price;
@@ -251,11 +256,38 @@ public sealed partial class StrategicAi
                 _money -= offer.Amount * offer.Price;
     }
 
+    /// <summary>What it has no use for: home's stock above what it keeps in hand.</summary>
+    float Reserve(int good) => Math.Max(Data.Rules.Storage.Home * _rules.Economy.SellAbove, _takes[good] * 3);
+
+    /// <summary>What it has agreed to send local nations each turn, counting what it takes up now.</summary>
+    float Promised(int good) => _view.Agreements.Where(a => a.Seller == _view.Nation && a.Good == good).Sum(a => a.Amount)
+        + _view.WaitingFor<AcceptOffer>().Sum(w => _view.Offers.Where(o => o.Id == w.Offer && o.Good == good && CampaignSim.IsSale(o, _view.Nation)).Sum(o => o.Amount));
+
+    /// <summary>A local nation pays better than the market: what there is enough of for some turns is promised to it.</summary>
+    void SellToNations()
+    {
+        foreach (var offer in _view.Offers.Where(o => CampaignSim.IsSale(o, _view.Nation)).OrderByDescending(o => o.Amount * o.Price).ToList())
+        {
+            int g = offer.Good;
+            float promised = Promised(g) + offer.Amount;
+            // Too much of it: enough in store for a while, and more coming in than all that is used and promised.
+            if (_missed[g] > 0 || _view.Own.Goods[g] - Reserve(g) < promised * _rules.Economy.SellTurns || _makes[g] - _takes[g] < promised) continue;
+            Order(new AcceptOffer { Offer = offer.Id }, Text($"Agrees to sell {Data.Nations[offer.Buyer].Def.Name} {offer.Amount:0} {GoodName(g)} a turn"));
+        }
+    }
+
+    /// <summary>What it runs short of it no longer sends away.</summary>
+    void StopSelling(int good)
+    {
+        foreach (var a in _view.Agreements.Where(a => a.Seller == _view.Nation && a.Good == good).ToList())
+            Order(new CancelAgreement { Agreement = a.Id }, Text($"Stops selling {Data.Nations[a.Buyer].Def.Name} {GoodName(good)}"));
+    }
+
     void SellSurplus()
     {
         for (int g = 0; g < Goods; g++)
         {
-            float keep = Math.Max(Data.Rules.Storage.Home * _rules.Economy.SellAbove, _takes[g] * 3);
+            float keep = Reserve(g) + Promised(g);
             float amount = MathF.Floor(Math.Min(_view.Own.Goods[g] - keep, Data.Rules.Storage.Home * 0.2f));
             if (amount >= 200) Order(new SellGoods { Good = g, Amount = amount }, Text($"Sells {amount:0} {GoodName(g)} it has no use for"));
         }

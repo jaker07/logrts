@@ -12,8 +12,9 @@
   "highest": 3,
   // What a seller gets, as a share of the price a buyer pays.
   "sellShare": 0.5,
-  // A local nation offers this share of what it has to spare in a turn, at this share of the market price.
-  "agreement": { "share": 0.75, "price": 0.9, "turns": 6, "least": 50 },
+  // A local nation offers this share of what it has to spare in a turn, at this share of the market price. It offers to buy
+  // what it wants (nations.json) at "buyPrice" of the market price. Both last "turns", and less than "least" isn't offered.
+  "agreement": { "share": 0.75, "price": 0.9, "buyPrice": 1.1, "turns": 6, "least": 50 },
   // The chance each turn that someone offers a major nation vehicles, how long the offer stands, and what they cost
   // over the price of their goods.
   "arms": {

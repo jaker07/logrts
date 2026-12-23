@@ -110,7 +110,7 @@ public sealed partial class CampaignSim
                 break;
             case EventEffectKind.Trade:
                 State.Nations[local].Embargoes[nation] = effect.Amount < 0;
-                if (effect.Amount < 0) State.Agreements.RemoveAll(a => a.Buyer == nation && a.Seller == local);
+                if (effect.Amount < 0) State.Agreements.RemoveAll(a => a.Buyer == nation && a.Seller == local || a.Buyer == local && a.Seller == nation);
                 break;
             case EventEffectKind.Join:
                 Join(local, effect.Amount > 0 ? nation : EnemyOf(nation));
@@ -134,7 +134,7 @@ public sealed partial class CampaignSim
         ChangeRelations(local, enemy, -200);
         Array.Clear(state.Transit);
         state.Embargoes[major] = false;
-        State.Agreements.RemoveAll(a => a.Seller == local && a.Buyer == enemy);
+        State.Agreements.RemoveAll(a => a.Seller == local && a.Buyer == enemy || a.Seller == enemy && a.Buyer == local);
         Report(ReportKind.Joined, local, note: Data.Nations[major].Def.Name);
     }
 }

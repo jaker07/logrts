@@ -63,6 +63,7 @@ public sealed partial class InputTest
         Check(Named("CampaignEndTurn")?.Text == "End turn" && view.Attacks.Count > 0, $"the map shows what can be attacked ({view.Attacks.Count})");
         await Snap("campaign_map");
         await CrewPayTooltip(screen);
+        await MarketSales(screen);
 
         int valdoro = theater.Region("valdoro");
         await Move(view.OnScreen(valdoro));
@@ -205,7 +206,7 @@ public sealed partial class InputTest
         bool agreed = false, asked = false;
         for (int turn = 1; turn < 5; turn++)
         {
-            if (!agreed && Mine().Offers.FirstOrDefault(o => o.Unit < 0 && Mine().Refusal(new AcceptOffer { Offer = o.Id }) == null) is { } offer)
+            if (!agreed && Mine().Offers.FirstOrDefault(o => o.Unit < 0 && o.Buyer == me && Mine().Refusal(new AcceptOffer { Offer = o.Id }) == null) is { } offer)
             {
                 await ClickNamed("ModeEconomy");
                 await ClickNamed("CampaignMarket");

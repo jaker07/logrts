@@ -174,9 +174,11 @@ public sealed partial class CampaignSim
         /// </summary>
         /// <param name="seller">Whose regions the goods come from, when they aren't the nation's own.</param>
         /// <param name="least">The room every link must have: more than a trifle for what can't be split.</param>
-        public Path? Route(int nation, int to, Func<int, bool> source, int seller = -1, float least = Trifle)
+        /// <param name="guest">A nation whose regions are open besides, as a buyer's are to what it buys.</param>
+        public Path? Route(int nation, int to, Func<int, bool> source, int seller = -1, float least = Trifle, int guest = -1)
         {
             int owner = seller >= 0 ? seller : nation;
+            int open = seller >= 0 ? seller : guest;
             int start = Node(to);
             var theater = _sim.Data.Theater;
             var next = new Dictionary<int, int> { [start] = -1 }; // the step from each node toward the destination
@@ -189,7 +191,7 @@ public sealed partial class CampaignSim
                     // Home is an end of a route, not a way from one entry region to another.
                     if (node == _home && node != start) continue;
                     foreach (int other in Neighbors(nation, node))
-                        if (!next.ContainsKey(other) && Room(nation, node, other, seller) >= least)
+                        if (!next.ContainsKey(other) && Room(nation, node, other, open) >= least)
                         {
                             next[other] = node;
                             further.Add(other);
@@ -204,7 +206,7 @@ public sealed partial class CampaignSim
                         for (int n = node; n != -1; n = next[n])
                         {
                             places.Add(Place(n));
-                            if (next[n] != -1) room = Math.Min(room, Room(nation, n, next[n], seller));
+                            if (next[n] != -1) room = Math.Min(room, Room(nation, n, next[n], open));
                         }
                         return new Path(nation, places.ToArray(), room);
                     }

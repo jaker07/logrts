@@ -372,47 +372,8 @@ public partial class CampaignScreen
         var others = Ui.Spaced(new VBoxContainer(), 2);
         others.CustomMinimumSize = new Vector2(540, 0);
         columns.AddChild(others);
-        var list = Ui.Spaced(new VBoxContainer(), 0);
-        foreach (var order in V.Waiting.Where(o => o is BuyGoods or SellGoods or AcceptOffer).ToList())
-        {
-            string text = order switch
-            {
-                BuyGoods b => $"Buying {b.Amount:N0} {GoodName(b.Good)}",
-                SellGoods s => $"Selling {s.Amount:N0} {GoodName(s.Good)}",
-                _ => "Taking up an offer",
-            };
-            list.AddChild(Row($"Waiting{list.GetChildCount()}", "close", Ui.Accent, text + " (press to take back)", () => { Sim.Withdraw(Me, order); Changed(); }));
-        }
-        foreach (var offer in V.Offers.ToList())
-        {
-            var order = new AcceptOffer { Offer = offer.Id };
-            if (V.WaitingFor<AcceptOffer>().Any(o => o.Offer == offer.Id)) continue;
-            string text = offer.Unit < 0
-                ? $"{NationName(offer.Seller)}: {offer.Amount:N0} {GoodName(offer.Good)} a turn for {offer.Turns} turns at {offer.Price:0.##}"
-                : $"{NationName(offer.Seller)}: {offer.Amount:N0} {Data.Game.Units[offer.Unit].Name} for {offer.Amount * offer.Price:N0}";
-            var row = Ui.Spaced(new HBoxContainer(), 8);
-            row.AddChild(Ui.Picture(offer.Unit < 0 ? GoodIcon(offer.Good) : UnitIcon(offer.Unit), 18, offer.Unit < 0 ? GoodColor(offer.Good) : Colors.White));
-            var label = Cell(row, text, 410, null, 14);
-            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            row.AddChild(Act($"Accept{offer.Id}", "Accept", "plus", () => Give(order), Data.Descriptions.Orders.GetValueOrDefault("accept", ""), V.Refusal(order)));
-            list.AddChild(row);
-        }
-        foreach (var a in V.Agreements.Where(a => a.Buyer == Me).ToList())
-        {
-            var order = new CancelAgreement { Agreement = a.Id };
-            bool waiting = V.WaitingFor<CancelAgreement>().Any(o => o.Agreement == a.Id);
-            var row = Ui.Spaced(new HBoxContainer(), 8);
-            row.AddChild(Ui.Picture(GoodIcon(a.Good), 18, GoodColor(a.Good)));
-            var label = Cell(row, $"Agreed: {a.Amount:N0} a turn from {NationName(a.Seller)}, {a.TurnsLeft} turns left{(waiting ? " (ending)" : "")}", 410, null, 14);
-            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            row.AddChild(Act($"CancelAgreement{a.Id}", "Cancel", "close", () => Give(order), Data.Descriptions.Orders.GetValueOrDefault("cancel", ""), waiting ? "It is ending" : V.Refusal(order)));
-            list.AddChild(row);
-        }
-        if (list.GetChildCount() > 0)
-        {
-            others.AddChild(Ui.Text("Offers and agreements", 14, Ui.Dim));
-            others.AddChild(Scroll(list, Math.Min(7, list.GetChildCount()) * 32));
-        }
+        Deals(others, false);
+        Deals(others, true);
         others.AddChild(Ui.Text("Other nations", 14, Ui.Dim));
         for (int n = 0; n < Data.Nations.Count; n++)
         {
@@ -430,6 +391,59 @@ public partial class CampaignScreen
                 else Give(new Embargo { Nation = other, Lift = embargo });
             }, Data.Descriptions.Orders.GetValueOrDefault("embargo", "")));
         }
+    }
+
+    /// <summary>One side of the market: what is being bought, or sold, with what is waiting, offered and agreed.</summary>
+    void Deals(VBoxContainer into, bool selling)
+    {
+        var list = Ui.Spaced(new VBoxContainer(), 0);
+        bool Sale(Offer offer) => CampaignSim.IsSale(offer, Me);
+        foreach (var order in V.Waiting.ToList())
+        {
+            string? text = order switch
+            {
+                BuyGoods b when !selling => $"Buying {b.Amount:N0} {GoodName(b.Good)} on the world market",
+                SellGoods s when selling => $"Selling {s.Amount:N0} {GoodName(s.Good)} on the world market",
+                AcceptOffer a when V.Offers.FirstOrDefault(o => o.Id == a.Offer) is { } taken && Sale(taken) == selling =>
+                    selling ? $"Agreeing to sell {NationName(taken.Buyer)} {taken.Amount:N0} {GoodName(taken.Good)} a turn" : $"Taking up {NationName(taken.Seller)}'s offer",
+                _ => null,
+            };
+            if (text == null) continue;
+            list.AddChild(Row($"Waiting{(selling ? "Sell" : "")}{list.GetChildCount()}", "close", Ui.Accent, text + " (press to take back)", () => { Sim.Withdraw(Me, order); Changed(); }));
+        }
+        foreach (var offer in V.Offers.Where(o => Sale(o) == selling).ToList())
+        {
+            var order = new AcceptOffer { Offer = offer.Id };
+            if (V.WaitingFor<AcceptOffer>().Any(o => o.Offer == offer.Id)) continue;
+            string text = selling ? $"{NationName(offer.Buyer)} wants {offer.Amount:N0} {GoodName(offer.Good)} a turn for {offer.Turns} turns at {offer.Price:0.##}"
+                : offer.Unit < 0 ? $"{NationName(offer.Seller)}: {offer.Amount:N0} {GoodName(offer.Good)} a turn for {offer.Turns} turns at {offer.Price:0.##}"
+                : $"{NationName(offer.Seller)}: {offer.Amount:N0} {Data.Game.Units[offer.Unit].Name} for {offer.Amount * offer.Price:N0}";
+            var row = Ui.Spaced(new HBoxContainer(), 8);
+            row.AddChild(Ui.Picture(offer.Unit < 0 ? GoodIcon(offer.Good) : UnitIcon(offer.Unit), 18, offer.Unit < 0 ? GoodColor(offer.Good) : Colors.White));
+            var label = Cell(row, text, 410, null, 14);
+            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            string tip = selling ? $"Agrees to send {NationName(offer.Buyer)} {GoodName(offer.Good).ToLowerInvariant()} each turn from what you have to spare, "
+                    + $"paid as it arrives: about {offer.Amount * offer.Price:N0} money a turn"
+                : Data.Descriptions.Orders.GetValueOrDefault("accept", "");
+            row.AddChild(Act($"Accept{offer.Id}", "Accept", "plus", () => Give(order), tip, V.Refusal(order)));
+            list.AddChild(row);
+        }
+        foreach (var a in V.Agreements.Where(a => (a.Seller == Me) == selling).ToList())
+        {
+            var order = new CancelAgreement { Agreement = a.Id };
+            bool waiting = V.WaitingFor<CancelAgreement>().Any(o => o.Agreement == a.Id);
+            var row = Ui.Spaced(new HBoxContainer(), 8);
+            row.AddChild(Ui.Picture(GoodIcon(a.Good), 18, GoodColor(a.Good)));
+            var label = Cell(row, $"Agreed: {a.Amount:N0} a turn {(selling ? "to " + NationName(a.Buyer) : "from " + NationName(a.Seller))}, {a.TurnsLeft} turns left{(waiting ? " (ending)" : "")}", 410, null, 14);
+            label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            row.AddChild(Act($"CancelAgreement{a.Id}", "Cancel", "close", () => Give(order), Data.Descriptions.Orders.GetValueOrDefault("cancel", ""), waiting ? "It is ending" : V.Refusal(order)));
+            list.AddChild(row);
+        }
+        var heading = Ui.Text(selling ? "Selling" : "Buying", 14, Ui.Dim);
+        heading.Name = selling ? "MarketSelling" : "MarketBuying";
+        into.AddChild(heading);
+        if (list.GetChildCount() == 0) into.AddChild(Ui.Text(selling ? "Nobody wants to buy now" : "Nothing is offered", 14, Ui.Faint));
+        else into.AddChild(Scroll(list, Math.Min(6, list.GetChildCount()) * 28));
     }
 
     void ShortageContent(VBoxContainer into)
