@@ -1,6 +1,6 @@
 # Phase 5: the campaign and its battles joined
 
-Status (2026-12-22): **approved by the user. Nothing is built yet;** wave 1 starts when "Rally points and fully supplied new vehicles" is in `main`. This is the only list of what is left of Phase 5.
+Status (2026-12-22): **approved by the user; wave 1 is under way** on the branch `phase-5`. This is the only list of what is left of Phase 5.
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a short campaign can be played with real-time operations that affect the map.
 
@@ -186,7 +186,7 @@ Two tasks of one wave never edit the same file. These are the ones that would cl
 | `CampaignScreen.Turn.cs` / `.Military.cs` | C2, A3 / D3, F2 |
 | `Main.cs`, `Hud.cs`, `PlayerInput.cs` | A2 (only reading stats), E2, F2, C4 |
 | `Hud.Goal.cs`, `Hud.Result.cs` | C2, S1 |
-| `Tests.cs`, `CampaignTests.cs`, `AiTests.cs`, `InputTest*.cs` | New tests go in a file of the task's own (`Tests.A3.cs`, `InputTest.A3.cs`); both classes are partial after wave 0. A test that a new rule makes wrong is changed where it stands, and named in the report |
+| `Tests.cs`, `CampaignTests.cs`, `AiTests.cs`, `InputTest*.cs` | `InputTest` has one file for each section since wave 0. New tests go in a file of the task's own (`Tests.A3.cs`, `InputTest.A3.cs`); both classes are partial. A test that a new rule makes wrong is changed where it stands, and named in the report |
 | Design docs | A task changes only the sections it names. If two still meet, the orchestrator settles it in the merge |
 | `PHASE5.md` | Only the orchestrator |
 
@@ -198,7 +198,7 @@ into `main`. Finish a campaign you care about before each. B3, D2 and D3 add fie
 # How it is run
 
 - **One session and one worktree for each task,** started by the orchestrator with the task's model and effort. The brief is the task's text here and the rules below.
-- **Integration branch:** `phase-5`, made from `main` once "Rally points and fully supplied new vehicles" is merged there. That work changes production, orders and the HUD, which A2 also goes through.
+- **Integration branch:** `phase-5`, made from `main` at `4c937e0`, with "Rally points and fully supplied new vehicles" in it.
   Every task starts from the tip of `phase-5`.
 - **The orchestrator** checks each result itself (reads the diff, runs the tests below), merges it into `phase-5`, ticks it here, adds an "As built" note with what later tasks must know, and starts the
   next wave. A task doesn't merge, and doesn't edit this file.
@@ -223,6 +223,21 @@ folder (`godot.lock`, `duel.lock`: the task's name and the time, deleted afterwa
 Open duel checks 4, 5 and 6 and the three campaign checks that miss are reported, never chased. The one exception is D4, whose job the campaign checks are.
 
 **Wave 0, by the orchestrator:** make `phase-5`; make `InputTest` a partial class with one file for each section, nothing else changed; `run.ps1` finds Godot from a worktree (done; `nuget.config` has the same path but builds work, because the packages are cached); record the figures of `duel`, `campaigns --check` and `campaigns --battles` to compare with.
+
+### What wave 0 found
+
+Figures at `4c937e0`, to compare with. The full output is in the shared notes folder, `baseline`.
+
+| Check | Figure |
+|---|---|
+| Headless suite | 307 of 307, 28 s. Most of it is a few tests over many maps |
+| In-game sections | All pass, 123 s together |
+| `bench`, average tick | 1.96 ms against the scripted enemy, 2.49 ms with equal sides; worst 14 and 20 ms |
+| `duel --check=3` | 71 of 80 (needs 70): **almost no margin**, so a small change can miss it. Compare battle by battle |
+| Open duel checks, from the rally points session | 4 at 6 of 8, 5 at 12 and 2 of 16, 6 at 2 and 3 of 16 |
+
+What rally points changed, for tasks that touch vehicles: new vehicles get their supplies in `AddUnit`, and any new way of making them must call `SendToRally`. Put a vehicle in a company with `JoinCompany`, `AddToCompany`, `FormCompany` or `Reinforce`,
+never through `Unit.Company`. A new order goes through `LeaveJob` or `LeaveDepot`. The user hasn't playtested it yet, so its distances may change.
 
 ## Rules for every task
 
