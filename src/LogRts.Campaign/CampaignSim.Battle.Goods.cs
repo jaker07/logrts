@@ -2,15 +2,111 @@ using LogRts.Sim;
 
 namespace LogRts.Campaign;
 
-// The goods a battle used and left.
+// The goods a battle used and left (CAMPAIGN.md, section 9). Both sides are supplied out of the campaign's stocks, which
+// SupplyOfBattle only reserves: what is paid is settled here. A side's goods are used up in this order: those from nowhere
+// (the floor of its supply), those from its stocks, those made in the battle. So what was made is the first to be left over.
 public sealed partial class CampaignSim
 {
-    void SettleGoods(OperationResult result, OperationStore op, BattleResult battle)
+    /// <summary>One side's goods after a battle, by good.</summary>
+    /// <param name="Taken">What it had from each stock, a region or <see cref="Home"/>.</param>
+    /// <param name="From">The sum of those.</param>
+    /// <param name="Back">What is left of them.</param>
+    /// <param name="Made">What is left of what was made in the battle.</param>
+    sealed record Spent(int Nation, Dictionary<int, float[]> Taken, float[] From, float[] Back, float[] Made);
+
+    internal void SettleGoods(OperationResult result, OperationStore op, BattleResult battle)
     {
-        // As in a fight that is worked out: half goes on the way, the rest over the time it takes.
-        var stock = State.Regions[op.Region].Stock;
-        float spent = Math.Min(1, 0.5f + battle.Seconds / 3600f);
-        result.Attacker.GoodsUsed = stock.Select((v, g) => Math.Min(v, op.Goods.Length > g ? op.Goods[g] : 0) * spent).ToArray();
-        result.LeftoverGoods = stock.Select((v, g) => Math.Min(v, op.Goods.Length > g ? op.Goods[g] : 0) * (1 - spent)).ToArray();
+        int nation = result.Attacker.Nation, goods = Data.Game.Goods.Count;
+        bool player = nation == State.PlayerNation;
+        // The battle is over by now, but what it was supplied with is asked for as while it was open.
+        var open = State.Battle;
+        State.Battle = new BattlePause { Nation = nation };
+        BattleSupply attackers = SupplyOfBattle(true), defenders = SupplyOfBattle(false);
+        State.Battle = open;
+        var attacker = SpentBy(attackers, player ? battle.Goods : battle.EnemyGoods);
+        var defender = SpentBy(defenders, player ? battle.EnemyGoods : battle.Goods);
+
+        // A side that leaves the field leaves its goods there. A raided side stays where it is, whoever won.
+        bool attackerBeaten = result.Outcome is not (FightOutcome.Win or FightOutcome.DecisiveWin), defenderBeaten = result.Captured;
+        float share = Data.Rules.Operations.Capture.Stock;
+        var target = State.Regions[op.Target].Stock;
+        var paidThere = Pay(defender, result.Defenders.Find(s => s.Nation == defender.Nation)!, target, defenderBeaten);
+        Pay(attacker, result.Attacker, State.Regions[op.Region].Stock, attackerBeaten);
+        result.LeftoverGoods = attackerBeaten ? new float[goods] : attacker.Back;
+
+        for (int g = 0; g < goods; g++)
+        {
+            // What the region has once the defender's side of the account is paid; the payment itself may still be to come.
+            float there = target[g] - paidThere[g], room = Storage(op.Target), add = 0;
+            void Add(float amount) => add += Math.Clamp(amount, 0, Math.Max(0, room - there - add));
+            if (defenderBeaten)
+            {
+                // All of it lies in the region, which is then taken: the winner has his share of everything there.
+                Add(defender.Back[g] + defender.Made[g]);
+                // Except for what he made himself, which is all his.
+                if (share > 0) add += Math.Clamp(attacker.Made[g], 0, Math.Max(0, room - (there + add) * share)) / share;
+            }
+            else
+            {
+                Add(defender.Made[g]);
+                if (attackerBeaten) Add((attacker.Back[g] + attacker.Made[g]) * share);
+            }
+            target[g] += add;
+        }
+    }
+
+    /// <summary>What a side had from the stocks and what it has left of it.</summary>
+    Spent SpentBy(BattleSupply supply, SideGoods had)
+    {
+        int goods = Data.Game.Goods.Count;
+        float[] started = ByGood(had.Started), arrived = ByGood(had.Arrived), produced = ByGood(had.Produced), left = ByGood(had.Left);
+        var taken = new Dictionary<int, float[]>();
+        float[] from = new float[goods], back = new float[goods], made = new float[goods];
+        foreach (var r in supply.Reserved)
+        {
+            int g = r.Good;
+            // Of what arrived, the floor's part is nobody's.
+            float all = supply.Reserved.Where(o => o.Good == g).Sum(o => o.Arrives);
+            float paid = supply.Rate[g] > 0 ? Math.Min(all, arrived[g] * (supply.Rate[g] - supply.RateFree[g]) / supply.Rate[g]) : 0;
+            float amount = r.Starts + (all > 0 ? paid * r.Arrives / all : 0);
+            if (!taken.ContainsKey(r.Place)) taken[r.Place] = new float[goods];
+            taken[r.Place][g] += amount;
+            from[g] += amount;
+        }
+        for (int g = 0; g < goods; g++)
+        {
+            // What its vehicles came loaded with beyond the supply is theirs, and goes home with them.
+            float rest = Math.Max(0, left[g] - Math.Max(0, started[g] - supply.Start[g]));
+            made[g] = Math.Min(produced[g], rest);
+            back[g] = Math.Min(from[g], rest - made[g]);
+        }
+        return new Spent(supply.Nation, taken, from, back, made);
+    }
+
+    /// <summary>
+    /// Takes what a side used from the stocks it came from, or all it had from them if it was beaten. Its side of the result
+    /// says how much, and <see cref="Apply"/> takes that from one stock, so that one is set right for it here.
+    /// </summary>
+    /// <returns>What the stock of the result's side pays.</returns>
+    float[] Pay(Spent spent, SideResult side, float[] own, bool beaten)
+    {
+        int goods = Data.Game.Goods.Count;
+        var total = new float[goods];
+        var here = new float[goods];
+        foreach (var (place, taken) in spent.Taken)
+        {
+            var stock = StockAt(spent.Nation, place);
+            for (int g = 0; g < goods; g++)
+            {
+                if (spent.From[g] <= 0) continue;
+                float paid = Math.Min(stock[g], beaten ? taken[g] : taken[g] * (1 - spent.Back[g] / spent.From[g]));
+                total[g] += paid;
+                if (stock == own) here[g] += paid;
+                else stock[g] -= paid;
+            }
+        }
+        for (int g = 0; g < goods; g++) own[g] += total[g] - here[g];
+        side.GoodsUsed = total;
+        return total;
     }
 }

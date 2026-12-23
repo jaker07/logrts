@@ -263,9 +263,17 @@ When the battle ends, it produces a **battle result** that the campaign applies:
 - **Captured** equipment and resources.
 - **Casualties** reduce manpower.
 
-**Built so far:** control, surviving and damaged vehicles of both sides, and casualties. The attacker's fuel and ammunition are worked out from the
-length of the battle; damage to the region and captured vehicles follow the same rules as in auto-resolve. **Not yet:** what the
-defender used, real leftover goods, what was really built, destroyed or captured.
+**Built so far:** control, surviving and damaged vehicles of both sides, casualties and goods; damage to the region and captured vehicles
+follow the same rules as in auto-resolve. **Not yet:** what was really built, destroyed or captured.
+
+**Goods in a played battle** (fights that are worked out keep their own rule):
+
+- Both sides pay for what they used, from the stocks it was taken from: the region, its neighbors or home. What is left of it stays there.
+- A side's goods are used up in this order: the free ones of the supply's floor (section 8), then those from the stocks, then those made
+  in the battle. Free goods that are left over are nobody's, and vehicles go home with the loads they came with.
+- Goods made in the battle and not used stay in the region for whoever holds it afterwards, as far as the storage holds. A raider's are lost.
+- The attacker who loses, and the defender who loses the region, leave everything on the field. The winner gets the capture share of it
+  (the share of a taken region's stock that survives). A raided side stays where it is and keeps its goods, whoever won the raid.
 
 ## 10. Played battles and auto-resolve
 
