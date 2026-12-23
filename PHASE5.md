@@ -203,6 +203,8 @@ into `main`. Finish a campaign you care about before each. B3, D2 and D3 add fie
 - **The orchestrator** checks each result itself (reads the diff, runs the tests below), merges it into `phase-5`, ticks it here, adds an "As built" note with what later tasks must know, and starts the
   next wave. A task doesn't merge, and doesn't edit this file.
 - **`main`** changes only when the user says so. Proposed: after each playtest.
+- **Nothing waits between waves** (user, 2026-12-22): the orchestrator checks, merges and starts the next wave without asking. It stops only for a decision that is the user's, and before `main`.
+  Playtests are prepared and announced, but the work goes on; what they turn up is fixed in a later wave.
 - **You play** from `phase-5`, in a worktree of its own that no task uses, so that your copy in `C:/Dev/logrts` stays as it is until you merge.
 
 **At once:** at most **three** task sessions. The computer has 6 cores, and only one Godot test and one set of duels can run at a time. A task that needs either waits for the lock file in the shared notes
@@ -783,6 +785,8 @@ Not to be cut: A1 to A3, B1 to B3 and C1. Without them the finish line isn't met
 ---
 
 # Progress
+
+Wave 1 started on 2026-12-22.
 
 Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for the user.
 
