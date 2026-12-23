@@ -56,6 +56,7 @@ public sealed partial class InputTest
         }
 
         Check(await RaidUs() == target, "the same region is raided again");
+        GiveThemAMill();
         await ClickNamed("BattleFight");
         await Frames(20);
         var stands = Sim.State.Buildings.Where(b => Sim.Restored(b.Id)).Select(b => (Sim.Def(b).Id, b.X, b.Z));
@@ -67,10 +68,13 @@ public sealed partial class InputTest
             _main.Rig.Set(260, 0);
             await Snap("restored_base");
         }
+        _main.Paused = false;
+        await WreckIndustry(Owners.Player);
         Sim.State.Outcome = BattleOutcome.Victory;
         await Frames(20);
         await ClickNamed("ResultCampaign");
         await Frames(20);
         await Press(Key.Escape);
+        await BothPanelRowsFit(_main.Campaign!, target);
     }
 }

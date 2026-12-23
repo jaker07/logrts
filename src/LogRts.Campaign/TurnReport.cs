@@ -66,6 +66,15 @@ public enum ReportKind
     WarOver,
     /// <summary>Crews weren't all paid, so war support fell and the vehicle plants stand. Amount is the share missing.</summary>
     CrewsUnpaid, // added at the end: saves hold these as numbers
+    /// <summary>A facility was wrecked in a played battle. Item is the building, Amount the damage, Note how many of its
+    /// buildings were destroyed.</summary>
+    FacilityWrecked,
+    /// <summary>The same for the roads, by their bridges: Note is how many came down.</summary>
+    BridgesWrecked,
+    /// <summary>Amount is how many bunkers were destroyed, Note the levels of fortification lost with them.</summary>
+    BunkersWrecked,
+    /// <summary>A raid burned this share of the region's stock.</summary>
+    StockBurned,
 }
 
 /// <summary>One thing that happened in a turn, for the interface and the logs.</summary>

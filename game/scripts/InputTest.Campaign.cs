@@ -166,6 +166,7 @@ public sealed partial class InputTest
         Check(Named("BattleFight") != null, "Esc doesn't lead past it");
         await BattleSupplyRows(screen);
         await Snap("campaign_battle");
+        GiveThemAMill();
         await ClickNamed("BattleFight");
         await Frames(30);
         int tanks = Enumerable.Range(0, Sim.State.UnitCount).Count(i => Sim.State.Units[i].Owner == Owners.Player && Sim.State.Units[i].Type == data.Game.Unit("main_battle_tank"));
@@ -179,6 +180,7 @@ public sealed partial class InputTest
         await Press(Key.F9);
         await Frames(20);
         Check(_main.War != null && Sim.State.Tick < saved + 40, $"F5 and F9 save and load in the middle of it ({saved}, {Sim.State.Tick})");
+        await WreckIndustry();
         await ClickNamed("Retreat");
         await Snap("campaign_retreat");
         await ClickNamed("RetreatConfirm");
@@ -195,6 +197,7 @@ public sealed partial class InputTest
             $"and the turn goes on to its end, two weeks later ({Text("CampaignTurn").Text})");
         Check(Named("ReportWindowClose") != null, "with the turn report");
         await Snap("campaign_report");
+        await WreckageRows();
         await Press(Key.Escape);
         await ClickNamed("ModeMilitary");
         await ClickNamed("CampaignResults");

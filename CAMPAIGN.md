@@ -263,8 +263,8 @@ When the battle ends, it produces a **battle result** that the campaign applies:
 - **Captured** equipment and resources.
 - **Casualties** reduce manpower.
 
-**Built so far:** control, surviving and damaged vehicles of both sides, casualties and goods; damage to the region and captured vehicles
-follow the same rules as in auto-resolve. What the player builds stays (section 12). **Not yet:** damage and captures by what really happened.
+**Built so far:** control, surviving and damaged vehicles of both sides, casualties, goods, damage to the region and captured vehicles. What the
+player builds stays (section 12).
 
 **Goods in a played battle** (fights that are worked out keep their own rule):
 
@@ -273,7 +273,20 @@ follow the same rules as in auto-resolve. What the player builds stays (section 
   in the battle. Free goods that are left over are nobody's, and vehicles go home with the loads they came with.
 - Goods made in the battle and not used stay in the region for whoever holds it afterwards, as far as the storage holds. A raider's are lost.
 - The attacker who loses, and the defender who loses the region, leave everything on the field. The winner gets the capture share of it
-  (the share of a taken region's stock that survives). A raided side stays where it is and keeps its goods, whoever won the raid.
+  (the share of a taken region's stock that survives). A raided side stays where it is and keeps its goods, whoever won the raid, but
+  for what the raid burns (below).
+
+**Damage in a played battle is what was wrecked**, whoever won (a fight that is worked out goes by set figures):
+
+- **Facilities:** the buildings of a facility share its levels evenly. A destroyed one takes its share of what still worked, a damaged one in
+  proportion, and one repaired in the battle is repaired afterwards. The site's forward operating base and generators stand for nothing.
+- **Roads, rail and port:** only bridges can be destroyed in a battle, so they are what counts: the map's own, not those built during the battle. All
+  of them down is 60% damage.
+- **Fortification:** every two bunkers destroyed take a level. A taken region loses one level anyway, so only further ones count. Damaged bunkers are whole again.
+- **Stock:** a won raid that left the industry alone burns 15% of the region's goods. A taken region's stock goes by the set share.
+- **Captured vehicles** are drawn by the set share of the enemy's real losses.
+
+The turn report names what was destroyed, to both sides, and the region's panel shows it until the next turn ends.
 
 ## 10. Played battles and auto-resolve
 

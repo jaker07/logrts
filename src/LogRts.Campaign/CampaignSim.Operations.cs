@@ -261,9 +261,13 @@ public sealed partial class CampaignSim
         }
 
         var region = State.Regions[result.Target];
-        for (int b = 0; b < result.Damage.Length; b++) region.Damage[b] = Math.Min(1, region.Damage[b] + result.Damage[b]);
+        // A building repaired in a battle takes damage off.
+        for (int b = 0; b < result.Damage.Length; b++) region.Damage[b] = Math.Clamp(region.Damage[b] + result.Damage[b], 0, 1);
         region.TransportDamage = Math.Min(1, region.TransportDamage + result.TransportDamage);
         for (int g = 0; g < region.Stock.Length; g++) region.Stock[g] *= 1 - result.StockLost;
+
+        // A region that is taken loses a level anyway (Take), so wrecked bunkers only count beyond that one.
+        region.Fortification = Math.Max(0, region.Fortification - Math.Max(0, result.FortificationLost - (result.Captured ? 1 : 0)));
 
         if (!result.Minor) ChangeSupport(result);
         if (!result.Captured) return;

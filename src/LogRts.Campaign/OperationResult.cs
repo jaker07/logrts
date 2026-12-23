@@ -22,9 +22,16 @@ public sealed class OperationResult
     public List<SideResult> Defenders { get; set; } = new();
     /// <summary>What the attacker brought and didn't use, by good. It stays where it was gathered.</summary>
     public float[] LeftoverGoods { get; set; } = Array.Empty<float>();
-    /// <summary>Damage done to facilities, by building, and to roads, rail and port: added to what there was.</summary>
+    /// <summary>Damage done to facilities, by building, and to roads, rail and port: added to what there was. Below 0 for a
+    /// facility that was repaired in a battle.</summary>
     public float[] Damage { get; set; } = Array.Empty<float>();
     public float TransportDamage { get; set; }
+    /// <summary>What a played battle wrecked on its map: the facilities' buildings by building, the map's bridges, the bunkers,
+    /// and the levels of fortification that went with them. All empty when the fight was worked out.</summary>
+    public int[] BuildingsDestroyed { get; set; } = Array.Empty<int>();
+    public int BridgesDestroyed { get; set; }
+    public int BunkersDestroyed { get; set; }
+    public int FortificationLost { get; set; }
     /// <summary>The share of the goods in the region that was destroyed.</summary>
     public float StockLost { get; set; }
     /// <summary>The enemy's vehicles the victor can use again, by unit.</summary>

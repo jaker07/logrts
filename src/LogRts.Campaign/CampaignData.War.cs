@@ -36,6 +36,7 @@ public sealed partial class CampaignData
         Need(o.Tanks >= 0 && o.Loads >= 0 && o.Casualties is >= 0 and <= 1, "operations: tanks, loads or casualties is out of range");
         Need(o.Buildup.Cost > 0 && o.Buildup.Speed >= 1, "operations: buildup needs a cost above zero and a speed of at least 1");
         Need(o.Raid.Vehicles >= 1 && o.Raid.Met is >= 0 and <= 1 && o.Raid.Damage is >= 0 and <= 1 && o.Raid.Transport is >= 0 and <= 1 && o.Raid.Stock is >= 0 and <= 1, "operations: raid has a figure out of range");
+        Need(o.Played.Bridges is >= 0 and <= 1 && o.Played.RaidStock is >= 0 and <= 1, "operations: played has a figure out of range");
         Need(o.Capture.Damage is [>= 0 and <= 1, >= 0 and <= 1] && o.Capture.Damage[0] <= o.Capture.Damage[1], "operations: capture.damage needs a least and a most, 0 to 1");
         Need(o.Capture.Transport is >= 0 and <= 1 && o.Capture.Stock is >= 0 and <= 1 && o.Capture.Vehicles is >= 0 and <= 1 && o.Capture.Turns >= 0 && o.Capture.Hold >= 0 && o.Capture.Hold < Math.Max(1, o.Capture.Turns) && o.Capture.Yield is >= 0 and <= 1, "operations: capture has a figure out of range");
         Need(o.Clashes.Least >= 0 && o.Clashes.Most >= o.Clashes.Least && o.Clashes.Share is > 0 and <= 1 && o.Clashes.Rounds >= 1 && o.Clashes.Breakthrough is >= 0 and <= 1, "operations: clashes has a figure out of range");
