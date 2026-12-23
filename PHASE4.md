@@ -1,12 +1,12 @@
 # Phase 4: strategic layer prototype
 
-Status (2026-12-22): **Done, 4A to 4F.** What is left goes on in Phase 5 (listed under F4). The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
+Status (2026-12-22): **Done, 4A to 4F.** What is left goes on in Phase 5 ([PHASE5.md](PHASE5.md)). The work list for the turn-based layer described in [CAMPAIGN.md](CAMPAIGN.md).
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a full campaign can be played with every battle
 auto-resolved, and headless simulations show a sensible economy.
 
 **Beyond the finish line:** the player's own battles can already be fought in real time. That was Phase 5's first task and is
-**not to be built again**. What is left of Phase 5 is listed under F4, and only there.
+**not to be built again**. What is left of Phase 5 is in [PHASE5.md](PHASE5.md), and only there.
 
 ## The phases at a glance
 
@@ -555,7 +555,7 @@ After each task: the whole suite passes, and `-- campaigns --check` shows no che
   everything else as before. Regions changed hands 16.4 → 15.6 on average, and the least 4 → 4. Still missed, as before: winner
   timing (5 of 16), piled-up goods (1 of 16), other fights (1.5, just under), regions changed hands (least 4). These are for F1 and F2.
 - **Local nations sell only, for now.** They offer what their regions make and buy nothing. Decided by the user; a `wants`
-  list in `nations.json` (which trade would have to honour) is a later choice, not part of 4D. Decided since: they will buy too (F4, group E).
+  list in `nations.json` (which trade would have to honour) is a later choice, not part of 4D. Decided since: they will buy too ([PHASE5.md](PHASE5.md), D1).
 - **Descriptions** for regions, facilities and orders moved to E1, where the tooltips first need them.
 
 ## D1 Technologies
@@ -741,7 +741,7 @@ Like the open duel checks, a miss here doesn't hold up a phase. On the same seed
 - **Hard doesn't beat easy often enough.** The eight turns have no part in it, nor do the logistics changes (135 of 192 before them, 139 after).
 - **Steel, and sometimes ammunition, runs out** for more than 5 turns in 15% of the wars. The faster mills of the logistics plan (H2) and the
   longer wars both add to it: 8% with the old recipes and 6 turns, over 600 wars. Look at it together with crew pay and battle supplies
-  (F4, items 12 and 13), which change the same stocks.
+  ([PHASE5.md](PHASE5.md), D2 to D4), which change the same stocks.
 - Not covered by a check: money still piles up (about 60,000 a side at the end), only more slowly. It needs something worth buying, which is a
   design question. The AI also still leaves land behind its main army thinly held.
 
@@ -782,7 +782,7 @@ words, names on the mode buttons, and strength for both sides on the map.
 
 1. **Done 2026-12-22:** CAMPAIGN.md, DESIGN.md, UI_GUIDE.md, UNITS.md, README.md, CLAUDE.md and the older plans agree with what was built.
    Go over them again if F3 changes more.
-2. **Done 2026-12-22:** the list for Phase 5, below, checked against the code.
+2. **Done 2026-12-22:** the list for Phase 5, checked against the code. It has moved to [PHASE5.md](PHASE5.md).
 3. **Closed 2026-12-22** at the user's word, without going through the finish line point by point. The open questions have been answered since (end of this file).
 
 **Done when** you have played a campaign to its end, and the open checks are met or accepted by you.
@@ -800,54 +800,11 @@ words, names on the mode buttons, and strength for both sides on the map.
 
 ### Phase 5: what is left
 
-Not yet split into tasks; do that when the phase starts, after F3. The order is a proposal.
-
-**A. Make what the campaign did count in the battle**
-
-1. **Technology.** Campaign battles start with none for either side. `BattleSetup.Tech` applies to both sides, so battles first need
-   stats for each side. `unlocks` isn't enforced in battles either (no technology uses it yet).
-2. **Supply.** Goods arrive in battle at a fixed, ordinary rate and both sides always have two entry points. The region's links and
-   the nations' stocks should set them. The base goods both sides start with cost the campaign nothing.
-3. **What stands in the region.** Facilities, roads and rail don't appear on the battle map; a fortification only gives the defender more
-   starting goods.
-
-**B. Make what the battle did count in the campaign**
-
-4. **Raids and captures.** A won raid does the set damage from `rules.json`, whatever was destroyed; captured vehicles and damage
-   to a taken region are drawn by rule.
-5. **Goods.** What the attacker used is worked out from the length of the battle, and the defender uses nothing.
-   `BattleResult.LeftoverGoods` isn't read.
-6. **Buildings that stay** (CAMPAIGN.md section 12). `BattleResult` lists the player's new buildings with their places, but of roads only how
-   many cells; nothing is saved in the campaign.
-
-**C. Make the battles better**
-
-7. **The enemy commander** doesn't know a battle's goal or time limit.
-8. **Terrain types.** All battles use the `industrial_mixed` generator with other amounts of hills and water.
-9. **Balance:** time limits, and auto-resolve against played battles, so that neither is always better.
-10. **Custom battles** (DESIGN.md section 4): any operation played on its own. Most of it exists in the setup now.
-
-**D. New systems of Phase 5, not begun:** electronic warfare; the first energy technologies (hybrid and electric variants, charging,
-tactical solar).
-
-**E. Decided by the user on 2026-12-22, not built** except 11 (the decisions are at the end of this file)
-
-11. **Key regions held for 8 turns: built on 2026-12-22** (`victory.turns` in `campaign/rules.json`). Its figures are under F2, "Open campaign checks".
-12. **Crew pay.** Each vehicle, in a force or waiting at home, costs money each turn. In a trial with 8 turns on the key regions, 2 a vehicle cut
-    what is left at the end from about 58,000 to 35,500 a side, but slightly too many wars ran out of a good (82 of 96 stayed supplied, needs 84);
-    3 or more was clearly worse. To decide: what happens when a nation can't pay.
-13. **Money for battle supplies.** Extra steel and parts that arrive during a battle. Goes with item 2. Not tried; price, limits and the
-    computer's use of it are open. Check items 11 to 13 together with `campaigns --check`.
-14. **Local nations buy** a few goods each (a `wants` list in `nations.json`). It brings in more money, so tune it with 12 and 13.
-15. **Enemy raids can be played.** Now the turn doesn't stop for them, because they are over quickly (`CampaignSim.Battle.cs`).
-
-**Small things:** vehicles sent to a force in the turn it attacks bring no fuel or ammunition (F3, round 1); the known gaps in UI_GUIDE.md
-section 13; comments in `AutoResolve.cs`, `OperationResult.cs` and `BattleResult.cs` that still call campaign battles future work. The save
-versions weren't raised when battles were added, because the new fields are optional; raise them with the next change.
+In [PHASE5.md](PHASE5.md), split into tasks, and only there.
 
 ### Decided by the user on 2026-12-22
 
-Only the 8 turns on the key regions are built; the other changes are group E above.
+Only the 8 turns on the key regions are built; the other changes are tasks in [PHASE5.md](PHASE5.md).
 
 | Question | Decision |
 |---|---|
