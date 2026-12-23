@@ -254,6 +254,7 @@ public static partial class Tests
         Check(raiders.NoRaidTarget(depot.Id) && !raiders.OfTheSite(depot.Id) && Bases(raid).All(b => !raiders.NoRaidTarget(b.Id)), "the raiders would go for it");
         Destroy(raid, depot);
         Check(raid.RaidLeft == 3 && raid.State.Outcome == BattleOutcome.None, "it counted");
+        Check(raiders.NoRaidTarget(depot.Id), "one that fell unseen turns into a target");
     }
 
     public static void BasesInTenRegionsAreSaved()

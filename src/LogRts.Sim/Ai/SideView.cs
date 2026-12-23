@@ -63,8 +63,13 @@ public sealed class SideView
         foreach (var s in _sim.State.Structures) if (s.Id == building) return !_sim.Restored(building);
         return false;
     }
-    /// <summary>Whether a base it knows of is one that doesn't count in a raid, as its label tells a player.</summary>
-    public bool NoRaidTarget(int building) => _sim.FindBuilding(building) is { } b && _sim.NoRaidTarget(b);
+    /// <summary>Whether a base it knows of is one that doesn't count in a raid, as its label tells a player. It holds for one that
+    /// has fallen unseen too, so it doesn't give that away.</summary>
+    public bool NoRaidTarget(int building)
+    {
+        foreach (var s in _sim.State.Structures) if (s.Id == building) return true;
+        return false;
+    }
     /// <summary>What that asks of this side.</summary>
     public Mission Mission { get; }
 
