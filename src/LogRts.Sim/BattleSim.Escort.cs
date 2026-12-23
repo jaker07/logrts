@@ -23,6 +23,31 @@ public sealed partial class BattleSim
     /// <summary>A tanker or the like that comes along to look after an ordinary line's convoy, rather than to carry.</summary>
     bool IsSupportPlace(Place place) => !place.Hauls && IsTender(place.Type);
 
+    /// <summary>
+    /// The places of a line's convoy in the order they drive, front first: the first escort leads and the last one
+    /// brings up the rear, and any others are spaced evenly through the carriers. Support vehicles count as carriers.
+    /// Used both ways, so the front is the front in the direction of travel.
+    /// </summary>
+    public List<int> DrivingOrder(ConvoyRoute route)
+    {
+        var escorts = Enumerable.Range(0, route.Places.Count).Where(i => IsEscort(route, route.Places[i].Type)).ToList();
+        var carriers = Enumerable.Range(0, route.Places.Count).Where(i => !escorts.Contains(i)).ToList();
+        if (escorts.Count == 0) return carriers;
+        var middle = escorts.Skip(1).Take(Math.Max(0, escorts.Count - 2)).ToList();
+        var order = new List<int> { escorts[0] };
+        for (int j = 0; j <= carriers.Count; j++)
+        {
+            for (int k = 0; k < middle.Count; k++)
+                if ((k + 1) * carriers.Count / (middle.Count + 1) == j) order.Add(middle[k]);
+            if (j < carriers.Count) order.Add(carriers[j]);
+        }
+        if (escorts.Count > 1) order.Add(escorts[^1]);
+        return order;
+    }
+
+    /// <summary>Where a vehicle drives in its line's convoy: 0 for the front, counting back. 0 for one with no place.</summary>
+    public int DriveRank(ConvoyRoute route, in Unit u) => u.Place < 0 ? 0 : Math.Max(0, DrivingOrder(route).IndexOf(u.Place));
+
     /// <summary>The types a line's convoys can be made of: carriers first.</summary>
     public List<int> ConvoyTypes(ConvoyRoute route) =>
         Enumerable.Range(0, Data.Units.Count).Where(t => Carries(route, t) || IsEscort(route, t))

@@ -587,7 +587,8 @@ public sealed partial class BattleSim
         }
         if (u.Mode == UnitMode.Docked)
         {
-            // Trucks leave one at a time, which strings the convoy out along the road.
+            // Trucks leave one at a time, which strings the convoy out along the road, and each in its driving order.
+            if (route != null && AheadAtDock(u, route)) return false;
             var heading = path.Length > 1 ? Vector2.Normalize(Map.Center(path[1]) - Map.Center(path[0])) : new Vector2(0, -1);
             var exit = Map.Center(path[0]) + RightOf(heading) * LaneOffset;
             if (TruckNear(exit, 19, index)) { u.Timer = 0.3f; return false; }
@@ -600,6 +601,24 @@ public sealed partial class BattleSim
         u.PathPos = 0;
         u.Timer = 0;
         if (route is { Status: RouteStatus.NoRoad }) route.Status = RouteStatus.Ok;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a convoy's vehicle still waits at its base because one ahead of it in driving order is still there, on
+    /// the same job. The front one never waits, so the rest always get away in turn.
+    /// </summary>
+    bool AheadAtDock(in Unit u, ConvoyRoute route)
+    {
+        if (route.Company > 0 || u.Place < 0) return false;
+        int rank = DriveRank(route, u);
+        if (rank == 0) return false;
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            var a = State.Units[i];
+            if (a.Route == route.Id && a.Convoy == u.Convoy && a.Mode == UnitMode.Docked && a.Dock == u.Dock && a.Job == u.Job
+                && a.Place >= 0 && DriveRank(route, a) < rank) return true;
+        }
         return false;
     }
 

@@ -414,6 +414,8 @@ public sealed class RulesDef
     public float ConvoyMaxWaitSeconds { get; set; } = 45;
     /// <summary>A truck that has loaded nothing in this long leaves its route and goes back to a base.</summary>
     public float ConvoyGiveUpSeconds { get; set; } = 90;
+    /// <summary>How far apart, in metres, a company's convoy drives one behind the other.</summary>
+    public float ConvoySpacing { get; set; } = 16;
 }
 
 /// <summary>All definitions, validated, with string ids resolved to indices for use in the simulation.</summary>
