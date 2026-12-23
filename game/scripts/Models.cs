@@ -95,7 +95,7 @@ public static class Models
     public static readonly ShaderMaterial Instanced = new() { Shader = Shader };
 
     static readonly Dictionary<int, ShaderMaterial> Owned = new();
-    static readonly Dictionary<(string, int), ArrayMesh> Buildings = new();
+    static readonly Dictionary<(string, int, int), ArrayMesh> Buildings = new();
 
     static ShaderMaterial OwnedMaterial(int owner)
     {
@@ -242,9 +242,10 @@ public static class Models
     }
 
     /// <summary>The building's generated model if it has one, otherwise its gray box, with its loading bays.</summary>
-    public static Node3D BuildingNode(BuildingDef def, GameData data, int owner)
+    public static Node3D BuildingNode(BuildingDef def, GameData data, int owner, int level = 1)
     {
-        if (ModelLibrary.Building(def.Id, owner) is not { } asset) return new MeshInstance3D { Mesh = Building(def, data, owner) };
+        // A higher level is a gray box of its own: the generated model is drawn for the building as first built only.
+        if (level > 1 || ModelLibrary.Building(def.Id, owner) is not { } asset) return new MeshInstance3D { Mesh = Building(def, data, owner, level) };
 
         const float cell = MapState.CellSize;
         float w = def.Size[0] * cell, d = def.Size[1] * cell;
@@ -291,11 +292,12 @@ public static class Models
     }
 
     /// <summary>The gray box, also used for the placement preview.</summary>
-    public static ArrayMesh Building(BuildingDef def, GameData data, int owner)
+    public static ArrayMesh Building(BuildingDef def, GameData data, int owner, int level = 1)
     {
-        if (Buildings.TryGetValue((def.Id, owner), out var cached)) return cached;
+        if (Buildings.TryGetValue((def.Id, owner, level), out var cached)) return cached;
         const float cell = MapState.CellSize;
-        float w = def.Size[0] * cell, d = def.Size[1] * cell, h = def.Height;
+        var size = def.SizeAt(level);
+        float w = size[0] * cell, d = size[1] * cell, h = def.Height;
         // The pad reaches below ground so it never floats on a slope.
         var b = new MeshBuilder().Box(0, -2, 0, w - 0.6f, 2.35f, d - 0.6f, "#8E8A80");
         switch (def.Id)
@@ -350,6 +352,6 @@ public static class Models
                     b.Cylinder(w * 0.28f, 0.3f, d * 0.22f, 1.1f, 0.8f, h + 4, Palette.Trim, 8);
                 break;
         }
-        return Buildings[(def.Id, owner)] = Bays(b, def, data, w, d, 0.36f).Build(OwnedMaterial(owner));
+        return Buildings[(def.Id, owner, level)] = Bays(b, def, data, w, d, 0.36f).Build(OwnedMaterial(owner));
     }
 }

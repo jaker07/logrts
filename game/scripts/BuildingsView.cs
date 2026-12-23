@@ -10,6 +10,7 @@ public partial class BuildingsView : Node3D
 {
     BattleSim _sim = null!;
     readonly Dictionary<int, (Node3D Model, Label3D Label)> _nodes = new();
+    readonly Dictionary<int, int> _levels = new();
     readonly List<Building> _shown = new();
 
     public BuildingsView() { }
@@ -48,8 +49,9 @@ public partial class BuildingsView : Node3D
             if (!_nodes.TryGetValue(b.Id, out var node))
             {
                 var at = UnitsView.Ground(_sim.Map, b.Center);
-                node.Model = Models.BuildingNode(def, _sim.Data, b.Owner);
+                node.Model = Models.BuildingNode(def, _sim.Data, b.Owner, b.Level);
                 node.Model.Position = at;
+                _levels[b.Id] = b.Level;
                 node.Label = new Label3D
                 {
                     Position = at + Vector3.Up * (def.Height + 8), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
@@ -57,6 +59,16 @@ public partial class BuildingsView : Node3D
                 };
                 AddChild(node.Model);
                 AddChild(node.Label);
+                _nodes[b.Id] = node;
+            }
+            else if (_levels.GetValueOrDefault(b.Id) != b.Level)
+            {
+                // An upgrade is done: the building is a bigger box now, on a footprint that reaches further south.
+                node.Model.QueueFree();
+                node.Model = Models.BuildingNode(def, _sim.Data, b.Owner, b.Level);
+                node.Model.Position = UnitsView.Ground(_sim.Map, b.Center);
+                AddChild(node.Model);
+                _levels[b.Id] = b.Level;
                 _nodes[b.Id] = node;
             }
             node.Model.Scale = new Vector3(1, b.Complete ? 1 : Mathf.Max(0.06f, b.Progress), 1);
@@ -75,6 +87,7 @@ public partial class BuildingsView : Node3D
             _nodes[id].Model.QueueFree();
             _nodes[id].Label.QueueFree();
             _nodes.Remove(id);
+            _levels.Remove(id);
         }
     }
 }

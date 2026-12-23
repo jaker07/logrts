@@ -52,6 +52,15 @@ public partial class Hud
         bool fresh = alerts.Last != null && NewsIsFresh;
         _alert.Text = fresh ? alerts.Text : "";
         _alert.Visible = fresh;
+        // A factory that can't grow to its next level for want of room: it waits, and says where.
+        var room = _sim.State.Alerts.Where(a => a.Kind == "upgrade-no-room" && a.Owner == LogRts.Sim.Owners.Player).ToList();
+        _room.Visible = room.Count > 0;
+        if (room.Count > 0 && _sim.FindBuilding(room[0].Building) is { } waiting)
+        {
+            _roomAt = new Vector2(waiting.Center.X, waiting.Center.Y);
+            _room.Text = room.Count == 1 ? $"The {_sim.Def(waiting).Name.ToLowerInvariant()} has no room to grow: clear the ground to the south"
+                : $"{room.Count} factories have no room to grow";
+        }
 
         var shown = alerts.Fights.Where(f => f.Row >= 0 && !OnScreen(f.At)).ToDictionary(f => f.Row);
         int rows = shown.Count == 0 ? 0 : shown.Keys.Max() + 1;

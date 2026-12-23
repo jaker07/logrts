@@ -195,6 +195,7 @@ public sealed partial class InputTest
         Check(_main.Input.Tool == Tool.None, "placement ends after one building");
         await LockedEntries(hq);
         await StoresAndDemolition(hq, Sim.State.Buildings[^1]);
+        await FactoryUpgrade(hq);
         await RallyPoints(hq);
 
         // A depot, a road to it, and a convoy route, all by mouse
@@ -422,6 +423,11 @@ public sealed partial class InputTest
         await ClickNamed("AddVehicle");
         await ClickNamed("Morecargo_truck");
         await ClickNamed("AddVehicle");
+        // A line offers a hauling tanker for each liquid, and a support tanker in its own slot.
+        int fuelTanker = Sim.Data.Unit("fuel_tanker"), fuelGood = Sim.Data.Good("fuel"), crude = Sim.Data.Good("crude_oil");
+        Check(Named($"Haul{Sim.Data.Goods[fuelGood].Id}") != null && Named($"Haul{Sim.Data.Goods[crude].Id}") != null,
+            "the vehicle list offers a hauling tanker for fuel and one for crude oil");
+        Check(Named($"Support{Sim.Data.Units[fuelTanker].Id}") != null, "a support tanker has its own row, one a convoy");
         await Snap("vehicle_list");
         await ClickNamed("Moremain_battle_tank");
         int good = line.Good;
@@ -484,6 +490,19 @@ public sealed partial class InputTest
         await Snap("convoy_seven");
         Sim.SetDesign(line.Id, Sim.Data.Unit("main_battle_tank"), 1, Owners.Player);
         await Frames(15);
+        // A hauling tanker takes crude oil; a cargo truck's load list offers no liquid.
+        await ClickNamed("AddVehicle");
+        await ClickNamed($"Haul{Sim.Data.Goods[crude].Id}");
+        Check(line.Places.Exists(p => p.Type == fuelTanker && p.Out == crude), "a hauling tanker is added to the line carrying crude oil");
+        await ClickNamed("AddVehicle");
+        await ClickNamed("Morecargo_truck");
+        int lastPlace = line.Places.Count - 1;
+        await Frames(15);
+        await ClickNamed($"Out{lastPlace}");
+        Check(Named($"Good{line.Good}") != null && Named($"Good{fuelGood}") == null && Named($"Good{crude}") == null,
+            "a cargo truck's load list offers its goods but no liquid");
+        await Snap("hauling_tanker");
+        await ClickNamed("GoodNone");
         if (!Looking) return;
         // With every other tank spoken for, losing the escort leaves the line short.
         var tank = Sim.Data.Unit("main_battle_tank");
@@ -500,6 +519,40 @@ public sealed partial class InputTest
         .Select(b => int.TryParse(b.Name.ToString()[4..], out int good) ? good : -1).Where(good => good >= 0).ToList();
 
     /// <summary>The headquarters' rally point, by right click, with its button and on the minimap.</summary>
+    /// <summary>A factory is upgraded from its panel. Without room to grow, it waits, and the bar says where.</summary>
+    async Task FactoryUpgrade(Building hq)
+    {
+        var map = Sim.Map;
+        int shop = Sim.Data.Building("machine_shop"), steel = Sim.Data.Good("steel"), parts = Sim.Data.Good("parts");
+        int spot = map.Nearest(map.Index(map.StartX - 14, map.StartZ + 6), 40, i => Sim.CheckPlacement(shop, i % map.Size, i / map.Size, Owners.Player) == null);
+        Sim.PlaceBuilding(shop, spot % map.Size, spot / map.Size, Owners.Player);
+        var factory = Sim.State.Buildings[^1];
+        factory.Complete = true;
+        factory.Progress = 1;
+        Sim.Tick(); // connects it to the base network
+        hq.Stock[steel] = 400;
+        hq.Stock[parts] = 200;
+        _main.Input.Select(factory.Id);
+        await Frames(15);
+        Check(Named("Upgrade") is { Disabled: false }, "a finished factory offers an upgrade button");
+        await ClickNamed("Upgrade");
+        Check(Sim.FindBuilding(factory.Id)?.UpgradeTo == 2, $"the upgrade button starts the next level ({Sim.FindBuilding(factory.Id)?.UpgradeTo})");
+        // Something in the cells the bigger footprint needs: the upgrade waits, the bar says so, and the factory keeps working.
+        int blocked = map.Index(factory.X, factory.Z + factory.H);
+        map.Blocked[blocked] = 1;
+        for (int i = 0; i < 3; i++) Sim.Tick();
+        await Frames(10);
+        Check(Sim.State.Alerts.Exists(a => a.Kind == "upgrade-no-room" && a.Building == factory.Id), "no room to grow raises an alert");
+        Check(Named("RoomAlert") is { Visible: true }, "the bar says the factory has no room to grow");
+        await Snap("factory_no_room");
+        map.Blocked[blocked] = 0;
+        Sim.Tick();
+        await Until(() => Sim.FindBuilding(factory.Id)?.Level == 2);
+        await Frames(10);
+        Check(Named("RoomAlert") is not { Visible: true }, "the alert clears once the upgrade is done");
+        await Snap("factory_upgraded");
+    }
+
     async Task RallyPoints(Building hq)
     {
         bool paused = _main.Paused;

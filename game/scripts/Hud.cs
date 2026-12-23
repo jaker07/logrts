@@ -27,7 +27,8 @@ public partial class Hud : CanvasLayer
     Control _powerCell = null!;
     (Control Cell, Label Amount, Meter Share)[] _stock = null!;
     readonly List<Action> _supplyRows = new();
-    Button _pause = null!, _alert = null!;
+    Button _pause = null!, _alert = null!, _room = null!;
+    Vector2? _roomAt; // where the building that has no room to grow stands
     readonly List<(Button Button, float Speed)> _speedButtons = new();
     readonly List<(Button Button, Func<bool> Active)> _toolButtons = new();
     readonly List<Warning> _warnings = new();
@@ -473,6 +474,14 @@ public partial class Hud : CanvasLayer
         _alert.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         _alert.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Back, 12, 5, Colors.White));
         column.AddChild(_alert);
+        _room = Ui.Button("", () => { if (_roomAt is { } at) _main.Rig.LookAtPoint(at); }, "Go to the building");
+        _room.Name = "RoomAlert";
+        _room.Icon = Ui.Icon("alert", 16);
+        _room.Modulate = Ui.Warn;
+        _room.Visible = false;
+        _room.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        _room.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Back, 12, 5, Colors.White));
+        column.AddChild(_room);
         BuildFightRows(column);
     }
 

@@ -32,6 +32,9 @@ public partial class PlayerInput : Node3D
 
     readonly MeshInstance3D _ghost = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D _ghostMaterial = new() { Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+    // A factory that can be upgraded shows the footprint of its highest level as well; it never stops the first one being placed.
+    readonly MeshInstance3D _maxOutline = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+    readonly StandardMaterial3D _maxOutlineMaterial = new() { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(0.55f, 0.8f, 1f, 0.22f) };
     readonly MeshInstance3D _roadPreview = new()
     {
         CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
@@ -66,6 +69,8 @@ public partial class PlayerInput : Node3D
         _main = main; _sim = sim; _rig = rig;
         _ghost.MaterialOverride = _ghostMaterial;
         AddChild(_ghost);
+        _maxOutline.MaterialOverride = _maxOutlineMaterial;
+        AddChild(_maxOutline);
         _range.MaterialOverride = _rangeMaterial;
         AddChild(_range);
         AddChild(_strike);
@@ -86,6 +91,7 @@ public partial class PlayerInput : Node3D
         _hoverCell = -1;
         if (tool == Tool.RouteFrom && SelectedBuilding is { Owner: Owners.Player } b && _sim.CanStartLine(b)) { _routeFrom = b.Id; Tool = Tool.RouteTo; }
         _ghost.Visible = tool == Tool.Build;
+        _maxOutline.Visible = false;
         if (tool == Tool.Build) _ghost.Mesh = Models.Building(_sim.Data.Buildings[buildType], _sim.Data, Owners.Player);
         _roadPreview.Mesh = null;
         Hint = "";
@@ -720,6 +726,10 @@ public partial class PlayerInput : Node3D
                 string? error = _sim.CheckPlacement(BuildType, x, z, Owners.Player);
                 _ghost.Position = UnitsView.Ground(_sim.Map, new Vec2(x + def.Size[0] * 0.5f, z + def.Size[1] * 0.5f) * MapState.CellSize);
                 _ghostMaterial.AlbedoColor = error == null ? new Color(0.45f, 0.95f, 0.55f, 0.6f) : new Color(0.95f, 0.5f, 0.3f, 0.5f);
+                var top = def.SizeAt(def.MaxLevel);
+                _maxOutline.Visible = def.MaxLevel > 1;
+                _maxOutline.Mesh = new BoxMesh { Size = new Vector3(top[0] * MapState.CellSize, 0.3f, top[1] * MapState.CellSize) };
+                _maxOutline.Position = UnitsView.Ground(_sim.Map, new Vec2(x + top[0] * 0.5f, z + top[1] * 0.5f) * MapState.CellSize) + Vector3.Up * 0.2f;
                 Hint = error ?? $"Place {def.Name} (hold Shift to place several)";
                 break;
             case Tool.Road: PreviewRoad(_sim.Map.CellAt(p)); break;

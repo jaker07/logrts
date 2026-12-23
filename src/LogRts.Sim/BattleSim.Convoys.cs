@@ -608,8 +608,9 @@ public sealed partial class BattleSim
     }
 
     /// <summary>
-    /// Whether a convoy's vehicle still waits at its base because one ahead of it in driving order is still there, on
-    /// the same job. The front one never waits, so the rest always get away in turn.
+    /// Whether a convoy's vehicle still waits because one ahead of it in driving order is still there: at the same dock on
+    /// the same job, or, on the way back, still unloading at the far end or not yet arrived. The front one never waits,
+    /// so the rest always get away in turn, and in the order of the line both ways.
     /// </summary>
     bool AheadAtDock(in Unit u, ConvoyRoute route)
     {
@@ -619,8 +620,9 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             var a = State.Units[i];
-            if (a.Route == route.Id && a.Convoy == u.Convoy && a.Mode == UnitMode.Docked && a.Dock == u.Dock && a.Job == u.Job
-                && a.Place >= 0 && DriveRank(route, a) < rank) return true;
+            if (a.Route != route.Id || a.Convoy != u.Convoy || a.Place < 0 || DriveRank(route, a) >= rank) continue;
+            if (a.Mode == UnitMode.Docked && a.Dock == u.Dock && a.Job == u.Job) return true;
+            if (u.Job == TruckJob.ToOrigin && a.Job is TruckJob.Unloading or TruckJob.ToDestination) return true;
         }
         return false;
     }
