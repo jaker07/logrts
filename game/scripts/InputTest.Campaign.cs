@@ -280,6 +280,7 @@ public sealed partial class InputTest
         await Press(Key.Escape);
 
         await EnemyRaid();
+        await WhatWasBuiltStays();
         screen = _main.Campaign!;
 
         // The end of a war, as a saved one would show it.

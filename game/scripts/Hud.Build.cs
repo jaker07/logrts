@@ -322,7 +322,7 @@ public partial class Hud
         words.AddChild(Ui.Text(b.Owner == Owners.Player ? PlaceName(b.Id) : "Enemy " + def.Name.ToLowerInvariant(), 19));
         var status = Ui.Text("", 13, Ui.Dim);
         words.AddChild(status);
-        if (_sim.NoRaidTarget(b)) words.AddChild(Ui.Text("Serves the industry, not a raid target", 13, Ui.Dim));
+        if (_sim.NoRaidTarget(b)) words.AddChild(Ui.Text(_sim.Restored(b.Id) ? "From an earlier battle, not a raid target" : "Serves the industry, not a raid target", 13, Ui.Dim));
         bool own = b.Owner == Owners.Player;
         var health = Ui.Spaced(new HBoxContainer(), 8);
         health.MouseFilter = Control.MouseFilterEnum.Stop;

@@ -139,6 +139,7 @@ public partial class CampaignScreen
             deposits.AddChild(picture);
             deposits.AddChild(Ui.Text($"{region.Deposits[g]}  ", 14));
         }
+        BuiltHere(state);
         if (V.Region(Place) is { } friendly)
         {
             var more = Ui.Spaced(new HBoxContainer(), 12);
@@ -152,5 +153,33 @@ public partial class CampaignScreen
             var seen = V.Seen(Place);
             _info.AddChild(Line("intel", seen.Turn < 0 ? "Never seen" : $"≈{seen.Strength:0} strength ±{seen.Error * 100:0}%, {(V.Age(Place) == 0 ? "now" : $"{V.Age(Place)} turns old")}", null, 0, 14));
         }
+    }
+
+    /// <summary>What the player has built there in battles: the commonest buildings and the length of road, with everything in the tooltip.</summary>
+    void BuiltHere(RegionState state)
+    {
+        const int most = 3;
+        var kinds = Sim.StandingIn(Place).GroupBy(b => b.Type).OrderByDescending(g => g.Count()).ThenBy(g => Data.Game.Building(g.Key)).ToList();
+        int down = state.BuiltBridges.Count(b => b.Down);
+        if (kinds.Count == 0 && state.BuiltRoads.Count == 0) return;
+        string road = $"{state.BuiltRoads.Count * LogRts.Sim.MapState.CellSize / 1000:0.0} km";
+        var lines = kinds.Select(g => (g.Count() > 1 ? $"{g.Count()} × " : "") + Data.Game.Buildings[Data.Game.Building(g.Key)].Name
+            + (g.Min(b => b.Health) is < 1 and var worst ? g.Count() > 1 ? $", the worst at {worst:P0} health" : $", {worst:P0} health" : "")).ToList();
+        if (state.BuiltRoads.Count > 0) lines.Add($"{road} of road" + (down > 0 ? $", {down} {(down == 1 ? "bridge" : "bridges")} down" : ""));
+        var row = Ui.Spaced(new HBoxContainer(), 4);
+        row.Name = "RegionBuilt";
+        row.MouseFilter = Control.MouseFilterEnum.Stop;
+        row.TooltipText = "You built here in battles, and find it again in the next one:\n" + string.Join("\n", lines)
+            + (kinds.Count > 0 ? "\nIf the enemy takes the region, only roads and bridges stay." : "");
+        _info.AddChild(row);
+        foreach (var g in kinds.Take(most))
+        {
+            row.AddChild(Ui.Picture(Ui.BuildingIcon(Data.Game.Buildings[Data.Game.Building(g.Key)], Data.Game), 16, g.Any(b => b.Health < 0.5f) ? Ui.Warn : Colors.White));
+            row.AddChild(Ui.Text($"{g.Count()} ", 14));
+        }
+        if (kinds.Count > most) row.AddChild(Ui.Text($"+{kinds.Skip(most).Sum(g => g.Count())} ", 14, Ui.Dim));
+        if (state.BuiltRoads.Count == 0) return;
+        row.AddChild(Ui.Picture("road", 16, down > 0 ? Ui.Warn : Colors.White));
+        row.AddChild(Ui.Text(road, 14));
     }
 }
