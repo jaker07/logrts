@@ -390,8 +390,6 @@ public partial class CampaignScreen
 
             into.AddChild(Verdict(forecast, supply));
             if (!V.IsEnemy(_target)) into.AddChild(Line("alert", NeutralWarning(_target), Ui.Warn, 780));
-            if (V.WaitingFor<ReinforceForce>().Any(o => _committed.Contains(o.Force)))
-                into.AddChild(Line("alert", "Vehicles are on their way to this force. They arrive without fuel or ammunition for an attack, so it goes better next turn.", Ui.Warn, 780));
 
             var goods = Ui.Spaced(new HBoxContainer(), 18);
             into.AddChild(goods);

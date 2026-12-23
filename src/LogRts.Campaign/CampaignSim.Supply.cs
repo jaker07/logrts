@@ -142,16 +142,36 @@ public sealed partial class CampaignSim
             var force = FindForce(order.Force) is { } named && named.Nation == n && named.Region == order.Region ? named
                 : order.Force > 0 && FindForce(order.Force) == null ? NewForce(n, order.Region, order.Force)
                 : State.Forces.Find(f => f.Nation == n && f.Region == order.Region) ?? NewForce(n, order.Region);
+            // An attack that starts from here this turn was planned without them.
+            var attack = State.Nations[n].Operation is { Kind: not OperationKind.Buildup } planned && planned.Region == order.Region ? planned : null;
+            var before = attack == null ? null : AttackNeeds(n, attack);
             force.Add(order.Unit, sent, 1);
             Report(ReportKind.VehiclesSent, n, order.Region, amount: sent, item: order.Unit);
 
-            // Their fuel and ammunition were not asked for when the rest was, so they are brought now, if there is room.
+            // Their fuel and ammunition were not asked for when the rest was, so they are brought now, if there is room:
+            // what they use standing there, and if they are part of an attack, what that takes of them too.
+            if (attack != null)
+            {
+                var after = AttackNeeds(n, attack);
+                for (int g = 0; g < attack.Goods.Length; g++) attack.Goods[g] += Math.Max(0, after[g] - before![g]);
+            }
             var needs = UpkeepAt(n, order.Region);
             var inputs = network.Inputs(n, order.Region);
             for (int g = 0; g < needs.Length; g++)
-                if (needs[g] > 0) Fill(network, n, order.Region, g, needs[g] + inputs[g] - StockAt(n, order.Region)[g]);
+            {
+                // The goods gathered for the attack aren't there for the upkeep.
+                float standing = needs[g] + (attack != null && g < attack.Goods.Length ? attack.Goods[g] : 0);
+                if (standing > 0) Fill(network, n, order.Region, g, standing + inputs[g] - StockAt(n, order.Region)[g]);
+            }
         }
         State.Deployments.Clear();
+    }
+
+    /// <summary>What a planned attack takes of the vehicles that would go on it as they stand now.</summary>
+    float[] AttackNeeds(int nation, OperationStore op)
+    {
+        var forces = op.Forces.Select(FindForce).OfType<Force>().Where(f => f.Nation == nation && f.Region == op.Region);
+        return OperationNeeds(nation, Committed(op.Kind, forces, op.Leave));
     }
 
     void SendByOrder(Network network)

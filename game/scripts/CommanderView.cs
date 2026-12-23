@@ -179,6 +179,6 @@ public partial class CommanderView : Node3D
     {
         Text = text, Position = UnitsView.Ground(_sim.Map, at) + Vector3.Up * 6, Modulate = color,
         Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, RenderPriority = 12, OutlineRenderPriority = 11,
-        FixedSize = true, FontSize = 24, OutlineSize = 8, PixelSize = 0.00042f,
+        FixedSize = true, Font = Ui.Font, FontSize = 24, OutlineSize = 8, PixelSize = 0.00042f,
     });
 }

@@ -22,6 +22,7 @@ public sealed partial class InputTest
         await NetworkControls();
         await DroneStrike();
         await SupplyAndRaid();
+        await TooltipOverTheBar();
         await EndBattle();
     }
 
@@ -169,6 +170,32 @@ public sealed partial class InputTest
         await Press(Key.Space);
     }
 
+    /// <summary>A tooltip for something in the bar stands above the bar, and the names in the world are in the interface's font.</summary>
+    async Task TooltipOverTheBar()
+    {
+        var names = _main.FindChildren("*", "Label3D", true, false).OfType<Label3D>().ToList();
+        Check(names.Count > 0 && names.All(l => l.Font == Ui.Font), $"the {names.Count} names in the world are in the interface's font");
+
+        var bar = (Control)_main.Hud.FindChild("Bar", true, false);
+        var mode = Named("ModeBuild")!;
+        await Move(mode.GetGlobalRect().GetCenter());
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        PopupPanel? tooltip = null;
+        while (tooltip == null && clock.Elapsed.TotalSeconds < 5)
+        {
+            await Frames(1);
+            tooltip = Tooltip(_main.GetTree().Root);
+        }
+        await Frames(2);
+        Check(tooltip != null && tooltip.Position.Y + tooltip.Size.Y <= bar.GetGlobalRect().Position.Y,
+            $"the tooltip of a control in the bar covers none of it ({tooltip?.Position} {tooltip?.Size}, bar from {bar.GetGlobalRect().Position.Y:0})");
+        await Snap("tooltip");
+        await Move(new Vector2(20, 400));
+
+        static PopupPanel? Tooltip(Node under) => under is PopupPanel { Visible: true } p && p.ThemeTypeVariation == "TooltipPanel" ? p
+            : under.GetChildren(true).Select(Tooltip).FirstOrDefault(found => found != null);
+    }
+
     async Task EndBattle()
     {
         _main.ResultFolder = "user://test_results";
@@ -176,6 +203,17 @@ public sealed partial class InputTest
         await Frames(5);
         Check(_main.Hud.ResultShown, "ending the battle shows the result");
         Check(System.IO.File.Exists(_main.ResultPath) && System.IO.File.ReadAllText(_main.ResultPath).Contains("\"withdrawn\""), "the battle result file is written");
+        var result = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(_main.ResultPath)).RootElement;
+        // Each row has an icon and a count for each kind, with what the result file says.
+        void Cells(string row, List<(string Id, int Count)> expected)
+        {
+            var box = _main.Hud.FindChild("Result" + row, true, false);
+            var wrong = expected.Where(e => box?.GetNodeOrNull<Control>(e.Id) is not { } cell || cell.TooltipText == "" || cell.GetChild<Label>(1).Text != e.Count.ToString()
+                || cell.GetChild(0) is not TextureRect).Select(e => e.Id).ToList();
+            Check(expected.Count > 0 && wrong.Count == 0, $"the result shows {row.ToLowerInvariant()} as icons with counts ({expected.Count} kinds, wrong: {string.Join(", ", wrong)})");
+        }
+        Cells("Survivors", result.GetProperty("survivors").EnumerateArray().GroupBy(u => u.GetProperty("unit").GetString()!).Select(g => (g.Key, g.Count())).ToList());
+        Cells("Goods", result.GetProperty("leftoverGoods").EnumerateObject().Select(g => (g.Name, g.Value.GetInt32())).ToList());
         await Snap("result");
     }
 }

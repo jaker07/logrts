@@ -23,6 +23,32 @@ public static class Widgets
         c.OffsetTop = c.OffsetBottom = Offset(y, marginY);
         c.GrowHorizontal = Grow(x);
         c.GrowVertical = Grow(y);
+        if (!_watchingTooltips && parent.IsInsideTree())
+        {
+            parent.GetTree().NodeAdded += TooltipAppears;
+            _watchingTooltips = true;
+        }
+    }
+
+    static bool _watchingTooltips;
+
+    // The engine puts a tooltip beside the mouse, where in a bar it lies over the next things to choose.
+    static void TooltipAppears(Node node)
+    {
+        if (node is PopupPanel tooltip && tooltip.ThemeTypeVariation == "TooltipPanel")
+            Callable.From(() => LiftAbovePanel(tooltip)).CallDeferred(); // once the engine has placed it
+    }
+
+    /// <summary>A tooltip for something in a panel at the foot of the screen goes above that whole panel.</summary>
+    static void LiftAbovePanel(PopupPanel tooltip)
+    {
+        if (!GodotObject.IsInstanceValid(tooltip) || !tooltip.IsInsideTree()) return;
+        PanelContainer? panel = null;
+        for (Node? at = tooltip.GetTree().Root.GuiGetHoveredControl(); at != null; at = at.GetParent())
+            if (at is PanelContainer { AnchorTop: 1, AnchorBottom: 1 } foot) panel = foot;
+        if (panel == null) return;
+        float top = tooltip.IsEmbedded() ? panel.GetGlobalRect().Position.Y : panel.GetScreenPosition().Y;
+        tooltip.Position = new Vector2I(tooltip.Position.X, (int)top - tooltip.Size.Y - 4);
     }
 
     /// <summary>Warning levels: white, yellow, red.</summary>

@@ -107,7 +107,7 @@ public partial class LogisticsOverlay : Node3D
         AddChild(new Label3D
         {
             Text = text, Position = UnitsView.Ground(_sim.Map, at) + Vector3.Up * height, Offset = new Vector2(0, pixels), Modulate = color,
-            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, RenderPriority = 6, OutlineRenderPriority = 5, FixedSize = true, FontSize = 30, OutlineSize = 10, PixelSize = 0.00042f,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true, RenderPriority = 6, OutlineRenderPriority = 5, FixedSize = true, Font = Ui.Font, FontSize = 30, OutlineSize = 10, PixelSize = 0.00042f,
         });
     }
 

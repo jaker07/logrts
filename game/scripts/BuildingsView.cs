@@ -53,7 +53,7 @@ public partial class BuildingsView : Node3D
                 node.Label = new Label3D
                 {
                     Position = at + Vector3.Up * (def.Height + 8), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
-                    FixedSize = true, FontSize = 32, OutlineSize = 10, PixelSize = 0.00042f,
+                    FixedSize = true, Font = Ui.Font, FontSize = 32, OutlineSize = 10, PixelSize = 0.00042f,
                 };
                 AddChild(node.Model);
                 AddChild(node.Label);
