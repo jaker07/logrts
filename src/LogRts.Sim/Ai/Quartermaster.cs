@@ -157,8 +157,9 @@ public sealed class Quartermaster
         _ => false,
     };
 
-    /// <summary>Buildings of a type, finished or not.</summary>
-    int Have(int type) => _view.OwnBuildings.Count(b => b.Type == type);
+    /// <summary>Buildings of a type, finished or not. The region's own industry doesn't count: it works for its own base, often
+    /// far off and short of power, and a side that took it for its own would leave half its opening out.</summary>
+    int Have(int type) => _view.OwnBuildings.Count(b => b.Type == type && !_view.OfTheSite(b.Id));
 
     bool Wanted(Want want) => _state.Wants.Exists(w => w.Kind == want.Kind && w.Type == want.Type && w.Count >= want.Count
         && (want.Kind != WantKind.Depot || w.Near == want.Near));
@@ -302,7 +303,7 @@ public sealed class Quartermaster
             if (plan.Exists(p => p.Building == type) || Wanted(type) || _view.OwnBuildings.Any(b => b.Type == type && !b.Complete)) return true;
             var below = above.Append(type).ToList();
             // One that stands idle for want of an input isn't helped by a second.
-            if (_view.OwnBuildings.Where(b => b.Type == type).Select(b => Income!.Work(b).Short).Where(g => g >= 0).ToList() is { Count: > 0 } starved)
+            if (_view.OwnBuildings.Where(b => b.Type == type && !_view.OfTheSite(b.Id)).Select(b => Income!.Work(b).Short).Where(g => g >= 0).ToList() is { Count: > 0 } starved)
             {
                 if (FindMaker(starved[0], $"the {Def(type).Name.ToLowerInvariant()} is short of {Good(starved[0])}", plan, below)) return true;
                 continue;

@@ -87,8 +87,19 @@ static class CampaignBattles
         /// <summary>What is left of the headquarters it attacks, 0 to 1.</summary>
         float Headquarters => _battle.State.Buildings.Find(b => b.Owner != _owner && _battle.Data.Buildings[b.Type].Id == "headquarters")?.Health ?? 0;
 
+        /// <summary>Armed vehicles of the attacker and the defender at minute 10.</summary>
+        (int Attacker, int Defender) _armed;
+
         public void Look()
         {
+            if (_battle.State.Tick * BattleSim.TickSeconds <= 600)
+            {
+                _armed = default;
+                for (int i = 0; i < _battle.State.UnitCount; i++)
+                    if (!_battle.IsArmed(_battle.State.Units[i])) continue;
+                    else if (_battle.State.Units[i].Owner == _owner) _armed.Attacker++;
+                    else _armed.Defender++;
+            }
             if (ReachedAt > 0) return;
             foreach (var b in _battle.State.Buildings)
             {
@@ -114,7 +125,7 @@ static class CampaignBattles
             }
         }
 
-        public override string ToString() => Reached() + (_raid ? $", {Destroyed} bases destroyed" : $", headquarters at {Headquarters:P0}");
+        public override string ToString() => $"armed at 10 min {_armed.Attacker} v {_armed.Defender}, " + Reached() + (_raid ? $", {Destroyed} bases destroyed" : $", headquarters at {Headquarters:P0}");
         string Reached() => ReachedAt > 0 ? $"reached at {ReachedAt:0.0}" : _nearest < float.MaxValue ? $"no nearer than {_nearest:0} m" : "never set out";
     }
 

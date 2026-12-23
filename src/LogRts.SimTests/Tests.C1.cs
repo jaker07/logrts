@@ -111,6 +111,26 @@ public static partial class Tests
         Check(op.NextWaypoint == first + 1, $"it stands at waypoint {op.NextWaypoint} of {op.Waypoints.Count}: {OpText(sim, op)}");
     }
 
+    public static void TheRegionsWorksDontStandInForTheOpening()
+    {
+        List<Want> Opening(bool works, out BattleSim sim)
+        {
+            var setup = Steady();
+            setup.Commanders[0].Opening = "standard";
+            if (works)
+                foreach (string type in new[] { "depot", "steel_mill", "refinery" })
+                    setup.Structures.Add(new StructureSpec { Owner = Owners.Enemy, Type = type, Tag = "site:" + type, At = 0.7f, Side = 0.2f });
+            sim = BattleSim.New(Data, setup);
+            Run(sim, 3);
+            return CommanderOf(sim).Wants.Where(w => w.Opening).ToList();
+        }
+        string Names(List<Want> wants) => string.Join(", ", wants.Where(w => w.Kind == WantKind.Building).Select(w => Data.Buildings[w.Type].Id));
+        var plain = Opening(false, out _);
+        var with = Opening(true, out var sim);
+        Check(sim.State.Structures.Count == 3 && sim.State.Structures.All(s => sim.FindBuilding(s.Id) is { Owner: Owners.Enemy, Complete: true }), "the works don't stand");
+        Check(Names(plain).Contains("steel_mill") && Names(with) == Names(plain), $"with the works it means to build {Names(with)}, without {Names(plain)}");
+    }
+
     public static void ADefenderKeepsItsArmyHome()
     {
         var sim = WithGoal(Owners.Player, 90);

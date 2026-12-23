@@ -517,6 +517,8 @@ and it plays exactly as described above.**
   `readySeconds` whatever it still lacks.
 - **An attacker knows where the headquarters is**, as both sides know both corners, and can set out for it unseen. The building itself becomes the
   target once it has been seen.
+- **The region's own industry** (`SideView.OfTheSite`) doesn't stand in for the buildings of the opening, and one of its works that stands idle
+  is no reason not to build another. What it makes still counts as income.
 - The groups come from `Mission.Groups`: the role's, or those in `forces`.
 
 ## 12. Difficulty
