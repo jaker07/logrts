@@ -35,6 +35,8 @@ public sealed class BattleSetup
     public List<StructureSpec> Structures { get; set; } = new();
     /// <summary>Road cells the player built here before, to be there again. Over water they make bridges.</summary>
     public List<CellSpec> Roads { get; set; } = new();
+    /// <summary>The bridges of those roads that aren't whole; the others are.</summary>
+    public List<BridgeSpec> Bridges { get; set; } = new();
     /// <summary>The player is the one raided: the goal's bases to destroy are the player's, and the battle is won early by
     /// destroying the force the raid came with.</summary>
     public bool PlayerRaided { get; set; }
@@ -170,6 +172,10 @@ public sealed class SupplySpec
 /// <summary>A building that the battle reports on by its tag.</summary>
 public sealed class StructureSpec
 {
+    /// <summary>The tag of what the player built here in an earlier battle. It counts as the player's own, not as part of the region's
+    /// industry, and when it finds its place taken it is left out of the battle, unharmed.</summary>
+    public const string RestoredTag = "restored";
+
     public int Owner { get; set; } = 2;
     public string Type { get; set; } = "";
     public string Tag { get; set; } = "";
@@ -186,4 +192,13 @@ public sealed class CellSpec
 {
     public int X { get; set; }
     public int Z { get; set; }
+}
+
+public sealed class BridgeSpec
+{
+    /// <summary>One of its cells.</summary>
+    public int X { get; set; }
+    public int Z { get; set; }
+    public float Health { get; set; } = 1;
+    public bool Down { get; set; }
 }

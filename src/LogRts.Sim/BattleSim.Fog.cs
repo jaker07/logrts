@@ -84,8 +84,8 @@ public sealed partial class BattleSim
         var memory = State.Memory(owner);
         if (_inSight[owner].Length != cells) _inSight[owner] = new byte[cells];
         if (memory.Explored.Length != cells) memory.Explored = new byte[cells];
-        // Everyone knows the roads that are there when a battle begins.
-        if (memory.Roads.Length != cells) memory.Roads = (byte[])Map.RoadCells.Clone();
+        // Everyone knows the roads that are there when a battle begins, but for those the player built in an earlier one.
+        if (memory.Roads.Length != cells) memory.Roads = Map.RoadCells.Select(kind => kind == (byte)RoadKind.Built ? (byte)RoadKind.None : kind).ToArray();
         var lit = _inSight[owner];
         Array.Clear(lit);
         _looked.Clear();

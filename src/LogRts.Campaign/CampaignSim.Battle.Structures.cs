@@ -2,23 +2,49 @@ using LogRts.Sim;
 
 namespace LogRts.Campaign;
 
-// Buildings that stay from one battle in a region to the next (CAMPAIGN.md, section 12). Nothing is kept yet: these are the
-// places it comes in.
+// What the player builds in a region's battles stays there for the next one (CAMPAIGN.md, section 12). Buildings stay as long as the
+// player's side holds the region; roads and bridges stay whoever does. Goods, supply lines and settings aren't kept.
 public sealed partial class CampaignSim
 {
+    /// <summary>The player's buildings from earlier battles that stand in a region. None where the player's side doesn't hold it.</summary>
+    public IReadOnlyList<BuiltResult> StandingIn(int region) =>
+        Friendly(State.Regions[region].Controller, State.PlayerNation) ? State.Regions[region].Built : Array.Empty<BuiltResult>();
+
     /// <summary>Puts what was saved in a region into its battle.</summary>
     void BattleStructures(BattleSetup setup, int region)
     {
+        foreach (var b in StandingIn(region))
+            setup.Structures.Add(new StructureSpec { Owner = Owners.Player, Type = b.Type, Tag = StructureSpec.RestoredTag, X = b.X, Z = b.Z, Health = b.Health });
+        setup.Roads.AddRange(State.Regions[region].BuiltRoads);
+        setup.Bridges.AddRange(State.Regions[region].BuiltBridges);
     }
 
     /// <summary>After an operation, whether it was fought as a battle or worked out.</summary>
     /// <param name="played">What came of the battle; null when it was worked out.</param>
     void KeepStructures(OperationResult result, BattleResult? played)
     {
+        var region = State.Regions[result.Target];
+        bool held = Friendly(region.Controller, State.PlayerNation);
+        if (played == null)
+        {
+            // Raiders wreck a base as they do a facility. A capture has cleared it already.
+            if (!held || result.Kind != OperationKind.Raid || result.Outcome > FightOutcome.Win) return;
+            foreach (var b in region.Built) b.Health = MathF.Round(b.Health - Data.Rules.Operations.Raid.Damage, 2);
+            region.Built.RemoveAll(b => b.Health <= 0);
+            return;
+        }
+        // Those of before first, in their order: each levels the ground after the one before it, as when they were built.
+        region.Built = !held ? new() : played.Structures.Where(s => s.Tag == StructureSpec.RestoredTag && s.Health > 0)
+            .Select(s => new BuiltResult { Type = s.Type, X = s.X, Z = s.Z, Health = s.Health }).Concat(played.BuildingsBuilt).ToList();
+        var known = region.BuiltRoads.Select(c => (c.X, c.Z)).ToHashSet();
+        region.BuiltRoads.AddRange(played.Roads.Where(c => c.Owner == Owners.Player && known.Add((c.X, c.Z))).Select(c => new CellSpec { X = c.X, Z = c.Z }));
+        region.BuiltBridges = played.Bridges.Where(b => b.Built && (b.Down || b.Health < 1))
+            .Select(b => new BridgeSpec { X = b.X, Z = b.Z, Health = b.Health, Down = b.Down }).ToList();
     }
 
-    /// <summary>A region has changed hands, by an operation or by a passing clash.</summary>
+    /// <summary>A region has changed hands, by an operation or by a passing clash. The enemy keeps none of the player's buildings.</summary>
     void StructuresChangeHands(int region, int before, int now)
     {
+        if (!Friendly(now, State.PlayerNation)) State.Regions[region].Built.Clear();
     }
 }

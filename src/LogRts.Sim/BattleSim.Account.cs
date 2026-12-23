@@ -88,8 +88,8 @@ public sealed partial class BattleSim
             result.Structures.Add(new StructureResult
             {
                 Tag = spec.Tag, Type = spec.Type, Owner = spec.Owner, X = placed.X, Z = placed.Z, StartHealth = Math.Clamp(spec.Health, 0.05f, 1),
-                // One that still stands is never rounded to destroyed.
-                Health = b == null ? 0 : MathF.Max(0.01f, MathF.Round(b.Health, 2)),
+                // One there was no room for is as it was. One that still stands is never rounded to destroyed.
+                Health = placed.Id == 0 ? Math.Clamp(spec.Health, 0.05f, 1) : b == null ? 0 : MathF.Max(0.01f, MathF.Round(b.Health, 2)),
             });
         }
         foreach (var road in State.RoadsLaid)

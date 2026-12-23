@@ -55,17 +55,31 @@ public sealed partial class BattleSim
         {
             if (setup.Structures[k] is not { X: { } x0, Z: { } z0 } spec) continue;
             var def = data.Buildings[data.Building(spec.Type)];
+            bool free = true;
             for (int z = z0; z < z0 + def.Size[1]; z++)
                 for (int x = x0; x < x0 + def.Size[0]; x++)
-                    if (!map.InBounds(x, z) || map.Occupant[map.Index(x, z)] != 0 || map.Blocked[map.Index(x, z)] != 0)
-                        throw new InvalidDataException($"The {def.Name} '{spec.Tag}' can't stand at {x0}, {z0}");
-            Place(k, x0, z0);
+                    free &= map.InBounds(x, z) && map.Occupant[map.Index(x, z)] == 0 && map.Blocked[map.Index(x, z)] == 0;
+            if (free) Place(k, x0, z0);
+            // An entry point that was closed when it was built may be open now.
+            else if (spec.Tag == StructureSpec.RestoredTag) state.Structures[k] = new PlacedStructure { X = x0, Z = z0 };
+            else throw new InvalidDataException($"The {def.Name} '{spec.Tag}' can't stand at {x0}, {z0}");
         }
+        bool restored = setup.Structures.Exists(s => s.Tag == StructureSpec.RestoredTag);
         var roads = setup.Roads.Where(c => map.InBounds(c.X, c.Z)).Select(c => map.Index(c.X, c.Z))
             .Where(c => map.Occupant[c] == 0 && map.Blocked[c] == 0 && map.RoadCells[c] == 0).ToList();
         foreach (int cell in roads) map.SetRoad(cell, RoadKind.Built);
 
         var sim = new BattleSim(data, state);
+        foreach (var spec in setup.Bridges)
+        {
+            if (!map.InBounds(spec.X, spec.Z) || sim.BridgeAt(map.Index(spec.X, spec.Z)) is not { } bridge) continue;
+            // One that is down stays so until its repair is finished, so it can't be whole; one that stands isn't at nothing.
+            bridge.Health = spec.Down ? Math.Clamp(spec.Health, 0, 0.99f) : Math.Clamp(spec.Health, 0.05f, 1);
+            bridge.Down = spec.Down;
+            if (bridge.Down) sim.SetDeck(bridge, MapState.FallenDeck);
+            // The player knows how it was left.
+            state.Memory(Owners.Player).Bridges.Add(new BridgeMemory { Id = bridge.Id, Health = bridge.Health, Down = bridge.Down });
+        }
         // A point on the line from the headquarters (0) to the enemy's corner (1), or off to one side of it.
         Vector2 Along(float at, float side)
         {
@@ -76,7 +90,8 @@ public sealed partial class BattleSim
         }
         // Outposts and their guards only go where the base can get to them.
         var reach = new FlowField();
-        reach.Build(map, map.Nearest(map.CellAt(map.Center(map.Index(map.StartX, map.StartZ))), 12, map.Passable));
+        // From the road that leaves it, where an old base stands: the nearest open ground may be a yard with no way out.
+        reach.Build(map, map.Nearest(map.CellAt(map.Center(map.Index(map.StartX, map.StartZ))), 12, c => map.Passable(c) && (!restored || map.RoadCells[c] != 0)));
         // The nearest free spot to a point with room around it for a building.
         int Spot(string type, float at, float side)
         {
@@ -109,12 +124,13 @@ public sealed partial class BattleSim
             foreach (var (k, place) in site.Zip(places))
             {
                 var def = data.Buildings[data.Building(setup.Structures[k].Type)];
-                var (x, z) = place ?? throw new InvalidDataException($"No room on the map for the {def.Name}");
-                Place(k, x, z);
+                if (place is { } at) Place(k, at.X, at.Z);
+                // What the player has built stays, even where that leaves no room for the region's industry.
+                else if (!restored) throw new InvalidDataException($"No room on the map for the {def.Name}");
             }
             map.RebuildCosts();
             foreach (int k in site)
-                if (data.Buildings[data.Building(setup.Structures[k].Type)].Hub != null) spurs.AddRange(SitePlanner.LayRoad(map, state.Buildings.Find(b => b.Id == state.Structures[k].Id)!));
+                if (state.Structures[k].Id != 0 && data.Buildings[data.Building(setup.Structures[k].Type)].Hub != null) spurs.AddRange(SitePlanner.LayRoad(map, state.Buildings.Find(b => b.Id == state.Structures[k].Id)!));
             map.RebuildCosts();
         }
         // The buildings above are new to the simulation made earlier.
@@ -138,7 +154,7 @@ public sealed partial class BattleSim
             // Whoever starts around a headquarters leaves room for it.
             bool atHome = group.Key.Side == 0 && (group.Key.At == 0 || group.Key.At == 1 && owner == Owners.Enemy && state.EnemyHeadquarters);
             var spots = sim.SpawnSpots(Along(group.Key.At, group.Key.Side), atHome ? 48 : 0, 15)
-                .Where(p => owner == Owners.Player || reach.Reaches(map.CellAt(p))).GetEnumerator();
+                .Where(p => owner == Owners.Player && !restored || reach.Reaches(map.CellAt(p))).GetEnumerator();
             foreach (var f in group)
             {
                 int type = data.Unit(f.Unit);

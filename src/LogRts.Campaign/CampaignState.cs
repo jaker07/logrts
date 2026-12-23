@@ -125,6 +125,12 @@ public sealed class RegionState
     public int Fortification { get; set; }
     /// <summary>Turns until it gives a new controller all it can.</summary>
     public int Unsettled { get; set; }
+    /// <summary>What the player built here in battles and has not lost: it stands there again in the next one.</summary>
+    public List<BuiltResult> Built { get; set; } = new();
+    /// <summary>Road cells the player laid here in battles, each once, whoever holds the region now.</summary>
+    public List<CellSpec> BuiltRoads { get; set; } = new();
+    /// <summary>The bridges of those roads that were left damaged or down.</summary>
+    public List<BridgeSpec> BuiltBridges { get; set; } = new();
 }
 
 /// <summary>What a nation last knew of the forces in a region that isn't its own.</summary>
