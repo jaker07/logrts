@@ -432,6 +432,7 @@ public static partial class Tests
         Check(got.SequenceEqual(expected), string.Join(", ", got.Select(h => $"\"{h}\"")));
     }
 
+    [Long]
     public static void EvenMapsAreFairOnManySeeds()
     {
         var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -443,7 +444,7 @@ public static partial class Tests
             region.Hilliness = seed % 3 / 2f;
             region.Water = seed % 4 / 3f;
             MapState map;
-            try { map = MapGenerator.Generate(region, Data); }
+            try { map = ReadOnlyMap(region); }
             catch (InvalidDataException e) { bad.Add($"{seed}: {e.Message}"); return; }
             var fields = new[] { new FlowField(), new FlowField() };
             var homes = new[] { map.Index(map.StartX, map.StartZ), map.Index(map.EnemyX, map.EnemyZ) };
@@ -571,6 +572,7 @@ public static partial class Tests
         }
     }
 
+    [Long]
     public static void ACommanderSavesAndLoads()
     {
         var setup = Setup("base_vs_base");
@@ -756,6 +758,7 @@ public static partial class Tests
 
     // ---- The map and where to build ----
 
+    [Long]
     public static void EveryEvenMapHasARouteAndStagingPoints()
     {
         var bad = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -831,6 +834,7 @@ public static partial class Tests
         });
     }
 
+    [Long]
     public static void ABaseLeavesRoomToDrive()
     {
         string[] ids =
@@ -1002,6 +1006,7 @@ public static partial class Tests
         Check(asked.Contains("refinery") && asked.Contains("oil_well"), $"wants {Wants(sim)}, built {Built(sim)}; {LogText(sim)}");
     }
 
+    [Long]
     public static void ALostBuildingIsRebuiltOnceTheEnemyHasGone()
     {
         var setup = Steady();
@@ -1640,6 +1645,7 @@ public static partial class Tests
         Check(planner.GuardedDepot(depot, place, 10) == null, "a force of 10 builds past a scout it can't clear");
     }
 
+    [Long]
     public static void AForwardDepotSiteThatCouldntBeBegunIsLeftAlone()
     {
         var sim = Mustering();

@@ -65,6 +65,11 @@ public static partial class Tests
         Check(mood.Level < 0.1, $"it settles when the quiet lasts ({mood.Level:0.000})");
     }
 
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<MapState>> Maps = new();
+    /// <summary>A region's map, generated once for all the tests that only read it: making one takes a tenth of a second.</summary>
+    static MapState ReadOnlyMap(RegionSpec region) =>
+        Maps.GetOrAdd(System.Text.Json.JsonSerializer.Serialize(region), _ => new(() => MapGenerator.Generate(region, Data))).Value;
+
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
     static void Near(float actual, float expected, float tolerance, string what) =>
         Check(MathF.Abs(actual - expected) <= tolerance, $"{what}: expected {expected}, got {actual}");
@@ -104,6 +109,7 @@ public static partial class Tests
     }
 
     /// <summary>The generator has to hold up over many seeds, not just the ones in the setup files.</summary>
+    [Long]
     public static void ManySeedsGivePlayableMaps()
     {
         var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -135,6 +141,7 @@ public static partial class Tests
     }
 
     /// <summary>Oil and iron in the headquarters' reach, and one more of each a short drive away, unless the map says otherwise.</summary>
+    [Long]
     public static void EveryStartHasASecondOilAndIronDeposit()
     {
         var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -146,7 +153,7 @@ public static partial class Tests
             region.Urbanization = seed % 5 / 4f;
             region.Hilliness = seed % 3 / 2f;
             region.Water = seed % 4 / 3f;
-            var map = MapGenerator.Generate(region, Data);
+            var map = ReadOnlyMap(region);
             foreach (var (x, z) in k % 2 == 0 ? new[] { (map.StartX, map.StartZ) } : new[] { (map.StartX, map.StartZ), (map.EnemyX, map.EnemyZ) })
             {
                 var field = new FlowField();
@@ -1419,6 +1426,7 @@ public static partial class Tests
 
     static int Count(BattleSim sim, Func<Unit, bool> test) => Enumerable.Range(0, sim.State.UnitCount).Count(i => test(sim.State.Units[i]));
 
+    [Long]
     public static void OutpostsStandOnManyMaps()
     {
         var bad = new System.Collections.Concurrent.ConcurrentQueue<string>();
