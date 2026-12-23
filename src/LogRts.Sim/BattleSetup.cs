@@ -186,6 +186,8 @@ public sealed class StructureSpec
     public float At { get; set; } = 1;
     public float Side { get; set; }
     public float Health { get; set; } = 1;
+    /// <summary>The level it stands at when it is restored; its footprint is that level's.</summary>
+    public int Level { get; set; } = 1;
 }
 
 public sealed class CellSpec
