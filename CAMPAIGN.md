@@ -234,8 +234,8 @@ starting state of the real-time battle:
 - **Operation rules:** goals, time limits, and retreat options for this operation type.
 
 **Built so far:** the region's seed, deposits and urbanization, on ground made by its terrain type (`terrain.json`); both sides' forces with their health,
-fuel and ammunition; the goods gathered for the operation; the enemy commander; the operation rules; strategic supply; and each side's technology. **Not yet:**
-the region's industry, roads and fortifications, and the air situation.
+fuel and ammunition; the goods gathered for the operation; the enemy commander; the operation rules; strategic supply; each side's technology; and what stands in the region (section 12).
+**Not yet:** the air situation.
 
 **Strategic supply** (figures in `campaign/rules.json`, `operations.battle`; a turn is 60 minutes of battle):
 
@@ -306,6 +306,16 @@ When the player returns to a region:
   and restored, minus anything destroyed or captured since.
 - **Everything else** (neutral buildings, the enemy's facilities, scattered props) is
   regenerated from the region's current infrastructure and industry levels.
+
+**Built so far:** what stands in a region, put on the map after the ground is made, so no level ever moves a hill, a river or a deposit:
+
+- **Industry:** its facilities as working buildings of whoever holds the region, as damaged as they are in the campaign. A facility of several
+  levels is several buildings, six in all at most and one of each kind first. They share a forward operating base and generators, by the
+  region's deposit when there is a mine. They can be destroyed, not taken over. In a raid that base doesn't count as a target, and says so.
+- **Roads:** level 0 leaves only the road from the map's edge to each headquarters, 1 adds the one between them, 2 is the full network, and 3 adds a
+  second main road and one to every deposit. A change that would make an even map unfair is left out. **Rail:** a line with sidings by level; nothing runs on it.
+- **Fortification:** two bunkers for each level round the holder's headquarters, facing the attacker. They have no guns, can't be built or repaired, and the
+  holder's vehicles within 48 m take 40% less damage. Vehicles fire on them only when ordered to.
 
 ## 13. Campaign structure
 

@@ -14,8 +14,15 @@ public static partial class Tests
     static readonly ConcurrentDictionary<(GameData, string), Lazy<MapState>> Maps = new();
 
     /// <summary>A region's map as kept, for tests that only read it.</summary>
-    static MapState ReadOnlyMap(RegionSpec region, GameData data) =>
-        Maps.GetOrAdd((data, JsonSerializer.Serialize(region)), _ => new(() => MapGenerator.Generate(region, data))).Value;
+    static MapState ReadOnlyMap(RegionSpec region, GameData data) => Maps.GetOrAdd((data, JsonSerializer.Serialize(region)), _ => new(() =>
+    {
+        if (region.RoadLevel == null && region.RailLevel == null) return MapGenerator.Generate(region, data);
+        // The ground is the same at all levels, and takes most of the time. ChangingLevelsNeverMovesTheGround checks that this is
+        // what the generator makes.
+        var map = MapOfItsOwn(AtLevels(region, null, null), data);
+        MapGenerator.Develop(map, region);
+        return map;
+    })).Value;
 
     /// <summary>A region's map for a battle to change as it likes.</summary>
     internal static MapState MapOfItsOwn(RegionSpec region, GameData data) => (MapState)Copy(ReadOnlyMap(region, data));

@@ -796,7 +796,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 |---|---|---|
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
 | 2 | [x] A2 · [x] C2 · [x] C3 | [ ] Playtest 1 |
-| 3 | [x] A3 · [ ] A4 · [ ] C1 | |
+| 3 | [x] A3 · [x] A4 · [ ] C1 | |
 | 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
 | 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
 | 6 | [ ] D4 · [ ] E2 · [ ] F1 | |
@@ -867,3 +867,14 @@ The twelve campaign battles on Ashfields' new ground: the same winners, more fig
 - G1: the forecast and auto-resolve count what was brought, not what goes on arriving, so a rich region helps a played battle more than one that is worked out.
 - `CommanderSpec.GoodsBonus` is 0 in campaign battles: Hard's bonus is only in what its nation makes.
 - With the screen off, Windows slows the game to about 10 frames a second and a raid check fails; start Godot with `--disable-vsync --max-fps 60` then.
+
+**A4 What stands in the region.** 339 headless tests with A3 merged; the campaign and base sections pass. The twelve campaign battles with A3 and A4 together: the same winners as wave 2, with more losses for the defender (attack on Ashfields 14 and 22 vehicles instead of 14 and 15, raid 11 and 9 instead of 9 and 7).
+A4 without A3 gave quite another picture (0 and 25, region taken): these are only four different battles, so a small change can turn one. Judge by several variations, not by one battle.
+- Facilities and bunkers come from `CampaignSim.Battle.Ground.cs` (`Works`, `Bunkers`), roads and rails from `MapGenerator.Levels.cs`, places from `SitePlanner.cs`. Levels change only road cells and scenery, never the ground.
+- B2: tags are `facility:<building id>`, `site:depot` and `site:diesel_generator` (these two stand for nothing in the campaign) and `fortification` (two bunkers a level). Buildings with the same tag share the facility's levels evenly. Compare with `StartHealth`, not with 1: it is 1 less the facility's damage, at least 0.05.
+- B3: structures with an exact place go first and the generated ones look for free ground. Saved buildings may stand on a road or rail that a later level adds; only an occupied or blocked cell stops the battle.
+- Raids: the site's own base doesn't count (`BattleSim.NoRaidTarget`), and its label says so.
+- A bunker (`shelter` in `buildings.json`) lets 60% of the damage through to its side's vehicles within 48 m. Nobody fires at one without an order.
+- The commander takes the region's mines and mills for its own opening's, and doesn't send home steel made there.
+- Rail is scenery, also when A3 opens no rail entry. Ports aren't built. The site's generators start without fuel. Battles saved before this don't load.
+- Buildings level the ground under them, so compare maps before anything stands on them (`BattleSim.MapSource`), as `EachSideHasAnEntryPoint` now does.

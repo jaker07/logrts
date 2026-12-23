@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using LogRts.Campaign;
 using LogRts.Sim;
 
@@ -119,8 +118,10 @@ public static partial class Tests
 
     public static void EachSideHasAnEntryPoint()
     {
-        // Every way in there can be, in one region: the ground stays the same, only what comes in there differs.
-        var hashes = new HashSet<string>();
+        // Every way in there can be, in one region: the ground stays the same, only what comes in there differs. The roads
+        // on it go by the region's road level (A4), and by nothing else.
+        MapState? first = null;
+        var roads = new Dictionary<int, byte[]>();
         foreach (var (road, rail, port, player) in new[] { (2, 2, 0, "road rail"), (1, 0, 0, "road"), (0, 2, 0, "rail"), (0, 0, 0, "road"), (1, 0, 3, "road port"), (0, 0, 3, "port") })
         {
             var sim = Stocked(5000);
@@ -138,12 +139,16 @@ public static partial class Tests
             Check(Kinds(Owners.Enemy) != "", "the enemy has none");
             foreach (var e in battle.Map.EntryPoints)
                 Check(setup.StrategicSupply.Any(l => l.EntryPoint == e.Id) && battle.State.Buildings.Count(b => b.EntryPoint == e.Id && b.Owner == e.Owner) == 1, $"nothing comes in at {e.Id}");
-            hashes.Add(Convert.ToHexString(SHA256.HashData(battle.Map.RoadCells.Concat(battle.Map.GroundCells).Concat(battle.Map.DepositGood).ToArray())));
+            // As it is before anything stands on it: buildings level the ground under them, those of the entry points too.
+            var bare = BattleSim.MapSource(setup.Region, Data);
+            first ??= bare;
+            Check(bare.Heights.SequenceEqual(first.Heights) && bare.GroundCells.SequenceEqual(first.GroundCells) && bare.DepositGood.SequenceEqual(first.DepositGood), "another railway moved the ground");
+            if (!roads.TryAdd(road, bare.RoadCells)) Check(bare.RoadCells.SequenceEqual(roads[road]), "a railway or port changed the roads");
             if (port == 0 || road == 0) continue;
             var copy = SaveGame.Read(SaveGame.Write(battle), Data);
             Check(copy.Map.EntryPoints.Select(e => e.Id).SequenceEqual(battle.Map.EntryPoints.Select(e => e.Id)), "a loaded battle has others");
         }
-        Check(hashes.Count == 1, "another railway moved the ground");
+        Check(roads.Count == 3, "not every road level was tried");
     }
 
     public static void HardCountsItsBonusOnce()

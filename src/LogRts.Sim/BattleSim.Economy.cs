@@ -8,6 +8,8 @@ public sealed partial class BattleSim
 {
     /// <summary>The buildings each hub serves, in the same order as <see cref="_hubs"/>.</summary>
     List<Building>[] _members = Array.Empty<List<Building>>();
+    /// <summary>The bunkers, for whoever is hit near one.</summary>
+    readonly List<Building> _shelters = new();
 
     Building? HubCovering(Vector2 pos, int owner)
     {
@@ -26,8 +28,12 @@ public sealed partial class BattleSim
     void RefreshNetworks()
     {
         _hubs.Clear();
+        _shelters.Clear();
         foreach (var b in State.Buildings)
+        {
             if (Def(b).Hub != null) _hubs.Add(b);
+            if (Def(b).Shelter != null) _shelters.Add(b);
+        }
         _members = _hubs.Select(_ => new List<Building>()).ToArray();
         foreach (var hub in _hubs) { hub.Capacity = StatsOf(hub).Storage; hub.FuelKept = 0; }
         foreach (var b in State.Buildings)
@@ -132,7 +138,7 @@ public sealed partial class BattleSim
         }
         foreach (var b in State.Buildings)
         {
-            if (!b.Complete || b.Hub != null) continue;
+            if (!b.Complete || b.Hub != null || Def(b).Shelter != null) continue; // a bunker needs no base
             // A remote mine or well runs on its own power and keeps what it makes until it is collected.
             if (IsExtractor(b.Type)) RunRecipe(b, StatsOf(b), 1);
             else { b.Status = BuildingStatus.NoHub; b.Working = false; }

@@ -146,7 +146,7 @@ public sealed partial class BattleSim
         if (best != 0) return best;
         foreach (var b in State.Buildings)
         {
-            if (b.Owner == d.Owner || !CanBeAttacked(b) || b.Health <= 0 || Vector2.DistanceSquared(b.Center, d.Area) > rack.Leash * rack.Leash) continue;
+            if (b.Owner == d.Owner || !DrawsFire(b) || b.Health <= 0 || Vector2.DistanceSquared(b.Center, d.Area) > rack.Leash * rack.Leash) continue;
             float dist = Vector2.DistanceSquared(b.Center, d.Pos);
             if (dist >= bestD || (dist > rack.Sight * rack.Sight && FullSide(d.Owner) && !b.Seen)) continue;
             best = b.Id;

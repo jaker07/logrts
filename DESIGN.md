@@ -342,6 +342,7 @@ and solar the smallest. This ties the energy transition into the near-future det
 
 - **Generated, not hand-built.** A campaign needs many battle maps, so maps come from a seeded generator that reads region data: terrain type, urbanization, resource deposits, existing infrastructure and industry, roads, rail, and coastline.
 - **Same region, same geography.** Each region has a fixed seed, so returning to it produces the same basic terrain. When the player returns, player-built structures are restored exactly and everything else is regenerated ([CAMPAIGN.md](CAMPAIGN.md), section 12).
+- **The ground comes first.** What a region's levels add (roads, rail, industry, bunkers) is laid on finished ground, so changing a level never moves the ground.
 - **Deposits at the start.** Every base has one oil and one iron deposit in its headquarters' reach (128 m) and one more of each a short drive away (about 180 to 380 m, never over a third farther for one side on an even map). The generator adds what a region's list lacks; a map made by hand sets `"exactDeposits": true` in its region to have only what it lists.
 - **Hand-tuned templates are allowed** where generation falls short (a key city, a capital), but they are the exception.
 - **Entry points** (rail heads, ports, airfields, map-edge roads, drop zones) are placed by the generator according to the region's infrastructure and the operation type.

@@ -62,6 +62,7 @@ public partial class BuildingsView : Node3D
             node.Model.Scale = new Vector3(1, b.Complete ? 1 : Mathf.Max(0.06f, b.Progress), 1);
             string name = b.EntryPoint == null ? def.Name : $"{def.Name} ({b.EntryPoint.Replace('_', ' ')})";
             if (b.Owner == Owners.Enemy) name = "Enemy " + name.ToLowerInvariant();
+            if (_sim.NoRaidTarget(b)) name += "\n(not a raid target)";
             string text = !b.Complete ? (b.Status == BuildingStatus.Constructing ? $"{name}\n{b.Progress * 100:0}%" : $"{name}\n{StatusText(b.Status)}") : IsProblem(b.Status) && b.Owner == Owners.Player
                 ? $"{name}\n{(def.Repair != null && b.Status == BuildingStatus.MissingInputs ? "waiting for steel or parts" : StatusText(b.Status))}" : name;
             if (!_sim.InSight(b)) text += "\n(last seen)";
