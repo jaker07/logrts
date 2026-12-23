@@ -795,7 +795,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | Wave | Built | Seen |
 |---|---|---|
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
-| 2 | [x] A2 · [ ] C2 · [ ] C3 | [ ] Playtest 1 |
+| 2 | [x] A2 · [x] C2 · [ ] C3 | [ ] Playtest 1 |
 | 3 | [ ] A3 · [ ] A4 · [ ] C1 | |
 | 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
 | 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
@@ -841,3 +841,8 @@ no long shortage 335 to **366** (passes now). So one of the three known misses i
 - `GameData.LockedBy` is the one rule for `unlocks`, used by the campaign and the battles. In a battle: `UnitLocked`/`BuildingLocked` give the refusal, `ResolvedStats.UnitNeeds`/`BuildingNeeds` the technology. The commander asks `CanMake`/`CanBuild`; new code that picks a type to make or build must ask too.
 - `BattleTech` gives each side its nation's technologies. When several nations defend together, the enemy has those of the strongest there. The player's side always has the player's own, also when allies help.
 - No technology unlocks anything yet, so the locks are tried with changed data only. A vehicle whose only plant is locked would still hold up an opening: data shouldn't do that.
+
+**C2 Enemy raids can be played.** 325 headless tests in 19.8 s; the campaign section plays a raid both ways, with a save in the middle.
+- `PlayerRaided` says whose bases `Goal.Raid` counts: `RaidTargetsLeft`, `RaidLeft` and `State.RaidTargets` are always the raided side's. `RaidersLeft` counts the armed vehicles an enemy raid came with; at 0 the raid is beaten, whatever the enemy has built since.
+- C1: the raiders still play as in an even battle, so they don't go for the bases by themselves. The part of the garrison that meets them can be very small (3 vehicles against up to 20 in one case): look at that when the raiders know their goal.
+- The in-game test stops the turn for a raid by itself (`RaidUs` in `InputTest.C2.cs`); any later test of enemy raids can use it.

@@ -139,11 +139,25 @@ public sealed partial class BattleSim
         if (State.Outcome == BattleOutcome.None) State.Outcome = BattleOutcome.Withdrawn;
     }
 
-    /// <summary>The enemy's first depots and works that still stand, for a raid.</summary>
-    public int RaidTargetsLeft => State.Buildings.Count(b => b.Owner == Owners.Enemy && (State.FirstBuiltId == 0 || b.Id < State.FirstBuiltId) && b.EntryPoint == null && Def(b).Id != "headquarters"
+    /// <summary>The raided side's first depots and works that still stand, for a raid.</summary>
+    public int RaidTargetsLeft => State.Buildings.Count(b => b.Owner == (State.Setup.PlayerRaided ? Owners.Player : Owners.Enemy) && (State.FirstBuiltId == 0 || b.Id < State.FirstBuiltId) && b.EntryPoint == null && Def(b).Id != "headquarters"
         && !State.Structures.Exists(s => s.Id == b.Id));
     /// <summary>How many more a raid has to destroy.</summary>
     public int RaidLeft => State.Setup.Goal is { Raid: > 0 } goal ? Math.Max(0, goal.Raid - (State.RaidTargets - RaidTargetsLeft)) : 0;
+    /// <summary>The armed vehicles an enemy raid came with that are left. Those it has built since don't count.</summary>
+    public int RaidersLeft
+    {
+        get
+        {
+            int left = 0;
+            for (int i = 0; i < State.UnitCount; i++)
+            {
+                ref var u = ref State.Units[i];
+                if (u.Owner == Owners.Enemy && u.Id < State.FirstBuiltId && (Data.Units[u.Type].Weapon != null || Data.Units[u.Type].Drones != null)) left++;
+            }
+            return left;
+        }
+    }
     /// <summary>What the attacker has left, or null when there is no limit.</summary>
     public float? SecondsLeft => State.Setup.Goal is { Minutes: > 0 } goal ? Math.Max(0, goal.Minutes * 60 - State.Tick * TickSeconds) : null;
 
@@ -151,7 +165,8 @@ public sealed partial class BattleSim
     {
         if (State.Setup.Goal is { } goal)
         {
-            if (goal.Raid > 0 && RaidLeft == 0) State.Outcome = BattleOutcome.Victory;
+            if (goal.Raid > 0 && RaidLeft == 0) State.Outcome = State.Setup.PlayerRaided ? BattleOutcome.Defeat : BattleOutcome.Victory;
+            else if (goal.Raid > 0 && State.Setup.PlayerRaided && RaidersLeft == 0) State.Outcome = BattleOutcome.Victory;
             else if (SecondsLeft <= 0) State.Outcome = goal.Attacker == Owners.Player ? BattleOutcome.Defeat : BattleOutcome.Victory;
         }
         if (!_hubs.Any(h => h.Owner == Owners.Player && Def(h).Id == "headquarters")) State.Outcome = BattleOutcome.Defeat;

@@ -31,6 +31,7 @@ public sealed partial class CampaignSim
             Id = "campaign", Name = $"{(raid ? "Raid on" : ours ? "Attack on" : "Defense of")} {def.Name}", Operation = raid ? "raid" : ours ? "offensive" : "defense",
             EqualSides = true,
             Goal = new GoalSpec { Attacker = ours ? Owners.Player : Owners.Enemy, Minutes = raid ? rules.Raid : ours ? rules.Attack : rules.Defense, Raid = raid ? rules.DepotsToDestroy : 0 },
+            PlayerRaided = raid && !ours,
             Commanders = { new CommanderSpec { Owner = Owners.Enemy, Difficulty = State.Difficulty } },
         };
         BattleGround(setup, def);
@@ -54,7 +55,11 @@ public sealed partial class CampaignSim
 
         if (raid)
             for (int i = 0; i < rules.Depots; i++)
-                setup.Buildings.Add(new BuildingSpec { Owner = Owners.Enemy, Type = "depot", At = 0.68f + 0.07f * (i % 2), Side = -0.3f + 0.6f * i / Math.Max(1, rules.Depots - 1) });
+            {
+                // On the raided side's half, some way out from its headquarters.
+                float at = 0.68f + 0.07f * (i % 2);
+                setup.Buildings.Add(new BuildingSpec { Owner = ours ? Owners.Enemy : Owners.Player, Type = "depot", At = ours ? at : 1 - at, Side = -0.3f + 0.6f * i / Math.Max(1, rules.Depots - 1) });
+            }
         return setup;
     }
 }
