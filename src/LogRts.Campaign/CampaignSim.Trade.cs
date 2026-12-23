@@ -48,8 +48,16 @@ public sealed partial class CampaignSim
         MakeOffers();
     }
 
+    /// <summary>Whether an offer is a local nation's to buy goods of this one.</summary>
+    public static bool IsSale(Offer offer, int nation) => offer.Seller == nation && offer.Unit < 0;
+
     void Deliver(Network network, Agreement a)
     {
+        if (!Data.Nations[a.Buyer].Def.Major)
+        {
+            DeliverSale(network, a);
+            return;
+        }
         var buyer = State.Nations[a.Buyer];
         string? why = null;
         float arrived = 0;
@@ -70,9 +78,65 @@ public sealed partial class CampaignSim
             ChangeRelations(a.Buyer, a.Seller, Data.Rules.Relations.ForDelivery);
         }
         if (why != null) Report(ReportKind.DeliveryShort, a.Buyer, good: a.Good, amount: arrived, note: why);
-        if (--a.TurnsLeft > 0) return;
+        if (--a.TurnsLeft <= 0) End(a, a.Buyer);
+    }
+
+    /// <summary>
+    /// Sends a local nation what it agreed to buy. It is paid from outside the game, as local nations keep no accounts, and
+    /// uses the goods up as they arrive. A buyer with no land left, or one the seller has attacked, buys nothing more.
+    /// </summary>
+    void DeliverSale(Network network, Agreement a)
+    {
+        if (!Held(a.Buyer).Any() || State.Nations[a.Buyer].AttackedBy[a.Seller])
+        {
+            End(a, a.Seller);
+            return;
+        }
+        string? why = null;
+        float arrived = 0;
+        if (!CanTrade(a.Seller, a.Buyer)) why = "they won't trade";
+        else
+        {
+            arrived = Export(network, a.Seller, a.Buyer, a.Good, a.Amount);
+            if (arrived < a.Amount - 0.5f) why = SpareToSell(network, a.Seller, a.Good) > Trifle ? "there is no way through" : "you have none to send";
+            State.Nations[a.Seller].Money += arrived * a.Price;
+        }
+        if (arrived > Trifle)
+        {
+            Report(ReportKind.Delivered, a.Seller, good: a.Good, amount: arrived);
+            ChangeRelations(a.Seller, a.Buyer, Data.Rules.Relations.ForDelivery);
+        }
+        if (why != null) Report(ReportKind.DeliveryShort, a.Seller, good: a.Good, amount: arrived, note: why);
+        if (--a.TurnsLeft <= 0) End(a, a.Seller);
+    }
+
+    void End(Agreement a, int told)
+    {
         State.Agreements.Remove(a);
-        Report(ReportKind.AgreementEnded, a.Buyer, good: a.Good);
+        Report(ReportKind.AgreementEnded, told, good: a.Good);
+    }
+
+    float SpareToSell(Network network, int seller, int good) => Held(seller).Prepend(Home).Sum(place => network.Spare(seller, place, good));
+
+    /// <summary>
+    /// Takes goods from what a seller has to spare, at home or in its regions, to whichever of the buyer's regions can be
+    /// reached. The buyer's land is open to them.
+    /// </summary>
+    /// <returns>How much arrived.</returns>
+    float Export(Network network, int seller, int buyer, int good, float amount)
+    {
+        float arrived = 0;
+        foreach (int to in Held(buyer).ToList())
+            while (amount - arrived > Trifle)
+            {
+                if (network.Route(seller, to, place => place != to && network.Spare(seller, place, good) > Trifle, guest: buyer) is not { } route) break;
+                float moved = Math.Min(Math.Min(amount - arrived, route.Room), network.Spare(seller, route.Source, good));
+                if (moved <= Trifle) break;
+                StockAt(seller, route.Source)[good] -= moved;
+                network.Use(route, moved);
+                arrived += moved;
+            }
+        return arrived;
     }
 
     /// <summary>Brings goods from a seller's regions: home through an entry region, or else over a shared border.</summary>
@@ -97,6 +161,13 @@ public sealed partial class CampaignSim
             }
             return got;
         }
+    }
+
+    /// <returns>Whether goods could be sent from a major nation to any of a local buyer's regions.</returns>
+    public bool SaleRouteExists(int seller, int buyer)
+    {
+        var network = new Network(this);
+        return Held(buyer).Any(to => network.Route(seller, to, place => place != to, guest: buyer) != null);
     }
 
     /// <returns>Whether goods could reach a buyer from any of a seller's regions.</returns>
@@ -144,6 +215,24 @@ public sealed partial class CampaignSim
             }
         }
 
+        // What local nations want to buy, offered to every major nation on terms with them. The first to take it has it.
+        for (int local = 0; local < Data.Nations.Count; local++)
+        {
+            if (Data.Nations[local].Def.Major || !Held(local).Any()) continue;
+            var wants = Data.Nations[local].Wants;
+            for (int g = 0; g < wants.Length; g++)
+            {
+                float left = wants[g] - State.Agreements.Where(a => a.Buyer == local && a.Good == g).Sum(a => a.Amount);
+                if (left < market.Agreement.Least) continue;
+                foreach (int seller in majors.Where(s => CanTrade(s, local) && !State.Nations[local].AttackedBy[s]))
+                    State.Offers.Add(new Offer
+                    {
+                        Id = ++State.LastId, Seller = seller, Buyer = local, Good = g, Amount = MathF.Floor(left),
+                        Price = PriceOf(g) * market.Agreement.BuyPrice, Turns = market.Agreement.Turns,
+                    });
+            }
+        }
+
         foreach (int buyer in majors)
         {
             if (market.Arms.Offers.Count == 0 || !State.Rng.Chance(market.Arms.Chance)) continue;
@@ -175,10 +264,14 @@ public sealed partial class CampaignSim
             Report(ReportKind.ArmsBought, offer.Buyer, amount: offer.Amount, item: offer.Unit);
         }
         else
+        {
             State.Agreements.Add(new Agreement
             {
                 Id = offer.Id, Seller = offer.Seller, Buyer = offer.Buyer, Good = offer.Good, Amount = offer.Amount,
                 Price = offer.Price, TurnsLeft = offer.Turns,
             });
+            // A local nation wants so much and no more: nobody else can sell it the same.
+            if (!Data.Nations[offer.Buyer].Def.Major) State.Offers.RemoveAll(o => o.Buyer == offer.Buyer && o.Good == offer.Good && o.Unit < 0);
+        }
     }
 }

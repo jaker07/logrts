@@ -16,6 +16,8 @@
     "payTurns": 6,
     // Sold down to this share of the home store.
     "sellAbove": 0.03,
+    // A local nation's offer to buy is taken up when this many turns of it are there above what is kept.
+    "sellTurns": 2,
     // The entry links are full enough to be worth widening.
     "fullLink": 0.85
   },

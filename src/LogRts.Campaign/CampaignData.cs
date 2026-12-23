@@ -155,6 +155,8 @@ public sealed class AgreementRules
     public float Share { get; set; }
     /// <summary>The price as a share of the market's.</summary>
     public float Price { get; set; }
+    /// <summary>The same for what a local nation offers to buy.</summary>
+    public float BuyPrice { get; set; }
     public int Turns { get; set; }
     /// <summary>Less than this each turn isn't worth offering.</summary>
     public float Least { get; set; }
@@ -195,6 +197,8 @@ public sealed class NationDef
     public string Color { get; set; } = "";
     /// <summary>The home stock at the start.</summary>
     public Dictionary<string, float> Goods { get; set; } = new();
+    /// <summary>What a local nation buys of the major ones: goods it doesn't make, with the amount for a turn.</summary>
+    public Dictionary<string, float> Wants { get; set; } = new();
     /// <summary>Deposits at home, size 1 to 3 by good. A deposit's size caps the level of what extracts it.</summary>
     public Dictionary<string, int> Deposits { get; set; } = new();
     /// <summary>Facilities at home: level by building id.</summary>
@@ -223,6 +227,8 @@ public sealed class Nation
     public required int[] Facilities { get; init; }
     /// <summary>What it keeps in stock at home from the start, by good.</summary>
     public required float[] Keep { get; init; }
+    /// <summary>What a local nation buys, by good and turn; zero for what it doesn't.</summary>
+    public required float[] Wants { get; init; }
 }
 
 /// <summary>campaign/descriptions.json: one sentence for each, by id.</summary>
@@ -283,6 +289,7 @@ public sealed partial class CampaignData
             if (BasePrice[g] == 0) throw Wrong(MarketFile, $"'{game.Goods[g].Id}' has no price");
         if (!(market.Swing >= 0 && market.Settle is >= 0 and <= 1 && market.Lowest > 0 && market.Lowest <= 1 && market.Highest >= 1 && market.SellShare is > 0 and <= 1))
             throw Wrong(MarketFile, "swing, settle, lowest, highest or sellShare is out of range");
+        if (!(market.Agreement.BuyPrice > 0)) throw Wrong(MarketFile, "agreement.buyPrice must be more than zero");
         foreach (var arms in market.Arms.Offers)
         {
             Known(game.Unit, arms.Unit, what => Wrong(MarketFile, what));
@@ -379,7 +386,7 @@ public sealed partial class CampaignData
 
         if (string.IsNullOrWhiteSpace(n.Name)) throw Bad("needs a name");
         if (n.Color is not ['#', _, _, _, _, _, _] || !n.Color.Skip(1).All(char.IsAsciiHexDigit)) throw Bad($"color '{n.Color}' is not #RRGGBB");
-        if (n.Goods == null || n.Deposits == null || n.Facilities == null || n.Relations == null || n.Traits == null || n.Lines == null || n.Forces == null) throw Bad("a list is null");
+        if (n.Goods == null || n.Deposits == null || n.Facilities == null || n.Relations == null || n.Traits == null || n.Lines == null || n.Forces == null || n.Wants == null) throw Bad("a list is null");
 
         var goods = new float[Game.Goods.Count];
         foreach (var (id, amount) in n.Goods)
@@ -407,7 +414,15 @@ public sealed partial class CampaignData
             keep[Known(Game.Good, id, Bad)] = amount;
         }
 
-        return new Nation { Def = n, Goods = goods, Deposits = deposits, Facilities = facilities, Keep = keep };
+        var wants = new float[Game.Goods.Count];
+        foreach (var (id, amount) in n.Wants)
+        {
+            if (n.Major) throw Bad("only a local nation has wants: a major one buys by order");
+            if (!float.IsFinite(amount) || amount <= 0) throw Bad($"the want of '{id}' can't be {amount}");
+            wants[Known(Game.Good, id, Bad)] = amount;
+        }
+
+        return new Nation { Def = n, Goods = goods, Deposits = deposits, Facilities = facilities, Keep = keep, Wants = wants };
     }
 
     // GameData names the id it doesn't know; the file and what it is in are added here.

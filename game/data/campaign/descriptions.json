@@ -54,7 +54,7 @@
     "buy": "Buys goods on the world market, delivered home.",
     "sell": "Sells goods from home on the world market.",
     "accept": "Takes up an offer of goods or vehicles.",
-    "cancel": "Breaks off an agreement, which the seller takes badly.",
+    "cancel": "Breaks off an agreement, which the other side takes badly.",
     "embargo": "Stops all trade with a nation and closes your lands to its goods.",
     "build": "Raises a facility, road, railway, port or fortification by one level.",
     "cancelProject": "Gives up a project and loses what has gone into it.",

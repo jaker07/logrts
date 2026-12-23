@@ -45,8 +45,13 @@ public sealed class AcceptOffer : CampaignOrder
 
     public override string? Refusal(CampaignSim sim, int nation)
     {
-        var offer = sim.State.Offers.Find(o => o.Id == Offer && o.Buyer == nation);
+        var offer = sim.State.Offers.Find(o => o.Id == Offer && (o.Buyer == nation || CampaignSim.IsSale(o, nation)));
         if (offer == null) return "That offer is no longer open";
+        if (CampaignSim.IsSale(offer, nation))
+        {
+            if (!sim.CanTrade(nation, offer.Buyer)) return $"{sim.Data.Nations[offer.Buyer].Def.Name} won't trade with you";
+            return sim.SaleRouteExists(nation, offer.Buyer) ? null : "There is no way to get goods to them";
+        }
         if (!sim.CanTrade(nation, offer.Seller)) return $"{sim.Data.Nations[offer.Seller].Def.Name} won't trade with you";
         if (offer.Unit < 0) return null;
         if (offer.Amount * offer.Price > sim.State.Nations[nation].Money) return "There isn't money enough";
@@ -54,7 +59,7 @@ public sealed class AcceptOffer : CampaignOrder
         return sim.RouteExists(nation, offer.Seller) ? null : "There is no way to bring them in";
     }
 
-    internal override void Apply(CampaignSim sim, int nation) => sim.Accept(sim.State.Offers.Find(o => o.Id == Offer && o.Buyer == nation)!);
+    internal override void Apply(CampaignSim sim, int nation) => sim.Accept(sim.State.Offers.Find(o => o.Id == Offer && (o.Buyer == nation || CampaignSim.IsSale(o, nation)))!);
 }
 
 /// <summary>Break off an agreement.</summary>
@@ -63,13 +68,13 @@ public sealed class CancelAgreement : CampaignOrder
     public int Agreement { get; set; }
 
     public override string? Refusal(CampaignSim sim, int nation) =>
-        sim.State.Agreements.Any(a => a.Id == Agreement && a.Buyer == nation) ? null : "There is no such agreement";
+        sim.State.Agreements.Any(a => a.Id == Agreement && (a.Buyer == nation || a.Seller == nation)) ? null : "There is no such agreement";
 
     internal override void Apply(CampaignSim sim, int nation)
     {
         var agreement = sim.State.Agreements.Find(a => a.Id == Agreement)!;
         sim.State.Agreements.Remove(agreement);
-        sim.ChangeRelations(nation, agreement.Seller, sim.Data.Rules.Relations.ForCancel);
+        sim.ChangeRelations(nation, agreement.Seller == nation ? agreement.Buyer : agreement.Seller, sim.Data.Rules.Relations.ForCancel);
     }
 }
 

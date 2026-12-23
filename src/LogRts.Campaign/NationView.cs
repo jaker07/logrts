@@ -41,7 +41,8 @@ public sealed partial class NationView
     public IEnumerable<Project> Projects => _sim.State.Projects.Where(p => p.Nation == Nation);
     public IEnumerable<ProductionLine> Lines => _sim.State.Lines.Where(l => l.Nation == Nation);
     public IEnumerable<Agreement> Agreements => _sim.State.Agreements.Where(a => a.Buyer == Nation || a.Seller == Nation);
-    public IEnumerable<Offer> Offers => _sim.State.Offers.Where(o => o.Buyer == Nation);
+    /// <summary>What it may take up: what it is offered, and what local nations would buy of it (<see cref="CampaignSim.IsSale"/>).</summary>
+    public IEnumerable<Offer> Offers => _sim.State.Offers.Where(o => o.Buyer == Nation || CampaignSim.IsSale(o, Nation));
     public IEnumerable<PendingEvent> Events => _sim.State.Events.Where(e => e.Nation == Nation);
     /// <summary>The state of a region its side holds; null for any other.</summary>
     public RegionState? Region(int region) => IsFriendly(region) ? _sim.State.Regions[region] : null;

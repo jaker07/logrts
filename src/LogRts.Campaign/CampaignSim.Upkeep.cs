@@ -41,13 +41,13 @@ public sealed partial class CampaignSim
             {
                 case BuyGoods buy: once -= Cost(buy.Good, buy.Amount); break;
                 case SellGoods sell: once += Proceeds(sell.Good, sell.Amount); break;
-                case AcceptOffer accept when State.Offers.Find(o => o.Id == accept.Offer && o.Buyer == nation) is { } offer:
+                case AcceptOffer accept when State.Offers.Find(o => o.Id == accept.Offer && (o.Buyer == nation || IsSale(o, nation))) is { } offer:
                     if (offer.Unit >= 0)
                     {
                         once -= offer.Amount * offer.Price;
                         bought += (int)offer.Amount;
                     }
-                    else Agreed(new Agreement { Amount = offer.Amount, Price = offer.Price, TurnsLeft = offer.Turns }, -1);
+                    else Agreed(new Agreement { Amount = offer.Amount, Price = offer.Price, TurnsLeft = offer.Turns }, IsSale(offer, nation) ? 1 : -1);
                     break;
             }
 
