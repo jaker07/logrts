@@ -1,7 +1,7 @@
 # AI Opponent: Build Tasks
 
 **Finished: all six milestones are built, and this file is a record.** Only the open duel checks near the end are open, and they block
-nothing. New work on the commander for campaign battles (goals and time limits) is in [PHASE4.md](PHASE4.md), F4, not here.
+nothing. New work on the commander for campaign battles (goals and time limits) is in [PHASE5.md](PHASE5.md), C1, not here.
 
 The work list for [AI_OPPONENT.md](AI_OPPONENT.md). Each milestone uses one model, so the model only
 changes between milestones.

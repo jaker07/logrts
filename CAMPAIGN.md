@@ -4,7 +4,7 @@ Status (2026-12-22): **the prototype is playable from start to finish**, and the
 This document is the full design, so it also describes parts that aren't built. The main ones not built yet: aircraft,
 air superiority, naval forces and cyber (sections 3 to 6), amphibious and airborne operations (7), much of what passes between the
 layers (8 and 9), saved battle maps (12), and separate rosters and technology trees for the two nations (5).
-What was built and what comes next: [PHASE4.md](PHASE4.md). Items marked **Draft** are starting points to
+What was built: [PHASE4.md](PHASE4.md). What comes next: [PHASE5.md](PHASE5.md). Items marked **Draft** are starting points to
 refine; decisions are collected in section 14.
 
 Inspiration: the strategic map, national production, and tech tree of grand strategy games
@@ -324,5 +324,5 @@ When the player returns to a region:
 
 ## 15. Remaining open questions
 
-None at the moment. The last five were answered on 2026-12-22 (above); building them is in the list for Phase 5 in
-[PHASE4.md](PHASE4.md), under F4, group E.
+None at the moment. The last five were answered on 2026-12-22 (above); building them is part of
+[PHASE5.md](PHASE5.md), which has open questions of its own.

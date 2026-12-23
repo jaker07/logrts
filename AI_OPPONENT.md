@@ -567,7 +567,7 @@ Mistakes come from delay and misjudgment, never from random bad orders.
 ## 16. Later
 
 - The campaign's operation types. It already plays the enemy in campaign attacks, defenses and raids, but as in an even battle:
-  it doesn't know who attacks, the goal, or the time limit ([PHASE4.md](PHASE4.md), F4).
+  it doesn't know who attacks, the goal, or the time limit ([PHASE5.md](PHASE5.md), C1).
 - An enemy already dug in.
 - Turrets, if the game gets them.
 - Named commander personalities, as sets of figures in `ai.json`.

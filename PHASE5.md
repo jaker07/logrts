@@ -1,0 +1,784 @@
+# Phase 5: the campaign and its battles joined
+
+Status (2026-12-22): **approved by the user. Nothing is built yet;** wave 1 starts when "Rally points and fully supplied new vehicles" is in `main`. This is the only list of what is left of Phase 5.
+
+**Finish line** (from [DESIGN.md](DESIGN.md), section 12): a short campaign can be played with real-time operations that affect the map.
+
+**Already built, don't do again:** playing attacks, defenses and raids from the campaign, with goals, time limits, retreat and saving. The table of what exists and
+where is in [PHASE4.md](PHASE4.md), section F4.
+
+## Milestones at a glance
+
+| Milestone | Tasks | Models | What you have at the end |
+|---|---|---|---|
+| **A. The campaign counts in the battle** | A1 to A4 | 2 Sonnet, 2 Opus | Your research, your supply lines and the region's industry are there when you fight |
+| **B. The battle counts in the campaign** | B1 to B3 | 2 Sonnet, 1 Opus | What you use, wreck and build in a battle is used, wrecked and built on the map |
+| **C. Better battles** | C1 to C4 | 3 Sonnet, 1 Opus | An enemy that knows what it is there for, enemy raids to fight, regions that differ, custom battles |
+| **D. Money and goods** | D1 to D4 | 3 Sonnet, 1 Opus | Crews cost money, money buys battle supplies, local nations buy, and the economy is measured again |
+| **E. Electronic warfare** | E1 to E3 | 2 Sonnet, 1 Opus | Jammers, signals detection and silent mode, for both sides |
+| **F. First energy technology** | F1 to F4 | 2 Sonnet, 1 Haiku, 1 Opus | Hybrid and electric vehicles, charging and solar, reached by research |
+| **S and G. Small things and closing** | S1, G1, G2 | 1 Sonnet, 1 Opus, 1 Haiku | Known gaps closed; played and computed battles agree; docs current |
+
+25 tasks: 15 Sonnet, 8 Opus, 2 Haiku. The milestones overlap in time; the [waves](#waves) say what runs when.
+
+---
+
+# What is left, checked against the code
+
+Checked on 2026-12-22 at `7512153`. The earlier list in PHASE4.md was written before the logistics and repair plan.
+
+| Item | What the code does today | Task |
+|---|---|---|
+| Technology | One `ResolvedStats` for the whole battle; `BattleSetup()` never fills `Tech`. The campaign itself does obey `unlocks` (`CampaignSim.Unlocked`), battles don't, and no technology uses it | A2 |
+| Supply | `Economy.Strength` is fixed at 1, so every campaign battle gets the ordinary rolled supply, the same for both sides. Goods the headquarters starts with (450 steel and more) cost the campaign nothing | A3 |
+| What stands in the region | Nothing of it is on the map. `Fortification` only multiplies the defender's starting goods | A4 |
+| Goods used | The attacker's use is guessed from the battle's length, the defender's is zero. `LeftoverGoods` isn't read, and covers only the player | B1 |
+| Raids and captures | Set damage from `rules.json`, whatever was destroyed. The player's lost buildings are listed, the enemy's aren't | B2 |
+| Buildings that stay | `BattleResult` has the player's new buildings with their places, but no road cells, and the campaign saves none of it | B3 |
+| The enemy commander | Nothing in `Ai/` reads the battle's goal or time limit | C1 |
+| Enemy raids | `IsPlayed` leaves them out, and a raid's goal only counts the **enemy's** buildings, so the player can't be the one raided | C2 |
+| Terrain | The theater uses six types (plains, coast, forest, hills, urban, industrial). The generator refuses all but `industrial_mixed`; only hills and water differ | C3 |
+| Custom battles | Not begun | C4 |
+| Crew pay, battle supplies, local buyers | Not begun | D1 to D3 |
+| Electronic warfare, energy | Not begun. `drive.type` is declared in `units.json`, but only fuel is simulated | E, F |
+| Vehicles sent in the turn of an attack | Still bring no fuel or ammunition for it | S1 |
+
+**Corrected from the old list**
+
+- "The save versions weren't raised" is only half true now: the battle's was raised to 25 by the logistics plan, the campaign's is still 4.
+- Repairs, the Vehicle Repair Depot, two-way convoys and the Field Maintenance Vehicle exist, so campaign battles already have them.
+
+**Added: missing for the finish line or found while checking**
+
+1. **Hard is counted twice.** In campaign battles on Hard the enemy's starting goods and supply get 25% more, on top of the 10% its home makes. Question 7.
+2. **No short campaign.** Wars are tuned to last 25 to 60 turns, which with battles of 30 to 90 minutes is far from short. Question 8.
+3. **Played and computed battles will drift apart.** Computed ones know nothing of industry on the map, bunkers or bought supplies, so G1 compares the two again.
+4. **The headless suite takes 27 to 29 seconds**, over the 20 that CLAUDE.md allows. S1 looks for the cause before more tests are added.
+5. **`InputTest.cs` is one class in one file** that every interface task would edit. The setup step splits it.
+6. **The technology tree already promises energy technology.** Hybrid drives, electric drive, tactical solar and battery storage exist, but only save fuel. F3 gives them the vehicles and buildings of their names instead of adding a second set.
+
+## Boundary with Phase 6
+
+Phase 6 has its own plan, `PHASE6.md`, written at the same time on a branch of its own. It starts when Phase 5 is complete. Its session agreed to this split on 2026-12-22. Terrain types were in both phases' lists; the user chose this split (question 9).
+
+| Phase 5 | Phase 6 |
+|---|---|
+| One shared technology tree | Separate rosters, trees and faction differences |
+| Jammer, signals detection, silent mode | GPS spoofing (nothing precision-guided exists yet), relays, drone ground stations, cyber |
+| Hybrid and electric variants, charging station, battery carrier, solar | Battery swapping, reactors, captured power plants, lasers |
+| Settings of the generator for the six terrain types in use (question 9) | How they look (ground, trees, buildings), new types, amphibious and airborne maps |
+
+**What Phase 6 asked for, and where it is met:** each side's technology and what it may build (A2); any number and kind of entry points, not tied to a headquarters (A1, A3); facilities, saved buildings and
+solar fields by type, owner and health, so that new types fit (A1, A4, B3); goods counted for any good (B1); goals that don't assume a headquarters on both sides (C1); custom battles that read vehicles, technology and terrain from the data (C4);
+jamming and silence as rules for any unit (E1); charge as a second supply and power sources as data (F1, F2); the comparison of played and computed battles written down and repeatable (G1).
+
+---
+
+# Models
+
+List prices looked up on 2026-12-22 ([source](https://platform.claude.com/docs/en/about-claude/pricing)); the figures in the older plans still hold.
+
+| Model | Per million tokens, in / out | Reading from the cache | Used here for |
+|---|---|---|---|
+| Haiku 5.5 | $0.10 / $0.50; five times that for prompts over 100,000 tokens | $0.01 | Data in an existing format, closing docs |
+| Sonnet 5.6 | $2 / $10 | $0.10 | Features whose rules are settled in the task |
+| Opus 5.6 | $4 / $20 | $0.20 | Work where the right answer has to be found |
+| Fable 5.2 | $8 / $40 | $0.20 | Not planned. Only if Opus is stuck after the rounds a task allows |
+
+**What the earlier plans record**
+
+- **Haiku** did the campaign's technologies, events and market (4D), a rename and the production figures. Its work held as long as format and tests existed. It stopped where told to:
+  a failing test in H2 turned out to be an older fault in the rules.
+- **Sonnet** built the campaign's economy, its whole interface and all eight logistics features from settled rules. No task there is recorded as moved up to Opus.
+- **Opus** did the strategic AI, the convoy format, vehicles that decide for themselves, and balance. In the logistics plan it found three faults in where the opponent builds, which no test had shown.
+- **Tuning is where time goes.** Four rounds on the assaults and three on the campaign ended with checks still open. Every balance task here stops after three rounds.
+
+This is a judgment, not a measurement. A task that fails its tests after three attempts goes to the next model up, for that task only.
+
+---
+
+# Order
+
+## Dependencies
+
+"Needs" is a result the task can't do without. "After" is only about files that both edit.
+
+| Task | Model, effort | Needs | After | Wave |
+|---|---|---|---|---|
+| [A1](#a1-groundwork) Groundwork | Sonnet, high | | | 1 |
+| [D2](#d2-crew-pay) Crew pay | Sonnet, medium | | | 1 |
+| [S1](#s1-small-things) Small things | Sonnet, medium | | | 1 |
+| [A2](#a2-technology-for-each-side) Technology for each side | Sonnet, high | A1 | | 2 |
+| [C2](#c2-enemy-raids-can-be-played) Enemy raids can be played | Sonnet, medium | A1 | | 2 |
+| [C3](#c3-regions-that-differ) Regions that differ | Sonnet, medium | A1 | D2 | 2 |
+| [A3](#a3-supply-from-the-campaign) Supply from the campaign | **Opus, high** | A1 | C2, C3 | 3 |
+| [A4](#a4-what-stands-in-the-region) What stands in the region | **Opus, high** | A1, C3 | | 3 |
+| [C1](#c1-a-commander-that-knows-the-goal) A commander that knows the goal | **Opus, high** | A1, C2 | A2 | 3 |
+| [B1](#b1-goods-used-and-left) Goods used and left | Sonnet, medium | A3 | | 4 |
+| [B2](#b2-raids-and-captures) Raids and captures | Sonnet, high | A4, C2 | | 4 |
+| [B3](#b3-buildings-that-stay) Buildings that stay | **Opus, high** | A4 | | 4 |
+| [D1](#d1-local-nations-buy) Local nations buy | Sonnet, medium | | D2 | 5 |
+| [D3](#d3-money-for-battle-supplies) Money for battle supplies | Sonnet, high | A3, B1 | B3 | 5 |
+| [E1](#e1-jamming-and-detection) Jamming and detection | Sonnet, high | A2 | | 5 |
+| [D4](#d4-balance-of-the-campaign) Balance of the campaign | **Opus, high** | D1 to D3, B1 | | 6 |
+| [E2](#e2-electronic-warfare-on-screen) Electronic warfare on screen | Sonnet, medium | E1 | | 6 |
+| [F1](#f1-hybrid-and-electric-drives) Hybrid and electric drives | Sonnet, high | A2 | E1 | 6 |
+| [E3](#e3-the-opponent-uses-electronic-warfare) The opponent uses electronic warfare | **Opus, high** | E1, C1 | | 7 |
+| [F2](#f2-solar-and-charging-on-screen) Solar, and charging on screen | Sonnet, high | F1 | E2, D4 | 7 |
+| [C4](#c4-custom-battles) Custom battles and a short war | Sonnet, medium | A2 to A4, C1, C3 | D4, F2 | 8 |
+| [F3](#f3-the-technologies) The technologies | Haiku, medium | E1, F1, F2 | | 8 |
+| [F4](#f4-the-opponent-goes-electric) The opponent goes electric | **Opus, high** | F3 | E3 | 9 |
+| [G1](#g1-played-battles-against-computed-ones) Played battles against computed ones | **Opus, high** | everything above | | 10 |
+| [G2](#g2-closing-the-docs) Closing the docs | Haiku, medium | G1 | | 11 |
+
+```
+A1 ─┬─ A2 ─┬─ E1 ─┬─ E2
+    │      │      └─ E3 (also C1)
+    │      └─ F1 ─── F2 ─── F3 ─── F4 ─── G1 ─── G2
+    ├─ C2 ─── C1
+    ├─ C3 ─── A4 ─┬─ B2 (also C2)
+    │             └─ B3
+    └─ A3 ─── B1 ─── D3 ─── D4 (also D1, D2)
+S1, D1, D2: on their own          C4: A2, A3, A4, C1, C3
+```
+
+**Critical path:** A1 → A2 → F1 → F2 → F3 → F4 → G1 → G2, eight tasks. It takes eleven waves because three sessions at once is the limit (below) and because milestones A to D
+come first on purpose: they are what the finish line asks for. Cutting electronic warfare doesn't shorten it; cutting energy does.
+
+## Waves
+
+| Wave | Tasks | After it |
+|---|---|---|
+| 0 | Setup, by the orchestrator | |
+| 1 | A1, D2, S1 | |
+| 2 | A2, C2, C3 | **Playtest 1.** Fight with your own technologies, on ground that differs by region, and defend against an enemy raid; crews cost money |
+| 3 | A3, A4, C1 | |
+| 4 | B1, B2, B3 | **Playtest 2.** The heart of the phase: raid a region's industry, take it, build there, and find it all again next time |
+| 5 | D1, D3, E1 | |
+| 6 | D4, E2, F1 | |
+| 7 | E3, F2 | **Playtest 3.** Electronic warfare against an enemy that uses it, and buying supplies for a battle |
+| 8 | C4, F3 | |
+| 9 | F4 | |
+| 10 | G1 | **Playtest 4.** A short war from start to finish |
+| 11 | G2 | |
+
+**Why this order.** Milestones A and B come first because the rest rests on their formats, but three things you can see (technology, raids, terrain) are pulled forward so that there is something
+new after two waves. Terrain comes before what stands on it and before saved buildings, because both depend on a map that no longer changes.
+
+## Shared files
+
+Two tasks of one wave never edit the same file. These are the ones that would clash, and who has them:
+
+| File | How it is handled |
+|---|---|
+| `CampaignSim.Battle.cs` | A1 splits it: `Battle.Setup.cs`, `.Tech.cs`, `.Supply.cs`, `.Ground.cs`, `.Goods.cs`, `.Damage.cs`, `.Structures.cs`. Each later task has its own part |
+| `BattleSetup.cs`, `BattleResult.cs` | A1 adds every field that A, B and C need, with defaults that mean "as before", and fills those of the result. After it only C2 touches them |
+| `BattleSim.cs` (`New`, `RollSupply`) | A1 moves them to `BattleSim.Start.cs` (A4, then B3) and `BattleSim.HomeSupply.cs` (A3, then D3) |
+| `MapGenerator.cs` | C3 in wave 2, A4 in wave 3, nobody after |
+| `campaign/rules.json`, `CampaignRules*.cs` | One task a wave: D2, C3, A3, B2, D3, D4, F2, C4 |
+| `CampaignState.cs` | D2, B3, D3, then C4 |
+| `Defs.cs`, `units.json`, `rules.json` | E1, F1, then F2 |
+| `buildings.json` | A4, F1, then F2 |
+| `campaign/descriptions.json` | Regions, facilities and orders only: D3 if it adds an order, then F2 |
+| `Ai/*`, `ai.json` | A2, C1, E3, F4 |
+| `StrategicAi.Economy.cs` | D2, D1, D4, F2, F4 |
+| `StrategicAi.Army.cs` | D3, D4, F4 |
+| `CampaignScreen.Turn.cs` / `.Military.cs` | C2, A3 / D3, F2 |
+| `Main.cs`, `Hud.cs`, `PlayerInput.cs` | A2 (only reading stats), E2, F2, C4 |
+| `Hud.Goal.cs`, `Hud.Result.cs` | C2, S1 |
+| `Tests.cs`, `CampaignTests.cs`, `AiTests.cs`, `InputTest*.cs` | New tests go in a file of the task's own (`Tests.A3.cs`, `InputTest.A3.cs`); both classes are partial after wave 0. A test that a new rule makes wrong is changed where it stands, and named in the report |
+| Design docs | A task changes only the sections it names. If two still meet, the orchestrator settles it in the merge |
+| `PHASE5.md` | Only the orchestrator |
+
+**Saves.** A1 raises both versions. A4, E1, F1 and F2 add vehicles or buildings, which makes older saves unreadable by itself. So saves break at every merge
+into `main`. Finish a campaign you care about before each. B3, D2 and D3 add fields with defaults.
+
+---
+
+# How it is run
+
+- **One session and one worktree for each task,** started by the orchestrator with the task's model and effort. The brief is the task's text here and the rules below.
+- **Integration branch:** `phase-5`, made from `main` once "Rally points and fully supplied new vehicles" is merged there. That work changes production, orders and the HUD, which A2 also goes through.
+  Every task starts from the tip of `phase-5`.
+- **The orchestrator** checks each result itself (reads the diff, runs the tests below), merges it into `phase-5`, ticks it here, adds an "As built" note with what later tasks must know, and starts the
+  next wave. A task doesn't merge, and doesn't edit this file.
+- **`main`** changes only when the user says so. Proposed: after each playtest.
+- **You play** from `phase-5`, in a worktree of its own that no task uses, so that your copy in `C:/Dev/logrts` stays as it is until you merge.
+
+**At once:** at most **three** task sessions. The computer has 6 cores, and only one Godot test and one set of duels can run at a time. A task that needs either waits for the lock file in the shared notes
+folder (`godot.lock`, `duel.lock`: the task's name and the time, deleted afterwards). C1, E3 and F4 use duels, so they are never in the same wave.
+
+**After each merge**
+
+| Always | When |
+|---|---|
+| The whole headless suite (about 30 s) | |
+| The in-game sections the task touched | Interface or input changed |
+| `campaigns --check` (about a minute) | A3, B1 to B3, D1 to D4, F2 to F4 |
+| `campaigns --battles --seeds=1-12` | A2 to A4, B1 to B3, C1, C2, D3, F4 |
+| `duel --check=3` (5 to 6 minutes) and the open duel checks in one line | A2, C1, E1, E3, F1, F4 |
+| `bench` | A2, E1, F1 |
+| **At the end of a wave:** all in-game sections (about 2 minutes), and one battle started, saved and loaded from a campaign | |
+
+Open duel checks 4, 5 and 6 and the three campaign checks that miss are reported, never chased. The one exception is D4, whose job the campaign checks are.
+
+**Wave 0, by the orchestrator:** make `phase-5`; make `InputTest` a partial class with one file for each section, nothing else changed; `run.ps1` finds Godot from a worktree (done; `nuget.config` has the same path but builds work, because the packages are cached); record the figures of `duel`, `campaigns --check` and `campaigns --battles` to compare with.
+
+## Rules for every task
+
+1. Read [CLAUDE.md](CLAUDE.md), *Decided* and *Shared files* here, the task, and the files it names, before changing anything. Interface work: [UI_GUIDE.md](UI_GUIDE.md) and its checklist.
+2. Do only this task. Note anything else in the report.
+3. **Battles on their own must not change** (sandbox, skirmish, base against base), unless the task says so. Same seed, same duel figures.
+4. Figures go in data files. Those here are starting points.
+5. Every rule gets a headless test, every new control an in-game check. Never weaken a test. New headless tests take under a second together.
+6. Both sides follow the same rules, and the commander acts only through orders (AI_OPPONENT.md, section 2).
+7. Gray-box models and SVG icons only. No paid generation.
+8. Commit on your own branch. Report what changed, what to look at, what wasn't checked, and what later tasks must know. The repository is public: nothing private in it.
+9. **Stop and ask** when a test fails after three different attempts, the code isn't as described, or a decision gets in the way.
+
+## Decided
+
+By the user on 2026-12-22 and before. Don't reopen these in a task.
+
+| Subject | Decision |
+|---|---|
+| Key regions | Held for 8 turns (built) |
+| Time limits | 90, 45 and 30 minutes, until the user has fought more full battles |
+| Crew pay | About 2 money a turn for each vehicle, in a force or waiting at home |
+| Battle supplies | Money buys extra steel and parts that arrive during a battle |
+| Local nations | Also buy a few goods each, at better than the world market's price; deliveries improve relations |
+| Enemy raids | Can be played or left to the computer. Buildups stay worked out |
+| Production, repair prices, the opponent's steel spending | Stay as they are |
+| Vehicles built in a battle | Only replace losses; no side comes back with more than it sent (CAMPAIGN.md, section 10) |
+| Maps | Terrain always the same; the player's buildings and roads saved exactly; everything else made again from the region's levels (CAMPAIGN.md, section 12) |
+| Goods | The list stays at 12. Charge isn't a good (DESIGN.md, section 8.5) |
+| 3D models | None generated until the user asks |
+
+## Questions, answered
+
+The user answered all nine on 2026-12-22, each as recommended. The tasks refer to them by number. Don't reopen them in a task.
+
+| # | Question | Decision | Used by |
+|---|---|---|---|
+| 1 | What happens when a nation can't pay its crews? | It pays what it can. For the unpaid share, war support falls by up to 2 a turn, and vehicle plants stop until all are paid. Nobody deserts and no vehicle is lost | D2, wave 1 |
+| 2 | How poor can a battle's supply get? | Links and stocks set the rate, but never under a third of today's, so that every battle can be played. The most is one and a half times today's | A3, wave 3 |
+| 3 | What stands on the battle map, and does it work? | The holder's facilities, up to six buildings, as an industrial site with a forward operating base. They work and can be destroyed, not taken over (that is in no phase yet). Fortification gives the defender bunkers that shelter vehicles near them, without guns, since turrets aren't decided | A4, wave 3 |
+| 4 | What becomes of your saved buildings when the enemy takes the region? | Buildings are lost, roads and bridges stay | B3, wave 4 |
+| 5 | What do battle supplies cost? | Ordered with the operation: steel and parts, each up to half of today's normal rate, at 1.5 times the market price. You pay for what arrives. The computer may do the same. A full order for 90 minutes is about 6,000 money | D3, wave 5 |
+| 6 | How much electronic warfare and energy belongs here? | As in *Boundary with Phase 6*: two vehicles and silent mode; hybrid and electric variants of the armed robot, recon vehicle and cargo truck (DESIGN.md: light vehicles first), a hybrid tank, a charging station, a battery carrier and solar | E1, wave 5 |
+| 7 | Hard gives the enemy 25% more goods in battles, and its campaign home 10% more. Both? | Only the 10%, once supply comes from the campaign. Battles on their own keep the 25% | A3, wave 3 |
+| 8 | Should there be a short war to choose at the start? | Yes: key regions held for 4 turns, and an armistice after 30. The normal war stays as it is | C4, wave 8 |
+| 9 | Terrain types are listed for both phases. Where do they belong? | The shape of the land here (C3), its look in Phase 6. Changing the land after B3 would move the ground under saved bases | C3, wave 2 |
+
+---
+
+# A. The campaign counts in the battle
+
+## A1 Groundwork
+
+**Sonnet, high.** Moving code and settling formats that seven tasks rely on; no new rules, but many places to get right.
+
+**Goal:** everything later tasks need to pass between the layers has a place, and nobody has to edit the same file for it.
+
+**Read:** CAMPAIGN.md 8, 9 and 12; `CampaignSim.Battle.cs`, `CampaignSim.Operations.cs`, `BattleSetup.cs`, `BattleResult.cs`, `BattleSim.cs`.
+
+**Build:**
+1. The splits in *Shared files*. Nothing behaves differently.
+2. `BattleSetup`: technologies for each side; supply lines for each side; structures with owner, type, exact place, health and a tag that says which facility they stand for; roads and bridges to restore; whether the player is the one raided.
+3. `BattleResult`, filled in now: goods left and goods used for both sides (started with + arrived + produced − left); buildings of the setup destroyed or damaged, by tag, for both sides; road cells and bridges built, with places; which goods arrived at entry points.
+4. Empty calls in `CampaignSim.Operations.cs` at the places where B2 and B3 come in, for played and computed fights, so that they needn't share the file.
+5. Raise both save versions. Correct the comments in `AutoResolve.cs`, `OperationResult.cs` and `BattleResult.cs` that call campaign battles future work.
+
+**Settled:** a new field left empty means "as before". The campaign doesn't read the new results yet.
+
+**Tests:** `ASetupWithoutTheNewFieldsPlaysAsBefore`; `GoodsAreConservedInTheResult` (both sides); `DestroyedStructuresAreReportedByTag`; `BuiltRoadsAreReportedWithPlaces`; save and load.
+
+**Done when** the duel and campaign figures equal those of wave 0. **Your check:** none.
+
+**Touches:** the files in *Read*, `SaveGame.cs`, `CampaignSave.cs`, `AutoResolve.cs`, `OperationResult.cs`.
+
+## A2 Technology for each side
+
+**Sonnet, high.** Wide but mechanical: stats are read in some 55 files, and equal duel figures prove that nothing else changed.
+
+**Goal:** what you researched works in your battles, and what the enemy researched works for them.
+
+**Read:** DESIGN.md 3 (rule 3); `ResolvedStats` in `Defs.cs`; every use of `Stats.`; `CampaignSim.Research.cs`; `Battle.Tech.cs`.
+
+**Build:**
+1. One `ResolvedStats` for each owner. Units and buildings use their owner's; what the player sees of the enemy uses the enemy's.
+2. Campaign battles fill in both nations' technologies, traits included.
+3. `unlocks` hold in battles: what is locked can't be built, says which technology it needs, and is grayed in the build menu. The commander leaves it out of its plans without getting stuck on an opening step.
+
+**Watch for:** code that asks for stats by type without knowing the owner; shared caches in movement and sight; `Strength` judging an enemy by its own technologies.
+
+**Tests:** `EachSideHasItsOwnTechnology`; `ACampaignBattleBringsBothNationsTechnologies`; `ALockedUnitCantBeBuilt`; `TheCommanderSkipsWhatIsLocked`; both layers still count strength alike.
+
+**Done when** duels without technologies give the same figures as before, and `bench` is no slower. **Your check:** research better armor, then compare a tank's panel in the next battle.
+
+**Touches:** `Defs.cs`, `BattleSim.*`, `Ai/*`, readers of stats in `game/scripts` (but not `Hud.Goal.cs`, `TerrainView.cs` only for the reading), `Battle.Tech.cs`. UNITS.md 8.
+
+## A3 Supply from the campaign
+
+**Opus, high.** The two layers count differently, and the right scale has to be found: enough to matter, never so little that a battle is lost before it starts.
+
+**Goal:** a well-connected region feeds a battle, a cut-off one starves it, and what a battle takes comes out of the campaign's stocks.
+
+**Read:** DESIGN.md 8.4; CAMPAIGN.md 4.3 and 8; PHASE4.md, "The bridge between battle and campaign figures"; `CampaignSim.Network.cs`, `CampaignSim.Supply.cs`, `BattleSim.HomeSupply.cs`, `Battle.Supply.cs`.
+
+**Build:**
+1. For each side, rates by good from the room left on the links into its end of the battle and from the stock that can be reached. A turn is 60 minutes of battle. The attacker is fed through the region it starts from.
+2. Road, rail and port decide the entry points: which exist, their kind, and how much each carries. A side always has at least one.
+3. What the headquarters starts with comes out of the region's stock as far as there is any. The floor of question 2 fills the rest for free. The extra goods for ground and fortification go: A4 puts bunkers there instead.
+4. The bonus of Hard, by question 7.
+5. The battle's window shows both sides' supply ("Steel 22 a minute by rail") and the technologies that count in it. For the enemy only what `NationView` knows.
+6. The forecast and the strategic AI count with the same figures.
+
+**Watch for:** paying twice, here and in `BringToOperation`; goods that arrive but were never taken from a stock. B1 settles the account after the battle, so say exactly what was only reserved.
+
+**Tests:** `BetterRoadsBringMoreSupply`; `ACutOffSideGetsOnlyTheFloor`; `SupplyComesOutOfTheStocks`; `EachSideHasAnEntryPoint`; `HardCountsItsBonusOnce`.
+
+**Done when** in `campaigns --battles` no side stands still for want of supply above the floor, and the spread between a rich and a poor region is reported. **Your check:** attack once from a rail region and once from a poor one.
+
+**Touches:** the files named, `campaign/rules.json`, `CampaignScreen.Turn.cs`.
+
+## A4 What stands in the region
+
+**Opus, high.** Map generation with three demands that pull apart: fair, always the same, and different by region.
+
+**Goal:** Ironmoor has its mines and its steel mill, and a fortified region looks and fights like one.
+
+**Read:** DESIGN.md 10; CAMPAIGN.md 8 and 12; `MapGenerator.cs`, `BattleSim.Start.cs`, `Battle.Ground.cs`, `BasePlanner.cs` (reading only).
+
+**Build:**
+1. The region's facilities as real buildings of its holder, as in question 3: which ones, where, how damaged. A facility of several levels is several buildings, the largest first, six at most.
+2. Existing roads by the region's road level, a rail line where it has rail.
+3. Bunkers by fortification level around the defender's base: sturdy, without guns, and the defender's vehicles close to one take less damage. (A3 takes out the extra starting goods that fortification gives today.)
+4. The same map whatever the levels are. Structures are placed afterwards with random numbers of their own, so that a new road or a lost mill doesn't move a hill, a river or a deposit. B3 depends on this.
+
+**Watch for:** the player is always side 1 and starts at the same end, whether attacking or defending; `Variation`, which picks another seed when a map is unfair; working industry for one side only, which is meant, but makes the attack harder.
+
+**Tests:** `TheRegionsIndustryStandsOnTheMap`; `ChangingLevelsNeverMovesTheGround` (all 28 regions); `EveryRegionMakesAFairMap`; `DamagedFacilitiesStartDamaged`; `FortificationPutsUpBunkers`.
+
+**Done when** all 28 regions generate on every level, and screenshots of six are shared. **Your check:** attack Ironmoor; can you tell what it is known for?
+
+**Touches:** the files named except `BasePlanner.cs`; `BattleSim.Combat.cs`, `buildings.json` (the bunker, which can't be built), its gray box in `Models.cs`.
+
+---
+
+# B. The battle counts in the campaign
+
+## B1 Goods used and left
+
+**Sonnet, medium.** Bookkeeping from figures that A1 delivers.
+
+**Read:** CAMPAIGN.md 9; `Battle.Goods.cs`; what A3 says is reserved.
+
+**Build:** both sides pay for what they used, from the stock it came from; what is left goes back there, as far as the storage holds. Goods made in the battle from the region's deposits stay in the region if you hold it. The loser's leftovers
+fall to the winner by the existing capture share. Auto-resolved fights stay as they are.
+
+**Settled:** nothing is paid twice, and a stock never goes below zero. The rows of the turn report are B2's.
+
+**Tests:** `TheDefenderPaysForWhatItUsed`; `LeftoversGoBackToTheStock`; `NothingIsPaidTwice`; `TheWinnerTakesPartOfWhatIsLeft`.
+
+**Done when** the campaign's goods before a battle equal those after it plus what was used, in 12 played battles. **Your check:** the region's stock before and after a battle.
+
+**Touches:** `Battle.Goods.cs` only, and its tests.
+
+## B2 Raids and captures
+
+**Sonnet, high.** The rules are settled, but damage has to be translated between buildings and levels in both directions.
+
+**Read:** `Aftermath` in `CampaignSim.Operations.cs`; `Battle.Damage.cs`; A4's tags.
+
+**Build:** in played battles, damage to the region is what was wrecked: a destroyed building is its share of the facility's levels, a damaged one in proportion. Wrecked bridges and entry roads count toward the transport damage.
+A won raid that wrecks only forward operating bases burns part of the stock. Captured vehicles stay drawn by rule, from the enemy's real losses. The turn report names what was destroyed. The rules for computed fights stay.
+
+**Tests:** `ARaidDamagesWhatItDestroyed`; `AnUntouchedMillWorksAfterTheCapture`; `RepairedInTheBattleIsRepairedAfter`; `DamageNeverPassesTheWhole`.
+
+**Done when** the region's panel shows after a raid what you saw burn. **Your check:** raid a region with a refinery, destroy only that, and look at the region.
+
+**Touches:** `Battle.Damage.cs`, `CampaignSim.Operations.cs`, `TurnReport.cs`, `CampaignScreen.Reports.cs`, `campaign/rules.json`.
+
+## B3 Buildings that stay
+
+**Opus, high.** Restoring a base exactly, on a map whose surroundings may have changed, with goods, roads and leveled ground.
+
+**Read:** CAMPAIGN.md 12; `BattleSim.Start.cs`, `Battle.Structures.cs`, `MapState.Level`, `BattleSim.Bridges.cs`.
+
+**Build:**
+1. Each region saves the player's finished buildings with place and health, and roads and bridges.
+2. The next battle there begins with them, on the same ground, connected to the base network. Supply lines aren't restored.
+3. Where a saved building meets something A4 has put up, the saved one stays.
+4. Lost regions by question 4. A battle left to the computer damages saved buildings by the same share as facilities.
+5. The region's panel says what stands there.
+
+**Watch for:** goods inside restored buildings (B1 has already counted them); a commander on the other side who should find these buildings by scouting, not know them; saves that grow with every battle.
+
+**Tests:** `ABaseIsThereTheNextTime`; `DestroyedBuildingsDontComeBack`; `RoadsAndBridgesComeBack`; `ALostRegionKeepsItsRoads`; `RestoringTwiceChangesNothing`; a campaign with bases in ten regions saves and loads.
+
+**Done when** the same base survives three battles in a row unchanged. **Your check:** build a base, win, and be attacked there.
+
+**Touches:** `Battle.Structures.cs`, `BattleSim.Start.cs`, `CampaignState.cs`, `CampaignScreen.cs` (region panel).
+
+---
+
+# C. Better battles
+
+## C1 A commander that knows the goal
+
+**Opus, high.** Planning behavior, in the part of the game where most rounds have been spent.
+
+**Goal:** the enemy attacks because it has 45 minutes, defends because it only has to hold, and raids what a raid is for.
+
+**Read:** AI_OPPONENT.md 2, 9, 11, 12 and 16; `Strategist.cs`, `AssaultHandler.cs`, `RaidHandler.cs`, `DefendHandler.cs`, `Staging.cs`, `CampaignBattles.cs`.
+
+**Build:**
+1. `SideView` gives it the goal and the time left, which both sides know. Nothing else is new knowledge.
+2. **Attacking:** it plans backward from the limit: when the last assault must leave, what it can build until then, and all in at the end. It starts with a real army, so it needn't build for 20 minutes first.
+3. **Defending:** it holds, repairs, counterattacks when it is clearly stronger, and doesn't throw its army away.
+4. **Raiding:** straight for the forward operating bases, no economy beyond its needs, home before it is destroyed.
+5. Figures in `ai.json` by role. Without a goal it plays as today.
+
+**Settled:** levels differ as in section 12. No tuning for the open duel checks.
+
+**Tests:** `WithoutAGoalItPlaysAsBefore` (the same orders); `AnAttackerLeavesInTime`; `ADefenderKeepsItsArmyHome`; `ARaiderGoesForTheBases`.
+
+**Done when** in 24 battles of each kind from `campaigns --battles` an attacker reaches the enemy's base in at least three quarters. Three rounds, then report the figures. **Your check:** one defense and one attack on Normal.
+
+**Touches:** `Ai/*`, `ai.json`, `CampaignBattles.cs`. AI_OPPONENT.md.
+
+## C2 Enemy raids can be played
+
+**Sonnet, medium.** The mirror of what the player's raid already does.
+
+**Read:** CAMPAIGN.md 10; `IsPlayed`, `Battle.Setup.cs`, `CheckOutcome` and `RaidTargetsLeft`, `Hud.Goal.cs`, `CampaignScreen.Turn.cs`.
+
+**Build:** the turn also stops for an enemy raid on a region where the player has forces. The player has four forward operating bases and must keep two for 30 minutes; the enemy's raiders are the computed ones, and the part of the garrison that meets them too.
+Losing the enemy's raiding force ends it early. Fight it or leave it to the computer, as with other battles. The goal bar shows the bases left.
+
+**Tests:** `TheTurnStopsForAnEnemyRaid`; `LosingThreeBasesLosesTheRaid`; `AfterTheTimeTheDefenderHasHeld`; in-game: the window, the goal bar, both buttons.
+
+**Done when** both ways through the window work, and saving in the middle does. **Your check:** the first enemy raid in a campaign. Until C1 the raiders play as in an even battle.
+
+**Touches:** `CampaignSim.Battle.cs`, `Battle.Setup.cs`, `BattleSetup.cs`, `BattleResult.cs`, `Hud.Goal.cs`, `CampaignScreen.Turn.cs`.
+
+## C3 Regions that differ
+
+**Sonnet, medium.** Settings for a generator that exists, judged by screenshots.
+
+**Read:** DESIGN.md 10; `MapGenerator.cs`; `Battle.Ground.cs`; STYLE_GUIDE.md on terrain.
+
+**Build:** a set of figures for each of the six terrain types in the theater, in a data file: hills, water, woods, number and size of towns, fields. Forest closes in and has few towns; plains are open; urban is mostly streets; coast has the sea along one edge.
+`industrial_mixed` stays exactly as it is. No new art and no new ground types.
+
+**Settled:** every map stays fair and passable, by the tests that exist.
+
+**Tests:** `IndustrialMapsAreUnchanged`; `EveryTerrainMakesAFairMap` (all 28 regions); `TerrainTypesDiffer` (share of woods, water and town by type).
+
+**Done when** six screenshots, one of each type, can be told apart. **Your check:** those screenshots; you are the art director.
+
+**Touches:** `MapGenerator.cs`, `Battle.Ground.cs`, `campaign/rules.json`, a new `terrain.json`. Not `TerrainView.cs`.
+
+## C4 Custom battles
+
+**Sonnet, medium.** A window over a setup that exists.
+
+**Read:** DESIGN.md 4; `CampaignStart.cs`, `Main.cs`, `Battle.Setup.cs`.
+
+**Build:**
+1. "Custom battle" in the menu: region of the theater, operation and side, size of both armies, supply (poor, normal, rich), technology (none, tier 1, all), level. The result screen leads back to the menu.
+2. It makes the setup through the campaign's own code, from a campaign state made for it, not through a second builder.
+3. By question 8: the length of the war in the window that starts a campaign.
+
+**Tests:** `ACustomBattleIsACampaignBattle` (the same setup from the same figures); `AShortWarEndsSooner`; in-game: start one, play, go back.
+
+**Done when** each operation starts from both sides. **Your check:** the window, and one battle you couldn't otherwise reach quickly.
+
+**Touches:** a new window file, `CampaignStart.cs`, `Main.cs`, `CampaignState.cs`, `CampaignSim.Control.cs`, `campaign/rules.json`.
+
+---
+
+# D. Money and goods
+
+## D1 Local nations buy
+
+**Sonnet, medium.** The other direction of agreements that exist.
+
+**Read:** CAMPAIGN.md 3; `CampaignSim.Trade.cs`, `nations.json`, `market.json`, `CampaignScreen.Economy.cs`.
+
+**Build:** a `wants` list for each local nation: two or three goods it doesn't make, with an amount for a turn. It offers to buy them at 1.1 times the market price, against the half that the market pays. Goods go over the network, and deliveries improve relations.
+The AI accepts such offers for what it has too much of. The trade window shows buying and selling apart.
+
+**Tests:** `ALocalNationOffersToBuy`; `ADeliveryPaysAndWarmsRelations`; `NoRouteNoSale`; `TheAiSellsOnlyItsSurplus`.
+
+**Done when** `campaigns --check` is reported. **Your check:** the trade window.
+
+**Touches:** the files named, `CampaignOrders.Trade.cs`, `StrategicAi.Economy.cs`, `CampaignData.cs`. Leaves `CampaignState.cs` alone: `Agreement` already names a buyer and a seller.
+
+## D2 Crew pay
+
+**Sonnet, medium.** One rule, settled but for question 1.
+
+**Read:** CAMPAIGN.md 3 and 4.3; PHASE4.md, "Open campaign checks"; `CampaignSim.Upkeep.cs`, `StrategicAi.Economy.cs`, `CampaignScreen.Bar.cs`.
+
+**Build:** 2 money a turn for each vehicle of a major nation, in a force or in the pool, after trade. What happens unpaid, by question 1. The tooltip of the money shows income, pay and what is left next turn, and warns two turns ahead. The AI keeps enough for pay and
+stops building before it can't.
+
+**From the trial:** 2 a vehicle cut the money left at the end from about 58,000 to 35,500 a side, with slightly too many wars short of a good (82 of 96 supplied, needs 84). 3 or more was clearly worse.
+
+**Tests:** `EveryVehicleCostsPay`; `UnpaidCrewsCostWarSupport`; `NoVehicleIsLostForWantOfPay`; `TheAiKeepsMoneyForItsCrews`.
+
+**Done when** `campaigns --check` is reported against wave 0; D4 does the tuning. **Your check:** the money tooltip.
+
+**Touches:** the files named, `campaign/rules.json`, `CampaignRules.cs`, `CampaignState.cs`, `TurnReport.cs`, `CampaignScreen.Reports.cs`.
+
+## D3 Money for battle supplies
+
+**Sonnet, high.** Settled by question 5, but it crosses both layers and both sides.
+
+**Read:** A3's and B1's notes; `CampaignOrders.War.cs`, `Battle.Supply.cs`, `CampaignScreen.Military.cs`, `StrategicAi.Army.cs`.
+
+**Build:** steel and parts to order with an operation, each up to the limit, with the price beside it; also in the window of a battle the enemy forces on you. They arrive at your entry points on top of the rest, evenly over the time limit. Paid by what arrived. A battle left to
+the computer uses none and costs nothing. The AI orders some when money is plentiful and the forecast is close.
+
+**Tests:** `BoughtSuppliesArriveInTheBattle`; `OnlyWhatArrivedIsPaid`; `TheLimitHolds`; `TheAiBuysOnlyWhatItCanAfford`; in-game: the two amounts.
+
+**Done when** the account of B1 still balances with them. **Your check:** buy the most for an attack. Is it worth the money?
+
+**Touches:** the files named, `BattleSim.HomeSupply.cs`, `CampaignState.cs`, `campaign/rules.json`, `CampaignScreen.Turn.cs`.
+
+## D4 Balance of the campaign
+
+**Opus, high.** Pay, purchases, sales and real battle use all pull on the same stocks.
+
+**Read:** PHASE4.md, F2 and "Open campaign checks"; the notes of A3, B1 and D1 to D3.
+
+**Do:** find out first why steel runs out (61 of 400 wars are short of a good for long), with figures. Then at most three rounds, data before rules before AI. Aim at the checks that miss: wars that end on time 299 (needs 300), hard beats easy 285 (300), no long shortage 339 (350).
+Money should be worth having: neither piled up nor always gone. Also compare wars where one side plays its battles.
+
+**Settled:** key regions, time limits, production speed, repair prices and pay of about 2 stay. A variant within chance isn't kept.
+
+**Done when** the rounds are in a table here, and the user has decided about what still misses. **Your check:** the table.
+
+**Touches:** `campaign/*.json` except `descriptions.json`, and `StrategicAi*.cs` if data isn't enough.
+
+---
+
+# E. Electronic warfare
+
+## E1 Jamming and detection
+
+**Sonnet, high.** The rules stand in UNITS.md 3; the control network they act on exists.
+
+**Read:** UNITS.md 2 and 3; `BattleSim.Network.cs`, `BattleSim.Fog.cs`, `BattleSim.Drones.cs`; `units.json`.
+
+**Build:**
+1. **Jammer vehicle:** inside its circle (250 m) the enemy has no network coverage, and strike drones lose their link. It moves slowly while jamming.
+2. **Signals-detection vehicle:** finds what transmits within 900 m, through woods, as a place without a type; two of them, or one that has moved on, show it exactly.
+3. **What transmits:** jammers, mobile command posts, headquarters, and drone launchers while their drones fly. **Silent mode** for jammers and command posts: hidden from detection, and without effect.
+4. Both can be made at a vehicle plant, belong in companies, use fuel and need a crew. Neither has a weapon. Until F3 no technology holds them back, so playtest 3 can use them in a campaign.
+
+**Settled:** what losing the network does stays as it is. Crewed vehicles go on fighting.
+
+**Watch for:** coverage is worked out every few ticks for all units, so run `bench`; the scripted enemies of the sandbox are always linked and stay so.
+
+**Tests:** `AJammerCutsTheEnemysNetwork`; `ItLeavesItsOwnAlone`; `ATransmitterIsLocated`; `SilentIsHiddenAndUseless`; `JammedRobotsKeepTheirLastOrders`; save and load.
+
+**Done when** the rules work headless and duels without the new vehicles are unchanged. **Your check:** none; E2 shows it.
+
+**Touches:** a new `BattleSim.Signals.cs`, the files named, `Defs.cs`, `BattleState.cs`, `rules.json`, `Hud.Companies.cs`, `Models.cs` (gray boxes). UNITS.md, "In the game now".
+
+## E2 Electronic warfare on screen
+
+**Sonnet, medium.** Interface by the guide, on finished rules.
+
+**Read:** UI_GUIDE.md; STYLE_GUIDE.md on effects; `NetworkOverlay.cs`, `Hud.Fight.cs`, `PlayerInput.cs`, `Minimap.cs`.
+
+**Build:** icons for both vehicles; jammed ground in the network overlay, for the enemy's jammers only what you know; located transmitters on the map and minimap, with their uncertainty; a silent-mode button and key; a clear sign on units that are jammed; an alert when a company loses the network
+to jamming; the voices' radio dropouts if they cost little.
+
+**Tests:** in-game, `combat`: switch silent mode by key and button; the overlay follows a jammer; an alert appears once.
+
+**Done when** the checklist in UI_GUIDE.md section 12 is met, with screenshots. **Your check:** can you tell at a glance why a robot doesn't obey?
+
+**Touches:** the files named, `Alerts.cs`, `README.md` (keys).
+
+## E3 The opponent uses electronic warfare
+
+**Opus, high.** When to transmit is a decision, not a rule.
+
+**Read:** AI_OPPONENT.md 2, 8, 9 and 16; E1's and C1's notes.
+
+**Build:** it makes a few of both vehicles when it can afford them; a jammer goes with the assault and starts when the fight does; located transmitters become targets for raids and strike drones; it goes silent when drones come. It reacts to being jammed. Easy uses none.
+
+**Tests:** `ItsJammerGoesWithTheAssault`; `ItHuntsWhatItHasLocated`; `ItKnowsOnlyWhatItsDetectorsFound`.
+
+**Done when** `duel --check=3` holds, and the figures with and without electronic warfare are reported. Three rounds at most. **Your check:** a battle on Hard.
+
+**Touches:** `Ai/*`, `ai.json`. AI_OPPONENT.md.
+
+---
+
+# F. First energy technology
+
+## F1 Hybrid and electric drives
+
+**Sonnet, high.** DESIGN.md 8.5 settles the rules; the work is in every place that assumes fuel.
+
+**Read:** DESIGN.md 8.5; `BattleSim.Fuel.cs`, `BattleSim.Tenders.cs`, `BattleSim.Supplies.cs`, `BattleSim.Economy.cs` (power), `units.json`.
+
+**Build:**
+1. Variants as vehicles of their own that share everything but drive, cost, crew and signature with their base (`variantOf` in `units.json`), by question 6.
+2. **Hybrid:** 40% less fuel, more electronics. **Electric:** charge instead of fuel, two thirds of the range, slower to fill, more electronics, copper and rare earths. An empty battery crawls like an empty tank.
+3. **Charging station:** fills vehicles in its base's reach with power from the grid. When power is short, factories go first. **Battery carrier:** a tender with charge.
+4. **Signature:** how far away a vehicle is noticed, by drive: diesel 1, hybrid 0.9, electric 0.75.
+
+**Settled:** charge isn't a good. Diesel vehicles stay exactly as they are.
+
+**Watch for:** code that names vehicles by id (`"recon_vehicle"` in `Forces.cs` and `Logistics.cs`; the campaign's are F2's); company slots and repairs that should take a variant wherever they take its base.
+
+**Tests:** `AnElectricVehicleUsesNoFuel`; `ItChargesFromTheGrid`; `NoPowerNoCharge`; `ABatteryCarrierFillsItsCompany`; `AVariantCountsAsItsBase`; `QuietVehiclesAreSeenLater`; `DieselIsUnchanged`.
+
+**Done when** a company of electric robots fights a battle without any fuel, headless. **Your check:** none; F2 shows it.
+
+**Touches:** the files named, `Defs.cs`, `BattleSim.Fog.cs`, `BattleSim.Network.cs`, `buildings.json`, `BattleState.cs`, the two files of `Ai/`.
+
+## F2 Solar, and charging on screen
+
+**Sonnet, high.** One new building, its place on both layers, and the interface for F1.
+
+**Read:** DESIGN.md 8.5; CAMPAIGN.md 4.4; UI_GUIDE.md; `BattleSim.Economy.cs`, `CampaignSim.Facilities.cs`, `CampaignSim.Upkeep.cs`, `Hud.Fight.cs`, `Hud.Build.cs`.
+
+**Build:**
+1. **Tactical solar with storage:** a large, fragile field that gives steady power and keeps some for later. No fuel.
+2. **In the campaign:** electric vehicles use no fuel; charging them burns a third of what the diesel version would use, as generator fuel, and nothing where the region has solar. Solar is a facility for regions and stays there.
+   A variant counts as its base where the campaign names a vehicle by id (`StrategicAi.Economy.cs`, `CampaignSim.Forecast.cs`).
+3. **On screen:** a charge bar where the fuel bar is, icons for drives, "needs power" on the station, the variants grouped under their base in the build menu, and an operation's fuel and power needs in its window.
+
+**Tests:** `SolarNeedsNoFuel`; `StorageCarriesAShortage`; `AnElectricForceNeedsLessFuelBrought`; in-game: build, charge, read the bar.
+
+**Done when** the interface checklist is met, with screenshots. **Your check:** a base on solar with electric vehicles.
+
+**Touches:** the files named, `Defs.cs`, `buildings.json`, `campaign/rules.json`, `campaign/descriptions.json`, `CampaignRules.cs`, `CampaignScreen.Military.cs`, `Models.cs` (gray boxes). DESIGN.md 8.5.
+
+## F3 The technologies
+
+**Haiku, medium.** A few lines of data in a format with limits and tests, as in 4D. Prompts must stay under 100,000 tokens.
+
+**Read:** `game/data/tech.json`, PHASE4.md 4D, the test of the tree in `CampaignTests.cs`; nothing else but the ids below.
+
+**Build:** no new technologies. The tree has a fixed shape (two, two and one in each branch, held by a test), and its names already fit. They keep what they do today, get `unlocks`, and say so in their texts:
+
+| Technology | Tier | Unlocks |
+|---|---|---|
+| Signal discipline | 2 | Jammer vehicle |
+| Sensor fusion | 2 | Signals-detection vehicle |
+| Hybrid drives | 1 | Hybrid variants |
+| Tactical solar | 1 | The solar field |
+| Battery storage | 2 | Nothing new; the solar field stores more, if the format can say it |
+| Electric drive | 3 | Electric variants, charging station, battery carrier |
+
+Report the turn by which a nation can have each. Electric drive is late for light vehicles that DESIGN.md wants first; if that is past turn 20, report it, don't move it.
+
+**Stop and ask** if something can't be said in the format.
+
+**Tests:** the existing ones for the tree, and `EveryNewVehicleHasATechnology`; `NothingFromBeforeIsLocked`.
+
+**Done when** `campaigns --check` shows no line clearly worse. **Your check:** the tree in the game.
+
+**Touches:** `game/data/tech.json`, and `CampaignScreen.Research.cs` only if it doesn't show unlocks yet.
+
+## F4 The opponent goes electric
+
+**Opus, high.** Two computer players have to see when a change of drive pays.
+
+**Read:** AI_OPPONENT.md 7; `Quartermaster.cs`, `Power.cs`, `Income.cs`, `StrategicAi.Economy.cs`, `StrategicAi.Army.cs`; F1's and F2's notes.
+
+**Build:** in battles it makes variants where it has the power and the goods, with charging stations before them, and doesn't mix one company beyond what its tenders can fill. In the campaign it researches and builds them by its shortage: fuel short, so electric; electronics short, so not.
+It also has to learn to build and send vehicles without a weapon: today it skips everything whose strength is 0 (`StrategicAi.Economy.cs`, `.Army.cs`), so it would never own a jammer, a signals-detection vehicle or a battery carrier.
+
+**Tests:** `ItBuildsAChargingStationFirst`; `ItDoesntStrandAnElectricCompany`; `TheStrategicAiElectrifiesWhenFuelIsShort`; `TheStrategicAiBuysSomeUnarmedVehicles`.
+
+**Done when** `duel --check=3` holds, and electric vehicles are seen in at least a quarter of wars that pass turn 30. Three rounds at most. **Your check:** its timeline after a late battle.
+
+**Touches:** `Ai/*`, `ai.json`, `StrategicAi*.cs`, `campaign/ai.json`.
+
+---
+
+# S and G. Small things and closing
+
+## S1 Small things
+
+**Sonnet, medium.** Four separate small faults, each with a known place.
+
+**Build:**
+1. Vehicles sent to a force in the turn it attacks bring fuel and ammunition for the attack, if the way has room (`Deploy` in `CampaignSim.Supply.cs`). The warning in the interface goes. The AI gets the same.
+2. The known gaps of UI_GUIDE.md section 13: the font of names in the world, icons with counts in the battle result, tooltips that cover their neighbors.
+3. The headless suite back under 20 seconds: find what takes the time (the map tests over many seeds, by O4's notes) and make it faster without testing less.
+
+**Tests:** `VehiclesSentToAnAttackBringItsGoods`; in-game: the result screen.
+
+**Done when** the suite's time is reported before and after. **Your check:** the result screen.
+
+**Touches:** `CampaignSim.Supply.cs`, `CampaignScreen.Military.cs`, `Hud.Result.cs`, `BuildingsView.cs`, `LogisticsOverlay.cs`, `Widgets.cs`, `Tests.cs`. UI_GUIDE.md 13.
+
+## G1 Played battles against computed ones
+
+**Opus, high.** Every figure moves the others, and the answer decides whether fighting yourself is worth it.
+
+**Read:** CAMPAIGN.md 10; `AutoResolve.cs`, `CampaignBattles.cs`, `Clash.cs`; all "As built" notes.
+
+**Do:** fight the same operations both ways between two commanders, at several strengths, supplies and technology levels, and compare who wins and what it costs. Bring the computed result closer, with its cover for industry, bunkers and supply. Look at how long battles last against their limits, and
+report it; the limits are the user's. At most three rounds.
+
+**Done when** the two ways agree on the winner in most battles that aren't close, neither is clearly cheaper, and the user has played a short war to its end. **Your check:** that war.
+
+**Touches:** `AutoResolve.cs`, `campaign/rules.json`, the runners.
+
+## G2 Closing the docs
+
+**Haiku, medium.** Go through DESIGN.md, CAMPAIGN.md, UNITS.md, AI_OPPONENT.md, UI_GUIDE.md, README.md and CLAUDE.md, one at a time, and make "Built so far" and "Not yet" agree with the notes here. Report contradictions between code and docs; don't decide them.
+
+---
+
+# Risks, and what to cut
+
+| Risk | What is done about it |
+|---|---|
+| **The phase is too large.** 25 tasks, and E and F are new systems | A to D alone meet the finish line. Decide after playtest 2 whether E and F go on |
+| **Supply spirals.** The loser has worse supply, so it loses again | The floor in question 2; D4 looks at how often a war turns |
+| **Saved bases and changing maps** | Terrain and levels are finished before B3, and a test holds the ground of all 28 regions still |
+| **The commander eats the time**, as before | Three rounds, then the figures go to the user. C1 aims at arriving in time, not at winning |
+| **A battle on Hard becomes unwinnable** once industry, bunkers and supply help the defender | `campaigns --battles` after each of A3, A4 and C1; G1 at the end |
+| **More vehicles mean more to balance** in F | Variants change drive, cost and signature, nothing else |
+| **Merges that fit but don't work together** | The battle that is started, saved and loaded at the end of each wave |
+
+**Cut or move first, in this order:**
+
+1. F4, then all of F, to Phase 6, which has energy anyway. This is what shortens the phase most. The part of F4 about vehicles without a weapon then goes to E3, or the computer never has jammers in a campaign.
+2. E3, keeping E1 and E2 for the player's side only in custom battles; then all of E.
+3. C4's custom battles, keeping the short war.
+4. Bunkers in A4.
+
+Not to be cut: A1 to A3, B1 to B3 and C1. Without them the finish line isn't met.
+
+---
+
+# Progress
+
+Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for the user.
+
+| Wave | Built | Seen |
+|---|---|---|
+| 1 | [ ] A1 · [ ] D2 · [ ] S1 | |
+| 2 | [ ] A2 · [ ] C2 · [ ] C3 | [ ] Playtest 1 |
+| 3 | [ ] A3 · [ ] A4 · [ ] C1 | |
+| 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
+| 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
+| 6 | [ ] D4 · [ ] E2 · [ ] F1 | |
+| 7 | [ ] E3 · [ ] F2 | [ ] Playtest 3 |
+| 8 | [ ] C4 · [ ] F3 | |
+| 9 | [ ] F4 | |
+| 10 | [ ] G1 | [ ] Playtest 4 |
+| 11 | [ ] G2 | |
