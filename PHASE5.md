@@ -215,7 +215,7 @@ folder (`godot.lock`, `duel.lock`: the task's name and the time, deleted afterwa
 | The whole headless suite (about 30 s) | |
 | The in-game sections the task touched | Interface or input changed |
 | `campaigns --check` (about a minute) | A3, B1 to B3, D1 to D4, F2 to F4 |
-| `campaigns --battles --seeds=1-12` | A2 to A4, B1 to B3, C1, C2, D3, F4 |
+| `campaigns --battles --seeds=1-12 --stop=500` | A2 to A4, B1 to B3, C1, C2, D3, F4 |
 | `duel --check=3` (5 to 6 minutes) and the open duel checks in one line | A2, C1, E1, E3, F1, F4 |
 | `bench` | A2, E1, F1 |
 | **At the end of a wave:** all in-game sections (about 2 minutes), and one battle started, saved and loaded from a campaign | |
@@ -234,6 +234,8 @@ Figures at `4c937e0`, to compare with. The full output is in the shared notes fo
 | In-game sections | All pass, 123 s together |
 | `bench`, average tick | 1.96 ms against the scripted enemy, 2.49 ms with equal sides; worst 14 and 20 ms |
 | `duel --check=3` | 71 of 80 (needs 70): **almost no margin**, so a small change can miss it. Compare battle by battle |
+| `campaigns --check` | Misses the three known ones: 299 of 300, 285 of 300, 339 of 350 |
+| `campaigns --battles` | **Always with `--stop=500`.** Without it, battles still going after 50 real seconds are cut off, so the figures depend on how busy the PC is. |
 | Open duel checks, from the rally points session | 4 at 6 of 8, 5 at 12 and 2 of 16, 6 at 2 and 3 of 16 |
 
 What rally points changed, for tasks that touch vehicles: new vehicles get their supplies in `AddUnit`, and any new way of making them must call `SendToRally`. Put a vehicle in a company with `JoinCompany`, `AddToCompany`, `FormCompany` or `Reinforce`,
