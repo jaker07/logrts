@@ -18,27 +18,57 @@ public sealed partial class CampaignSim
     public float Capacity(int nation, int a, int b, int seller = -1)
     {
         if (a == Home) (a, b) = (b, a);
-        var links = Data.Rules.Links;
+        bool Open(int holder) => holder == seller || CanUse(holder, nation);
+        int here = State.Regions[a].Controller;
+        if (!Open(here)) return 0;
+        if (b == Home ? Data.Theater.Regions[a].Entry != nation || here != nation : !Open(State.Regions[b].Controller)) return 0;
+        return WholeLinks(nation, a, b).Total * NotWrecked(a, b);
+    }
+
+    /// <summary>What can go between two places in a turn, by how it goes.</summary>
+    readonly record struct LinkParts(float Road, float Rail, float Sea)
+    {
+        public float Total => Road + Rail + Sea;
+        public static LinkParts operator +(LinkParts a, LinkParts b) => new(a.Road + b.Road, a.Rail + b.Rail, a.Sea + b.Sea);
+        public static LinkParts operator *(LinkParts a, float share) => new(a.Road * share, a.Rail * share, a.Sea * share);
+    }
+
+    /// <summary>The links between two regions, or between an entry region and home, as they stand, whoever holds them. From a
+    /// region to itself: its own roads.</summary>
+    LinkParts LinksOf(int nation, int a, int b) => WholeLinks(nation, a, b) * NotWrecked(a, b);
+
+    /// <summary>The share of the links between two places that damage leaves. That of the worse end counts.</summary>
+    float NotWrecked(int a, int b) =>
+        1 - (a == Home ? State.Regions[b].TransportDamage : b == Home ? State.Regions[a].TransportDamage : Math.Max(State.Regions[a].TransportDamage, State.Regions[b].TransportDamage));
+
+    /// <summary>The links between two places as they would be without damage.</summary>
+    LinkParts WholeLinks(int nation, int a, int b)
+    {
+        if (a == Home) (a, b) = (b, a);
         var tech = Stats(nation).Campaign;
         var from = State.Regions[a];
-        bool Open(int holder) => holder == seller || CanUse(holder, nation);
-        if (!Open(from.Controller)) return 0;
         var region = Data.Theater.Regions[a];
-        if (b == Home)
-        {
-            if (region.Entry != nation || from.Controller != nation) return 0;
-            float port = region.Coastal ? links.EntryPort[from.Port] * tech.Port : 0;
-            float rail = region.AtMapEdge ? links.EntryRail[from.Rail] * tech.Rail : 0;
-            return Math.Max(port, rail) * (1 - from.TransportDamage);
-        }
+        if (b == Home) return EntryLink(region, from.Rail, from.Port, tech.Rail, tech.Port);
         var to = State.Regions[b];
-        if (!Open(to.Controller)) return 0;
-        float total = 0;
-        if (region.Neighbors.Contains(b))
-            total += links.Road[Math.Min(from.Road, to.Road)] * tech.Road + links.Rail[Math.Min(from.Rail, to.Rail)] * tech.Rail;
-        if (region.SharesSea(Data.Theater.Regions[b]))
-            total += links.Sea[Math.Min(from.Port, to.Port)] * tech.Port;
-        return total * (1 - Math.Max(from.TransportDamage, to.TransportDamage));
+        return LinkBetween(region, Data.Theater.Regions[b], Math.Min(from.Road, to.Road), Math.Min(from.Rail, to.Rail), Math.Min(from.Port, to.Port), tech.Road, tech.Rail, tech.Port);
+    }
+
+    /// <param name="road">The lesser of the two ends' levels; so for rail and port.</param>
+    LinkParts LinkBetween(Region a, Region b, int road, int rail, int port, float byRoad = 1, float byRail = 1, float bySea = 1)
+    {
+        var links = Data.Rules.Links;
+        if (a.Index == b.Index) return new(links.Road[road] * byRoad, 0, 0);
+        bool near = a.Neighbors.Contains(b.Index);
+        return new(near ? links.Road[road] * byRoad : 0, near ? links.Rail[rail] * byRail : 0, a.SharesSea(b) ? links.Sea[port] * bySea : 0);
+    }
+
+    /// <summary>An entry region's link with home: by rail or by sea, whichever carries more.</summary>
+    LinkParts EntryLink(Region region, int railLevel, int portLevel, float byRail, float bySea)
+    {
+        var links = Data.Rules.Links;
+        float port = region.Coastal ? links.EntryPort[portLevel] * bySea : 0;
+        float rail = region.AtMapEdge ? links.EntryRail[railLevel] * byRail : 0;
+        return port > rail ? new(0, 0, port) : new(0, rail, 0);
     }
 
     /// <summary>The region network during one turn: what each link has left, and what each place keeps for itself.</summary>
@@ -56,10 +86,17 @@ public sealed partial class CampaignSim
         readonly Dictionary<(int Nation, int Place), (float[] Operation, float[] Upkeep, float[] Inputs, bool[] Makes, Priority[] Rank)> _wants = new();
         readonly int _home;
 
-        public Network(CampaignSim sim)
+        /// <param name="afterSupply">What the turn's supply sent along the links has used them up already.</param>
+        public Network(CampaignSim sim, bool afterSupply = false)
         {
             _sim = sim;
             _home = sim.State.Regions.Count; // the node after the last region
+            if (!afterSupply) return;
+            foreach (var flow in sim.State.Flows)
+            {
+                var link = Link(Node(flow.From), Node(flow.To));
+                _used[link] = _used.GetValueOrDefault(link) + flow.Amount;
+            }
         }
 
         (float[] Operation, float[] Upkeep, float[] Inputs, bool[] Makes, Priority[] Rank) Wants(int nation, int place)
@@ -127,6 +164,9 @@ public sealed partial class CampaignSim
 
         float Room(int nation, int a, int b, int seller) =>
             _sim.Capacity(nation, Place(a), Place(b), seller) - _used.GetValueOrDefault(Link(a, b));
+
+        /// <summary>What is left of a link between two places.</summary>
+        public float RoomLeft(int nation, int a, int b) => Room(nation, Node(a), Node(b), -1);
 
         /// <summary>
         /// The shortest way with room to it from somewhere that will do, searched outward from the destination. Among

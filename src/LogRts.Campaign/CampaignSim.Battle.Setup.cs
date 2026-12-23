@@ -34,7 +34,7 @@ public sealed partial class CampaignSim
             PlayerRaided = raid && !ours,
             Commanders = { new CommanderSpec { Owner = Owners.Enemy, Difficulty = State.Difficulty } },
         };
-        BattleGround(setup, def);
+        BattleGround(setup, op.Target);
         void Bring(int owner, int[] units, List<Force> from)
         {
             float fuel = from.Count == 0 ? 1 : from.Average(f => f.Fuel), ammunition = from.Count == 0 ? 1 : from.Average(f => f.Ammunition);
@@ -49,7 +49,7 @@ public sealed partial class CampaignSim
         Bring(ours ? Owners.Player : Owners.Enemy, going, attackers);
         Bring(ours ? Owners.Enemy : Owners.Player, meeting, defenders);
 
-        BattleSupply(setup, op, defenders, meeting);
+        BattleSupply(setup);
         BattleTech(setup);
         BattleStructures(setup, op.Target);
 

@@ -188,6 +188,10 @@ recipes are the shared ones, so the chain keeps its proportions, and one turn's 
 | Parts | 900 (machine shop) | 900 |
 | Electronics | 480 (electronics plant) | 144 (4 a minute, arriving in 60% of battles) |
 
+Since Phase 5 (A3) a campaign battle is no longer sent these averages. What arrives in a minute is what the links have left in a turn,
+divided by the same 60 minutes, between a third of the usual rate and 1.5 times that rate (`rules.json`, `operations.battle.supply`):
+steel 10 to 45 a minute (usually 30), fuel 7 to 30 (20), parts 9 to 37 (25), electronics 1 to 4 (3).
+
 Tech reaches the campaign through `ResolvedStats`, one per nation: a refinery that is 20% faster in battle is 20%
 faster here. Modifiers that only matter here use the target `campaign:<subject>`, which battles already ignore.
 

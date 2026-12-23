@@ -100,18 +100,29 @@ public sealed partial class BattleSim
             AddStarting(spec.Type, spot % map.Size, spot / map.Size, null, spec.Owner);
             map.RebuildCosts();
         }
-        for (int k = 0; k < setup.Structures.Count; k++)
+        // Those that ask for the same place make one site: mines on their deposit, the rest round their forward operating base.
+        var spurs = new List<int>();
+        foreach (var site in Enumerable.Range(0, setup.Structures.Count).Where(k => setup.Structures[k] is { X: null } or { Z: null })
+            .GroupBy(k => (setup.Structures[k].Owner, setup.Structures[k].At, setup.Structures[k].Side)))
         {
-            var spec = setup.Structures[k];
-            if (spec.X != null && spec.Z != null) continue;
-            int spot = Spot(spec.Type, spec.At, spec.Side);
-            var def = data.Buildings[data.Building(spec.Type)];
-            Place(k, spot % map.Size - def.Size[0] / 2, spot / map.Size - def.Size[1] / 2);
+            var places = new SitePlanner(data, map, reach, site.Key.Owner).Plan(site.Select(k => data.Building(setup.Structures[k].Type)).ToList(), site.Key.At, Along(site.Key.At, site.Key.Side));
+            foreach (var (k, place) in site.Zip(places))
+            {
+                var def = data.Buildings[data.Building(setup.Structures[k].Type)];
+                var (x, z) = place ?? throw new InvalidDataException($"No room on the map for the {def.Name}");
+                Place(k, x, z);
+            }
+            map.RebuildCosts();
+            foreach (int k in site)
+                if (data.Buildings[data.Building(setup.Structures[k].Type)].Hub != null) spurs.AddRange(SitePlanner.LayRoad(map, state.Buildings.Find(b => b.Id == state.Structures[k].Id)!));
             map.RebuildCosts();
         }
         // The buildings above are new to the simulation made earlier.
         if (setup.Buildings.Count > 0 || setup.Structures.Count > 0) sim = new BattleSim(data, state);
         foreach (int cell in roads) sim.LearnRoad(cell, Owners.Player);
+        // The road to a site was there before the battle: like the map's others, both sides know it.
+        foreach (int cell in spurs)
+            foreach (int owner in Sides) sim.LearnRoad(cell, owner);
         // What a campaign sends may come damaged, or short of supplies.
         void Arrive(int unit, ForceSpec as_)
         {

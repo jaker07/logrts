@@ -100,7 +100,7 @@ public partial class CampaignScreen
         {
             var row = Ui.Spaced(new HBoxContainer(), 14);
             into.AddChild(row);
-            Cell(row, who, 110, color, 16);
+            Cell(row, who, 130, color, 16);
             row.AddChild(what);
         }
         Side("You have", Palette.Player.Lightened(0.4f), Vehicles(mine, 20));
@@ -109,6 +109,12 @@ public partial class CampaignScreen
         Side("They have", Palette.Enemy.Lightened(0.35f), Ui.Text(raid && !ours ? $"A raiding force of up to {Data.Rules.Operations.Raid.Vehicles} armed vehicles"
             : V.Seen(there).Turn < 0 || seen <= 0 ? "Nobody has seen how much" : raid ? "Part of the garrison, about " + $"{seen * Data.Rules.Operations.Raid.Met:0} strength"
             : $"About {seen:0} strength, against your {mine.Select((n, u) => n * V.StrengthOf(u)).Sum():0}", 16));
+
+        var theirs = V.EnemySupply();
+        Side("Your supply", Ui.Dim, SupplyRow(V.OwnSupply(), "BattleSupplyOwn", false));
+        Side("Their supply", Ui.Dim, SupplyRow(theirs, "BattleSupplyEnemy", true));
+        Side("Your technology", Ui.Dim, TechRow(V.BattleTechs(), "BattleTechOwn"));
+        Side("Their technology", Ui.Dim, TechRow(V.KnownTechs(theirs.Nation), "BattleTechEnemy"));
 
         string goal = raid && !ours ? $"Keep {rules.Depots - rules.DepotsToDestroy + 1} of your {rules.Depots} forward operating bases for {rules.Raid:0} minutes, or destroy the raiding force."
             : raid ? $"Destroy {rules.DepotsToDestroy} of their {rules.Depots} forward operating bases within {rules.Raid:0} minutes, or their headquarters."
@@ -127,6 +133,48 @@ public partial class CampaignScreen
         Main(fight, 48, 20);
         fight.CustomMinimumSize = new Vector2(220, 48);
         bottom.AddChild(fight);
+    }
+
+    /// <summary>What arrives in a minute, by the way it comes. Each good's tooltip says it in words.</summary>
+    /// <param name="atMost">Only what the map says could come.</param>
+    Control SupplyRow(BattleSupply supply, string name, bool atMost)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 5);
+        row.Name = name;
+        if (atMost) row.AddChild(Ui.Text("At most", 15, Ui.Dim));
+        for (int e = 0; e < supply.Entries.Count; e++)
+        {
+            string kind = supply.Entries[e].Kind, way = kind == "port" ? "by sea" : "by " + kind;
+            var picture = Ui.Picture(kind == "port" ? "map_port" : kind, 18, Ui.Dim);
+            picture.MouseFilter = Control.MouseFilterEnum.Stop;
+            picture.TooltipText = $"What comes {way}, a minute";
+            row.AddChild(picture);
+            foreach (int g in Enumerable.Range(0, supply.Rate.Length).Where(g => supply.Rate[g] > 0 && supply.By[g] == e).OrderByDescending(g => supply.Rate[g]))
+            {
+                var good = Ui.Spaced(new HBoxContainer(), 3);
+                good.MouseFilter = Control.MouseFilterEnum.Stop;
+                good.TooltipText = $"{GoodName(g)}: {(atMost ? "at most " : "")}{supply.Rate[g]:0} a minute {way}"
+                    + (atMost ? "\nFrom their roads, rail and ports on the map. What they have in stock isn't known." : "");
+                good.AddChild(Ui.Picture(GoodIcon(g), 16));
+                good.AddChild(Ui.Text($"{supply.Rate[g]:0} ", 15));
+                row.AddChild(good);
+            }
+        }
+        if (!atMost) row.AddChild(Ui.Text("a minute", 15, Ui.Dim));
+        return row;
+    }
+
+    /// <summary>The technologies that count in the battle, by name.</summary>
+    Control TechRow(IEnumerable<int> techs, string name)
+    {
+        var list = techs.Select(t => Data.Game.Techs[t]).ToList();
+        var label = Ui.Text(list.Count == 0 ? "None that is known" : string.Join(", ", list.Select(t => t.Name)), 15);
+        label.Name = name;
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        label.CustomMinimumSize = new Vector2(550, 0);
+        label.MouseFilter = Control.MouseFilterEnum.Stop;
+        label.TooltipText = string.Join("\n", list.Select(t => $"{t.Name}: {t.Text}"));
+        return label;
     }
 
     /// <summary>Goes on with the turn once a battle is decided, and shows what comes next: another battle, or how the turn went.</summary>

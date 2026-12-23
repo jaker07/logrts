@@ -17,7 +17,8 @@ public static partial class Tests
         return sim;
     }
 
-    static List<Building> Bases(BattleSim sim) => sim.State.Buildings.Where(b => b.Owner == Owners.Player && Data.Buildings[b.Type].Id == "depot" && b.Id < sim.State.FirstBuiltId).ToList();
+    static List<Building> Bases(BattleSim sim) => sim.State.Buildings.Where(b => b.Owner == Owners.Player && Data.Buildings[b.Type].Id == "depot" && b.Id < sim.State.FirstBuiltId
+        && !sim.State.Structures.Exists(s => s.Id == b.Id)).ToList(); // the region's own industry has one that doesn't count
 
     public static void TheTurnStopsForAnEnemyRaid()
     {

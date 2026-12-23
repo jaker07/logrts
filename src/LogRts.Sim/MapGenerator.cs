@@ -1,10 +1,21 @@
 namespace LogRts.Sim;
 
-/// <summary>Builds a battle map from region data. The same region and seed always give the same map.</summary>
-public static class MapGenerator
+/// <summary>Builds a battle map from region data. The same region and seed always give the same map: the ground first, and then
+/// the roads and rail lines that the region's levels stand for, which move nothing that is there (CAMPAIGN.md, section 12).</summary>
+public static partial class MapGenerator
 {
     public static MapState Generate(RegionSpec region, GameData data)
     {
+        var map = Undeveloped(region, data);
+        Develop(map, region);
+        return map;
+    }
+
+    /// <summary>The map without the region's road and rail levels, which it doesn't look at: what they change comes afterwards.</summary>
+    public static MapState Undeveloped(RegionSpec region, GameData data)
+    {
+        region = region.Variation(0);
+        region.RoadLevel = region.RailLevel = null;
         if (!data.Terrain.ContainsKey(region.Terrain)) throw new InvalidDataException($"Unknown terrain type '{region.Terrain}'");
         if (region.Size < 128 || region.Size % 32 != 0) throw new InvalidDataException("Map size must be a multiple of 32, at least 128");
         if (region.Layout == "frontier") return new Builder(region, data).Run();

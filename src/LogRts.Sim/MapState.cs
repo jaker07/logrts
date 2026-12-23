@@ -6,7 +6,8 @@ namespace LogRts.Sim;
 public enum Ground : byte { Grass, DryGrass, Dirt, Forest, Urban, Rock, Water }
 public enum RoadKind : byte { None, Existing, Built }
 
-/// <summary>A neutral, weathered structure placed by the generator. Scenery that blocks movement (rail lines don't).</summary>
+/// <summary>A neutral, weathered structure placed by the generator. Scenery that blocks movement (rail lines don't). The cells of a
+/// "railway" or "railway_double" make a line together, over water too.</summary>
 public sealed class NeutralStructure
 {
     public string Kind { get; set; } = "house";

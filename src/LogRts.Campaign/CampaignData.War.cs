@@ -39,6 +39,9 @@ public sealed partial class CampaignData
         Need(o.Capture.Damage is [>= 0 and <= 1, >= 0 and <= 1] && o.Capture.Damage[0] <= o.Capture.Damage[1], "operations: capture.damage needs a least and a most, 0 to 1");
         Need(o.Capture.Transport is >= 0 and <= 1 && o.Capture.Stock is >= 0 and <= 1 && o.Capture.Vehicles is >= 0 and <= 1 && o.Capture.Turns >= 0 && o.Capture.Hold >= 0 && o.Capture.Hold < Math.Max(1, o.Capture.Turns) && o.Capture.Yield is >= 0 and <= 1, "operations: capture has a figure out of range");
         Need(o.Clashes.Least >= 0 && o.Clashes.Most >= o.Clashes.Least && o.Clashes.Share is > 0 and <= 1 && o.Clashes.Rounds >= 1 && o.Clashes.Breakthrough is >= 0 and <= 1, "operations: clashes has a figure out of range");
+        foreach (string good in o.Battle.Goods.Keys.Concat(o.Battle.Supply.Keys)) Known(Game.Good, good, what => Wrong(RulesFile, what));
+        Need(o.Battle.Goods.Values.Concat(o.Battle.Supply.Values).All(v => v >= 0) && o.Battle.Supply.Values.Any(v => v > 0), "operations: battle.goods and battle.supply can't be below zero, and something has to arrive");
+        Need(o.Battle.LeastSupply is >= 0 and <= 1 && o.Battle.MostSupply >= 1, "operations: battle.leastSupply must be 0 to 1, and mostSupply at least 1");
         Need(Rules.Garrison.Regrow >= 0, "garrison: regrow can't be below zero");
 
         var w = Rules.WarSupport;

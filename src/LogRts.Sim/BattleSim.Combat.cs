@@ -31,6 +31,18 @@ public sealed partial class BattleSim
     public bool CanFire(in Unit u) => IsArmed(u) && (!UsesAmmo(u) || u.Ammo >= StatsOf(u).AmmoPerShot - 1e-4f);
     public bool CanRearm(in Unit u) => SupplySource(u, _ammo) != null;
     public bool CanBeAttacked(Building b) => StatsOf(b).MaxHealth > 0;
+    /// <summary>Whether vehicles and drones pick it as a target by themselves. A bunker has no guns: only an order brings fire on it,
+    /// or an attack would stop at every one.</summary>
+    bool DrawsFire(Building b) => CanBeAttacked(b) && Def(b).Shelter == null;
+
+    /// <summary>The share of a hit that reaches a vehicle by where it stands: less close to a bunker of its own side.</summary>
+    public float ShelterAt(Vector2 pos, int owner)
+    {
+        float share = 1;
+        foreach (var b in _shelters)
+            if (b.Owner == owner && b.Complete && b.Health > 0 && Def(b).Shelter is { } s && Vector2.DistanceSquared(b.Center, pos) <= s.Radius * s.Radius) share = MathF.Min(share, s.Damage);
+        return share;
+    }
 
     /// <summary>Orders armed units to destroy one enemy unit or building, or a bridge, chasing it if need be.</summary>
     public string? Attack(IReadOnlyList<int> unitIds, int targetId, int owner)
@@ -117,7 +129,7 @@ public sealed partial class BattleSim
         foreach (var b in State.Buildings)
         {
             // Scripted enemies know where the player's buildings are; a full side has to find them.
-            if (b.Owner == u.Owner || !CanBeAttacked(b) || b.Health <= 0 || (FullSide(u.Owner) && !b.Seen)) continue;
+            if (b.Owner == u.Owner || !DrawsFire(b) || b.Health <= 0 || (FullSide(u.Owner) && !b.Seen)) continue;
             float d = Vector2.DistanceSquared(u.Pos, b.Center);
             if (d <= bestD) { best = b.Id; bestD = d; }
         }
@@ -230,7 +242,7 @@ public sealed partial class BattleSim
             ref var o = ref State.Units[i];
             o.LastFight = State.Tick;
             o.RepairDeclined = false;
-            o.Health = MathF.Max(floor, o.Health - damage * ArmorFactor(StatsOf(o).Armor, piercing) / StatsOf(o).MaxHealth);
+            o.Health = MathF.Max(floor, o.Health - damage * ShelterAt(o.Pos, o.Owner) * ArmorFactor(StatsOf(o).Armor, piercing) / StatsOf(o).MaxHealth);
             // Only the player's losses are news.
             if (o.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.UnitHit, o.Type, o.Owner, o.Pos));
         }

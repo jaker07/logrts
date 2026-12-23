@@ -1765,7 +1765,8 @@ public static partial class Tests
             .Select(i => battle.State.Units[i].Id).ToList();
         while (battle.State.Outcome == BattleOutcome.None)
         {
-            if (battle.State.Tick % 100 == 0 && battle.State.Buildings.Where(b => b.Owner == Owners.Enemy && Data.Buildings[b.Type].Id == "depot")
+            if (battle.State.Tick % 100 == 0 && battle.State.Buildings.Where(b => b.Owner == Owners.Enemy && Data.Buildings[b.Type].Id == "depot"
+                    && !battle.State.Structures.Exists(s => s.Id == b.Id)) // the base of the region's own industry doesn't count
                 .OrderBy(b => (b.Center - battle.Hubs[0].Center).Length()).FirstOrDefault() is { } depot
                 && battle.Attack(units, depot.Id, Owners.Player) != null) battle.AttackMove(units, depot.Center, Owners.Player);
             battle.Tick();

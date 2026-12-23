@@ -164,6 +164,7 @@ public sealed partial class InputTest
         await Press(Key.Escape);
         await Frames(5);
         Check(Named("BattleFight") != null, "Esc doesn't lead past it");
+        await BattleSupplyRows(screen);
         await Snap("campaign_battle");
         await ClickNamed("BattleFight");
         await Frames(30);
@@ -304,5 +305,6 @@ public sealed partial class InputTest
         Check(_main.Campaign is { } east && east.Sim.Data.Nations[east.Sim.State.PlayerNation].Def.Id == "east" && east.Sim.State.Difficulty == "hard",
             "it starts with the nation and level chosen");
         if (Looking) await Terrains();
+        if (Looking) await WhatStandsThere();
     }
 }

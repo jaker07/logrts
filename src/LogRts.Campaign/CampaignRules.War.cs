@@ -80,8 +80,13 @@ public sealed class BattleRules
     public int DepotsToDestroy { get; set; }
     /// <summary>Lent to each side for the battle and not counted afterwards: at least so many of each.</summary>
     public Dictionary<string, int> Support { get; set; } = new();
-    /// <summary>What each headquarters has besides the goods brought for the operation.</summary>
+    /// <summary>What each headquarters has besides the goods brought for the operation, as far as its region has them in stock.</summary>
     public Dictionary<string, float> Goods { get; set; } = new();
+    /// <summary>What usually arrives in a minute, by good, and the least and the most of that which links and stocks can make of it.
+    /// The least is free, and holds for what a headquarters starts with too.</summary>
+    public Dictionary<string, float> Supply { get; set; } = new();
+    public float LeastSupply { get; set; }
+    public float MostSupply { get; set; }
 }
 
 public sealed class BuildupRules
