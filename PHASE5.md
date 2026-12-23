@@ -204,7 +204,7 @@ into `main`. Finish a campaign you care about before each. B3, D2 and D3 add fie
   next wave. A task doesn't merge, and doesn't edit this file.
 - **`main`** changes only when the user says so. Proposed: after each playtest.
 - **Nothing waits between waves** (user, 2026-12-22): the orchestrator checks, merges and starts the next wave without asking. It stops only for a decision that is the user's, and before `main`.
-  Playtests are prepared and announced, but the work goes on; what they turn up is fixed in a later wave.
+  All playtesting waits until every change of the phase is in (user, 2026-12-23): playtests 1 to 4 become one, after G1 and before `main`. What it turns up is fixed then.
 - **You play** from `phase-5`, in a worktree of its own that no task uses, so that your copy in `C:/Dev/logrts` stays as it is until you merge.
 
 **At once:** at most **three** task sessions. The computer has 6 cores, and only one Godot test and one set of duels can run at a time. A task that needs either waits for the lock file in the shared notes
