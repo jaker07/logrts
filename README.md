@@ -2,7 +2,7 @@
 
 A single-player, modern-military strategy game for Windows: real-time battles inside a turn-based strategic campaign, focused on supply, production, and logistics. Built with Godot 4.8 (C#).
 
-Status: Phase 4 done, Phase 5 next (see [PHASE5.md](PHASE5.md)): a campaign can be played from start to finish, with your own battles fought in real time. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [AI_OPPONENT.md](AI_OPPONENT.md) for the AI opponent, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
+Status: Phase 5 is built and waits for its playtest (see [PHASE5.md](PHASE5.md)): a campaign can be played from start to finish, with your own battles fought in real time and what happens in them counting on the map. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [AI_OPPONENT.md](AI_OPPONENT.md) for the AI opponent, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
 
 ## Running it
 
@@ -86,7 +86,7 @@ regions are held for 4 turns instead of 8, and an armistice comes after turn 30 
 then **End turn and fight**, or order it and keep planning. The panel at the bottom right always says what this turn holds and
 ends it. The turn then stops at the battle: **Fight the battle** opens it in real time with the forces you sent, and what
 comes of it counts in the campaign; or leave it to the computer. You defend the same way when the enemy attacks a region where
-you have forces. Enemy raids and small clashes are always worked out by the computer. In a battle, the panel at the top left says
+you have forces, also against its raids. Small clashes are always worked out by the computer. In a battle, the panel at the top left says
 what wins it, how long is left, and lets you retreat; F5 and F9 save and load the campaign, battle and all.
 
 **How to play**, in the campaign's menu, explains the rest.

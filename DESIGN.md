@@ -8,8 +8,7 @@ classic RTS games, and the focus on both layers is a deep supply, production, an
 system. The look is a clean, modernized take on early-2000s 3D RTS games: readable
 silhouettes, stylized PBR materials, strong effects, and no hyper-realism.
 
-Status (2026-12-22): Phases 1 to 4 are built, and the first part of Phase 5
-(campaign battles in real time) is built ahead of its turn; see section 12. This document records the decisions made so far. Anything marked
+Status (2026-12-23): Phases 1 to 5 are built, and Phase 5 waits for its playtest; see section 12. This document records the decisions made so far. Anything marked
 **Draft** is a starting point for discussion, not a commitment.
 
 ---
@@ -395,7 +394,7 @@ deferred until the user asks, because units and buildings may still be added or 
 buildings, and anything new, are drawn with gray-box models. Start from the notes in
 [STYLE_GUIDE.md](STYLE_GUIDE.md), section 13.5.
 
-**Plans:** [PHASE5.md](PHASE5.md) is the current one, with all that is left of Phase 5. [PHASE4.md](PHASE4.md), [PHASE3.md](PHASE3.md) and
+**Plans:** [PHASE5.md](PHASE5.md) is the current one; all of it but the playtest is done. [PHASE4.md](PHASE4.md), [PHASE3.md](PHASE3.md) and
 [AI_TASKS.md](AI_TASKS.md) are finished and kept as records.
 
 | Phase | Goal | Done when | Status |
@@ -406,7 +405,7 @@ buildings, and anything new, are drawn with gray-box models. Start from the note
 | 3. Sandbox slice (buildup operation) | Full production chain (including strike drones), diesel generators burning fuel for base power, forward operating bases, ammo and fuel use, the control network, launched strike drones, raids and outposts, strategic supply at entry points, battle result written at the end | A satisfying sandbox session can be played start to finish | Built |
 | 3b. AI opponent | An AI commander that builds a base, uses its resources, scouts, raids and attacks under the player's rules, in a base-against-base battle. Design: [AI_OPPONENT.md](AI_OPPONENT.md); tasks: [AI_TASKS.md](AI_TASKS.md) | A 60–90 minute battle against it is a good fight on Easy, Normal and Hard | Built; three duel checks open, blocking nothing |
 | 4. Strategic layer prototype | 2D region map, turns, macro economy, tech tree skeleton, trade, auto-resolve, strategic AI. Mostly code and UI, so it can overlap phases 2–3. | A full campaign can be played with every battle auto-resolved, and headless simulations show a sensible economy | Built |
-| 5. Campaign integration | **Built early:** playing attacks, defenses and raids from the campaign, with goals, time limits and retreat. **Left:** what the campaign did counting in battles and the other way round, better battles, money, electronic warfare and the first energy technology. Tasks: [PHASE5.md](PHASE5.md) | A short campaign can be played with real-time operations that affect the map | First part built early, the rest planned |
+| 5. Campaign integration | **Built early:** playing attacks, defenses and raids from the campaign, with goals, time limits and retreat. **Since then:** what the campaign did counting in battles and the other way round, better battles, money, electronic warfare and the first energy technology. Tasks: [PHASE5.md](PHASE5.md) | A short campaign can be played with real-time operations that affect the map | Built; waits for the user's playtest |
 | 6. Content and polish | Full rosters and tech trees for both playable factions (US-inspired and Chinese-inspired), fighters, ground-attack jets and air superiority, cyber operations, lasers, small modular reactors, amphibious and airborne operations, more terrain types, effects, audio, UI polish | A full campaign can be played as either nation and feels finished | Not begun, except raids |
 | 7. Later | Generated theaters, more factions, events | — | — |
 

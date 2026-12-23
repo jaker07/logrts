@@ -5,10 +5,11 @@ near-future systems they fight through: the control network, electronic warfare,
 drones. Unit lists are **Draft** rosters to refine during development; the rules in
 sections 1–5 are decisions (see section 10).
 
-**In the game now (2026-12-23):** twelve vehicles, the same for both sides: main battle tank, recon vehicle, armed robot, drone launch vehicle,
-mobile command post, engineering vehicle, cargo truck, fuel tanker, supply truck, Field Maintenance Vehicle, jammer vehicle and signals-detection vehicle.
+**In the game now (2026-12-23):** thirteen vehicles, the same for both sides: main battle tank, recon vehicle, armed robot, drone launch vehicle,
+mobile command post, engineering vehicle, cargo truck, fuel tanker, supply truck, Field Maintenance Vehicle, jammer vehicle, signals-detection vehicle
+and battery carrier. The cargo truck, recon vehicle and armed robot also come as hybrid and electric versions, the main battle tank as a hybrid (DESIGN.md, section 8.5).
 The control network works, and strike drones are made, carried and launched.
-Electronic warfare works, but the computer doesn't use it yet (Phase 5, E3):
+Electronic warfare works, and the computer uses it on Normal and Hard (AI_OPPONENT.md, section 9):
 - A **jammer** takes the enemy's network away within 250 m, strike drones' links included, and drives at 40% of its speed while it does.
 - A **signals-detection vehicle** locates what transmits within 900 m, through woods: jammers, command posts, headquarters, and drone launch vehicles
   while their drones fly. One detector gives a place without a type, off by up to a fifth of the distance (at least 60 m). Two detectors, or one that
@@ -16,7 +17,7 @@ Electronic warfare works, but the computer doesn't use it yet (Phase 5, E3):
 - **Silent mode** (jammers and command posts; M): not heard, and without effect.
 - Both are crewed, unarmed, built at a vehicle plant, and belong in companies (one jammer and two detectors each). No technology holds them back yet.
   Scripted enemies (the sandbox) are always linked, and locate nothing.
-In no build yet: the first electric vehicles (Phase 5); aircraft, larger drones, artillery, air
+In no build yet: aircraft, larger drones, artillery, air
 defense, cyber and separate rosters (Phase 6); taking over enemy buildings (in no phase yet). Engineering vehicles repair damaged buildings but
 the headquarters, and vehicles are repaired at a Vehicle Repair Depot (to 100%) and by a Field Maintenance Vehicle in the field (to 75%).
 One that runs out goes to the nearest base with both steel and parts and comes back, also from a supply line's convoy (DESIGN.md, section 8.3).
