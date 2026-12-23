@@ -84,7 +84,7 @@ public sealed class RaidHandler : IOperationHandler
     }
 
     /// <summary>Whether it can drive so far on what it has: a tank's full load lasts 3 km, a recon vehicle's nearly 5.</summary>
-    bool Reaches(in Unit u, float meters) => _view.Stats.Units[u.Type] is not { FuelCapacity: > 0, FuelPerKm: > 0 } s || u.Fuel / s.FuelPerKm * 1000 >= meters;
+    bool Reaches(in Unit u, float meters) => _view.StatsOf(u) is not { FuelCapacity: > 0, FuelPerKm: > 0 } s || u.Fuel / s.FuelPerKm * 1000 >= meters;
 
     float Guards(Vector2 at, out bool looked)
     {

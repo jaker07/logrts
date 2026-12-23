@@ -41,7 +41,7 @@ public sealed class DefendHandler : IOperationHandler
         var rules = view.Rules.Defense;
         if (view.OwnBuildings.Any(b => rules.Matters.Contains(view.Data.Buildings[b.Type].Category) && Vector2.Distance(b.Center, hub.Center) <= rules.Reach))
             return true;
-        float radius = view.Stats.Buildings[hub.Type].HubRadius;
+        float radius = view.StatsOf(hub).HubRadius;
         return state.Operations.Any(o => o.Kind == OperationKind.Assault && o.Phase < OperationPhase.Done
             && (o.Base == hub.Id || o.DepotSite is { } site && Vector2.Distance(site, hub.Center) <= radius * 2));
     }

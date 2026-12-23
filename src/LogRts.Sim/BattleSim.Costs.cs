@@ -7,9 +7,9 @@ namespace LogRts.Sim;
 public sealed partial class BattleSim
 {
     /// <summary>A headquarters or depot of the owner's: somewhere goods can be spent from.</summary>
-    bool IsBase(Building hub, int owner) => hub.Owner == owner && hub.Complete && Stats.Buildings[hub.Type].HubRadius > 0;
+    bool IsBase(Building hub, int owner) => hub.Owner == owner && hub.Complete && StatsOf(hub).HubRadius > 0;
 
-    public bool IsExtractor(int buildingType) => Stats.Buildings[buildingType].Recipe?.Deposit != null;
+    public bool IsExtractor(int buildingType) => Data.Buildings[buildingType].Recipe is { } recipe && Data.Recipe(recipe).Deposit != null;
 
     /// <summary>A mine or well beyond every base: it works on its own, and trucks have to collect what it makes.</summary>
     public bool IsRemote(Building b) => b.Hub == null && IsExtractor(b.Type);
@@ -45,7 +45,7 @@ public sealed partial class BattleSim
     /// <summary>The goods a building can't be paid for with anywhere just now, by name; empty if one base can pay.</summary>
     public List<string> MissingGoods(int buildingType, int owner = Owners.Player)
     {
-        var cost = Stats.Buildings[buildingType].Cost;
+        var cost = StatsFor(owner).Buildings[buildingType].Cost;
         var bases = _hubs.Where(h => IsBase(h, owner)).ToList();
         if (bases.Any(h => CanPay(h, cost, 1))) return new();
         var closest = bases.MinBy(h => cost.Select((need, g) => MathF.Max(0, need - h.Stock[g])).Sum());
@@ -54,17 +54,17 @@ public sealed partial class BattleSim
     }
 
     /// <summary>Why a side can't afford a building anywhere just now, or null.</summary>
-    public string? BuildingShortfall(int type, int owner = Owners.Player) => ShortEverywhere(Stats.Buildings[type].Cost, owner);
+    public string? BuildingShortfall(int type, int owner = Owners.Player) => ShortEverywhere(StatsFor(owner).Buildings[type].Cost, owner);
 
     /// <summary>Why a vehicle can't be ordered here just now for want of goods, or null.</summary>
     public string? UnitShortfall(Building at, int unitType) =>
-        at.Hub == null ? "Not connected to a base" : ShortAt(at.Hub, Stats.UnitCosts[unitType], at.Owner);
+        at.Hub == null ? "Not connected to a base" : ShortAt(at.Hub, StatsFor(at.Owner).UnitCosts[unitType], at.Owner);
 
     /// <summary>The base that pays for a building at a spot. A base of its own, or a remote site, takes the goods
     /// from the nearest base that has them; anything else from the base it will belong to.</summary>
     Building? Payer(int type, Vector2 center, int owner, out string? error)
     {
-        var cost = Stats.Buildings[type].Cost;
+        var cost = StatsFor(owner).Buildings[type].Cost;
         var covering = Data.Buildings[type].Hub != null ? null : HubCovering(center, owner);
         if (covering != null)
         {
@@ -100,7 +100,7 @@ public sealed partial class BattleSim
         var before = given.Where(r => r.Tick != State.Tick).Select(r => r.Tick).Distinct().ToList();
         if (before.Count >= rules.Most) return "No rescues are left";
         if (before.Any(t => (State.Tick - t) * TickSeconds < rules.GapSeconds)) return "Too soon after the last rescue";
-        var home = _hubs.Where(h => IsBase(h, owner)).OrderByDescending(h => Stats.Buildings[h.Type].HubRadius).FirstOrDefault();
+        var home = _hubs.Where(h => IsBase(h, owner)).OrderByDescending(h => StatsOf(h).HubRadius).FirstOrDefault();
         if (home == null) return "No base to give it to";
         home.Stock[good] += amount;
         Account(owner).Granted[good] += amount;
@@ -112,7 +112,7 @@ public sealed partial class BattleSim
     public string? CancelQueued(int buildingId, int index, int owner)
     {
         if (FindBuilding(buildingId) is not { } b || b.Owner != owner || index < 0 || index >= b.Queue.Count) return "Nothing there to cancel";
-        Refund(b.Hub, b.Center, owner, Stats.UnitCosts[b.Queue[index]]);
+        Refund(b.Hub, b.Center, owner, StatsFor(owner).UnitCosts[b.Queue[index]]);
         b.Queue.RemoveAt(index);
         if (index == 0) b.QueueProgress = 0;
         return null;

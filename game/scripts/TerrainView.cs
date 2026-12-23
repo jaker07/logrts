@@ -106,8 +106,8 @@ public partial class TerrainView : Node3D
         {
             _ringsVersion = _sim.KnownVersion;
             _buildingsVersion = _sim.BuildingsVersion;
-            var rings = KnownBuildings.Where(h => h.Complete && _sim.Stats.Buildings[h.Type].HubRadius > 0).Take(64)
-                .Select(h => new Vector4(h.Center.X, h.Center.Y, _sim.Stats.Buildings[h.Type].HubRadius, 0)).ToArray();
+            var rings = KnownBuildings.Where(h => h.Complete && _sim.StatsOf(h).HubRadius > 0).Take(64)
+                .Select(h => new Vector4(h.Center.X, h.Center.Y, _sim.StatsOf(h).HubRadius, 0)).ToArray();
             _material.SetShaderParameter("hub_count", rings.Length);
             _material.SetShaderParameter("hubs", rings.Concat(Enumerable.Repeat(Vector4.Zero, 64 - rings.Length)).ToArray());
         }

@@ -82,7 +82,7 @@ public sealed class Expansion
         }
     }
 
-    bool EnemyNear(Vector2 at) => _view.Contacts.Any(c => _view.Stats.Units[c.Type].Range > 0 && _view.SecondsSince(c.SeenAt) < 120
+    bool EnemyNear(Vector2 at) => _view.Contacts.Any(c => _view.StatsOf(c).Range > 0 && _view.SecondsSince(c.SeenAt) < 120
         && Vector2.Distance(c.Pos, at) < Rules.RebuildSafeMeters);
 
     // ---- Mines ----
@@ -114,7 +114,7 @@ public sealed class Expansion
         // Nothing new while the last is still to be built.
         if (_state.Wants.Exists(w => w.Kind != WantKind.Unit && w.Kind != WantKind.Route && Digs(w.Type) >= 0)
             || _view.OwnBuildings.Any(b => !b.Complete && Digs(b.Type) >= 0)) return;
-        var types = Enumerable.Range(0, _view.Data.Buildings.Count).Where(t => Def(t).Buildable && Digs(t) >= 0);
+        var types = Enumerable.Range(0, _view.Data.Buildings.Count).Where(t => _view.CanBuild(t) && Digs(t) >= 0);
         foreach (int type in types.OrderBy(t => _view.Stock(Digs(t)) + income.Net(Digs(t)) * 2).ThenBy(t => t))
         {
             int good = Digs(type);

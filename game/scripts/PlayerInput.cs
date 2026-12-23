@@ -769,9 +769,9 @@ public partial class PlayerInput : Node3D
         {
             var (x, z) = Footprint(p);
             var size = _sim.Data.Buildings[BuildType].Size;
-            wanted = (new Vec2(x + size[0] * 0.5f, z + size[1] * 0.5f) * MapState.CellSize, _sim.Stats.Buildings[BuildType].HubRadius);
+            wanted = (new Vec2(x + size[0] * 0.5f, z + size[1] * 0.5f) * MapState.CellSize, _sim.StatsFor(Owners.Player).Buildings[BuildType].HubRadius);
         }
-        else if (SelectedBuilding is { Owner: Owners.Player } b && _sim.Def(b).Hub != null) wanted = (b.Center, _sim.Stats.Buildings[b.Type].HubRadius);
+        else if (SelectedBuilding is { Owner: Owners.Player } b && _sim.Def(b).Hub != null) wanted = (b.Center, _sim.StatsOf(b).HubRadius);
 
         _range.Visible = wanted.Radius > 0;
         if (!_range.Visible || wanted == _rangeShown) return;

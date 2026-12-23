@@ -60,7 +60,7 @@ public sealed class BasePlanner : IBuildSites
         float reach = Rules.SafeMeters;
         foreach (var b in _view.EnemyBuildings)
             if (Vector2.Distance(b.Center, at) < reach) return false;
-        var armed = _view.Contacts.Where(c => _view.Stats.Units[c.Type].Range > 0 && _view.SecondsSince(c.SeenAt) < 180 && Vector2.Distance(c.Pos, at) < reach).ToList();
+        var armed = _view.Contacts.Where(c => _view.StatsOf(c).Range > 0 && _view.SecondsSince(c.SeenAt) < 180 && Vector2.Distance(c.Pos, at) < reach).ToList();
         if (armed.Count == 0) return true;
         return guard > 0 && _strength != null && _strength.Of(armed) * _view.Rules.Assaults.Odds <= guard;
     }
@@ -148,7 +148,7 @@ public sealed class BasePlanner : IBuildSites
                         // Close to what it serves, and among trees if there are any.
                         var at = Middle(type, x, z);
                         // It has to reach what it was wanted for.
-                        if (Vector2.Distance(at, place) > _view.Stats.Buildings[type].HubRadius) continue;
+                        if (Vector2.Distance(at, place) > _view.OwnStats.Buildings[type].HubRadius) continue;
                         spots.Add((Trees(at) * 4 - Vector2.Distance(at, place) * Rules.Near, x, z));
                     }
             if (First(type, spots) is { } spot) return spot;
@@ -200,7 +200,7 @@ public sealed class BasePlanner : IBuildSites
         foreach (var hub in _view.Bases.OrderBy(b => Vector2.DistanceSquared(b.Center, from)))
         {
             var corridor = GateWay(hub);
-            float radius = _view.Stats.Buildings[hub.Type].HubRadius;
+            float radius = _view.StatsOf(hub).HubRadius;
             int reach = (int)(radius / Cell) + 1, mid = _view.CellAt(hub.Center);
             var cells = new List<(int X, int Z)>();
             for (int dz = -reach; dz <= reach; dz++)

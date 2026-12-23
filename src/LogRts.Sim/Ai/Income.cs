@@ -27,7 +27,7 @@ public sealed class Income
         int goods = view.Data.Goods.Count;
         Gain = new float[goods];
         Loss = new float[goods];
-        var makers = view.OwnBuildings.Where(b => b.Complete && view.Stats.Buildings[b.Type].Recipe != null).ToList();
+        var makers = view.OwnBuildings.Where(b => b.Complete && view.StatsOf(b).Recipe != null).ToList();
         var possible = makers.Select(Possible).ToArray();
         var share = (float[])possible.Clone();
         var limit = new int[makers.Count];
@@ -82,7 +82,7 @@ public sealed class Income
         }
     }
 
-    ref readonly ResolvedStats.BuildingStats Stats(Building b) => ref _view.Stats.Buildings[b.Type];
+    ref readonly ResolvedStats.BuildingStats Stats(Building b) => ref _view.StatsOf(b);
 
     /// <summary>Times a minute it goes through its recipe at full speed.</summary>
     float PerMinute(Building b) => 60 / Stats(b).Recipe!.Seconds * Stats(b).ProductionSpeed;
@@ -125,8 +125,8 @@ public sealed class Income
         foreach (var u in _view.Own)
         {
             if (u.Route != route.Id) continue;
-            float load = _view.Stats.Units[u.Type].IsTruck ? _view.Stats.Units[u.Type].Cargo : _view.Data.Units[u.Type].Haul;
-            if (load > 0) carried += load * 60 / (meters / _view.Stats.Units[u.Type].Speed + 2 * load / _view.Data.Rules.TruckLoadPerSecond);
+            float load = _view.StatsOf(u).IsTruck ? _view.StatsOf(u).Cargo : _view.Data.Units[u.Type].Haul;
+            if (load > 0) carried += load * 60 / (meters / _view.StatsOf(u).Speed + 2 * load / _view.Data.Rules.TruckLoadPerSecond);
         }
         return carried;
     }

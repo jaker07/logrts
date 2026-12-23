@@ -136,17 +136,18 @@ public partial class Hud
             name.HorizontalAlignment = HorizontalAlignment.Center;
             column.AddChild(name);
             List<string> missing = new();
-            var cost = CostRow(column, _sim.Stats.Buildings[type].Cost, g => missing.Contains(_sim.Data.Goods[g].Name.ToLowerInvariant()));
+            var cost = CostRow(column, _sim.StatsFor(Owners.Player).Buildings[type].Cost, g => missing.Contains(_sim.Data.Goods[g].Name.ToLowerInvariant()));
             tiles.AddChild(b);
             string tip = BuildTooltip(def);
+            var locked = _sim.BuildingLocked(type, Owners.Player);
             updates.Add(() =>
             {
                 missing = _sim.MissingGoods(type);
                 cost();
-                b.Disabled = missing.Count > 0;
+                b.Disabled = locked != null || missing.Count > 0;
                 // The cost still has to be read, so only the picture fades.
                 picture.Modulate = b.Disabled ? Ui.Faint : Colors.White;
-                string wanted = missing.Count == 0 ? tip : _sim.BuildingShortfall(type) + "\n\n" + tip;
+                string wanted = locked != null ? locked + "\n\n" + tip : missing.Count == 0 ? tip : _sim.BuildingShortfall(type) + "\n\n" + tip;
                 if (b.TooltipText != wanted) b.TooltipText = wanted;
                 b.SetPressedNoSignal(Placing());
             });
@@ -175,6 +176,7 @@ public partial class Hud
             string note = def.Repair != null ? $"Repairs vehicles, {def.Repair.Bays} at once" : def.Hub != null ? "Starts a new base, supplied by road" : def.ExtraStoragePerGood > 0 ? $"+{def.ExtraStoragePerGood:0} storage for each good"
                 : def.Produces.Count > 0 ? "Builds vehicles" : def.Recipe != null && _sim.Data.Recipe(def.Recipe).Deposit != null ? "Place on a deposit" : "";
             if (note != "") about.AddChild(Ui.Text(note, 14, Ui.Dim));
+            if (_sim.BuildingLocked(shown, Owners.Player) is { } locked) about.AddChild(Ui.Text(locked, 14, Ui.Warn));
         };
     }
 
@@ -202,7 +204,7 @@ public partial class Hud
     /// <summary>A vehicle type's fighting figures, as tooltips show them.</summary>
     public string UnitStatsText(int type)
     {
-        var s = _sim.Stats.Units[type];
+        var s = _sim.StatsFor(Owners.Player).Units[type];
         var lines = new List<string> { $"Armor {s.Armor:0}   Health {s.MaxHealth:0}" };
         if (s.Range > 0) lines.Add($"Damage {s.Damage:0} (pierces {s.Piercing:0} armor), {60 / s.Cooldown:0} shots a minute, range {s.Range:0} m");
         if (_sim.Data.Units[type].Drones is { } rack) lines.Add($"Drones: damage {rack.Damage:0} (pierces {rack.Piercing:0} armor), {rack.FireRate:0} launches a minute, range {rack.Range:0} m");
@@ -226,8 +228,8 @@ public partial class Hud
         var good = _sim.Data.Goods[_sim.Map.DepositGood[cell] - 1];
         int type = Array.FindIndex(_sim.Data.Buildings.ToArray(), b => b.Recipe != null && _sim.Data.Recipe(b.Recipe).Deposit == good.Id);
         var mine = _sim.Data.Buildings[type];
-        var recipe = _sim.Stats.Buildings[type].Recipe!;
-        float perMinute = _sim.Stats.Buildings[type].Outputs[_sim.Data.Good(good.Id)] * 60 / recipe.Seconds;
+        var recipe = _sim.StatsFor(Owners.Player).Buildings[type].Recipe!;
+        float perMinute = _sim.StatsFor(Owners.Player).Buildings[type].Outputs[_sim.Data.Good(good.Id)] * 60 / recipe.Seconds;
         var main = Ui.Spaced(new VBoxContainer(), 7);
         main.CustomMinimumSize = new Vector2(420, 0);
         main.Alignment = BoxContainer.AlignmentMode.Center;
@@ -359,7 +361,7 @@ public partial class Hud
                 int here = _sim.CountTrucks(Owners.Player, u => u.Dock == b.Id), idle = _sim.CountTrucks(Owners.Player, u => u.Job == TruckJob.None);
                 trucks.Text = $"{here}";
                 tools.TooltipText = $"Trucks here: {here}. Idle in all bases: {idle}"
-                    + (def.Hub.Radius > 0 ? $"\nVehicles within {_sim.Stats.Buildings[b.Type].HubRadius:0} m refuel from this stock" : "");
+                    + (def.Hub.Radius > 0 ? $"\nVehicles within {_sim.StatsOf(b).HubRadius:0} m refuel from this stock" : "");
             });
             tools.AddChild(Ui.Glyph("NewRoute", "route", 24, () => _input.SetTool(Tool.RouteFrom), "New convoy route from here (C)"));
         }
@@ -399,7 +401,7 @@ public partial class Hud
         scroll.AddChild(list);
         if (collected)
         {
-            int good = Array.FindIndex(_sim.Stats.Buildings[b.Type].Outputs, o => o > 0);
+            int good = Array.FindIndex(_sim.StatsOf(b).Outputs, o => o > 0);
             var note = Ui.Text("", 14, Ui.Dim);
             list.AddChild(note);
             string carrier = _sim.Data.Goods[good].Carrier == null ? "cargo trucks" : "fuel tankers";
@@ -554,7 +556,7 @@ public partial class Hud
                 health.Set(u.Health);
                 share.Text = $"{u.Health * 100:0}%";
                 share.Modulate = Colors.White;
-                var (steel, parts) = _sim.VehicleRepairCost(u.Type, 1 - u.Health);
+                var (steel, parts) = _sim.VehicleRepairCost(u, 1 - u.Health);
                 var tip = $"{def.Name}\nStill to use: {MathF.Ceiling(steel):0} steel, {MathF.Ceiling(parts):0} parts\nClick to select it";
                 if (slot.TooltipText != tip) slot.TooltipText = tip;
             });
@@ -585,7 +587,7 @@ public partial class Hud
         foreach (string id in def.Produces)
         {
             int type = _sim.Data.Unit(id);
-            var price = _sim.Stats.UnitCosts[type];
+            var price = _sim.StatsFor(Owners.Player).UnitCosts[type];
             var (order, column) = Ui.Slot($"Order_{id}", new Vector2(96, 76), () =>
             {
                 if (_sim.QueueUnit(b.Id, type, Owners.Player) is { } error) Message(error);
@@ -597,10 +599,11 @@ public partial class Hud
             var cost = CostRow(column, price, g => b.Hub == null || b.Hub.Stock[g] < price[g], 12);
             grid.AddChild(order);
             string tip = _sim.Data.Units[type].Name + "\nCost: " + CostText(price) + "\n" + UnitStatsText(type);
+            var locked = _sim.UnitLocked(type, Owners.Player);
             updates.Add(() =>
             {
                 cost();
-                var lack = _sim.UnitShortfall(b, type);
+                var lack = locked ?? _sim.UnitShortfall(b, type);
                 order.Disabled = lack != null;
                 picture.Modulate = order.Disabled ? Ui.Faint : Colors.White;
                 var wanted = lack == null ? tip : lack + "\n\n" + tip;
@@ -642,7 +645,7 @@ public partial class Hud
         status = char.ToUpperInvariant(status[0]) + status[1..];
         if (!b.Complete) return $"{status}, {b.Progress * 100:0}%";
         if (_sim.Def(b).Hub != null) return $"Holds up to {b.Capacity:0} of each good";
-        if (_sim.Stats.Buildings[b.Type].Recipe is { } recipe)
+        if (_sim.StatsOf(b).Recipe is { } recipe)
         {
             if (b.Working) status += $", {b.RecipeProgress * 100:0}%";
             if (recipe.Deposit != null) status += $", {_sim.ReservesUnder(b):N0} left ({_sim.DepositShare(b) * 100:0}% of the site is on the deposit)";

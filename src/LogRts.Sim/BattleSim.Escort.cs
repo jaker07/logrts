@@ -16,9 +16,9 @@ public sealed partial class BattleSim
 
     /// <summary>Whether a vehicle type can carry a good: a cargo truck anything solid, tankers and the like their own.</summary>
     public bool CanHaul(int type, int good) =>
-        Stats.Units[type].IsTruck ? Data.Goods[good].Carrier == null : Data.Units[type].Hauls.Contains(Data.Goods[good].Id);
+        IsTruck(type) ? Data.Goods[good].Carrier == null : Data.Units[type].Hauls.Contains(Data.Goods[good].Id);
 
-    public bool IsEscort(ConvoyRoute route, int type) => !Carries(route, type) && Stats.Units[type].Range > 0;
+    public bool IsEscort(ConvoyRoute route, int type) => !Carries(route, type) && Data.Units[type].Weapon != null;
 
     /// <summary>A tanker or the like that comes along to look after an ordinary line's convoy, rather than to carry.</summary>
     bool IsSupportPlace(Place place) => !place.Hauls && IsTender(place.Type);
@@ -96,14 +96,14 @@ public sealed partial class BattleSim
                 int type = u.Type, seat = seats[i];
                 if (seat < 0) seat = route.Places.FindIndex(p => p.Type == type && !taken.Contains(route.Places.IndexOf(p)));
                 if (seat >= 0) { taken.Add(seat); u.Place = seat; u.Pace = pace; }
-                else if (route.Company == 0 && u.Mode != UnitMode.Docked && (Stats.Units[type].IsTruck || u.Cargo > 0)) { u.Place = -1; u.Retreating = false; }
+                else if (route.Company == 0 && u.Mode != UnitMode.Docked && (IsTruck(type) || u.Cargo > 0)) { u.Place = -1; u.Retreating = false; }
                 else Release(ref u);
             }
         }
     }
 
     /// <summary>A convoy keeps to the speed of its slowest vehicle.</summary>
-    float Pace(ConvoyRoute route) => route.Places.Count == 0 ? 0 : route.Places.Min(p => Stats.Units[p.Type].Speed);
+    float Pace(ConvoyRoute route) => route.Places.Count == 0 ? 0 : route.Places.Min(p => StatsFor(route.Owner).Units[p.Type].Speed);
 
     /// <summary>
     /// Ready to join a convoy. For a company's line, any of the company's vehicles not already on it; for any other,
@@ -268,7 +268,7 @@ public sealed partial class BattleSim
             bool full = u.Store >= t.Capacity - 0.01f && u.Store2 >= t.Capacity2 - 0.01f;
             if (!full && SupplyPoint(u, t) is { } hub)
             {
-                float near = Stats.Buildings[hub.Type].HubRadius * 0.6f;
+                float near = StatsOf(hub).HubRadius * 0.6f;
                 if (Vector2.DistanceSquared(u.Pos, hub.Center) <= near * near) u.Mode = UnitMode.Idle;
                 else if (check) Chase(ref u, hub.Center);
                 return true;
@@ -323,8 +323,8 @@ public sealed partial class BattleSim
                 for (int i = 0; i < State.UnitCount; i++)
                 {
                     ref var e = ref State.Units[i];
-                    if (e.Owner == route.Owner || e.Health <= 0 || e.Mode == UnitMode.Docked || Stats.Units[e.Type].Range <= 0) continue;
-                    float reach = Stats.Units[e.Type].Range + 20;
+                    if (e.Owner == route.Owner || e.Health <= 0 || e.Mode == UnitMode.Docked || StatsOf(e).Range <= 0) continue;
+                    float reach = StatsOf(e).Range + 20;
                     bool follows = convoy.Threatened && Vector2.DistanceSquared(e.Pos, convoy.Anchor) <= PursuitLimit * PursuitLimit;
                     foreach (var m in members)
                     {
@@ -384,7 +384,7 @@ public sealed partial class BattleSim
         u.Path = null;
         u.Timer = 0;
         if (u.Mode == UnitMode.Road) { u.Mode = UnitMode.Idle; u.Speed = 0; }
-        if (Vector2.DistanceSquared(u.Pos, convoy.ThreatAt) > MathF.Pow(Stats.Units[u.Type].Range * 0.8f, 2) || u.Target == 0)
+        if (Vector2.DistanceSquared(u.Pos, convoy.ThreatAt) > MathF.Pow(StatsOf(u).Range * 0.8f, 2) || u.Target == 0)
         {
             Chase(ref u, convoy.ThreatAt);
             u.Order = UnitOrder.AttackMove;

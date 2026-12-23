@@ -48,7 +48,7 @@ public static partial class Tests
             }
             Check(sim.State.UnitCount == next + 1, $"no {type}");
             var u = sim.State.Units[next];
-            var s = sim.Stats.Units[u.Type];
+            var s = sim.StatsOf(u);
             Check(u.Fuel >= s.FuelCapacity * 0.99f && u.Ammo == s.AmmoCapacity && u.Drones == s.DroneCapacity, $"{type}: fuel {u.Fuel} of {s.FuelCapacity}, ammunition {u.Ammo} of {s.AmmoCapacity}, drones {u.Drones} of {s.DroneCapacity}");
             // It starts to load only now, a little each tick.
             Check(Data.Units[u.Type].Tender is not { } t2 || u.Store < t2.Capacity * 0.1f, $"{type}: what it carries for others isn't free");

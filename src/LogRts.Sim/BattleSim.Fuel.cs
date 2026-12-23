@@ -9,10 +9,10 @@ public sealed partial class BattleSim
 {
     readonly int _fuel, _ammo, _steel, _parts;
 
-    public bool BurnsFuel(in Unit u) => FullSide(u.Owner) && Stats.Units[u.Type].FuelCapacity > 0;
+    public bool BurnsFuel(in Unit u) => FullSide(u.Owner) && StatsOf(u).FuelCapacity > 0;
 
     /// <summary>How full the tank is, 0..1. A vehicle that burns no fuel always counts as full.</summary>
-    public float FuelShare(in Unit u) => BurnsFuel(u) ? u.Fuel / Stats.Units[u.Type].FuelCapacity : 1;
+    public float FuelShare(in Unit u) => BurnsFuel(u) ? u.Fuel / StatsOf(u).FuelCapacity : 1;
 
     public bool IsLowOnFuel(in Unit u) => FuelShare(u) < Data.Rules.Fuel.LowShare;
 
@@ -42,7 +42,7 @@ public sealed partial class BattleSim
         foreach (var hub in _hubs)
         {
             if (hub.Owner != u.Owner || !hub.Complete || hub.Stock[good] <= 0) continue;
-            float radius = Stats.Buildings[hub.Type].HubRadius, d = Vector2.DistanceSquared(hub.Center, u.Pos);
+            float radius = StatsOf(hub).HubRadius, d = Vector2.DistanceSquared(hub.Center, u.Pos);
             if (d <= radius * radius && d < bestD) { best = hub; bestD = d; }
         }
         return best;
@@ -51,7 +51,7 @@ public sealed partial class BattleSim
     /// <summary>Moves fuel from a hub's stock into a tank, up to <paramref name="amount"/>.</summary>
     void Refuel(ref Unit u, Building hub, float amount)
     {
-        float take = MathF.Min(MathF.Min(amount, Stats.Units[u.Type].FuelCapacity - u.Fuel), Spare(hub, _fuel));
+        float take = MathF.Min(MathF.Min(amount, StatsOf(u).FuelCapacity - u.Fuel), Spare(hub, _fuel));
         if (take <= 0) return;
         u.Fuel += take;
         hub.Stock[_fuel] -= take;
@@ -59,7 +59,7 @@ public sealed partial class BattleSim
 
     void Rearm(ref Unit u, Building hub, float amount)
     {
-        float take = MathF.Min(MathF.Min(amount, Stats.Units[u.Type].AmmoCapacity - u.Ammo), hub.Stock[_ammo]);
+        float take = MathF.Min(MathF.Min(amount, StatsOf(u).AmmoCapacity - u.Ammo), hub.Stock[_ammo]);
         if (take <= 0) return;
         u.Ammo += take;
         hub.Stock[_ammo] -= take;
@@ -67,7 +67,7 @@ public sealed partial class BattleSim
 
     void LoadDrones(ref Unit u, Building hub, float amount)
     {
-        float take = MathF.Min(MathF.Min(amount, Stats.Units[u.Type].DroneCapacity - u.Drones), hub.Stock[_strikeDrones]);
+        float take = MathF.Min(MathF.Min(amount, StatsOf(u).DroneCapacity - u.Drones), hub.Stock[_strikeDrones]);
         if (take <= 0) return;
         u.Drones += take;
         hub.Stock[_strikeDrones] -= take;
@@ -86,7 +86,7 @@ public sealed partial class BattleSim
             // A docked truck's engine is off.
             if (u.Mode != UnitMode.Docked)
             {
-                ref readonly var s = ref Stats.Units[u.Type];
+                ref readonly var s = ref StatsOf(u);
                 float burn = MathF.Max(s.FuelPerKm * u.Speed * TickSeconds / 1000, s.FuelIdle * TickSeconds);
                 u.Fuel = MathF.Max(0, u.Fuel - burn);
             }

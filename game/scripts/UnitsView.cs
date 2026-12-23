@@ -145,7 +145,7 @@ public partial class UnitsView : Node3D
             foreach (var (place, lods) in type.Parts)
                 lods[Math.Min(detail, lods.Length - 1)].Add(big * place.Basis, at + big * place.Origin, u.Owner == Owners.Enemy ? _enemy : _player);
             if (u.Cargo > 0) _cargo.Add(big, at + big * type.CargoOffset, _goodColors[u.CargoGood]);
-            if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.Stats.Units[u.Type].Radius + 1.6f)), at + up * 0.5f, default);
+            if (selected.Contains(u.Id)) _rings.Add(basis.Scaled(Vector3.One * (_sim.StatsOf(u).Radius + 1.6f)), at + up * 0.5f, default);
             float top = _sim.Data.Units[u.Type].Size[1] * Scale + 2.5f;
             // Fuel and ammunition are only the player's to see.
             float fuel = u.Owner == Owners.Player ? _sim.FuelLevel(u) : 0;
@@ -153,7 +153,7 @@ public partial class UnitsView : Node3D
             float ammo = u.Owner == Owners.Player ? _sim.AmmoLevel(u) : 0;
             bool hurt = JustHurt(u.Id, u.Health, now);
             if (u.Health < KeptBelow)
-                _status.Add(Basis.Identity, UnderSide(at, camera, _sim.Stats.Units[u.Type].Radius), new Color(u.Health, 0, 0, 2));
+                _status.Add(Basis.Identity, UnderSide(at, camera, _sim.StatsOf(u).Radius), new Color(u.Health, 0, 0, 2));
             if (fuel > 0 || ammo > 0 || cut || (hurt && u.Health >= KeptBelow))
                 _status.Add(Basis.Identity, at + Vector3.Up * top, new Color(hurt && u.Health >= KeptBelow ? u.Health : -1, fuel, ammo, cut ? 1 : 0));
         }

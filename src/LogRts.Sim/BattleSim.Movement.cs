@@ -49,7 +49,7 @@ public sealed partial class BattleSim
             if (i < 0 || State.Units[i].Owner != owner || OnHaul(State.Units[i])) continue;
             if (IsOutOfNetwork(State.Units[i])) { deaf = true; continue; }
             units.Add(i);
-            radius = MathF.Max(radius, Stats.Units[State.Units[i].Type].Radius);
+            radius = MathF.Max(radius, StatsOf(State.Units[i]).Radius);
             center += State.Units[i].Pos;
         }
         if (units.Count == 0) return deaf ? OutOfNetworkError : "Trucks follow convoy routes and can't be ordered directly";
@@ -76,7 +76,7 @@ public sealed partial class BattleSim
         int goal = Map.Nearest(Map.CellAt(target), 12, Map.Passable);
         if (goal < 0) return;
         if (goal != Map.CellAt(target)) target = Map.Center(goal);
-        float radius = units.Max(i => Stats.Units[State.Units[i].Type].Radius);
+        float radius = units.Max(i => StatsOf(State.Units[i]).Radius);
         float pace = Pace(units);
         bool together = pace > 0 && units.Count > 1;
         int march = together ? State.NextId++ : 0;
@@ -256,7 +256,7 @@ public sealed partial class BattleSim
 
     void StepOpen(ref Unit u, int index)
     {
-        ref readonly var s = ref Stats.Units[u.Type];
+        ref readonly var s = ref StatsOf(u);
         if (u.Mode == UnitMode.Idle && !Map.PassableAt(u.Pos) && Map.Nearest(Map.CellAt(u.Pos), 20, Map.Passable) is >= 0 and var exit)
         {
             // Something was built on top of it: step aside.
@@ -279,7 +279,7 @@ public sealed partial class BattleSim
                     if (j == index) continue;
                     ref var o = ref State.Units[j];
                     var d = o.Pos - u.Pos;
-                    float reach = s.Radius + Stats.Units[o.Type].Radius, look = reach + 8, dd = d.LengthSquared();
+                    float reach = s.Radius + StatsOf(o).Radius, look = reach + 8, dd = d.LengthSquared();
                     if (dd > look * look) continue;
                     float dist = MathF.Sqrt(dd);
                     if (dist < reach)
@@ -346,7 +346,7 @@ public sealed partial class BattleSim
 
     void StepRoad(ref Unit u, int index)
     {
-        ref readonly var s = ref Stats.Units[u.Type];
+        ref readonly var s = ref StatsOf(u);
         if (u.Path == null || u.PathPos >= u.Path.Length) { u.Speed = 0; return; }
         var target = LanePoint(u.Path, u.PathPos);
         while (Vector2.DistanceSquared(u.Pos, target) < 5 * 5)

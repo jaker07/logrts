@@ -92,11 +92,11 @@ public sealed partial class BattleSim
         if (_views.Count > MostViews) _views.Clear();
 
         foreach (var b in _lookouts)
-            if (b.Owner == owner) LookOut(lit, b.Center, Stats.Buildings[b.Type].Sight, 1, false);
+            if (b.Owner == owner) LookOut(lit, b.Center, StatsOf(b).Sight, 1, false);
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Owner == owner && u.Mode != UnitMode.Docked) LookOut(lit, u.Pos, Stats.Units[u.Type].Sight, Stats.Units[u.Type].Scouting, false);
+            if (u.Owner == owner && u.Mode != UnitMode.Docked) LookOut(lit, u.Pos, StatsOf(u).Sight, StatsOf(u).Scouting, false);
         }
         foreach (var d in State.Drones)
             if (d.Owner == owner) LookOut(lit, d.Pos, Data.Units[d.Launcher].Drones!.Sight, 1, true);

@@ -24,7 +24,7 @@ public sealed partial class BattleSim
     /// <summary>The other side's buildings stay on the map once found: they don't move.</summary>
     public bool IsVisible(Building b, int owner = Owners.Player) => b.Owner == owner || b.Seen;
     /// <summary>A robot or drone that has lost the network.</summary>
-    public bool IsOutOfNetwork(in Unit u) => Stats.Units[u.Type].Autonomous && !u.Linked && !FullCoverage;
+    public bool IsOutOfNetwork(in Unit u) => StatsOf(u).Autonomous && !u.Linked && !FullCoverage;
 
     /// <summary>Inside a side's network. A scripted enemy's reaches everywhere.</summary>
     public bool InCoverage(Vector2 p, int owner)
@@ -38,18 +38,18 @@ public sealed partial class BattleSim
     /// <summary>Whether one unit can aim at another: with its own eyes, or through the network.</summary>
     bool CanSee(in Unit looker, in Unit target)
     {
-        return Notices(looker.Pos, Stats.Units[looker.Type].Sight, looker.Type, target) || (looker.Linked && target.Shared);
+        return Notices(looker.Pos, StatsOf(looker).Sight, StatsOf(looker).Scouting, target) || (looker.Linked && target.Shared);
     }
 
     /// <summary>How far trees let a lookout at one place notice a unit, as a share of its usual sight.</summary>
-    /// <param name="lookerType">The looking unit's type, or -1 for a building or a drone.</param>
-    public float CoverFactor(Vector2 from, int lookerType, in Unit target, bool fromAbove = false)
+    /// <param name="scouting">How well the lookout sees through trees: a unit's own figure, 1 for a building or a drone.</param>
+    public float CoverFactor(Vector2 from, float scouting, in Unit target, bool fromAbove = false)
     {
         var rules = Data.Rules.Cover;
         float share = Map.GroundAt(Map.CellAt(target.Pos)) == Ground.Forest ? rules.InTrees
             : !fromAbove && Screened(from, target.Pos) ? rules.BehindTrees : 1;
         if (share >= 1) return 1;
-        float hidden = (1 - share) * Stats.Units[target.Type].Concealment / (lookerType < 0 ? 1 : Stats.Units[lookerType].Scouting);
+        float hidden = (1 - share) * StatsOf(target).Concealment / scouting;
         return 1 - Math.Clamp(hidden, 0, 0.9f);
     }
 
@@ -65,14 +65,14 @@ public sealed partial class BattleSim
         return false;
     }
 
-    bool Notices(Vector2 from, float sight, int lookerType, in Unit target, bool fromAbove = false)
+    bool Notices(Vector2 from, float sight, float scouting, in Unit target, bool fromAbove = false)
     {
         float d = Vector2.DistanceSquared(from, target.Pos);
         if (d > sight * sight) return false;
         // Close enough that no amount of trees would matter: skip looking for them.
         float sure = sight * Data.Rules.Cover.InTrees * 0.5f;
         if (d <= sure * sure) return true;
-        float reach = sight * CoverFactor(from, lookerType, target, fromAbove);
+        float reach = sight * CoverFactor(from, scouting, target, fromAbove);
         return d <= reach * reach;
     }
 
@@ -84,13 +84,13 @@ public sealed partial class BattleSim
         {
             if (!b.Complete) continue;
             _lookouts.Add(b);
-            if (Stats.Buildings[b.Type].Network > 0) _coverage[b.Owner].Add((b.Center, Stats.Buildings[b.Type].Network));
+            if (StatsOf(b).Network > 0) _coverage[b.Owner].Add((b.Center, StatsOf(b).Network));
         }
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Mode != UnitMode.Docked && Stats.Units[u.Type].Network > 0)
-                _coverage[u.Owner].Add((u.Pos, Stats.Units[u.Type].Network));
+            if (u.Mode != UnitMode.Docked && StatsOf(u).Network > 0)
+                _coverage[u.Owner].Add((u.Pos, StatsOf(u).Network));
         }
     }
 
@@ -99,7 +99,8 @@ public sealed partial class BattleSim
     {
         BuildCoverage();
         float farthest = 0;
-        for (int i = 0; i < Stats.Units.Length; i++) farthest = MathF.Max(farthest, Stats.Units[i].Sight);
+        foreach (int owner in Sides)
+            foreach (var s in StatsFor(owner).Units) farthest = MathF.Max(farthest, s.Sight);
         int reach = (int)(farthest / TargetCell) + 1;
 
         for (int i = 0; i < State.UnitCount; i++)
@@ -122,7 +123,7 @@ public sealed partial class BattleSim
             {
                 ref var u = ref State.Units[i];
                 if (u.Owner == b.Owner || u.Mode == UnitMode.Docked) continue;
-                float sight = Stats.Units[u.Type].Sight + half;
+                float sight = StatsOf(u).Sight + half;
                 b.Seen = Vector2.DistanceSquared(u.Pos, b.Center) <= sight * sight;
             }
             foreach (var d in State.Drones)
@@ -140,7 +141,7 @@ public sealed partial class BattleSim
     {
         foreach (var b in _lookouts)
         {
-            if (b.Owner == u.Owner || !Notices(b.Center, Stats.Buildings[b.Type].Sight, -1, u)) continue;
+            if (b.Owner == u.Owner || !Notices(b.Center, StatsOf(b).Sight, 1, u)) continue;
             u.Spotted = true;
             // Buildings share what they see only inside their side's coverage.
             if (InCoverage(b.Center, b.Owner)) { u.Shared = true; return; }
@@ -148,7 +149,7 @@ public sealed partial class BattleSim
         // Drones carry cameras, so they spot for their side too.
         foreach (var d in State.Drones)
         {
-            if (d.Owner == u.Owner || !Notices(d.Pos, Data.Units[d.Launcher].Drones!.Sight, -1, u, fromAbove: true)) continue;
+            if (d.Owner == u.Owner || !Notices(d.Pos, Data.Units[d.Launcher].Drones!.Sight, 1, u, fromAbove: true)) continue;
             u.Spotted = true;
             if (d.Linked) { u.Shared = true; return; }
         }
@@ -159,7 +160,7 @@ public sealed partial class BattleSim
                 {
                     ref var o = ref State.Units[j];
                     if (o.Owner == u.Owner) continue;
-                    if (!Notices(o.Pos, Stats.Units[o.Type].Sight, o.Type, u)) continue;
+                    if (!Notices(o.Pos, StatsOf(o).Sight, StatsOf(o).Scouting, u)) continue;
                     u.Spotted = true;
                     if (o.Linked) { u.Shared = true; return; }
                 }

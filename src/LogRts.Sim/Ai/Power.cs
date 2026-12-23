@@ -11,13 +11,13 @@ public readonly struct Power
 
     public Power(SideView view, Building hub, bool planned = false)
     {
-        BuiltIn = view.Stats.Buildings[hub.Type].PowerOutput;
+        BuiltIn = view.StatsOf(hub).PowerOutput;
         foreach (var b in view.OwnBuildings)
         {
             if (b == hub) continue;
             // Only a finished building knows its base for certain; one going up belongs to whichever reaches it.
             if (!b.Complete && !planned || (b.Hub ?? view.BaseCovering(b.Center)) != hub) continue;
-            ref readonly var s = ref view.Stats.Buildings[b.Type];
+            ref readonly var s = ref view.StatsOf(b);
             Use += s.PowerUse;
             if (s.PowerFuel < 0) BuiltIn += s.PowerOutput;
             else Generated += s.PowerOutput;

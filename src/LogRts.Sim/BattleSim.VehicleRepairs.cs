@@ -12,10 +12,11 @@ public sealed partial class BattleSim
     public bool InFight(in Unit u) => u.LastFight > 0 && State.Tick - u.LastFight < Data.Rules.Construction.QuietSeconds / TickSeconds;
 
     /// <summary>The steel and parts it takes to restore this much health: a share of the vehicle's price, in proportion.</summary>
-    public (float Steel, float Parts) VehicleRepairCost(int type, float health)
+    public (float Steel, float Parts) VehicleRepairCost(in Unit u, float health)
     {
         float share = health * Data.Rules.VehicleRepair.CostShare;
-        return (Stats.UnitCosts[type][_steel] * share, Stats.UnitCosts[type][_parts] * share);
+        var price = StatsFor(u.Owner).UnitCosts[u.Type];
+        return (price[_steel] * share, price[_parts] * share);
     }
 
     /// <summary>
@@ -28,7 +29,7 @@ public sealed partial class BattleSim
         float seconds = Data.Units[u.Type].RepairSeconds;
         if (seconds <= 0 || u.Health >= limit || InFight(u)) return false;
         float gain = MathF.Min(limit - u.Health, TickSeconds * speed / seconds);
-        var (s, p) = VehicleRepairCost(u.Type, gain);
+        var (s, p) = VehicleRepairCost(u, gain);
         float share = MathF.Min(s > 0 ? MathF.Min(1, steel / s) : 1, p > 0 ? MathF.Min(1, parts / p) : 1);
         if (share <= 0.001f) return false;
         steel = MathF.Max(0, steel - s * share);
@@ -164,7 +165,7 @@ public sealed partial class BattleSim
         return false;
     }
 
-    bool InReach(Vector2 pos, Building hub) => Vector2.Distance(pos, hub.Center) <= Stats.Buildings[hub.Type].HubRadius;
+    bool InReach(Vector2 pos, Building hub) => Vector2.Distance(pos, hub.Center) <= StatsOf(hub).HubRadius;
 
     void TickVehicleRepairs()
     {
@@ -254,6 +255,6 @@ public sealed partial class BattleSim
         u.RepairAt = 0;
         u.ArrivedAt = 0;
         u.Mode = UnitMode.Idle;
-        if (u.RepairReturn && !Stats.Units[u.Type].IsTruck) Chase(ref u, u.Home);
+        if (u.RepairReturn && !StatsOf(u).IsTruck) Chase(ref u, u.Home);
     }
 }

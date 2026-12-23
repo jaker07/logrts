@@ -12,7 +12,22 @@ public sealed partial class BattleSim
     public const float TickSeconds = 0.1f;
 
     public readonly GameData Data;
-    public readonly ResolvedStats Stats;
+    // By owner. There is no way to ask for figures without saying whose: each side has its own technologies.
+    readonly ResolvedStats[] _stats;
+
+    /// <summary>A side's own figures, for what isn't on the map yet or is known by its type alone.</summary>
+    public ResolvedStats StatsFor(int owner) => _stats[owner];
+    /// <summary>A vehicle's figures, by its owner's technologies.</summary>
+    public ref readonly ResolvedStats.UnitStats StatsOf(in Unit u) => ref _stats[u.Owner].Units[u.Type];
+    /// <summary>A building's figures, by its owner's technologies.</summary>
+    public ref readonly ResolvedStats.BuildingStats StatsOf(Building b) => ref _stats[b.Owner].Buildings[b.Type];
+
+    /// <summary>Why a side's technologies keep it from making a vehicle, or null.</summary>
+    public string? UnitLocked(int type, int owner) => LockText(StatsFor(owner).UnitNeeds[type]);
+    /// <summary>Why a side's technologies keep it from putting up a building, or null.</summary>
+    public string? BuildingLocked(int type, int owner) => LockText(StatsFor(owner).BuildingNeeds[type]);
+    static string? LockText(TechDef? needed) => needed == null ? null : $"Needs the technology {needed.Name}";
+
     public readonly BattleState State;
     public MapState Map => State.Map;
 
@@ -41,7 +56,10 @@ public sealed partial class BattleSim
     {
         Data = data;
         State = state;
-        Stats = new ResolvedStats(data, state.Setup.Tech);
+        var mine = new ResolvedStats(data, state.Setup.Tech);
+        _stats = new ResolvedStats[Math.Max(Owners.Player, Owners.Enemy) + 1];
+        _stats[Owners.Player] = mine;
+        _stats[Owners.Enemy] = state.Setup.EnemyTech == null ? mine : new ResolvedStats(data, state.Setup.EnemyTech);
         _roadCost = data.Amounts(data.Rules.Road.Cost);
         _fuel = data.Good("fuel");
         _steel = data.Good("steel");
@@ -124,16 +142,17 @@ public sealed partial class BattleSim
             State.Units = bigger;
         }
         int i = State.UnitCount++;
+        ref readonly var stats = ref StatsFor(owner).Units[type];
         State.Units[i] = new Unit
         {
             Id = State.NextId++, Type = type, Owner = owner, Pos = pos, PrevPos = pos, Heading = heading, PrevHeading = heading, CargoGood = -1,
             // Forces arrive with full tanks.
-            Fuel = Stats.Units[type].FuelCapacity,
+            Fuel = stats.FuelCapacity,
             Health = 1,
-            Ammo = Stats.Units[type].AmmoCapacity,
+            Ammo = stats.AmmoCapacity,
         };
         _unitIndex[State.Units[i].Id] = i;
-        State.Units[i].Drones = Stats.Units[type].DroneCapacity;
+        State.Units[i].Drones = stats.DroneCapacity;
         State.Units[i].Store = Data.Units[type].Tender?.Capacity ?? 0;
         State.Units[i].Store2 = Data.Units[type].Tender?.Capacity2 ?? 0;
         State.Units[i].Linked = InCoverage(pos, owner);
@@ -156,6 +175,7 @@ public sealed partial class BattleSim
     {
         var def = Data.Buildings[type];
         if (!def.Buildable) return $"{def.Name} can't be built";
+        if (BuildingLocked(type, owner) is { } locked) return locked;
         int w = def.Size[0], h = def.Size[1];
         if (x0 < 1 || z0 < 1 || x0 + w >= Map.Size || z0 + h >= Map.Size) return "Outside the map";
 
@@ -182,7 +202,7 @@ public sealed partial class BattleSim
         if (def.Hub != null)
         {
             foreach (var hub in _hubs)
-                if (hub.Owner == owner && Vector2.Distance(hub.Center, center) < Stats.Buildings[hub.Type].HubRadius + Stats.Buildings[type].HubRadius)
+                if (hub.Owner == owner && Vector2.Distance(hub.Center, center) < StatsOf(hub).HubRadius + StatsFor(owner).Buildings[type].HubRadius)
                     return "Too close to another base or forward operating base";
         }
         else if (!IsExtractor(type) && HubCovering(center, owner) == null) return "Must be near a headquarters or forward operating base";
@@ -232,7 +252,7 @@ public sealed partial class BattleSim
         // The goods are set aside the moment the site is marked out.
         if (FullSide(owner) && Payer(type, b.Center, owner, out _) is { } payer)
         {
-            Pay(payer, Stats.Buildings[type].Cost);
+            Pay(payer, StatsFor(owner).Buildings[type].Cost);
             b.PaidFrom = payer.Id;
         }
         State.Buildings.Add(b);
@@ -255,7 +275,7 @@ public sealed partial class BattleSim
     /// <summary>What comes back of a building's own cost: all of it while unfinished, part of it once it stands.</summary>
     float[] CostReturned(Building b)
     {
-        var cost = Stats.Buildings[b.Type].Cost;
+        var cost = StatsOf(b).Cost;
         return b.Complete ? cost.Select(v => MathF.Floor(v * Data.Rules.DemolishReturn)).ToArray() : b.PaidFrom != 0 ? cost : new float[cost.Length];
     }
 
@@ -267,7 +287,7 @@ public sealed partial class BattleSim
         if (NearestBase(b.Center, b.Owner, h => h != b) == null) return back;
         void Add(float[] cost) { for (int g = 0; g < back.Length; g++) back[g] += cost[g]; }
         Add(CostReturned(b));
-        foreach (int type in b.Queue) Add(Stats.UnitCosts[type]);
+        foreach (int type in b.Queue) Add(StatsFor(b.Owner).UnitCosts[type]);
         return back;
     }
 
@@ -285,7 +305,7 @@ public sealed partial class BattleSim
         if (b.Id < State.FirstBuiltId && NearestBase(b.Center, owner) != null)
             for (int g = 0; g < back.Length; g++) Account(owner).Granted[g] += back[g];
         Refund(paidFrom, b.Center, owner, back);
-        foreach (int type in queued) Refund(hub == b ? null : hub, b.Center, owner, Stats.UnitCosts[type]);
+        foreach (int type in queued) Refund(hub == b ? null : hub, b.Center, owner, StatsFor(owner).UnitCosts[type]);
         return null;
     }
 

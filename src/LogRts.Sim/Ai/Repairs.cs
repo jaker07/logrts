@@ -59,7 +59,7 @@ public sealed class Repairs
     float Has(Building depot, int good) => depot.Stock[good] + MathF.Max(0, depot.Hub!.Stock[good] - (good < depot.Hub.Min.Length ? depot.Hub.Min[good] : 0));
 
     /// <summary>The steel it would take to make a vehicle whole.</summary>
-    float Steel(in Unit u) => _view.Data.Units[u.Type].RepairSeconds <= 0 ? 0 : (1 - u.Health) * _view.Stats.UnitCosts[u.Type][_steel] * _view.Data.Rules.VehicleRepair.CostShare;
+    float Steel(in Unit u) => _view.Data.Units[u.Type].RepairSeconds <= 0 ? 0 : (1 - u.Health) * _view.OwnStats.UnitCosts[u.Type][_steel] * _view.Data.Rules.VehicleRepair.CostShare;
 
     /// <summary>Asked for after the opening, and only once the damage there is to repair is worth a building.</summary>
     void WantDepot()
@@ -223,7 +223,7 @@ public sealed class Repairs
             string id = _view.Data.Units[u.Type].Id;
             int plants = _view.OwnBuildings.Count(b => b.Complete && b.Hub != null && _view.Data.Buildings[b.Type].Produces.Contains(id));
             making += plants == 0 ? float.PositiveInfinity : lost * _view.Data.Units[u.Type].BuildSeconds / plants;
-            for (int g = 0; g < price.Length; g++) price[g] += lost * _view.Stats.UnitCosts[u.Type][g];
+            for (int g = 0; g < price.Length; g++) price[g] += lost * _view.OwnStats.UnitCosts[u.Type][g];
         }
         float Wait(int good, float need, float have) => need <= have ? 0 : income.Net(good) <= 0 ? float.PositiveInfinity : (need - have) / income.Net(good) * 60;
         float share = _view.Data.Rules.VehicleRepair.CostShare;

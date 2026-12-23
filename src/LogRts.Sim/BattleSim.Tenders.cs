@@ -67,7 +67,7 @@ public sealed partial class BattleSim
             // Starts at half, and then carries on until full.
             if (topUp || (fuel ? FuelShare(u) : AmmoShare(u)) < Data.Rules.Fetch.Below) u.Filling |= bit;
             if ((u.Filling & bit) == 0) continue;
-            float capacity = fuel ? Stats.Units[u.Type].FuelCapacity : Stats.Units[u.Type].AmmoCapacity;
+            float capacity = fuel ? StatsOf(u).FuelCapacity : StatsOf(u).AmmoCapacity;
             float take = MathF.Min(MathF.Min(t.PerSecond * TickSeconds, capacity - (fuel ? u.Fuel : u.Ammo)), tender.Store);
             if (take <= 1e-5f) { u.Filling &= (byte)~bit; continue; }
             if (fuel) u.Fuel += take; else u.Ammo += take;
@@ -131,7 +131,7 @@ public sealed partial class BattleSim
         float bestD = float.MaxValue;
         foreach (var hub in _hubs)
         {
-            if (hub.Owner != u.Owner || !hub.Complete || Spare(hub, good) <= 0.5f || Spare(hub, other) <= 0.5f || Stats.Buildings[hub.Type].HubRadius <= 0) continue;
+            if (hub.Owner != u.Owner || !hub.Complete || Spare(hub, good) <= 0.5f || Spare(hub, other) <= 0.5f || StatsOf(hub).HubRadius <= 0) continue;
             float d = Vector2.DistanceSquared(hub.Center, u.Pos);
             if (d < bestD) { best = hub; bestD = d; }
         }
@@ -146,7 +146,7 @@ public sealed partial class BattleSim
         float bestD = float.MaxValue;
         foreach (var hub in _hubs)
         {
-            if (hub.Owner != u.Owner || !hub.Complete || Spare(hub, good) <= 0.5f || Stats.Buildings[hub.Type].HubRadius <= 0) continue;
+            if (hub.Owner != u.Owner || !hub.Complete || Spare(hub, good) <= 0.5f || StatsOf(hub).HubRadius <= 0) continue;
             float d = Vector2.DistanceSquared(hub.Center, u.Pos);
             if (d < bestD) { best = hub; bestD = d; }
         }
@@ -187,7 +187,7 @@ public sealed partial class BattleSim
             return;
         }
         if (hub == null) return;
-        float near = Stats.Buildings[hub.Type].HubRadius * 0.6f;
+        float near = StatsOf(hub).HubRadius * 0.6f;
         if (Vector2.DistanceSquared(u.Pos, hub.Center) <= near * near) u.Mode = UnitMode.Idle;
         else if (u.Mode != UnitMode.Moving || (State.Tick + u.Id) % RetryDriveTicks == 0) Chase(ref u, hub.Center);
     }

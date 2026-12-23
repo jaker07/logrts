@@ -452,6 +452,20 @@ public sealed class GameData
         foreach (var t in Techs) Visit(t, new HashSet<string>());
     }
 
+    /// <summary>What keeps a unit or building from being made with these technologies: the first that unlocks it. Null if none
+    /// has to, or if one of them is there. The campaign and the battles both go by this.</summary>
+    public TechDef? LockedBy(string id, bool building, Func<string, bool> has)
+    {
+        TechDef? first = null;
+        foreach (var t in Techs)
+        {
+            if (!(building ? t.Unlocks.Buildings : t.Unlocks.Units).Contains(id)) continue;
+            if (has(t.Id)) return null;
+            first ??= t;
+        }
+        return first;
+    }
+
     /// <summary>Whether a modifier's target and stat are ones that are read.</summary>
     bool Names(string target, string stat)
     {
@@ -542,11 +556,16 @@ public sealed class ResolvedStats
     public readonly UnitStats[] Units;
     public readonly BuildingStats[] Buildings;
     public readonly float[][] UnitCosts;
+    /// <summary>By type: the technology that would unlock it, or null for what these technologies may already make.</summary>
+    public readonly TechDef?[] UnitNeeds, BuildingNeeds;
 
     public ResolvedStats(GameData data, IEnumerable<string> techIds)
     {
         var mods = new List<ModifierDef>();
-        foreach (var id in techIds)
+        var had = techIds.ToHashSet();
+        UnitNeeds = data.Units.Select(u => data.LockedBy(u.Id, false, had.Contains)).ToArray();
+        BuildingNeeds = data.Buildings.Select(b => data.LockedBy(b.Id, true, had.Contains)).ToArray();
+        foreach (var id in had)
             mods.AddRange((data.Techs.Find(t => t.Id == id) ?? throw new InvalidDataException($"Unknown tech '{id}'")).Modifiers);
 
         float Apply(string kind, string id, string stat, float value)

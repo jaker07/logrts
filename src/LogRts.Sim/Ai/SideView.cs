@@ -32,7 +32,17 @@ public sealed class SideView
     public float Seconds => Tick * BattleSim.TickSeconds;
     public float SecondsSince(long tick) => (Tick - tick) * BattleSim.TickSeconds;
     public GameData Data => _sim.Data;
-    public ResolvedStats Stats => _sim.Stats;
+    /// <summary>What its own vehicles and buildings can do, by type.</summary>
+    public ResolvedStats OwnStats => _sim.StatsFor(Owner);
+    /// <summary>What the enemy's can, by type: the commander knows its enemy's technologies.</summary>
+    public ResolvedStats EnemyStats => _sim.StatsFor(Owners.Other(Owner));
+    public ref readonly ResolvedStats.UnitStats StatsOf(in Unit u) => ref _sim.StatsOf(u);
+    public ref readonly ResolvedStats.BuildingStats StatsOf(Building b) => ref _sim.StatsOf(b);
+    public ref readonly ResolvedStats.UnitStats StatsOf(in Contact c) => ref EnemyStats.Units[c.Type];
+    public ref readonly ResolvedStats.BuildingStats StatsOf(in BuildingContact b) => ref EnemyStats.Buildings[b.Type];
+    /// <summary>Whether its technologies let it make a vehicle, or put up a building.</summary>
+    public bool CanMake(int unit) => OwnStats.UnitNeeds[unit] == null;
+    public bool CanBuild(int building) => Data.Buildings[building].Buildable && OwnStats.BuildingNeeds[building] == null;
     public AiRules Rules => Data.AiRules;
 
     /// <summary>Both sides know both starting corners.</summary>
@@ -52,14 +62,14 @@ public sealed class SideView
     public IReadOnlyList<HomeSupply> Supply { get; }
 
     /// <summary>A finished headquarters or depot: somewhere goods can be spent from.</summary>
-    public bool IsBase(Building b) => b.Complete && Stats.Buildings[b.Type].HubRadius > 0;
+    public bool IsBase(Building b) => b.Complete && StatsOf(b).HubRadius > 0;
     public IEnumerable<Building> Bases => _buildings.Where(IsBase);
     /// <summary>In all its bases together.</summary>
     public float Stock(int good) => Bases.Sum(b => b.Stock[good]);
     public Building? BaseNear(Vector2 at) => Bases.MinBy(b => Vector2.DistanceSquared(b.Center, at));
     /// <summary>The base whose network reaches a place, or null.</summary>
     public Building? BaseCovering(Vector2 at) =>
-        BaseNear(at) is { } b && Vector2.Distance(b.Center, at) <= Stats.Buildings[b.Type].HubRadius ? b : null;
+        BaseNear(at) is { } b && Vector2.Distance(b.Center, at) <= StatsOf(b).HubRadius ? b : null;
     /// <summary>How much of a mine's ground still has something in it.</summary>
     public float DepositShare(Building mine) => _sim.DepositShare(mine);
 
