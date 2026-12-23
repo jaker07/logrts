@@ -1,6 +1,6 @@
 # Phase 5: the campaign and its battles joined
 
-Status (2026-12-22): **plan, waiting for the user's approval. Nothing here is built.** This is the only list of what is left of Phase 5.
+Status (2026-12-22): **approved by the user. Nothing is built yet;** wave 1 starts when "Rally points and fully supplied new vehicles" is in `main`. This is the only list of what is left of Phase 5.
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a short campaign can be played with real-time operations that affect the map.
 
@@ -59,7 +59,7 @@ Checked on 2026-12-22 at `7512153`. The earlier list in PHASE4.md was written be
 
 ## Boundary with Phase 6
 
-Phase 6 has its own plan, `PHASE6.md`, written at the same time on a branch of its own. It starts when Phase 5 is complete. Its session agreed to this split on 2026-12-22. Terrain types were in both phases' lists, so that row also needs the user's word (question 9).
+Phase 6 has its own plan, `PHASE6.md`, written at the same time on a branch of its own. It starts when Phase 5 is complete. Its session agreed to this split on 2026-12-22. Terrain types were in both phases' lists; the user chose this split (question 9).
 
 | Phase 5 | Phase 6 |
 |---|---|
@@ -222,7 +222,7 @@ folder (`godot.lock`, `duel.lock`: the task's name and the time, deleted afterwa
 
 Open duel checks 4, 5 and 6 and the three campaign checks that miss are reported, never chased. The one exception is D4, whose job the campaign checks are.
 
-**Wave 0, by the orchestrator:** make `phase-5`; make `InputTest` a partial class with one file for each section, nothing else changed; let `run.ps1` and `nuget.config` find Godot from a worktree (they look for `../tools`, which only exists beside the main folder); record the figures of `duel`, `campaigns --check` and `campaigns --battles` to compare with.
+**Wave 0, by the orchestrator:** make `phase-5`; make `InputTest` a partial class with one file for each section, nothing else changed; `run.ps1` finds Godot from a worktree (done; `nuget.config` has the same path but builds work, because the packages are cached); record the figures of `duel`, `campaigns --check` and `campaigns --battles` to compare with.
 
 ## Rules for every task
 
@@ -254,11 +254,11 @@ By the user on 2026-12-22 and before. Don't reopen these in a task.
 | Goods | The list stays at 12. Charge isn't a good (DESIGN.md, section 8.5) |
 | 3D models | None generated until the user asks |
 
-## Open questions
+## Questions, answered
 
-Each has a recommendation, which the tasks below assume. **Only question 1 is needed before wave 1,** and question 9 before wave 2.
+The user answered all nine on 2026-12-22, each as recommended. The tasks refer to them by number. Don't reopen them in a task.
 
-| # | Question | Recommendation | Needed by |
+| # | Question | Decision | Used by |
 |---|---|---|---|
 | 1 | What happens when a nation can't pay its crews? | It pays what it can. For the unpaid share, war support falls by up to 2 a turn, and vehicle plants stop until all are paid. Nobody deserts and no vehicle is lost | D2, wave 1 |
 | 2 | How poor can a battle's supply get? | Links and stocks set the rate, but never under a third of today's, so that every battle can be played. The most is one and a half times today's | A3, wave 3 |
