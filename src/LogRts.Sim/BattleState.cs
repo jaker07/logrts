@@ -247,6 +247,12 @@ public sealed class Building
     public int Z { get; set; }
     public int W { get; set; }
     public int H { get; set; }
+    /// <summary>The level it is at; its footprint and figures are this level's. A building that was never upgraded is 1.</summary>
+    public int Level { get; set; } = 1;
+    /// <summary>The level an upgrade under way takes it to, or 0 for none. Until it is done the building works as before.</summary>
+    public int UpgradeTo { get; set; }
+    /// <summary>Upgrade progress, 0..1.</summary>
+    public float UpgradeProgress { get; set; }
     public bool Paid { get; set; }
     /// <summary>The base whose goods went into it, for giving them back if it is called off; 0 for none.</summary>
     public int PaidFrom { get; set; }
@@ -431,10 +437,21 @@ public sealed class LaidRoad
 }
 
 /// <summary>Everything that changes during a battle. Saving a battle is saving this.</summary>
+/// <summary>Something the player must act on, kept until it is resolved. Kind "upgrade-no-room": an upgrade waits for
+/// space on its footprint's south side.</summary>
+public sealed class BuildingAlert
+{
+    public string Kind { get; set; } = "";
+    public int Building { get; set; }
+    public int Owner { get; set; }
+    public long Tick { get; set; }
+}
+
 public sealed class BattleState
 {
     public BattleSetup Setup { get; set; } = new();
     public long Tick { get; set; }
+    public List<BuildingAlert> Alerts { get; set; } = new();
     public int NextId { get; set; } = 1;
     public Rng Rng { get; set; } = new();
     public MapState Map { get; set; } = new();

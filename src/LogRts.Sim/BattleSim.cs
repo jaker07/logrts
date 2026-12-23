@@ -20,7 +20,7 @@ public sealed partial class BattleSim
     /// <summary>A vehicle's figures, by its owner's technologies.</summary>
     public ref readonly ResolvedStats.UnitStats StatsOf(in Unit u) => ref _stats[u.Owner].Units[u.Type];
     /// <summary>A building's figures, by its owner's technologies.</summary>
-    public ref readonly ResolvedStats.BuildingStats StatsOf(Building b) => ref _stats[b.Owner].Buildings[b.Type];
+    public ref readonly ResolvedStats.BuildingStats StatsOf(Building b) => ref _stats[b.Owner].Levels[b.Type][b.Level - 1];
 
     /// <summary>Why a side's technologies keep it from making a vehicle, or null.</summary>
     public string? UnitLocked(int type, int owner) => LockText(StatsFor(owner).UnitNeeds[type]);
@@ -92,6 +92,7 @@ public sealed partial class BattleSim
         if (State.Outcome != BattleOutcome.None) return;
         TickSupply();
         TickConstruction();
+        TickUpgrades();
         TickEngineers();
         TickRepairs();
         TickVehicleRepairs();

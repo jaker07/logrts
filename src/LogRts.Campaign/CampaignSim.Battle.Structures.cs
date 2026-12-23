@@ -14,7 +14,7 @@ public sealed partial class CampaignSim
     void BattleStructures(BattleSetup setup, int region)
     {
         foreach (var b in StandingIn(region))
-            setup.Structures.Add(new StructureSpec { Owner = Owners.Player, Type = b.Type, Tag = StructureSpec.RestoredTag, X = b.X, Z = b.Z, Health = b.Health });
+            setup.Structures.Add(new StructureSpec { Owner = Owners.Player, Type = b.Type, Tag = StructureSpec.RestoredTag, X = b.X, Z = b.Z, Health = b.Health, Level = b.Level });
         setup.Roads.AddRange(State.Regions[region].BuiltRoads);
         setup.Bridges.AddRange(State.Regions[region].BuiltBridges);
     }
@@ -34,7 +34,7 @@ public sealed partial class CampaignSim
         }
         // Those of before first, in their order: each levels the ground after the one before it, as when they were built.
         region.Built = !held ? new() : played.Structures.Where(s => s.Tag == StructureSpec.RestoredTag && s.Health > 0)
-            .Select(s => new BuiltResult { Type = s.Type, X = s.X, Z = s.Z, Health = s.Health }).Concat(played.BuildingsBuilt).ToList();
+            .Select(s => new BuiltResult { Type = s.Type, X = s.X, Z = s.Z, Health = s.Health, Level = s.Level }).Concat(played.BuildingsBuilt).ToList();
         if (LeftToRaiders(result, played)) Raided(region);
         var known = region.BuiltRoads.Select(c => (c.X, c.Z)).ToHashSet();
         region.BuiltRoads.AddRange(played.Roads.Where(c => c.Owner == Owners.Player && known.Add((c.X, c.Z))).Select(c => new CellSpec { X = c.X, Z = c.Z }));
