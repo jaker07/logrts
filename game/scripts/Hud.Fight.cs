@@ -185,7 +185,9 @@ public partial class Hud
                 n.Text = $"{count} {meaning}";
             });
         }
-        Note("overlay_network", Ui.Alarm, "out of network", u => _sim.IsOutOfNetwork(u));
+        Note("overlay_network", Ui.Alarm, "out of network", u => _sim.IsOutOfNetwork(u) && !_sim.IsJammed(u));
+        Note("jammed", Ui.Alarm, "jammed", Cut);
+        Note("silent", Ui.Dim, "silent", u => u.Silent && _sim.CanBeSilent(u));
         Note("wrench", Ui.Accent, "on a job", u => u.BuildJob != 0);
         // Gone to a depot or, in the field, to a support vehicle of its company, and there until it is done.
         Note("wrench", Ui.Accent, "for repair", u => u.RepairAt != 0 || u.SupplyNeed == SupplyNeed.Repair && !_sim.ReturnsFromSupply(u));
@@ -304,11 +306,16 @@ public partial class Hud
         Aim("AttackMove", "attack_move", Tool.AttackMove, "Attack (F): click a place to drive there, fighting whatever is in the way, or click an enemy or a bridge to destroy it", "F");
         grid.AddChild(Ui.Glyph("Stop", "stop", 42, _input.StopSelected, "Stop (X)", key: "X"));
         if (_groups.Keys.Any(t => _sim.Data.Units[t].Drones != null)) Aim("Strike", "strike", Tool.Strike, "Drone strike (G): send a salvo to hunt an area", "G");
+        var silent = SilentSwitch(grid);
         if (SelectedCompany() is > 0 and var number)
             grid.AddChild(Ui.Glyph("Open", "roster", 42, () => ShowCompany(number), "Company details: add and remove vehicles, design its convoys"));
         else if (InCompany())
             grid.AddChild(Ui.Glyph("LeaveCompany", "company_leave", 42, () => { _input.LeaveCompany(); _nextUpdate = 0; }, "Take the selected vehicles out of their company"));
-        return () => { foreach (var (b, tool) in aims) b.SetPressedNoSignal(_input.Tool == tool); };
+        return () =>
+        {
+            foreach (var (b, tool) in aims) b.SetPressedNoSignal(_input.Tool == tool);
+            silent?.Invoke();
+        };
     }
 
     // ---- Companies ----

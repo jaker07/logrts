@@ -799,7 +799,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 3 | [x] A3 · [x] A4 · [x] C1 | |
 | 4 | [x] B1 · [x] B2 · [x] B3 | [ ] Playtest 2 |
 | 5 | [x] D1 · [x] D3 · [x] E1 | |
-| 6 | [ ] D4 · [ ] E2 · [ ] F1 | |
+| 6 | [ ] D4 · [x] E2 · [ ] F1 | |
 | 7 | [ ] E3 · [ ] F2 | [ ] Playtest 3 |
 | 8 | [ ] C4 · [ ] F3 | |
 | 9 | [ ] F4 | |
@@ -939,3 +939,9 @@ Headless suite 24 s on a quiet computer (wave 2: 20 s, measured one after the ot
 - Bought goods count as used before those from the stocks, so buying spares the stocks; what is left over stays in the region like goods made in the battle.
 - An operation takes the order along at any amount of money; it shrinks to what is there when the battle opens. The window shows the price in red then.
 - The computer buys only as the attacker, and only when the forecast is at most 85%. In wars between two computers nothing is ever paid, so campaign figures move only by nothing or chance.
+
+**E2 Electronic warfare on screen.** `SignalsView.cs`, `Hud.Signals.cs`; icons `jammed`, `silent`, `signal`; key M. UI_GUIDE.md section 7 has the rules.
+
+- Jammed ground is hatched in the network overlay, which also opens for a selected jammer or detector. An enemy jammer that is only roughly located isn't hatched: nobody knows where its circle is. Its victims still show the sign.
+- A company that is jammed is told of once, and again only after 20 seconds without it.
+- Left out: radio dropouts in the voices. They need new recordings or effects for each voice.

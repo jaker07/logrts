@@ -69,6 +69,7 @@ public sealed partial class InputTest
     async Task Combat()
     {
         await FightRows();
+        await WarfareOnScreen();
         await Start("skirmish");
         // The score: calm before any contact, urgent once the player is hit again and again.
         var music = MusicDirector.Current;

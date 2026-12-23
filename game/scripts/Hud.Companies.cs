@@ -234,7 +234,7 @@ public partial class Hud
             picture.Modulate = LevelColor(Mathf.Max(u.Health < 0.5f ? 1 : 0, Mathf.Max(_sim.FuelLevel(u), level)));
 
             // The one thing most worth knowing about it, as an icon.
-            var (icon, color, text) = _sim.IsOutOfNetwork(u) ? ("overlay_network", Ui.Alarm, ": out of network")
+            var (icon, color, text) = NetworkNote(u) is { } network ? network
                 : u.Route != 0 ? ("route", LoadColor, ": in the supply convoy")
                 : FetchNote(u) is { } fetch ? fetch
                 : MaintenanceNote(u) is { } busy ? ("wrench", busy.Color, ": " + char.ToLowerInvariant(busy.Text[0]) + busy.Text[1..])

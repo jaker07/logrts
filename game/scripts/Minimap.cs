@@ -92,11 +92,20 @@ public partial class Minimap : Control
     {
         DrawTextureRect(_ground, new Rect2(Vector2.Zero, Size), false);
         if (_main.Network.Visible)
+        {
+            void Jammed(Vec2 at, float radius, Color color)
+            {
+                DrawCircle(At(at), radius * PerMeter, color with { A = 0.3f });
+                DrawArc(At(at), radius * PerMeter, 0, Mathf.Tau, 48, color, 1.5f, true);
+            }
+            foreach (var (at, radius) in _sim.Jamming(Owners.Player)) Jammed(at, radius, Palette.Player.Lightened(0.6f));
+            foreach (var (at, radius) in _sim.KnownEnemyJamming(Owners.Player)) Jammed(at, radius, Palette.Enemy.Lightened(0.15f));
             foreach (var (at, radius) in _sim.Coverage)
             {
                 DrawCircle(At(at), radius * PerMeter, Palette.Player.Lightened(0.3f) with { A = 0.13f });
                 DrawArc(At(at), radius * PerMeter, 0, Mathf.Tau, 48, Palette.Player.Lightened(0.45f) with { A = 0.8f }, 1, true);
             }
+        }
         if (_main.Overlay.Visible)
             foreach (var (id, points) in _main.Lines.All)
                 if (_sim.State.Routes.Find(r => r.Id == id) is { } route)
@@ -112,6 +121,14 @@ public partial class Minimap : Control
             ref var u = ref _sim.State.Units[i];
             if (u.Mode == UnitMode.Docked || !_sim.IsVisible(u)) continue;
             Dot(u.Pos, u.Owner == Owners.Enemy ? theirs : _main.Input.Units.Contains(u.Id) ? Colors.White : mine);
+        }
+        // Located transmitters: a cross, in a ring where the place is only rough.
+        foreach (var s in _main.Signals.Shown)
+        {
+            var (at, color) = (At(s.Pos), theirs with { A = SignalsView.Strength(s) });
+            DrawLine(at - new Vector2(4, 0), at + new Vector2(4, 0), color, 1.5f);
+            DrawLine(at - new Vector2(0, 4), at + new Vector2(0, 4), color, 1.5f);
+            if (!s.Exact) DrawArc(at, s.Error * PerMeter, 0, Mathf.Tau, 32, color, 1, true);
         }
         if (_main.Rally.Of is { } maker)
         {

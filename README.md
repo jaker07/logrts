@@ -29,7 +29,8 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
 | L | Supply view: base ranges, convoy routes and shortages |
 | J, or click a fight's row | Go to the next fight that is off screen; J also goes to the latest notice |
-| N | Network view: control network coverage |
+| N | Network view: control network coverage, and where it is jammed (hatched) |
+| M | Silent mode for the selected jammers and command posts, and off again |
 | G | Drone strike with the selected launch vehicles |
 | Ctrl+1 to Ctrl+0 | Make the selection a company |
 | Shift+1 to Shift+0, or the + on its card | Add the selection to a company, which it drives to by itself; the list with a minus beside the orders takes the selection out |

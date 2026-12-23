@@ -5,7 +5,9 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
-/// <summary>Control network coverage on the ground: on with N, and while a robot or command post is selected.</summary>
+/// <summary>
+/// Control network coverage on the ground, and where it is jammed: on with N, and while something is selected that lives by it.
+/// </summary>
 public partial class NetworkOverlay : Node3D
 {
     BattleSim _sim = null!;
@@ -30,7 +32,8 @@ public partial class NetworkOverlay : Node3D
         _wait = 0;
     }
 
-    bool Relevant(int id) => _sim.UnitIndex(id) is >= 0 and var i && _sim.StatsOf(_sim.State.Units[i]) is var s && (s.Autonomous || s.Network > 0);
+    bool Relevant(int id) => _sim.UnitIndex(id) is >= 0 and var i && _sim.StatsOf(_sim.State.Units[i]) is var s && (s.Autonomous || s.Network > 0)
+        || _sim.UnitIndex(id) is >= 0 and var k && _sim.Data.Units[_sim.State.Units[k].Type] is { } def && (def.Jammer != null || def.Detector != null);
 
     public override void _Process(double delta)
     {
@@ -59,22 +62,45 @@ public partial class NetworkOverlay : Node3D
                 if (Vec2.Distance(nodes[a].At, nodes[b].At) < nodes[a].Radius + nodes[b].Radius)
                     Add(LogisticsOverlay.Ribbon(_sim.Map, Enumerable.Range(0, 33).Select(k => Vec2.Lerp(nodes[a].At, nodes[b].At, k / 32f)).ToList(), 1.5f),
                         tint.Lightened(0.5f) with { A = 0.45f });
+        // Hatched where a jammer is at work, in its side's color: of the enemy's, only those that are known.
+        foreach (var (at, radius) in _sim.Jamming(Owners.Player)) Jammed(at, radius, Palette.Player.Lightened(0.45f));
+        foreach (var (at, radius) in _sim.KnownEnemyJamming(Owners.Player)) Jammed(at, radius, Palette.Enemy.Lightened(0.15f));
+        // How far the selected detectors hear.
+        foreach (int id in _input.Units)
+            if (_sim.UnitIndex(id) is >= 0 and var i && _sim.Data.Units[_sim.State.Units[i].Type].Detector is { } ears)
+                Add(LogisticsOverlay.Ring(_sim.Map, _sim.State.Units[i].Pos, ears.Range), Colors.White with { A = 0.35f });
     }
 
-    void Add(ArrayMesh mesh, Color color)
+    const float HatchStep = 40;
+
+    void Jammed(Vec2 at, float radius, Color color)
+    {
+        Add(LogisticsOverlay.Ring(_sim.Map, at, radius), color with { A = 0.9f });
+        Vec2 along = Vec2.Normalize(new Vec2(1, 1)), across = new(-along.Y, along.X);
+        for (float off = -radius + HatchStep / 2; off < radius; off += HatchStep)
+        {
+            float half = Mathf.Sqrt(radius * radius - off * off);
+            Add(LogisticsOverlay.Ribbon(_sim.Map, new[] { at + across * off - along * half, at + across * off + along * half }, 2), color with { A = 0.4f });
+        }
+    }
+
+    void Add(ArrayMesh mesh, Color color) => AddChild(Flat(mesh, color));
+
+    /// <summary>A mesh in one color that nothing hides.</summary>
+    public static MeshInstance3D Flat(ArrayMesh mesh, Color color)
     {
         var material = new StandardMaterial3D
         {
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
             AlbedoColor = color, VertexColorUseAsAlbedo = true, CullMode = BaseMaterial3D.CullModeEnum.Disabled, NoDepthTest = true,
         };
-        AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        return new MeshInstance3D { Mesh = mesh, MaterialOverride = material, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     }
 
     /// <summary>How far in from the edge the color fades out, as a share of the radius, and how strong it is at the edge.</summary>
     const float FadeDepth = 0.18f, EdgeAlpha = 0.13f;
 
-    static ArrayMesh Glow(MapState map, Vec2 center, float radius)
+    public static ArrayMesh Glow(MapState map, Vec2 center, float radius)
     {
         const int sides = 96, rings = 8;
         var st = new SurfaceTool();

@@ -174,6 +174,10 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   steel and parts"). In a supply line's convoy: "Empty: refills from the line's next end", "Off to refill", "Going back to its convoy", or "Empty: no
   base has both steel and parts". On a company card that is a wrench, green while working and amber while held up.
 - **Vehicles a building makes** stand in two rows, as many across as that takes.
+- **Electronic warfare:** jammed ground is hatched in the network overlay, in the color of the side whose jammer it is (of the enemy's, only those
+  that are known). A located transmitter is a red ring with an icon in it, and a cross on the minimap: the vehicle or building when the fix is exact, two arcs
+  and a dot when it is only somewhere in the ring; fainter once it is no longer heard. Two jagged lines mean jammed: over a robot, in the
+  selection, on a company card. The mast crossed out is silent mode.
 - **A hauling truck** shows its good's icon, name and "14/20" in the bar, and the icon above it while selected.
 - **Corner mark:** an object's product or role as a small icon at its top right.
 

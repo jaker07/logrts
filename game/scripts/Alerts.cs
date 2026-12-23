@@ -47,9 +47,27 @@ public sealed class Alerts
     /// <summary>What the announcer has still to say: keys of the announcer lines in data/voices.json, or "" for the tone alone.</summary>
     public Queue<string> Sounds { get; } = new();
 
+    /// <summary>The companies that have been told of being jammed, and when they last were.</summary>
+    readonly Dictionary<int, long> _jammed = new();
+
+    /// <summary>Says once that a company is jammed. It is news again only after it has been free of it for a while.</summary>
+    void Jamming()
+    {
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+        {
+            ref var u = ref _sim.State.Units[i];
+            if (u.Owner != Owners.Player || u.Company == 0 || !_sim.IsOutOfNetwork(u) || !_sim.IsJammed(u)) continue;
+            // The warning for robots without network speaks; this is only the notice.
+            if (!_jammed.ContainsKey(u.Company)) News(u.Pos, $"Company {u.Company % 10} is jammed: its robots take no orders", "");
+            _jammed[u.Company] = _sim.State.Tick;
+        }
+        foreach (int company in _jammed.Where(j => _sim.State.Tick - j.Value > QuietTicks).Select(j => j.Key).ToList()) _jammed.Remove(company);
+    }
+
     public void Take(IReadOnlyList<BattleEvent> events)
     {
         End();
+        if (_sim.State.Tick % 5 == 0) Jamming(); // as often as the network changes
         foreach (var e in events)
         {
             switch (e.Kind)

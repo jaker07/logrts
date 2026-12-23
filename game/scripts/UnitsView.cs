@@ -155,7 +155,7 @@ public partial class UnitsView : Node3D
             if (u.Health < KeptBelow)
                 _status.Add(Basis.Identity, UnderSide(at, camera, _sim.StatsOf(u).Radius), new Color(u.Health, 0, 0, 2));
             if (fuel > 0 || ammo > 0 || cut || (hurt && u.Health >= KeptBelow))
-                _status.Add(Basis.Identity, at + Vector3.Up * top, new Color(hurt && u.Health >= KeptBelow ? u.Health : -1, fuel, ammo, cut ? 1 : 0));
+                _status.Add(Basis.Identity, at + Vector3.Up * top, new Color(hurt && u.Health >= KeptBelow ? u.Health : -1, fuel, ammo, cut ? _sim.IsJammed(u) ? 5 : 1 : 0));
         }
         // Enemy vehicles out of sight stand where they were last seen.
         foreach (var ghost in _sim.State.Ghosts)

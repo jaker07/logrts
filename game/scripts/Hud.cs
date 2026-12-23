@@ -81,6 +81,7 @@ public partial class Hud : CanvasLayer
         {
             DrawLineMarks();
             DrawCargoMarks();
+            DrawSignalMarks();
             if (_input.DragBox is not { } box) return;
             _overlay.DrawRect(box, new Color(0.8f, 0.9f, 1, 0.12f));
             _overlay.DrawRect(box, new Color(0.8f, 0.9f, 1, 0.9f), false, 1.5f);
@@ -259,7 +260,7 @@ public partial class Hud : CanvasLayer
             layers.AddChild(b);
         }
         Layer("LayerSupply", "overlay_supply", () => _main.Overlay.Toggle(), () => _main.Overlay.Visible, "Supply (L): base ranges, convoy routes and shortages", "L");
-        Layer("LayerNetwork", "overlay_network", () => _main.Network.Toggle(), () => _main.Network.Pinned, "Control network (N): where robots take orders", "N");
+        Layer("LayerNetwork", "overlay_network", () => _main.Network.Toggle(), () => _main.Network.Pinned, "Control network (N): where robots take orders, and where it is jammed", "N");
         Layer("LayerDeposits", "overlay_deposits", () => Minimap.Deposits = !Minimap.Deposits, () => Minimap.Deposits, "Ore and oil deposits, on the minimap");
 
         // A ruler along the map's edge.
@@ -437,7 +438,8 @@ public partial class Hud : CanvasLayer
         Add("WarnNetwork", "overlay_network", w =>
         {
             Gather(w, (in Unit u) => u.Owner == Owners.Player && _sim.IsOutOfNetwork(u), (in Unit u) => false);
-            return (w.Units.Count, true, $"Out of network: {w.Units.Count} robot{(w.Units.Count == 1 ? " takes" : "s take")} no orders");
+            int jammed = w.Units.Count(id => Cut(_sim.State.Units[_sim.UnitIndex(id)]));
+            return (w.Units.Count, true, $"Out of network: {w.Units.Count} robot{(w.Units.Count == 1 ? " takes" : "s take")} no orders" + (jammed > 0 ? $", {jammed} jammed" : ""));
         });
         Add("WarnBridge", "bridge", w =>
         {

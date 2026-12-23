@@ -269,6 +269,7 @@ public partial class PlayerInput : Node3D
             case Key.X: StopSelected(); break;
             case Key.Tab: _main.Hud.SwitchMode(); break;
             case Key.F when Units.Count > 0: SetTool(Tool.AttackMove); break;
+            case Key.M when Quietable().Count > 0: ToggleSilent(); break;
             case Key.G when Launchers().Count > 0: SetTool(Tool.Strike); break;
             case Key.Delete:
                 if (SelectedBuilding != null) AskDemolish(BuildingId);
@@ -621,6 +622,17 @@ public partial class PlayerInput : Node3D
 
     List<int> Launchers() => Units.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsLauncher(_sim.State.Units[i])).ToList();
 
+    /// <summary>The selected vehicles that can go silent: jammers and command posts.</summary>
+    public List<int> Quietable() => Units.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.CanBeSilent(_sim.State.Units[i])).ToList();
+
+    public bool AllSilent => Quietable().All(id => _sim.State.Units[_sim.UnitIndex(id)].Silent);
+
+    /// <summary>Silent mode for the selection: on, unless all of them are silent already.</summary>
+    public void ToggleSilent()
+    {
+        if (Report(_sim.SetSilent(Quietable(), !AllSilent, Owners.Player))) Sound("ui_confirm");
+    }
+
     void Ordered(string kind = "move")
     {
         Sound("move_order");
@@ -632,7 +644,8 @@ public partial class PlayerInput : Node3D
     void ReportCutOff()
     {
         int cut = Units.Count(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsOutOfNetwork(_sim.State.Units[i]));
-        if (cut > 0) _main.Hud.Message($"{cut} out of network kept their last orders");
+        int jammed = Units.Count(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsOutOfNetwork(_sim.State.Units[i]) && _sim.IsJammed(_sim.State.Units[i]));
+        if (cut > 0) _main.Hud.Message(jammed == cut ? $"{cut} jammed kept their last orders" : $"{cut} out of network kept their last orders");
     }
 
     /// <summary>Orders an attack if there is an enemy unit or building under the mouse.</summary>

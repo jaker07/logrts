@@ -33,6 +33,7 @@ public partial class Main : Node3D
     public MusicMood Mood { get; private set; } = new();
     public LogisticsOverlay Overlay { get; private set; } = null!;
     public NetworkOverlay Network { get; private set; } = null!;
+    public SignalsView Signals { get; private set; } = null!;
     public RouteLines Lines { get; private set; } = null!;
     public RallyView Rally { get; private set; } = null!;
     public CommanderView CommanderView { get; private set; } = null!;
@@ -258,6 +259,8 @@ public partial class Main : Node3D
         _battle.AddChild(Overlay);
         Network = new NetworkOverlay(sim, Input);
         _battle.AddChild(Network);
+        Signals = new SignalsView(sim);
+        _battle.AddChild(Signals);
         _fog = new FogView(sim);
         _battle.AddChild(_fog);
         CommanderView = new CommanderView(sim);

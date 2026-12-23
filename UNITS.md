@@ -8,12 +8,12 @@ sections 1–5 are decisions (see section 10).
 **In the game now (2026-12-23):** twelve vehicles, the same for both sides: main battle tank, recon vehicle, armed robot, drone launch vehicle,
 mobile command post, engineering vehicle, cargo truck, fuel tanker, supply truck, Field Maintenance Vehicle, jammer vehicle and signals-detection vehicle.
 The control network works, and strike drones are made, carried and launched.
-Electronic warfare works by rule but has no screen yet, and the computer doesn't use it (Phase 5, E2 and E3):
+Electronic warfare works, but the computer doesn't use it yet (Phase 5, E3):
 - A **jammer** takes the enemy's network away within 250 m, strike drones' links included, and drives at 40% of its speed while it does.
 - A **signals-detection vehicle** locates what transmits within 900 m, through woods: jammers, command posts, headquarters, and drone launch vehicles
   while their drones fly. One detector gives a place without a type, off by up to a fifth of the distance (at least 60 m). Two detectors, or one that
   has come 150 m since it first heard it, place it exactly. A place is kept for two minutes after it was last heard.
-- **Silent mode** (jammers and command posts): not heard, and without effect.
+- **Silent mode** (jammers and command posts; M): not heard, and without effect.
 - Both are crewed, unarmed, built at a vehicle plant, and belong in companies (one jammer and two detectors each). No technology holds them back yet.
   Scripted enemies (the sandbox) are always linked, and locate nothing.
 In no build yet: the first electric vehicles (Phase 5); aircraft, larger drones, artillery, air
