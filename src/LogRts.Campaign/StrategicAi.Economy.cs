@@ -24,6 +24,7 @@ public sealed partial class StrategicAi
         _money = Math.Max(0, _view.Own.Money - _rules.Economy.Reserve - held) * _rules.Economy.Spend;
 
         FixWorst();
+        BuyMissing();
         SetLines();
         Research();
         BuyArms();
@@ -92,6 +93,19 @@ public sealed partial class StrategicAi
         if (!Expand(root) && root != worst) Expand(worst);
     }
 
+    /// <summary>
+    /// Buys what else is short, the worst first. The worst of all may be stuck on a full road, and must not keep the
+    /// plants waiting for steel that money could buy.
+    /// </summary>
+    void BuyMissing()
+    {
+        foreach (int good in Enumerable.Range(0, Goods).Where(g => _missed[g] > 0.05f && _view.Own.Goods[g] < _takes[g]).OrderByDescending(g => _missed[g]).ToList())
+        {
+            StopSelling(good);
+            Acquire(good);
+        }
+    }
+
     /// <summary>With nothing short, the good with the least to spare gets another facility.</summary>
     void Grow()
     {
@@ -143,8 +157,11 @@ public sealed partial class StrategicAi
     void Acquire(int good)
     {
         float need = Math.Max(_takes[good] * _rules.Economy.CoverTurns - _makes[good], 200);
-        float coming = _view.Agreements.Where(a => a.Buyer == _view.Nation && a.Good == good).Sum(a => a.Amount);
-        var offer = _view.Offers.Where(o => o.Buyer == _view.Nation && o.Good == good && o.Amount * o.Price <= _money).MinBy(o => o.Price);
+        // With what it has already ordered this turn.
+        float coming = _view.Agreements.Where(a => a.Buyer == _view.Nation && a.Good == good).Sum(a => a.Amount)
+            + _view.WaitingFor<BuyGoods>().Where(b => b.Good == good).Sum(b => b.Amount)
+            + _view.WaitingFor<AcceptOffer>().Sum(w => _view.Offers.Where(o => o.Id == w.Offer && o.Buyer == _view.Nation && o.Unit < 0 && o.Good == good).Sum(o => o.Amount));
+        var offer = _view.Offers.Where(o => o.Buyer == _view.Nation && o.Good == good && o.Amount * o.Price <= _money && !_view.WaitingFor<AcceptOffer>().Any(w => w.Offer == o.Id)).MinBy(o => o.Price);
         if (offer != null && coming < need && CanPay(_rules.Economy.PayTurns, each: offer.Amount * offer.Price) && Order(new AcceptOffer { Offer = offer.Id }, Text($"Takes up {offer.Amount:0} {GoodName(good)} a turn from {Data.Nations[offer.Seller].Def.Name}")))
         {
             _money -= offer.Amount * offer.Price;

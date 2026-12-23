@@ -8,6 +8,7 @@ namespace LogRts.SimTests;
 /// Whole campaigns between two computer players, several seeds side by side (PHASE4.md, A4 and C6):
 ///   -- campaigns [--seeds=1-8] [--turns=80] [--a=normal] [--b=normal] [--log=FOLDER]
 ///   -- campaigns --check    the limits of C6: 400 seeds at equal levels and 400 of hard against easy, about a minute; use -c Release;
+///                           (--played plays the west's battles in real time: PlayedWars.cs)
 ///                           --even leaves out the second half, and fewer --seeds try something quickly
 /// The levels are the west's and the east's; "none" leaves a nation without orders.
 /// </summary>
