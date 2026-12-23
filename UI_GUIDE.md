@@ -269,6 +269,8 @@ Where things are (the places in section 2 stay):
   (press to change who is served first); its plants' vehicles as slots with a share. *Research:* the two projects. *Military:*
   Attack, New force and Build up, the chosen force's orders, the forces as cards. For a region that
   isn't on the player's side it says in words whether it can be attacked, from where, and with what chance.
+- **What the player built in a region's battles** is a row in its heading: up to three building icons with counts, the rest as "+4", and the length of
+  road. Yellow means a building under half health, or a bridge down. The tooltip lists everything.
 - **Orders wait for the end of the turn.** What is waiting is shown where it was ordered and can be taken back there; on the
   map, moves and the operation are arrows. A new order for the same thing replaces the old one.
 - **Selecting a region** keeps the mode and shows that region, but one that isn't on the player's side switches to Military; home is the button in the region's heading.

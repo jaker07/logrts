@@ -305,8 +305,6 @@ follow the same rules as in auto-resolve. **Not yet:** what was really built, de
 
 ## 12. Persistence of battle maps (hybrid)
 
-The terrain is the same each time now. Saving what was built is not done yet (Phase 5).
-
 When the player returns to a region:
 
 - **Terrain** is regenerated from the region's fixed seed, so the geography is always the same.
@@ -315,7 +313,18 @@ When the player returns to a region:
 - **Everything else** (neutral buildings, the enemy's facilities, scattered props) is
   regenerated from the region's current infrastructure and industry levels.
 
-**Built so far:** what stands in a region, put on the map after the ground is made, so no level ever moves a hill, a river or a deposit:
+**What the player built** (built 2026-12-23) is saved for each region after a played battle and stands there when the next one begins:
+
+- **Buildings:** the finished ones, where they were and as damaged as they were left, on their base's network, without goods. Supply lines, rally points and other
+  settings aren't kept. They are kept only while the player's side holds the region: a lost region, a failed attack or a raid on enemy land leaves none.
+- **Roads and bridges** stay whoever holds the region. A bridge that was down is still down, and can be repaired. The enemy knows neither these nor the buildings until it sees them.
+- **Where something is in the way**, the saved building stays and the region's industry and bunkers go round it; industry that finds no room is left out of that battle,
+  unharmed. Only an entry point that is open now and was closed before goes first: the building under it is left out of that battle, and kept.
+- **Left to the computer,** an enemy raid that gets through takes as much health from every saved building as from a facility (40%); one at nothing is gone.
+- **In an enemy raid** they don't count among the bases to keep, and their labels say so. Otherwise a player with more bases would be easier to beat.
+- **In the campaign** they make nothing. The region's panel shows what stands there, with the full list in the tooltip.
+
+**What stands in a region already** (built), put on the map after the ground is made, so no level ever moves a hill, a river or a deposit:
 
 - **Industry:** its facilities as working buildings of whoever holds the region, as damaged as they are in the campaign. A facility of several
   levels is several buildings, six in all at most and one of each kind first. They share a forward operating base and generators, by the

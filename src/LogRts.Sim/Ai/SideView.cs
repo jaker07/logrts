@@ -60,6 +60,13 @@ public sealed class SideView
     /// It doesn't count in a raid, as the interface says too, and doesn't stand in for what this side has to build.</summary>
     public bool OfTheSite(int building)
     {
+        foreach (var s in _sim.State.Structures) if (s.Id == building) return !_sim.Restored(building);
+        return false;
+    }
+    /// <summary>Whether a base it knows of is one that doesn't count in a raid, as its label tells a player. It holds for one that
+    /// has fallen unseen too, so it doesn't give that away.</summary>
+    public bool NoRaidTarget(int building)
+    {
         foreach (var s in _sim.State.Structures) if (s.Id == building) return true;
         return false;
     }
@@ -149,7 +156,8 @@ public sealed class SideView
     public float GroundCost(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing ? 0.7f : Map.GroundAt(cell) == Ground.Forest ? 1.8f : 1;
     /// <summary>A road that was there before the battle.</summary>
     public bool OldRoad(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing;
-    public bool Bridged(int cell) => Map.Deck[cell] != MapState.NoDeck;
+    /// <summary>A bridge that was there before the battle. Those that were built are for the other side to find.</summary>
+    public bool Bridged(int cell) => Map.Deck[cell] != MapState.NoDeck && !Reshaped.Contains(cell);
     HashSet<int>? _reshaped;
     int _reshapedCount = -1;
     HashSet<int> Reshaped
