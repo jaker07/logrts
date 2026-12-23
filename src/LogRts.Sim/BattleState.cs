@@ -90,6 +90,9 @@ public struct Unit
     // Drone launch vehicles: drones on the rack, how many of an order are still to go, and where.
     public float Drones;
 
+    /// <summary>A jammer or command post told not to transmit.</summary>
+    public bool Silent;
+
     // Engineering vehicles: the construction site, bridge or road job worked on (-1 for whichever road job is nearest, 0 for none), and the id below which
     // work isn't picked up unasked, after the player has ordered the vehicle away.
     public int BuildJob, HeldBefore;
@@ -182,6 +185,25 @@ public sealed class SideMemory
     public List<BridgeMemory> Bridges { get; set; } = new();
     /// <summary>What was left in each deposit cell when it was last looked at. All are surveyed when the battle starts. Kept for the player only.</summary>
     public Dictionary<int, float> Deposits { get; set; } = new();
+    /// <summary>The other side's transmitters its signals detection has located, and when it last listened.</summary>
+    public List<SignalFix> Signals { get; set; } = new();
+    public long ListenedAt { get; set; }
+}
+
+/// <summary>A transmitter one side has located. Read it through <see cref="BattleSim.SignalsOf"/>, which holds back what
+/// the side doesn't know.</summary>
+public sealed class SignalFix
+{
+    public int Number { get; set; }
+    public int Source { get; set; }
+    public int Type { get; set; }
+    public bool Building { get; set; }
+    public System.Numerics.Vector2 Pos { get; set; }
+    public float Error { get; set; }
+    public bool Exact { get; set; }
+    /// <summary>Where the nearest detector stood when it was first heard.</summary>
+    public System.Numerics.Vector2 From { get; set; }
+    public long HeardAt { get; set; }
 }
 
 /// <summary>Where a vehicle was when the other side last saw it.</summary>

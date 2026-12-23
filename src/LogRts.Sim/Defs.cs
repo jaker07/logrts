@@ -180,8 +180,38 @@ public sealed class TenderDef
     public float LoadPerSecond { get; set; } = 10;
 }
 
+/// <summary>A vehicle that takes the other side's network away around it.</summary>
+public sealed class JammerDef
+{
+    public float Radius { get; set; } = 250;
+    /// <summary>The share of its speed it makes while it jams.</summary>
+    public float SpeedFactor { get; set; } = 0.4f;
+}
+
+/// <summary>A vehicle that locates what transmits, through woods.</summary>
+public sealed class DetectorDef
+{
+    public float Range { get; set; } = 900;
+}
+
+/// <summary>How well transmitters are located.</summary>
+public sealed class SignalRules
+{
+    /// <summary>A rough fix is off by up to this share of the distance to the nearest detector, and at least so many meters.</summary>
+    public float ErrorShare { get; set; } = 0.2f;
+    public float LeastError { get; set; } = 60;
+    /// <summary>How far a single detector has to have come for its fix to be exact.</summary>
+    public float MoveOn { get; set; } = 150;
+    /// <summary>How long a fix is kept after it was last heard.</summary>
+    public float ForgetSeconds { get; set; } = 120;
+}
+
 public sealed class UnitDef
 {
+    /// <summary>Set for a jammer.</summary>
+    public JammerDef? Jammer { get; set; }
+    /// <summary>Set for a signals-detection vehicle.</summary>
+    public DetectorDef? Detector { get; set; }
     public TenderDef? Tender { get; set; }
     /// <summary>What it can haul from a remote site, for a vehicle that isn't a cargo truck.</summary>
     public float Haul { get; set; }
@@ -340,6 +370,7 @@ public sealed class NetworkRules
 public sealed class RulesDef
 {
     public NetworkRules Network { get; set; } = new();
+    public SignalRules Signals { get; set; } = new();
     public CombatRules Combat { get; set; } = new();
     public CoverRules Cover { get; set; } = new();
     public SupplyRules Supply { get; set; } = new();
@@ -528,7 +559,11 @@ public sealed class GameData
         {
             Amounts(u.Cost);
             if (u.Size.Length != 3 || u.Speed <= 0) throw new InvalidDataException($"Unit '{u.Id}' needs size [w, h, l] and speed > 0");
+            if (u.Jammer is { } j && (j.Radius <= 0 || j.SpeedFactor is <= 0 or > 1) || u.Detector is { Range: <= 0 })
+                throw new InvalidDataException($"Unit '{u.Id}': its jammer or detector has a figure out of range");
         }
+        if (Rules.Signals is var sig && (sig.ErrorShare < 0 || sig.LeastError <= 0 || sig.MoveOn <= 0 || sig.ForgetSeconds <= 0))
+            throw new InvalidDataException("rules.json: a figure under signals is out of range");
         ValidateTechs();
         ValidateTerrain();
         Amounts(Rules.Road.Cost);

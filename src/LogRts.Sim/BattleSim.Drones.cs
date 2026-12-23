@@ -16,6 +16,8 @@ public sealed class Drone
     public int Target { get; set; }
     public float Age { get; set; }
     public bool Linked { get; set; }
+    /// <summary>The vehicle that launched it, which is heard while it flies; 0 if none.</summary>
+    public int Unit { get; set; }
 }
 
 // Strike drones are goods: launch vehicles load them from a hub and use them up. The player points a launcher at
@@ -68,7 +70,7 @@ public sealed partial class BattleSim
             u.Drones = MathF.Max(0, u.Drones - 1);
             u.Salvo--;
             u.LastFight = State.Tick;
-            Launch(u.Type, u.Owner, u.Pos, u.StrikeAt);
+            Launch(u.Type, u.Owner, u.Pos, u.StrikeAt, u.Id);
         }
 
         for (int i = State.Drones.Count - 1; i >= 0; i--)
@@ -81,11 +83,11 @@ public sealed partial class BattleSim
     }
 
     /// <summary>Puts a drone in the air. Orders go through <see cref="LaunchStrike"/>; this is also used by the benchmark.</summary>
-    public void Launch(int launcherType, int owner, Vector2 from, Vector2 area) =>
+    public void Launch(int launcherType, int owner, Vector2 from, Vector2 area, int unit = 0) =>
         State.Drones.Add(new Drone
         {
             Id = State.NextId++, Launcher = launcherType, Owner = owner, Pos = from, PrevPos = from, Area = area,
-            Linked = InCoverage(from, owner),
+            Linked = InCoverage(from, owner), Unit = unit,
         });
 
     /// <summary>Moves one drone on by a tick; false once it has struck or run out.</summary>

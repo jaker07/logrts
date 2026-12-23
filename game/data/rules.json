@@ -3,6 +3,7 @@
   "fuel": { "emptySpeedFactor": 0.2, "lowShare": 0.25, "refuelPerSecond": 3, "generatorReserveSeconds": 120 },
   "ammo": { "lowShare": 0.25, "rearmPerSecond": 1.5 },
   "network": { "uncoveredAccuracy": 0.6, "uncoveredReactionSeconds": 1.5 },
+  "signals": { "errorShare": 0.2, "leastError": 60, "moveOn": 150, "forgetSeconds": 120 },
   "construction": { "range": 16, "roadRange": 20, "maxBuilders": 4, "carrySteel": 20, "steelPerSecond": 10, "repairTime": 1, "quietSeconds": 10 },
   "vehicleRepair": { "costShare": 0.5 },
   "fetch": { "below": 0.5, "fightBelow": 0.25, "fightHealth": 0.35, "companyShare": 0.25, "reach": 400 },

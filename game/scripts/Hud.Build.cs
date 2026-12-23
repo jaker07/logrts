@@ -208,6 +208,10 @@ public partial class Hud
         var lines = new List<string> { $"Armor {s.Armor:0}   Health {s.MaxHealth:0}" };
         if (s.Range > 0) lines.Add($"Damage {s.Damage:0} (pierces {s.Piercing:0} armor), {60 / s.Cooldown:0} shots a minute, range {s.Range:0} m");
         if (_sim.Data.Units[type].Drones is { } rack) lines.Add($"Drones: damage {rack.Damage:0} (pierces {rack.Piercing:0} armor), {rack.FireRate:0} launches a minute, range {rack.Range:0} m");
+        if (_sim.Data.Units[type].Jammer is { } jammer)
+            lines.Add($"Takes the enemy's network away within {jammer.Radius:0} m. Slower while it does, and can be located");
+        if (_sim.Data.Units[type].Detector is { } detector)
+            lines.Add($"Locates what transmits within {detector.Range:0} m, through woods. Two of them, or one that moves on, place it exactly");
         if (_sim.Data.Units[type].Tender is { RepairsTo: > 0 } t)
             lines.Add($"Repairs vehicles within {t.Range:0} m up to {t.RepairsTo * 100:0}%, while both stand still\nCarries {t.Capacity:0} steel and {t.Capacity2:0} parts");
         return string.Join("\n", lines);
@@ -585,11 +589,13 @@ public partial class Hud
         // Two rows, as many across as that takes.
         var grid = Ui.Spaced(new GridContainer { Columns = (def.Produces.Count + 1) / 2 }, 6);
         into.AddChild(grid);
+        // More than five across only fit the bar with narrower places.
+        var slotSize = new Vector2(def.Produces.Count > 10 ? 92 : 96, 76);
         foreach (string id in def.Produces)
         {
             int type = _sim.Data.Unit(id);
             var price = _sim.StatsFor(Owners.Player).UnitCosts[type];
-            var (order, column) = Ui.Slot($"Order_{id}", new Vector2(96, 76), () =>
+            var (order, column) = Ui.Slot($"Order_{id}", slotSize, () =>
             {
                 if (_sim.QueueUnit(b.Id, type, Owners.Player) is { } error) Message(error);
                 _nextUpdate = 0;

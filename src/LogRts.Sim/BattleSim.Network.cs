@@ -5,6 +5,7 @@ namespace LogRts.Sim;
 // Sight and the control network (UNITS.md, section 2). A unit always sees what is within its own sight.
 // Inside network coverage it also gets what other covered units and buildings see. Robots outside coverage keep
 // their last orders, take no new ones, react slower and aim worse. Scripted enemies are always linked.
+// Inside an enemy jammer's circle there is no coverage (BattleSim.Signals.cs).
 public sealed partial class BattleSim
 {
     const int SightTicks = 5;
@@ -30,6 +31,7 @@ public sealed partial class BattleSim
     public bool InCoverage(Vector2 p, int owner)
     {
         if (!FullSide(owner)) return true;
+        if (IsJammed(p, owner)) return false;
         foreach (var (at, radius) in _coverage[owner])
             if (Vector2.DistanceSquared(at, p) <= radius * radius) return true;
         return false;
@@ -78,6 +80,7 @@ public sealed partial class BattleSim
 
     void BuildCoverage()
     {
+        BuildJamming();
         foreach (var circles in _coverage) circles.Clear();
         _lookouts.Clear();
         foreach (var b in State.Buildings)
@@ -89,7 +92,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Mode != UnitMode.Docked && StatsOf(u).Network > 0)
+            if (u.Mode != UnitMode.Docked && !u.Silent && StatsOf(u).Network > 0)
                 _coverage[u.Owner].Add((u.Pos, StatsOf(u).Network));
         }
     }
@@ -134,7 +137,11 @@ public sealed partial class BattleSim
             }
         }
         foreach (int owner in Sides)
-            if (FullSide(owner)) UpdateFog(owner);
+            if (FullSide(owner))
+            {
+                UpdateFog(owner);
+                Listen(owner);
+            }
     }
 
     void Look(ref Unit u, int reach)

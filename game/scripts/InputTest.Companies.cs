@@ -123,6 +123,7 @@ public sealed partial class InputTest
         await Frames(15);
         Check(Members(1).Count(kits.Contains) == 2 && Named($"Slot{kit}_2") == null, "two field maintenance vehicles have places in the company");
         await Snap("support");
+        await WarfareSlots(middle);
 
         // The company's own supply line, opened from its panel.
         await ClickNamed("CompanyLine");

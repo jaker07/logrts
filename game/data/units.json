@@ -28,5 +28,11 @@
     "drones": { "capacity": 12, "salvo": 4, "fireRate": 120, "loadPerSecond": 1, "range": 500, "leash": 150, "sight": 100, "speed": 40, "damage": 100, "piercing": 10, "endurance": 45 } },
   { "id": "field_maintenance_vehicle", "name": "Field Maintenance Vehicle", "role": "maintenance", "size": [3.6, 3.6, 9.0], "armor": 1, "speed": 14, "offRoadFactor": 0.75, "accel": 4, "turnRate": 2.2,
     "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 1.5, "idlePerMinute": 0.2 }, "repairSeconds": 60, "buildSeconds": 20, "cost": { "steel": 14, "parts": 12 }, "crew": 3, "health": 130,
-    "sight": 150, "tender": { "good": "steel", "capacity": 30, "good2": "parts", "capacity2": 25, "range": 45, "loadPerSecond": 8, "repairsTo": 0.75 } }
+    "sight": 150, "tender": { "good": "steel", "capacity": 30, "good2": "parts", "capacity2": 25, "range": 45, "loadPerSecond": 8, "repairsTo": 0.75 } },
+  { "id": "jammer_vehicle", "name": "Jammer vehicle", "role": "jammer", "size": [3.6, 4.0, 9.0], "armor": 2, "speed": 13, "offRoadFactor": 0.7, "accel": 4, "turnRate": 2.0,
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 3.0, "idlePerMinute": 0.5 }, "repairSeconds": 90, "buildSeconds": 30, "cost": { "steel": 18, "parts": 15, "electronics": 22 }, "crew": 3, "health": 150,
+    "sight": 150, "jammer": { "radius": 250, "speedFactor": 0.4 } },
+  { "id": "signals_vehicle", "name": "Signals-detection vehicle", "role": "signals", "size": [3.6, 3.6, 8.5], "armor": 2, "speed": 15, "offRoadFactor": 0.75, "accel": 5, "turnRate": 2.3,
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 14, "perKm": 2.5, "idlePerMinute": 0.3 }, "repairSeconds": 70, "buildSeconds": 25, "cost": { "steel": 14, "parts": 12, "electronics": 18 }, "crew": 3, "health": 130,
+    "sight": 150, "detector": { "range": 900 } }
 ]

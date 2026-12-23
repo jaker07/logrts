@@ -206,6 +206,31 @@ public static class Models
                     .Box(0, 6.4f, l * 0.42f, 2.2f, 0.25f, 0.25f, Palette.Trim)
                     .Box(0, 3.5f, -l * 0.04f, 1.8f, 0.9f, 0.3f, Palette.Trim);
                 break;
+            case "jammer_vehicle":
+                for (int i = 0; i < 3; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
+                // A low body with a row of tall flat antenna panels across the back.
+                b.Box(0, 0.7f, 0, w * 0.9f, 0.9f, l, Palette.Paint)
+                    .Box(0, 1.6f, -l * 0.36f, w * 0.85f, 1.2f, l * 0.24f, Palette.Paint)
+                    .Box(0, 1.6f, l * 0.14f, w * 0.8f, 0.7f, l * 0.55f, Palette.Paint)
+                    .Box(0, 2.3f, l * 0.14f, w * 0.6f, 0.12f, l * 0.3f, Palette.Paint, 1);
+                for (int k = -1; k <= 1; k++)
+                    b.Box(k * w * 0.33f, 2.3f, l * 0.36f, w * 0.26f, 3.0f, 0.3f, Palette.Trim);
+                break;
+            case "signals_vehicle":
+                for (int i = 0; i < 3; i++)
+                    b.Box(-w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim).Box(w * 0.42f, 0, l * (0.32f - 0.3f * i), w * 0.18f, 1.2f, 1.4f, Palette.Trim);
+                // A closed body with a mast and a ring of short antennas at its head.
+                b.Box(0, 0.7f, 0, w * 0.9f, 0.9f, l, Palette.Paint)
+                    .Box(0, 1.6f, -l * 0.36f, w * 0.85f, 1.2f, l * 0.24f, Palette.Paint)
+                    .Box(0, 1.6f, l * 0.14f, w * 0.85f, 1.3f, l * 0.5f, Palette.Paint)
+                    .Box(0, 2.9f, l * 0.14f, w * 0.6f, 0.12f, l * 0.3f, Palette.Paint, 1)
+                    .Box(0, 2.9f, l * 0.38f, 0.3f, 3.6f, 0.3f, Palette.Trim)
+                    .Box(0, 6.5f, l * 0.38f, 2.4f, 0.2f, 0.2f, Palette.Trim)
+                    .Box(0, 6.5f, l * 0.38f, 0.2f, 0.2f, 2.4f, Palette.Trim);
+                for (int k = -1; k <= 1; k += 2)
+                    b.Box(k * 1.1f, 6.5f, l * 0.38f, 0.16f, 1.0f, 0.16f, Palette.Trim).Box(0, 6.5f, l * 0.38f + k * 1.1f, 0.16f, 1.0f, 0.16f, Palette.Trim);
+                break;
             default:
                 b.Box(-w * 0.4f, 0, 0, w * 0.22f, 0.8f, l, Palette.Trim).Box(w * 0.4f, 0, 0, w * 0.22f, 0.8f, l, Palette.Trim)
                     .Box(0, 0.35f, 0, w * 0.7f, 0.7f, l * 0.9f, Palette.Paint)
