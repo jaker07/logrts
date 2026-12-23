@@ -27,7 +27,7 @@ public sealed partial class InputTest
             _main.Hud.Visible = false;
             foreach (var fog in _main.FindChildren("*", "", true, false).OfType<FogView>()) fog.Visible = false;
             var map = Sim.Map;
-            _main.Rig.LookAtPoint(new Vector2(map.Size, map.Size) * MapState.CellSize / 2);
+            _main.Rig.LookAtPoint(new Vector2(map.Size, map.Size * (type.Key == "coast" ? 1.35f : 1)) * MapState.CellSize / 2);
             _main.Rig.Set(1500, 0);
             await Snap($"terrain_{type.Key}");
             // Close by, where there is most of what the type is known for.

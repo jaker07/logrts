@@ -850,7 +850,7 @@ no long shortage 335 to **366** (passes now). So one of the three known misses i
 **C3 Regions that differ.** 328 headless tests; the industrial maps are the same to the last tree. Share of the map by type: woods 33 to 38 % in forest and 3 to 5 % on plains (industrial 9 to 10 %), town 30 to 35 % in urban regions (elsewhere 2 % at most), water 17 to 25 % on a coast.
 A frame takes 7.3 ms at worst (forest, close by, no vehicles about) against 4.3 on an industrial map.
 - `GameData.Terrain[type]` (`TerrainDef.cs`, `terrain.json`) holds all figures; `ground` is gone from `campaign/rules.json`. `Hills` and `Water` are only the campaign's choice: a setup that names its own `Hilliness` and `Water` keeps them. C4: a custom battle only has to set `Region.Terrain` and take those two from there.
-- A4: the sea lies round the northwest or the southeast corner, away from both headquarters, at a place that differs by region. Nothing says yet where it is, so a port has to look for water at the map's edge.
+- A4: the sea lies along the south edge, as in the theater, from the southeast corner to somewhat past the middle; the shore differs by region. A port has to look for water at that edge.
 - A4: in an urban region most of the middle is taken by houses, so whatever is placed there needs a wide search. Its edge comes to about 18 cells from a headquarters.
 - Any change to the order in which the generator draws random numbers changes all maps; `IndustrialMapsAreUnchanged` catches it.
 - With screenshots, the campaign section photographs all six types (`InputTest.C3.cs`) and prints their frame times.

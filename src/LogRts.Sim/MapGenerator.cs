@@ -135,20 +135,18 @@ public static class MapGenerator
         }
 
         /// <summary>
-        /// The sea along one edge. Two corners of the map are a headquarters' each and have its entry points on their edges, so it
-        /// lies round one of the others, and ends before it comes near either: neither side has it nearer than the other.
+        /// The sea along the southern edge, where the theater has it, from the southeast corner. The player's headquarters is in the
+        /// southwest and the enemy's in the northeast, so it ends before it comes near either, and neither has it nearer than the other.
         /// </summary>
         void CutCoast()
         {
             if (_t.Sea <= 0) return;
-            bool northwest = _rng.Chance(0.5f), alongX = _rng.Chance(0.5f);
             int phase = _rng.Int(0, 1000);
             for (int z = 0; z < _w; z++)
                 for (int x = 0; x < _w; x++)
                 {
                     // Along the edge from the corner, and in from it.
-                    int fromX = northwest ? x : _n - x, fromZ = northwest ? z : _n - z;
-                    int along = alongX ? fromX : fromZ, inland = alongX ? fromZ : fromX;
+                    int along = _n - x, inland = _n - z;
                     float shore = _t.Sea * Smooth(_n * 0.62f, _n * 0.3f, along) * (0.7f + 0.6f * Noise.Fbm(along / 26f, phase, _r.Seed + 3100, 3));
                     // A beach that vehicles can drive along, rising to the country behind it.
                     float bed = MathF.Min(-4 + (inland - shore) * 0.55f, 40);
