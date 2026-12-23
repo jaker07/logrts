@@ -896,3 +896,4 @@ A4 without A3 gave quite another picture (0 and 25, region taken): these are onl
 - Not fixed: a large force can stop at a waypoint for good in battles without a goal too; changing that would change the duels. In small battles the side with industry still has a few vehicles fewer at minute 10, cause unknown.
 
 **Wave 3 as a whole.** All seven in-game sections pass; `campaigns --check` equals wave 2 (hard beats easy 277 of 400, needs 300, open); `bench` 1.89 and 2.36 ms, commander 0.064 ms. Open duel checks not rerun, as those battles have no goal: 4 passes, 5 at 2 of 16 headquarters, 6 at 2 and 3 of 16.
+Headless suite 24 s on a quiet computer (wave 2: 20 s, measured one after the other), up to 40 s beside other sessions. The four seconds are A4's three tests over all 28 regions, and more to do in `EveryTerrainMakesAFairMap` and `EveryRegionCanBeFoughtOver`. Over the 20 s of the guideline: the next tasks add only light tests, and G2 looks at the map tests.
