@@ -264,7 +264,7 @@ When the battle ends, it produces a **battle result** that the campaign applies:
 - **Casualties** reduce manpower.
 
 **Built so far:** control, surviving and damaged vehicles of both sides, casualties and goods; damage to the region and captured vehicles
-follow the same rules as in auto-resolve. **Not yet:** what was really built, destroyed or captured.
+follow the same rules as in auto-resolve. What the player builds stays (section 12). **Not yet:** damage and captures by what really happened.
 
 **Goods in a played battle** (fights that are worked out keep their own rule):
 
