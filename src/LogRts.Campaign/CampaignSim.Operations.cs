@@ -149,8 +149,7 @@ public sealed partial class CampaignSim
 
         var units = Sum(going);
         var needs = OperationNeeds(nation, units);
-        var stock = State.Regions[op.Region].Stock;
-        var brought = needs.Select((_, g) => Math.Min(stock[g], op.Goods.Length > g ? op.Goods[g] : 0)).ToArray();
+        var brought = BroughtTo(op);
         float Got(int good) => needs[good] <= 0 ? 1 : Math.Min(1, brought[good] / needs[good]);
         float supply = Math.Min(SupplyOf(going), Math.Min(Got(Data.FuelGood), AmmunitionShare(nation, units, Got(Data.Ammunition), Got(Data.Drones))));
 

@@ -504,7 +504,7 @@ home guard shrinks to two vehicles, and the goal is always the headquarters.
 | Earliest assault | 30 min | 20 min | 18 min |
 | Least time between assaults | 12 min | 8 min | 6 min |
 | Feints | never | one in three | one in two |
-| Starting goods and supply from home | as yours | as yours | 25% more |
+| Starting goods and supply from home | as yours | as yours | 25% more (battles on their own; in a campaign its nation makes 10% more at home instead) |
 
 Mistakes come from delay and misjudgment, never from random bad orders.
 

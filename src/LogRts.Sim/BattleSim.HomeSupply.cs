@@ -4,9 +4,9 @@ namespace LogRts.Sim;
 public sealed partial class BattleSim
 {
     /// <summary>The share more goods a side gets from the level its commander plays at (AI_OPPONENT.md, section 12); only
-    /// Hard has any. It counts for what the side starts with and for what home sends it.</summary>
+    /// Hard has any, and in a campaign its nation's home has it instead. It counts for what the side starts with and for what home sends it.</summary>
     static float GoodsBonus(GameData data, BattleSetup setup, int owner) =>
-        setup.Commanders.Find(c => c.Owner == owner) is { } c && data.AiRules.Difficulties.TryGetValue(c.Difficulty, out var level) ? level.GoodsBonus : 0;
+        setup.Commanders.Find(c => c.Owner == owner) is not { } c ? 0 : c.GoodsBonus is { } said ? said : data.AiRules.Difficulties.TryGetValue(c.Difficulty, out var level) ? level.GoodsBonus : 0;
 
     static float[] StartingGoods(GameData data, BattleSetup setup, int owner)
     {
@@ -16,7 +16,7 @@ public sealed partial class BattleSim
         return goods;
     }
 
-    /// <summary>What comes in from home. Until the campaign has an economy to say, it is rolled: how strong the
+    /// <summary>What comes in from home. A campaign lists it; for a battle on its own it is rolled: how strong the
     /// economy is sets every rate, and chance which extras are on offer.</summary>
     static void RollSupply(GameData data, BattleSetup setup)
     {

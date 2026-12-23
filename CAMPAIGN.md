@@ -129,7 +129,8 @@ parts.
   **entry regions**: ports, airfields, and border crossings. Each has a throughput limit set
   by its infrastructure and tech, reduced by damage, occupation, and blockades.
 - **Inside the theater:** Goods move over the region network by road, rail, sea, and air,
-  with throughput limits on each link. This decides how much supply reaches a battle.
+  with throughput limits on each link. This decides how much supply reaches a battle: what the
+  turn's own supply leaves of the links' room, for goods that are really in stock (section 8).
 - **Hurting the enemy economy:** Capturing resource regions and entry regions, destroying
   theater industry in raids, and cutting supply links weaken the enemy's future battles.
 
@@ -233,8 +234,22 @@ starting state of the real-time battle:
 - **Operation rules:** goals, time limits, and retreat options for this operation type.
 
 **Built so far:** the region's seed, deposits and urbanization, on ground made by its terrain type (`terrain.json`); both sides' forces with their health,
-fuel and ammunition; the goods gathered for the operation; the enemy commander; and the operation rules. **Not yet:** strategic supply (a
-fixed rate for now), available tech, the region's industry, roads and fortifications, and the air situation.
+fuel and ammunition; the goods gathered for the operation; the enemy commander; the operation rules; strategic supply; and each side's technology. **Not yet:**
+the region's industry, roads and fortifications, and the air situation.
+
+**Strategic supply** (figures in `campaign/rules.json`, `operations.battle`; a turn is 60 minutes of battle):
+
+- **Where from:** the attacker is fed through the region it starts from: only that region's roads, rail, port and damage
+  count, not the target's. The defender is fed over the links into the region it holds. Goods in the region itself go
+  first, then those of other places with a free way there. The turn's own supply has used its part of the links already.
+- **How much:** eight goods share the room by their usual rates. Each comes at up to 1.5 times its usual rate (`mostSupply`),
+  and never at less than a third (`leastSupply`). What stocks and links don't cover up to that third is free.
+- **At the start:** the headquarters has its usual goods and what the forces brought, as far as the region has them in
+  stock, and again at least a third. Ground and fortification give no extra goods.
+- **Entry points:** one by road and one by rail or port, whichever of those carries more, as far as such links exist. Each has a share
+  of the goods by its room. A side that nothing reaches still has one road. They always lie in the same places, so a
+  new railway doesn't change the region's map.
+- **Reserved, not paid:** except for what the forces brought, these goods aren't taken out of the stocks yet (Phase 5, B1).
 
 ## 9. From battle to campaign: the battle result
 

@@ -257,7 +257,8 @@ the site, its goods move as for any building.
 
 - Goods from the national economy arrive during a battle at **entry points**: rail heads, ports, airfields, map-edge roads, and drop zones, depending on the region and operation type.
 - The arrival rate is set by the campaign's logistics throughput into the region. Holding, expanding, or losing entry points changes it during the battle.
-- In battles on their own, the battle rolls it: a home economy strength (0.7 to 1.3) scales every rate. Steel, fuel, and parts always come; electronics, ammunition, copper, chemicals, and explosives only sometimes (`rules.json`, `supply`). Campaign battles use a fixed strength of 1 for now; the campaign's own throughput is to replace it through the battle setup's `strategicSupply` (Phase 5).
+- In battles on their own, the battle rolls it: a home economy strength (0.7 to 1.3) scales every rate. Steel, fuel, and parts always come; electronics, ammunition, copper, chemicals, and explosives only sometimes (`rules.json`, `supply`). In a campaign battle nothing is rolled: the region network's room and stocks set each side's rates, starting goods and
+  entry points ([CAMPAIGN.md](CAMPAIGN.md), section 8), and Hard's 25% more goods doesn't count, because its bonus is in what the nation makes at home.
 - Goods wait at their entry point until convoys bring them in; nothing there can be spent.
 - A supply line from an entry point can only be set up for a good that arrives there (or is already waiting there).
   A truck that finds nothing at all to load at a line's origin for 90 seconds leaves the line and drives back to a

@@ -71,7 +71,11 @@
     "battle": {
       "attack": 90, "defense": 45, "raid": 30, "depots": 4, "depotsToDestroy": 3,
       "support": { "engineering_vehicle": 2, "mobile_command_post": 1, "fuel_tanker": 2, "supply_truck": 2, "field_maintenance_vehicle": 2, "cargo_truck": 8 },
-      "goods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 120 }
+      "goods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 120 },
+      // What usually arrives in a minute; a turn is turnMinutes of battle. Links and stocks make it more or less, from
+      // "leastSupply" of it, which is free, to "mostSupply". What a headquarters starts with has the same least.
+      "supply": { "steel": 30, "fuel": 20, "parts": 25, "electronics": 3, "ammunition": 5, "copper": 2, "chemicals": 2, "explosives": 1 },
+      "leastSupply": 0.3333, "mostSupply": 1.5
     }
   },
   // Local nations replace their losses at this share of what they began with.

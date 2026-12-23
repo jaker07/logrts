@@ -796,7 +796,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 |---|---|---|
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
 | 2 | [x] A2 · [x] C2 · [x] C3 | [ ] Playtest 1 |
-| 3 | [ ] A3 · [ ] A4 · [ ] C1 | |
+| 3 | [x] A3 · [ ] A4 · [ ] C1 | |
 | 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
 | 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
 | 6 | [ ] D4 · [ ] E2 · [ ] F1 | |
@@ -858,3 +858,12 @@ A frame takes 7.3 ms at worst (forest, close by, no vehicles about) against 4.3 
 
 **Wave 2 as a whole.** All seven in-game sections pass; `campaigns --check` equals wave 1 (hard beats easy 277 of 400, needs 300, open); `bench` 1.92 and 2.43 ms. Duel checks before C3: 4 passes, 5 at 2 of 16 headquarters, 6 at 2 and 3 of 16 (C3 doesn't touch their maps).
 The twelve campaign battles on Ashfields' new ground: the same winners, more fighting (attacks lose 14 and 15 vehicles instead of 4 and 6).
+
+**A3 Supply from the campaign.** 334 headless tests in 22.9 s (over the 20 s guideline). `campaigns --check` equals wave 2. Twelve campaign battles: the same winners, other losses (the attack on Ashfields loses 5 and 2 vehicles instead of 14 and 15).
+- `CampaignSim.SupplyOfBattle(attacker)` is the one function: goods at the start, rates, entry points and what is `Reserved`. It is pure. Its figures are in `campaign/rules.json`, `operations.battle` (`supply`, `leastSupply`, `mostSupply`).
+- B1: nothing is taken from a stock yet. `Reserved` includes the attacker's brought goods, which `SettleGoods` already pays: settle one or the other. `Arrives` is for the battle's full length; go by the result's `Arrived`. `StartFree` and `RateFree` are never paid.
+- Entry points: the map is always made for the same four; `EntrySpec.Opens` says what really comes in. Look them up by owner and kind, not by id: one can be missing, or be a port.
+- All goods together, usually 88 a minute, floor 32: from about turn 12 more than half of all sides are at the floor (68 of 120), because the turn's own supply has used the links or the roads are wrecked. To judge in playtest 2, and D4 and G1 should look at it.
+- G1: the forecast and auto-resolve count what was brought, not what goes on arriving, so a rich region helps a played battle more than one that is worked out.
+- `CommanderSpec.GoodsBonus` is 0 in campaign battles: Hard's bonus is only in what its nation makes.
+- With the screen off, Windows slows the game to about 10 frames a second and a raid check fails; start Godot with `--disable-vsync --max-fps 60` then.
