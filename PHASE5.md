@@ -518,6 +518,10 @@ Losing the enemy's raiding force ends it early. Fight it or leave it to the comp
 
 **Touches:** a new window file, `CampaignStart.cs`, `Main.cs`, `CampaignState.cs`, `CampaignSim.Control.cs`, `campaign/rules.json`.
 
+**As built (2026-12-23).** A custom battle is a campaign state stopped at that battle (`CampaignSim.Custom.cs`), so its setup is the campaign's own. Supply is set directly (a third, the usual,
+one and a half times), whatever the region's links. The Isle of Lirio can't be chosen: it has no land neighbor to attack from. In a raid only a part of each army comes. A short war holds the key
+regions for 4 turns and ends after turn 30; read victory figures from `CampaignSim.Victory`, never `Data.Rules.Victory`. Campaign save version 6.
+
 ---
 
 # D. Money and goods
@@ -733,6 +737,10 @@ Report the turn by which a nation can have each. Electric drive is late for ligh
 
 **Touches:** `game/data/tech.json`, and `CampaignScreen.Research.cs` only if it doesn't show unlocks yet.
 
+**As built (2026-12-23).** As in the table; battery storage lets solar fields store a fifth more. Earliest turns: tactical solar and hybrid drives 4, sensor fusion 11, battery storage and signal
+discipline 12, **electric drive 32**. That is past turn 20, and after the end of a short war, so the first electric vehicles come late. Reported, not moved: for the user to judge at the playtest.
+A battle without technologies (sandbox, skirmish, duels) can't make the new vehicles or buildings; tests ask for them with `Bare("electric_drive")`. A custom battle with all technologies shows everything.
+
 ## F4 The opponent goes electric
 
 **Opus, high.** Two computer players have to see when a change of drive pays.
@@ -824,7 +832,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 5 | [x] D1 · [x] D3 · [x] E1 | |
 | 6 | [x] D4 · [x] E2 · [x] F1 | |
 | 7 | [ ] E3 · [x] F2 | [ ] Playtest 3 |
-| 8 | [ ] C4 · [ ] F3 | |
+| 8 | [x] C4 · [x] F3 | |
 | 9 | [ ] F4 | |
 | 10 | [ ] G1 | [ ] Playtest 4 |
 | 11 | [ ] G2 | |

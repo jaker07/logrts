@@ -16,6 +16,10 @@ public sealed partial class InputTest
         var map = Sim.Map;
         _main.Paused = true;
         System.Array.Fill(hq.Stock, 400);
+        // The sandbox has no technologies: this one gets those that unlock what follows.
+        var stats = Sim.StatsFor(Owners.Player);
+        System.Array.Clear(stats.UnitNeeds);
+        System.Array.Clear(stats.BuildingNeeds);
         _main.Input.Select(0);
         _main.Rig.LookAtPoint(new Vector2(hq.Center.X, hq.Center.Y));
         _main.Rig.Set(700, 0);
