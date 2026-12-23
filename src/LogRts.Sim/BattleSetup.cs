@@ -35,7 +35,8 @@ public sealed class BattleSetup
     public List<StructureSpec> Structures { get; set; } = new();
     /// <summary>Road cells the player built here before, to be there again. Over water they make bridges.</summary>
     public List<CellSpec> Roads { get; set; } = new();
-    /// <summary>The player is the one raided: the goal's bases to destroy are the player's. Not read yet.</summary>
+    /// <summary>The player is the one raided: the goal's bases to destroy are the player's, and the battle is won early by
+    /// destroying the force the raid came with.</summary>
     public bool PlayerRaided { get; set; }
 
     public static BattleSetup Parse(string json) =>
@@ -48,8 +49,8 @@ public sealed class GoalSpec
     public int Attacker { get; set; } = 1;
     /// <summary>How long the attacker has.</summary>
     public float Minutes { get; set; }
-    /// <summary>How many of the enemy's first buildings must fall for the player to win without taking the headquarters; 0 when only
-    /// the headquarters counts.</summary>
+    /// <summary>How many of the raided side's first buildings must fall for the raider to win without taking the headquarters; 0 when
+    /// only the headquarters counts.</summary>
     public int Raid { get; set; }
 }
 

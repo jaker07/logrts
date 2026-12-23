@@ -90,7 +90,7 @@ public partial class CampaignScreen
         if (Sim.BattleOperation is not { } op) return;
         bool ours = Sim.PlayerAttacks, raid = op.Kind == OperationKind.Raid;
         var rules = Data.Rules.Operations.Battle;
-        var title = Line("attack_move", ours ? $"{(raid ? "Raid on" : "Attack on")} {NameOf(op.Target)}" : $"The enemy attacks {NameOf(op.Target)}", ours ? Ui.Accent : Ui.Alarm, 0, 26);
+        var title = Line("attack_move", ours ? $"{(raid ? "Raid on" : "Attack on")} {NameOf(op.Target)}" : $"The enemy {(raid ? "raids" : "attacks")} {NameOf(op.Target)}", ours ? Ui.Accent : Ui.Alarm, 0, 26);
         title.Name = "BattleTitle";
         into.AddChild(title);
 
@@ -106,13 +106,15 @@ public partial class CampaignScreen
         Side("You have", Palette.Player.Lightened(0.4f), Vehicles(mine, 20));
         int there = ours ? op.Target : op.Region;
         float seen = V.Seen(there).Strength;
-        Side("They have", Palette.Enemy.Lightened(0.35f), Ui.Text(V.Seen(there).Turn < 0 || seen <= 0 ? "Nobody has seen how much" : raid ? "Part of the garrison, about " + $"{seen * Data.Rules.Operations.Raid.Met:0} strength"
+        Side("They have", Palette.Enemy.Lightened(0.35f), Ui.Text(raid && !ours ? $"A raiding force of up to {Data.Rules.Operations.Raid.Vehicles} armed vehicles"
+            : V.Seen(there).Turn < 0 || seen <= 0 ? "Nobody has seen how much" : raid ? "Part of the garrison, about " + $"{seen * Data.Rules.Operations.Raid.Met:0} strength"
             : $"About {seen:0} strength, against your {mine.Select((n, u) => n * V.StrengthOf(u)).Sum():0}", 16));
 
-        string goal = raid ? $"Destroy {rules.DepotsToDestroy} of their {rules.Depots} forward operating bases within {rules.Raid:0} minutes, or their headquarters."
+        string goal = raid && !ours ? $"Keep {rules.Depots - rules.DepotsToDestroy + 1} of your {rules.Depots} forward operating bases for {rules.Raid:0} minutes, or destroy the raiding force."
+            : raid ? $"Destroy {rules.DepotsToDestroy} of their {rules.Depots} forward operating bases within {rules.Raid:0} minutes, or their headquarters."
             : ours ? $"Destroy the enemy headquarters within {rules.Attack:0} minutes." : $"Hold your headquarters for {rules.Defense:0} minutes, or destroy theirs.";
         Side("To win", Ui.Dim, Ui.Text(goal, 16));
-        Side("If you win", Ui.Dim, Ui.Text(raid ? "Their industry and roads there are damaged." : ours ? $"{NameOf(op.Target)} is yours." : $"You keep {NameOf(op.Target)}.", 16));
+        Side("If you win", Ui.Dim, Ui.Text(raid ? ours ? "Their industry and roads there are damaged." : $"The industry and roads in {NameOf(op.Target)} aren't damaged." : ours ? $"{NameOf(op.Target)} is yours." : $"You keep {NameOf(op.Target)}.", 16));
         into.AddChild(Line("", "Vehicles you lose are lost to the campaign, and those that survive come back to it. You can retreat at any time.", Ui.Dim, 680, 14));
 
         var bottom = Ui.Spaced(new HBoxContainer(), 12);

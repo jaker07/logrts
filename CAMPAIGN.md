@@ -257,10 +257,11 @@ defender used, real leftover goods, what was really built, destroyed or captured
 - **A played battle** is on the region's own map, always the same for that region. Both sides start from a headquarters with the
   forces the campaign put there; the enemy is the AI commander at the campaign's level.
 - **Goals:** an attack must destroy the enemy headquarters within 90 minutes; a defense holds for 45; a raid destroys 3 of 4 forward operating bases
-  within 30. When time runs out the defender wins. Either side's headquarters falling ends any of them.
+  within 30. In an enemy raid it is the player who has the four and must keep two; destroying the raiding force ends it early.
+  When time runs out the defender wins. Either side's headquarters falling ends any of them.
 - **What comes back:** see section 9. Engineers, trucks and the command post are lent to the
   battle and not counted, and vehicles built in it only replace losses.
-- **Always auto-resolved:** the enemy's raids, small clashes, and fights the player has no forces in.
+- **Always auto-resolved:** small clashes, and fights the player has no forces in.
 
 - All engagements the player doesn't fight are resolved by a simple combat model that uses
   force strength (with tech), supply, terrain and fortification, and later air superiority.
@@ -311,7 +312,7 @@ When the player returns to a region:
 |---|---|
 | Strategic scale | A regional war in a limited theater; much smaller and simpler than Hearts of Iron IV |
 | Theater map size | ~25–40 regions |
-| Playing battles | The player's attacks, raids and defenses stop the turn and are fought in real time or left to the computer (2026-12-22) |
+| Playing battles | The player's attacks, raids and defenses, also against raids, stop the turn and are fought in real time or left to the computer (2026-12-22) |
 | Moves per turn | Usually one obvious primary operation, plus 2–3 auto-resolved engagements or events |
 | Homelands | May or may not be in the theater; each major nation has an off-map home economy |
 | Player nation | Choice of nation; two playable at first (US-inspired, Chinese-inspired) |
@@ -326,7 +327,7 @@ When the player returns to a region:
 | Pace of a war | After a capture, three turns before an offensive can start from that region. Key regions are to be held for 8 turns |
 | Money | Pays crews, a little for every vehicle each turn (built), and buys extra supplies for a battle (decided 2026-12-22, not built yet) |
 | Battle time limits | 90 minutes for an attack, 45 for a defense, 30 for a raid; adjusted after the user has fought a few full battles |
-| Enemy raids | Can be played or left to the computer (not built yet); buildups stay worked out by the computer |
+| Enemy raids | Can be played or left to the computer (built 2026-12-22); buildups stay worked out by the computer |
 | Local nations | Own regions, trade (also buying a few goods each; not built yet), allow or deny transit, can join a side through events, and defend themselves; they never attack, and their forces never leave their own land (those that lose it with nowhere of their own to fall back to are lost) |
 | Nations in the prototype | Both playable, with the existing vehicles, one shared tech tree and a few nation bonuses; separate rosters and trees in Phase 6 |
 

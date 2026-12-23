@@ -15,7 +15,7 @@ public sealed partial class CampaignSim
     /// <summary>Whether the player is the one who attacks in it.</summary>
     public bool PlayerAttacks => State.Battle?.Nation == State.PlayerNation;
 
-    /// <summary>The player's own attacks and raids, and attacks on land where the player has forces. An enemy's raid is over too soon.</summary>
+    /// <summary>The player's own attacks and raids, and those of the enemy on land where the player has forces.</summary>
     bool IsPlayed(int nation, OperationStore op)
     {
         if (!PlayBattles || op.Kind == OperationKind.Buildup) return false;
@@ -24,7 +24,7 @@ public sealed partial class CampaignSim
         if (StrengthOf(forces) <= 0 || Friendly(holder, nation) || !Friendly(State.Regions[op.Region].Controller, nation)) return false;
         var defenders = DefendersOf(op);
         if (StrengthOf(defenders) <= 0) return false; // nobody there to fight
-        return nation == player || op.Kind == OperationKind.Offensive && Friendly(holder, player) && defenders.Any(f => f.Nation == player);
+        return nation == player || Friendly(holder, player) && defenders.Any(f => f.Nation == player);
     }
 
     List<Force> GoingOn(int nation, OperationStore op) =>

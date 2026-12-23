@@ -11,6 +11,7 @@ public partial class Hud
     Question _retreat = null!;
 
     public bool RetreatAsked => _retreat.Open;
+    public string GoalText => _goalText?.Text ?? "";
     public void CloseRetreat() => _retreat.Close();
     public void ConfirmRetreat() => _retreat.Accept();
 
@@ -42,7 +43,10 @@ public partial class Hud
     {
         if (_goalText == null || _goalTime == null || _sim.State.Setup.Goal is not { } goal) return;
         bool attacking = goal.Attacker == Owners.Player;
-        _goalText.Text = goal.Raid > 0 ? $"Destroy {_sim.RaidLeft} more enemy forward operating base{(_sim.RaidLeft == 1 ? "" : "s")}"
+        bool raided = goal.Raid > 0 && _sim.State.Setup.PlayerRaided;
+        int bases = raided ? _sim.RaidTargetsLeft : 0, keep = _sim.State.RaidTargets - goal.Raid + 1;
+        _goalText.Modulate = raided && bases <= keep ? Ui.Warn : Colors.White;
+        _goalText.Text = raided ? $"Keep {keep} of your forward operating bases: {bases} of {_sim.State.RaidTargets} left" : goal.Raid > 0 ? $"Destroy {_sim.RaidLeft} more enemy forward operating base{(_sim.RaidLeft == 1 ? "" : "s")}"
             : attacking ? "Destroy the enemy headquarters" : "Hold your headquarters, or destroy theirs";
         if (_sim.SecondsLeft is not { } left) return;
         int seconds = (int)MathF.Ceiling(left);

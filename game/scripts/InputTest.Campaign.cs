@@ -280,6 +280,9 @@ public sealed partial class InputTest
         await Snap("campaign_menu");
         await Press(Key.Escape);
 
+        await EnemyRaid();
+        screen = _main.Campaign!;
+
         // The end of a war, as a saved one would show it.
         screen.Sim.State.Over = true;
         screen.Sim.State.Winner = me;
