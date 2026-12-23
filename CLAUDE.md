@@ -12,6 +12,7 @@ Built for one player on one PC; no multiplayer, no Mac/Linux.
 - `AI_OPPONENT.md`: the AI opponent in real-time battles: rules, code structure, figures
 - `AI_TASKS.md`: its build tasks (finished, a record) and the open duel checks
 - `PHASE5.md`: the campaign and its battles joined: tasks, decisions and what was built (all built; the playtest is left)
+- `LINES_AND_BASES.md`: plan for power lines, pipelines and stronger bases (planned, nothing built; waits for the user's word)
 - `PHASE4.md`: the strategic layer's build plan (finished, a record), with what of Phase 5 is already built under F4
 - `LOGISTICS_PLAN.md`: the build plan for logistics and repairs (convoys, the Vehicle Repair Depot, field repair): task order, decisions and progress
 - `STYLE_GUIDE.md`: art and audio rules, asset specs, generation prompts
