@@ -59,7 +59,7 @@ Checked on 2026-12-22 at `7512153`. The earlier list in PHASE4.md was written be
 
 ## Boundary with Phase 6
 
-Phase 6 has its own plan, `PHASE6.md`, written at the same time on a branch of its own. It starts when Phase 5 is complete. The first three rows fit what it says; terrain doesn't yet (question 9).
+Phase 6 has its own plan, `PHASE6.md`, written at the same time on a branch of its own. It starts when Phase 5 is complete. Its session agreed to this split on 2026-12-22. Terrain types were in both phases' lists, so that row also needs the user's word (question 9).
 
 | Phase 5 | Phase 6 |
 |---|---|
@@ -222,7 +222,7 @@ folder (`godot.lock`, `duel.lock`: the task's name and the time, deleted afterwa
 
 Open duel checks 4, 5 and 6 and the three campaign checks that miss are reported, never chased. The one exception is D4, whose job the campaign checks are.
 
-**Wave 0, by the orchestrator:** make `phase-5`; make `InputTest` a partial class with one file for each section, nothing else changed; record the figures of `duel`, `campaigns --check` and `campaigns --battles` to compare with.
+**Wave 0, by the orchestrator:** make `phase-5`; make `InputTest` a partial class with one file for each section, nothing else changed; let `run.ps1` and `nuget.config` find Godot from a worktree (they look for `../tools`, which only exists beside the main folder); record the figures of `duel`, `campaigns --check` and `campaigns --battles` to compare with.
 
 ## Rules for every task
 
@@ -268,7 +268,7 @@ Each has a recommendation, which the tasks below assume. **Only question 1 is ne
 | 6 | How much electronic warfare and energy belongs here? | As in *Boundary with Phase 6*: two vehicles and silent mode; hybrid and electric variants of the armed robot, recon vehicle and cargo truck (DESIGN.md: light vehicles first), a hybrid tank, a charging station, a battery carrier and solar | E1, wave 5 |
 | 7 | Hard gives the enemy 25% more goods in battles, and its campaign home 10% more. Both? | Only the 10%, once supply comes from the campaign. Battles on their own keep the 25% | A3, wave 3 |
 | 8 | Should there be a short war to choose at the start? | Yes: key regions held for 4 turns, and an armistice after 30. The normal war stays as it is | C4, wave 8 |
-| 9 | Terrain types are listed for both phases, and Phase 6's plan has them as two tasks. Where do they belong? | The shape of the land here (C3), its look in Phase 6. Changing the land after B3 would move the ground under saved bases | C3, wave 2 |
+| 9 | Terrain types are listed for both phases. Where do they belong? | The shape of the land here (C3), its look in Phase 6. Changing the land after B3 would move the ground under saved bases | C3, wave 2 |
 
 ---
 
@@ -696,8 +696,9 @@ Report the turn by which a nation can have each. Electric drive is late for ligh
 **Read:** AI_OPPONENT.md 7; `Quartermaster.cs`, `Power.cs`, `Income.cs`, `StrategicAi.Economy.cs`, `StrategicAi.Army.cs`; F1's and F2's notes.
 
 **Build:** in battles it makes variants where it has the power and the goods, with charging stations before them, and doesn't mix one company beyond what its tenders can fill. In the campaign it researches and builds them by its shortage: fuel short, so electric; electronics short, so not.
+It also has to learn to build and send vehicles without a weapon: today it skips everything whose strength is 0 (`StrategicAi.Economy.cs`, `.Army.cs`), so it would never own a jammer, a signals-detection vehicle or a battery carrier.
 
-**Tests:** `ItBuildsAChargingStationFirst`; `ItDoesntStrandAnElectricCompany`; `TheStrategicAiElectrifiesWhenFuelIsShort`.
+**Tests:** `ItBuildsAChargingStationFirst`; `ItDoesntStrandAnElectricCompany`; `TheStrategicAiElectrifiesWhenFuelIsShort`; `TheStrategicAiBuysSomeUnarmedVehicles`.
 
 **Done when** `duel --check=3` holds, and electric vehicles are seen in at least a quarter of wars that pass turn 30. Three rounds at most. **Your check:** its timeline after a late battle.
 
@@ -755,7 +756,7 @@ report it; the limits are the user's. At most three rounds.
 
 **Cut or move first, in this order:**
 
-1. F4, then all of F, to Phase 6, which has energy anyway. This is what shortens the phase most.
+1. F4, then all of F, to Phase 6, which has energy anyway. This is what shortens the phase most. The part of F4 about vehicles without a weapon then goes to E3, or the computer never has jammers in a campaign.
 2. E3, keeping E1 and E2 for the player's side only in custom battles; then all of E.
 3. C4's custom battles, keeping the short war.
 4. Bunkers in A4.
