@@ -321,27 +321,13 @@ public sealed partial class BattleSim
         if (Stats.Units[type].IsTruck) unit = AddDockedTruck(type, b.Owner, hub);
         else
         {
-            int cell = Map.Nearest(Map.Index(b.X + b.W / 2, b.Z + b.H / 2), 20, Map.Passable);
+            int cell = Exit(b);
             unit = AddUnit(type, b.Owner, cell >= 0 ? Map.Center(cell) : b.Center, 0);
         }
-        // A new vehicle's first tank comes out of the base's stock, not from nowhere.
+        // A full tank, its ammunition and its drones are part of the vehicle, and cost nothing on top of its price. What a support
+        // vehicle carries for others is cargo: that it takes on from the stock, once it is on the map.
         ref var u = ref State.Units[unit];
-        // A tender's load is taken on from the stock too, once it is on the map.
         u.Store = u.Store2 = 0;
-        if (BurnsFuel(u))
-        {
-            u.Fuel = 0;
-            Refuel(ref u, hub, float.MaxValue);
-        }
-        if (UsesAmmo(u))
-        {
-            u.Ammo = 0;
-            Rearm(ref u, hub, float.MaxValue);
-        }
-        if (IsLauncher(u))
-        {
-            u.Drones = 0;
-            LoadDrones(ref u, hub, float.MaxValue);
-        }
+        SendToRally(unit, b);
     }
 }

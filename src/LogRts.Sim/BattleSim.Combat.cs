@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit, DroneStrike, BridgeDestroyed, ConvoyShort, LineAutomatic }
+public enum BattleEventKind : byte { Shot, UnitDestroyed, BuildingDestroyed, UnitHit, BuildingHit, DroneStrike, BridgeDestroyed, ConvoyShort, LineAutomatic, RallyLost }
 
 /// <summary>Something that happened in the last tick, for the view to draw and play. Never saved.</summary>
 public readonly record struct BattleEvent(BattleEventKind Kind, int Type, int Owner, Vector2 Pos, Vector2 To = default, float Heading = 0);
@@ -73,7 +73,8 @@ public sealed partial class BattleSim
     {
         if (MoveUnits(unitIds, target, owner) is { } error) return error;
         foreach (int id in unitIds)
-            if (UnitIndex(id) is >= 0 and var i && State.Units[i].Owner == owner && State.Units[i].Mode == UnitMode.Moving && !IsOutOfNetwork(State.Units[i]))
+            if (UnitIndex(id) is >= 0 and var i && State.Units[i].Owner == owner && State.Units[i].Mode == UnitMode.Moving && State.Units[i].Joining == JoinPhase.None
+                && !IsOutOfNetwork(State.Units[i]))
                 State.Units[i].Order = UnitOrder.AttackMove;
         return null;
     }

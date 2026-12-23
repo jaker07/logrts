@@ -41,12 +41,12 @@ public sealed partial class BattleSim
     /// for whatever reason, isn't: the two would chase each other.</summary>
     bool StandsReady(in Unit tender, in Unit u, SupplyNeed need) =>
         tender.Id != u.Id && tender.Owner == u.Owner && tender.Company == u.Company && u.Company != 0 && tender.Health > 0 && tender.Route == 0
-        && tender.Mode == UnitMode.Idle && !tender.Resupplying && tender.SupplyNeed == SupplyNeed.None && tender.RepairAt == 0 && Supplies(tender, need);
+        && tender.Mode == UnitMode.Idle && tender.Joining == JoinPhase.None && !tender.Resupplying && tender.SupplyNeed == SupplyNeed.None && tender.RepairAt == 0 && Supplies(tender, need);
 
     /// <summary>Whether a vehicle may leave its place at all: nothing it was told to do is still going on.</summary>
     bool MayFetch(in Unit u) =>
         u.Company != 0 && u.Mode == UnitMode.Idle && u.Order == UnitOrder.None && u.Salvo == 0 && u.Route == 0 && u.Job == TruckJob.None && u.BuildJob == 0
-        && u.RepairAt == 0 && !u.Resupplying && u.SupplyNeed == SupplyNeed.None && !u.SupplyDeclined && u.Health > 0 && FullSide(u.Owner) && !IsOutOfNetwork(u);
+        && u.RepairAt == 0 && !u.Resupplying && u.SupplyNeed == SupplyNeed.None && u.Joining == JoinPhase.None && !u.SupplyDeclined && u.Health > 0 && FullSide(u.Owner) && !IsOutOfNetwork(u);
 
     /// <summary>The support vehicle to go to for something: for repairs, done one at a time, the one fewest wait at.</summary>
     int ReadySupplier(in Unit u, SupplyNeed need)
@@ -165,7 +165,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Company == 0 || u.Route != 0) continue;
+            if (u.Company == 0 || u.Route != 0 || u.Joining != JoinPhase.None) continue;
             int gone = u.SupplyNeed != SupplyNeed.None || u.RepairAt != 0 ? 1 : 0;
             ref var room = ref RoomOf(u);
             room.Of++;

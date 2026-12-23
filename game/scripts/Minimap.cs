@@ -113,6 +113,14 @@ public partial class Minimap : Control
             if (u.Mode == UnitMode.Docked || !_sim.IsVisible(u)) continue;
             Dot(u.Pos, u.Owner == Owners.Enemy ? theirs : _main.Input.Units.Contains(u.Id) ? Colors.White : mine);
         }
+        if (_main.Rally.Of is { } maker)
+        {
+            // A small flag, with its foot at the place.
+            var foot = At(RallyView.At(_sim, maker));
+            DrawLine(At(maker.Center), foot, Colors.White with { A = 0.7f }, 1, true);
+            DrawLine(foot, foot - new Vector2(0, 10), Colors.White, 1.5f);
+            DrawColoredPolygon(new[] { foot - new Vector2(0, 10), foot + new Vector2(6, -7.5f), foot - new Vector2(0, 5) }, Colors.White);
+        }
         void Block(Building b, Color color)
         {
             var size = Vector2.One * Mathf.Max(6, b.W * MapState.CellSize * PerMeter);

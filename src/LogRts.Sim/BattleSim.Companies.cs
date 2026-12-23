@@ -29,10 +29,17 @@ public sealed partial class BattleSim
         if (number < 1 || number > MaxCompanies) return false;
         var joining = unitIds.Select(UnitIndex).Where(i => i >= 0 && CanJoinCompany(State.Units[i], owner)).ToList();
         if (joining.Count == 0) return false;
-        Disband(number, owner);
+        foreach (int id in CompanyMembers(number, owner))
+            if (!joining.Contains(UnitIndex(id))) RemoveFromCompany(id, owner);
         // Vehicles over a type's limit are left out.
+        var added = new List<int>();
         foreach (int i in joining)
-            if (HasRoom(number, State.Units[i].Type, owner)) State.Units[i].Company = number;
+        {
+            if (State.Units[i].Company == number || !HasRoom(number, State.Units[i].Type, owner)) continue;
+            State.Units[i].Company = number;
+            added.Add(i);
+        }
+        Gather(number, owner, added);
         return true;
     }
 
@@ -43,7 +50,12 @@ public sealed partial class BattleSim
 
     public void RemoveFromCompany(int unitId, int owner)
     {
-        if (UnitIndex(unitId) is >= 0 and var i && State.Units[i].Owner == owner) State.Units[i].Company = 0;
+        if (UnitIndex(unitId) is not (>= 0 and var i) || State.Units[i].Owner != owner || State.Units[i].Company == 0) return;
+        ref var u = ref State.Units[i];
+        u.Company = 0;
+        // One that was on its way to it stays where it is.
+        if (u.Joining == JoinPhase.OnTheWay) u.Mode = UnitMode.Idle;
+        EndJoining(ref u);
     }
 
     /// <summary>Where a company is headed if it is on the move, and otherwise where it is.</summary>
@@ -52,6 +64,8 @@ public sealed partial class BattleSim
         var units = members.Select(id => State.Units[UnitIndex(id)]).ToList();
         // Those away on the supply line don't say where the company is.
         if (units.Any(u => u.Route == 0)) units.RemoveAll(u => u.Route != 0);
+        // Nor do those still on their way to it.
+        if (units.Any(u => u.Joining == JoinPhase.None)) units.RemoveAll(u => u.Joining != JoinPhase.None);
         var moving = units.Where(u => u.Mode == UnitMode.Moving).ToList();
         var points = moving.Count > 0 ? moving.Select(u => u.Slot).ToList() : units.Select(u => u.Pos).ToList();
         return points.Aggregate(Vector2.Zero, (a, b) => a + b) / points.Count;
@@ -84,19 +98,25 @@ public sealed partial class BattleSim
     {
         int id = NearestUnassigned(number, type, owner);
         if (id == 0) return "No unassigned vehicle of that type is available";
-        var at = CompanyPoint(CompanyMembers(number, owner));
-        State.Units[UnitIndex(id)].Company = number;
-        // It drives over at its own speed: the others don't stop to wait for it.
-        return MoveUnits(new[] { id }, at, owner);
+        return JoinCompany(id, number, owner);
     }
 
-    /// <summary>Puts one more vehicle in a company, where it stands.</summary>
+    /// <summary>Puts one more vehicle in a company. It drives over at its own speed: the others don't stop to wait for it.</summary>
     public string? JoinCompany(int unitId, int number, int owner)
     {
         if (number < 1 || number > MaxCompanies) return "No such company";
         if (UnitIndex(unitId) is not (>= 0 and var i) || !CanJoinCompany(State.Units[i], owner)) return "That can't join a company";
-        if (!HasRoom(number, State.Units[i].Type, owner)) return "The company has its full number of those";
-        State.Units[i].Company = number;
+        if (State.Units[i].Company == number) return null;
+        if (Enlist(i, number, owner) is { } no) return no;
+        Gather(number, owner, new List<int> { i });
+        return null;
+    }
+
+    string? Enlist(int index, int number, int owner)
+    {
+        if (!CanJoinCompany(State.Units[index], owner)) return "That can't join a company";
+        if (!HasRoom(number, State.Units[index].Type, owner)) return "The company has its full number of those";
+        State.Units[index].Company = number;
         return null;
     }
 
@@ -105,7 +125,7 @@ public sealed partial class BattleSim
         && State.Units[i].Company != number && CanJoinCompany(State.Units[i], owner) && HasRoom(number, State.Units[i].Type, owner);
 
     /// <summary>
-    /// Puts more vehicles in a company, where they stand; those in another leave it. Whoever can't join is left out.
+    /// Puts more vehicles in a company, and has them drive to it; those in another leave it. Whoever can't join is left out.
     /// A number nobody has becomes a new company.
     /// </summary>
     /// <returns>Why none or not all of them joined, or null.</returns>
@@ -116,8 +136,11 @@ public sealed partial class BattleSim
         if (coming.Count == 0) return unitIds.Count == 0 ? "Select vehicles to add first" : "They are in that company already";
         string? error = null;
         int left = 0;
+        var added = new List<int>();
         foreach (int id in coming)
-            if (JoinCompany(id, number, owner) is { } no) (error, left) = (no, left + 1);
+            if (Enlist(UnitIndex(id), number, owner) is { } no) (error, left) = (no, left + 1);
+            else added.Add(UnitIndex(id));
+        Gather(number, owner, added);
         return left == 0 ? null : left == coming.Count ? error : $"{left} of {coming.Count} left out: {char.ToLowerInvariant(error![0])}{error[1..]}";
     }
 

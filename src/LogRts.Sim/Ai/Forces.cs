@@ -216,7 +216,8 @@ public sealed class Forces
         {
             int company = Rules.Groups[i].Company;
             if (Busy(company)) continue;
-            var free = Squads.Present(_squads.Free(company));
+            // Those still on their way to it come by themselves.
+            var free = Squads.Present(_squads.Free(company)).Where(u => u.Joining == JoinPhase.None).ToList();
             if (free.Count == 0 || free.Any(u => u.Mode == UnitMode.Moving || u.Order != UnitOrder.None || u.Resupplying)) continue;
             var post = _squads.Post(i);
             if (Vector2.Distance(Squads.Centre(free), post) <= Rules.Drift && free.All(u => Vector2.Distance(u.Pos, post) <= Rules.Drift * 2.5f)) continue;

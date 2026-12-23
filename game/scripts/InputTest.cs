@@ -834,6 +834,7 @@ public sealed class InputTest
         Check(Sim.State.Buildings.Count == before + 1, "clicking a free spot places the building");
         Check(_main.Input.Tool == Tool.None, "placement ends after one building");
         await StoresAndDemolition(hq, Sim.State.Buildings[^1]);
+        await RallyPoints(hq);
 
         // A depot, a road to it, and a convoy route, all by mouse
         int depotType = Sim.Data.Building("depot");
@@ -1167,6 +1168,70 @@ public sealed class InputTest
         await Frames(10);
         await Snap("company_line");
         _main.Paused = true;
+    }
+
+    /// <summary>The headquarters' rally point, by right click, with its button and on the minimap.</summary>
+    async Task RallyPoints(Building hq)
+    {
+        bool paused = _main.Paused;
+        _main.Paused = true;
+        var map = Sim.Map;
+        int Of(string type) => Sim.State.Units.Take(Sim.State.UnitCount).First(u => u.Owner == Owners.Player && u.Type == Sim.Data.Unit(type)).Id;
+        System.Numerics.Vector2 Place(int id) => Sim.State.Units[Sim.UnitIndex(id)].Pos;
+        int lead = Of("main_battle_tank");
+        Sim.FormCompany(3, new[] { lead }, Owners.Player);
+        // Open ground with nobody on it, near enough to be on screen with the headquarters.
+        int spot = map.Nearest(map.CellAt(hq.Center + new System.Numerics.Vector2(30, 90)), 20, c => map.Passable(c) && map.Occupant[c] == 0
+            && Enumerable.Range(0, Sim.State.UnitCount).All(i => System.Numerics.Vector2.Distance(Sim.State.Units[i].Pos, map.Center(c)) > 25));
+        var ground = map.Center(spot);
+        async Task Look(System.Numerics.Vector2 at)
+        {
+            var middle = (hq.Center + at) / 2;
+            _main.Rig.LookAtPoint(new Vector2(middle.X, middle.Y));
+            _main.Rig.Set(300, 0);
+            await Frames(5);
+        }
+        await Look(ground);
+        _main.Input.Select(hq.Id);
+        _main.Hud.Mode = HudMode.Build;
+        await Frames(20);
+        await Click(OnScreen(ground), MouseButton.Right);
+        await Frames(5);
+        Check(hq.Rally is { Unit: 0 } r && System.Numerics.Vector2.Distance(r.At, ground) < 8, "right-clicking the map with the headquarters selected sets its rally point");
+        Check(_main.Input.BuildingId == hq.Id && _main.Rally.Visible && _main.Rally.Text == "", "the headquarters stays selected, and its rally point is shown");
+        BarFits("a headquarters with a rally point");
+        await Snap("rally_place");
+        await Click(OnScreen(hq.Center), MouseButton.Right);
+        await Frames(2);
+        Check(hq.Rally == null && !_main.Rally.Visible, "right-clicking the building takes it away");
+
+        // The button, onto a company's vehicle.
+        await Look(Place(lead));
+        await ClickNamed("RallyPoint");
+        Check(_main.Input.Tool == Tool.Rally, "the flag starts placing it");
+        _main.Input.TestMouse = OnScreen(Place(lead));
+        await Frames(3);
+        Check(_main.Input.Hint.Contains("company 3"), $"over a vehicle the hint names the company ({_main.Input.Hint})");
+        _main.Input.TestMouse = null;
+        await Click(OnScreen(Place(lead)));
+        await Frames(5);
+        Check(hq.Rally is { Company: 3 } u && u.Unit == lead && _main.Input.Tool == Tool.None && _main.Rally.Text == "Company 3", "clicking a vehicle has new ones join its company");
+        await Snap("rally_company");
+        _main.Input.Select(0);
+        await Frames(3);
+        Check(!_main.Rally.Visible, "it is shown only with its building selected");
+        // With nothing that makes vehicles selected, a right click sets nothing.
+        await Click(OnScreen(ground), MouseButton.Right);
+        Check(hq.Rally!.Unit == lead, "a right click with nothing selected did something");
+
+        // On the minimap, where it is always a place.
+        _main.Input.Select(hq.Id);
+        await Frames(3);
+        Check(_main.Input.MapOrder(ground, true) && hq.Rally is { Unit: 0 }, "a right click on the minimap sets it too");
+        Sim.ClearRally(hq.Id, Owners.Player);
+        Sim.Disband(3, Owners.Player);
+        _main.Input.Select(0);
+        _main.Paused = paused;
     }
 
     /// <summary>The fullest panel: a vehicle plant with things in its queue, and a tooltip.</summary>

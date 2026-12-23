@@ -34,6 +34,7 @@ public partial class Main : Node3D
     public LogisticsOverlay Overlay { get; private set; } = null!;
     public NetworkOverlay Network { get; private set; } = null!;
     public RouteLines Lines { get; private set; } = null!;
+    public RallyView Rally { get; private set; } = null!;
     public CommanderView CommanderView { get; private set; } = null!;
     Automation? _automation;
     double _accumulator;
@@ -251,6 +252,8 @@ public partial class Main : Node3D
         Mood = new MusicMood();
         Lines = new RouteLines(sim, Input);
         _battle.AddChild(Lines);
+        Rally = new RallyView(sim, Input);
+        _battle.AddChild(Rally);
         Overlay = new LogisticsOverlay(sim);
         _battle.AddChild(Overlay);
         Network = new NetworkOverlay(sim, Input);

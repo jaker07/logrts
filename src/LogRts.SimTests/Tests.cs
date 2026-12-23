@@ -1249,22 +1249,6 @@ public static partial class Tests
         Check(sim.State.Routes[0].Delivered >= 200, $"delivered {sim.State.Routes[0].Delivered}");
     }
 
-    public static void NewVehiclesTakeFuelFromStock()
-    {
-        var sim = Sandbox();
-        Fill(sim);
-        var plant = Place(sim, "vehicle_plant", HqCell(sim));
-        Run(sim, 51);
-        int fuel = Data.Good("fuel"), before = sim.State.UnitCount;
-        sim.QueueUnit(plant.Id, Data.Unit("main_battle_tank"), Owners.Player);
-        Run(sim, 34);
-        float stock = Hq(sim).Stock[fuel];
-        Run(sim, 2);
-        Check(sim.State.UnitCount == before + 1, "not built");
-        Near(sim.State.Units[before].Fuel, Capacity(sim, before), 0.01f, "new tank's fuel");
-        Check(stock - Hq(sim).Stock[fuel] >= Capacity(sim, before) - 0.5f, $"the base only lost {stock - Hq(sim).Stock[fuel]} fuel");
-    }
-
     // ---- Combat ----
 
     static Vector2 Open(BattleSim sim, Vector2 near) => sim.Map.Center(sim.Map.Nearest(sim.Map.CellAt(near), 20, sim.Map.Passable));
@@ -1721,7 +1705,7 @@ public static partial class Tests
         var at = Get(sim, tanks[0]).Pos;
         int nearest = tanks.Skip(1).OrderBy(id => Vector2.Distance(Get(sim, id).Pos, at)).First();
         Check(sim.NearestUnassigned(1, type, Owners.Player) == nearest, "not the nearest");
-        Check(sim.Reinforce(1, type, Owners.Player) == null && Get(sim, nearest).Company == 1 && Get(sim, nearest).Mode == UnitMode.Moving, "didn't join and set off");
+        Check(sim.Reinforce(1, type, Owners.Player) == null && Get(sim, nearest).Company == 1, "didn't join");
         sim.FormCompany(2, tanks.Skip(1).Where(id => id != nearest).ToList(), Owners.Player);
         Check(sim.NearestUnassigned(1, type, Owners.Player) == 0 && sim.Reinforce(1, type, Owners.Player) != null, "took one from another company");
     }

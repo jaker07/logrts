@@ -6,7 +6,7 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
-public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike, LineTo }
+public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike, LineTo, Rally }
 
 /// <summary>Turns mouse and keyboard input into selection and orders, and draws the placement previews.</summary>
 public partial class PlayerInput : Node3D
@@ -362,6 +362,10 @@ public partial class PlayerInput : Node3D
                     Sound("ui_confirm");
                 }
                 break;
+            case Tool.Rally:
+                SetRally(at, p);
+                SetTool(Tool.None);
+                break;
             case Tool.Demolish:
                 if (_sim.Map.Occupant[cell] != 0) AskDemolish(_sim.Map.Occupant[cell]);
                 break;
@@ -418,10 +422,7 @@ public partial class PlayerInput : Node3D
         RouteId = 0;
         DepositCell = -1;
         RoadId = 0;
-        int best = -1;
-        float bestD = 26;
-        for (int i = 0; i < _sim.State.UnitCount; i++)
-            if (PickPoint(_sim.State.Units[i]) is { } p && p.DistanceTo(screen) < bestD) { best = _sim.State.Units[i].Id; bestD = p.DistanceTo(screen); }
+        int best = OwnUnitAt(screen) is not 0 and var own ? own : -1;
         if (!add) Units.Clear();
         BuildingId = best < 0 && _sim.FindBuilding(_sim.Map.Occupant[cell]) is { } at && _sim.InSight(at) ? at.Id : 0;
         if (best >= 0 && !Units.Add(best)) Units.Remove(best);
@@ -476,7 +477,8 @@ public partial class PlayerInput : Node3D
     {
         if (Tool == Tool.Road && _roadFrom >= 0) { _roadFrom = -1; _hoverCell = -1; return; }
         if (Tool != Tool.None) { SetTool(Tool.None); return; }
-        if (Units.Count == 0 || _rig.MapPoint(at) is not { } p) return;
+        if (_rig.MapPoint(at) is not { } p) return;
+        if (Units.Count == 0) { if (MakesVehicles) SetRally(at, p); return; }
         if (AttackAt(at, _sim.Map.CellAt(p))) return;
         var movers = Units.ToList();
         var engineers = movers.Where(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsEngineer(_sim.State.Units[i])).ToList();
@@ -528,6 +530,53 @@ public partial class PlayerInput : Node3D
         Ordered(); // last, so that news of vehicles out of network isn't covered
     }
 
+    /// <summary>The player's own building is selected, and makes vehicles: a right click sets where they go.</summary>
+    bool MakesVehicles => SelectedBuilding is { Owner: Owners.Player } b && _sim.MakesVehicles(b);
+
+    /// <summary>
+    /// Sets the selected building's rally point where the mouse is: on one of the player's vehicles, and so on its company, or on the
+    /// ground. The building itself takes the rally point away. Null for the screen point means a click on the minimap, which is too small to
+    /// pick a vehicle on.
+    /// </summary>
+    void SetRally(Vector2? screen, Vec2 p)
+    {
+        if (!MakesVehicles) return;
+        int cell = _sim.Map.CellAt(p);
+        int unit = screen is { } at ? OwnUnitAt(at) : 0;
+        if (unit != 0)
+        {
+            if (!Report(_sim.SetRallyUnit(BuildingId, unit, Owners.Player))) return;
+            int company = _sim.State.Units[_sim.UnitIndex(unit)].Company;
+            _main.Hud.Message(company > 0 ? $"New vehicles join company {company}" : "New vehicles go to this vehicle");
+        }
+        else if (screen is { } over && EnemyAt(over, cell) != 0) { Report("A rally point can't be on an enemy"); return; }
+        else if (_sim.Map.Occupant[cell] == BuildingId)
+        {
+            if (SelectedBuilding!.Rally != null) _main.Hud.Message("Rally point removed");
+            _sim.ClearRally(BuildingId, Owners.Player);
+        }
+        else if (!Report(_sim.SetRally(BuildingId, p, Owners.Player))) return;
+        Sound("ui_confirm");
+    }
+
+    /// <summary>The player's vehicle under the mouse, or 0.</summary>
+    int OwnUnitAt(Vector2 screen)
+    {
+        int best = 0;
+        float bestD = 26;
+        for (int i = 0; i < _sim.State.UnitCount; i++)
+            if (PickPoint(_sim.State.Units[i]) is { } p && p.DistanceTo(screen) < bestD) { best = _sim.State.Units[i].Id; bestD = p.DistanceTo(screen); }
+        return best;
+    }
+
+    string RallyHint(Vector2 mouse, Vec2 p)
+    {
+        if (OwnUnitAt(mouse) is not 0 and var unit)
+            return _sim.State.Units[_sim.UnitIndex(unit)].Company is > 0 and var company ? $"Rally point: new vehicles join company {company}" : "Rally point: new vehicles go to this vehicle";
+        return _sim.Map.Occupant[_sim.Map.CellAt(p)] == BuildingId ? "Click to remove the rally point"
+            : "Rally point: click where new vehicles go, or a vehicle whose company they join";
+    }
+
     /// <summary>
     /// The bridge that can be attacked at a point, or close by: it is drawn a little past its cells at either end, and a click just off it
     /// means the bridge and not the river bank.
@@ -555,6 +604,7 @@ public partial class PlayerInput : Node3D
     public bool MapOrder(Vec2 p, bool right)
     {
         if (right && Tool != Tool.None) { SetTool(Tool.None); return true; }
+        if (MakesVehicles && Units.Count == 0 && (right || Tool == Tool.Rally)) { SetRally(null, p); SetTool(Tool.None); return true; }
         if (Units.Count == 0 || !right && Tool is not (Tool.AttackMove or Tool.Strike)) return false;
         // A bridge is only a few pixels long there.
         if (Tool == Tool.AttackMove && BridgeUnder(p, 24) is { } span) { AttackBridge(span); SetTool(Tool.None); return true; }
@@ -634,6 +684,7 @@ public partial class PlayerInput : Node3D
         Units.RemoveWhere(id => _sim.UnitIndex(id) < 0); // destroyed
         if (SelectedBuilding is { } chosen && !_sim.InSight(chosen)) BuildingId = 0; // slipped out of sight
         if (Tool is Tool.AttackMove or Tool.Strike && Units.Count == 0) SetTool(Tool.None);
+        if (Tool == Tool.Rally && !MakesVehicles) SetTool(Tool.None);
         if (Tool == Tool.LineTo && !_sim.State.Routes.Exists(r => r.Id == _retarget)) SetTool(Tool.None);
         if (RoadId != 0 && _sim.FindRoad(RoadId) == null) RoadId = 0; // laid or called off
         UpdateChosenRoad();
@@ -658,6 +709,7 @@ public partial class PlayerInput : Node3D
             case Tool.RouteTo: Hint = "Convoy route: click where the goods go"; break;
             case Tool.Demolish: Hint = "Click a building to demolish it"; break;
             case Tool.LineTo: Hint = "Change destination: click a headquarters or forward operating base"; break;
+            case Tool.Rally: Hint = RallyHint(mouse, p); break;
             case Tool.Strike:
                 Hint = "Drone strike: click the area to hunt (hold Shift for more salvos)";
                 break;

@@ -155,6 +155,22 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
     support vehicle serves those in its reach on the way, and at a stop those waiting in the same building if that has none of the good. Only an empty
     Field Maintenance Vehicle leaves its convoy for a while, from an end of the line, to fill up elsewhere (section 8.3).
   The figures are in `rules.json`, `fetch`.
+- **New vehicles are complete.** A full tank, ammunition and drones are part of building one, for both sides, and nothing is taken from the stock for them.
+  What a tanker, supply truck or Field Maintenance Vehicle carries for others is cargo: it loads that from the stock, before it leaves for a rally point or a company.
+  Vehicles a battle starts with, or that come with a force, are as their battle setup says.
+- **Rally points.** Any building that makes vehicles can have one. New vehicles drive there; cargo trucks stay in the base, where supply lines take them from.
+  - On the ground: the nearest place vehicles can stand. A place with no way to it from the building is refused.
+  - On one of the side's own vehicles: it goes along with it. New vehicles are put in the company that vehicle is in when they come out, and drive to
+    it. In no company, or in one with its full number of that type, they go there on their own.
+  - When that vehicle is lost the nearest of its company takes its place. With nobody left the rally point is gone, and the player is told: new
+    vehicles aren't sent one by one to where the others died.
+- **Joining a company.** A vehicle put in a company by any means drives to it by itself, unless it is within 50 m of one of its vehicles already.
+  - It heads for where most of the company is or is going, and is sent after it again when that moves. Those of a new company who stand apart go to
+    where most of them are (each within 100 m of the next).
+  - It drops the move or attack it was on, but finishes work first: building, being repaired, refilling, launching drones. Out of the network it sets off once it is back in it.
+  - **An order given to it afterwards ends it.** An order to the whole company doesn't: one more than 250 m behind goes on, to where the others are
+    headed now, and they don't wait for it. One closer goes along with them.
+  - It moves plainly, shooting as it passes, and isn't sent to fetch supplies until it is there. The company's supply line may take it into a convoy on the way.
 - Cutting enemy supply lines, and protecting your own, is a core part of play.
 
 ### 8.3 Production chains: medium depth (3–4 steps, ~8–12 goods)

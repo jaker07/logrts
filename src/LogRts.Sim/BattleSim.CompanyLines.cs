@@ -20,7 +20,7 @@ public sealed partial class BattleSim
 
     public ConvoyRoute? CompanyLine(int number, int owner = Owners.Player) => State.Routes.Find(r => r.Company == number && r.Owner == owner);
 
-    /// <summary>The middle of a company, leaving out the vehicles away on its supply line.</summary>
+    /// <summary>The middle of a company, leaving out the vehicles away on its supply line or still joining it.</summary>
     public Vector2? CompanyCentre(int number, int owner = Owners.Player)
     {
         var sum = Vector2.Zero;
@@ -32,7 +32,8 @@ public sealed partial class BattleSim
             if (u.Company != number || u.Owner != owner) continue;
             all += u.Pos;
             total++;
-            if (u.Route != 0) continue;
+            // Those on the supply line, and those still on their way to it.
+            if (u.Route != 0 || u.Joining != JoinPhase.None) continue;
             sum += u.Pos;
             n++;
         }
@@ -62,7 +63,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0) continue;
+            if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0 || u.Joining != JoinPhase.None) continue;
             if (Short(u, good == _fuel, share)) return true;
         }
         return false;
@@ -184,7 +185,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0 || !Short(u, fuel, EnoughShare)) continue;
+            if (u.Company != route.Company || u.Owner != route.Owner || u.Route != 0 || u.Joining != JoinPhase.None || !Short(u, fuel, EnoughShare)) continue;
             float d = Vector2.DistanceSquared(u.Pos, tender.Pos);
             if (d < bestD) { best = u.Pos; bestD = d; }
         }

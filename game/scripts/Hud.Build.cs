@@ -374,6 +374,15 @@ public partial class Hud
             });
             tools.AddChild(pause);
         }
+        if (def.Produces.Count > 0)
+        {
+            var rally = Ui.Glyph("RallyPoint", "flag", 24, () => _input.SetTool(Tool.Rally), "");
+            updates.Add(() => rally.TooltipText = "Rally point: where new vehicles go. Right-click the map, or press this and click"
+                + "\nOn one of your vehicles: they follow it, and join its company"
+                + "\nOn this building: no rally point. Cargo trucks always stay in the base"
+                + (b.Rally is not { } set ? "\n\nNone set" : set.Company > 0 ? $"\n\nNow: company {set.Company}" : set.Unit != 0 ? "\n\nNow: with a vehicle in no company" : "\n\nNow: a place on the map"));
+            tools.AddChild(rally);
+        }
         if (def.Buildable)
             tools.AddChild(Ui.Glyph("Demolish", "bulldozer", 24, () => _input.AskDemolish(b.Id), "Demolish (Delete)"));
 

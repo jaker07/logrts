@@ -344,6 +344,11 @@ New vehicles join the group farthest below its planned size: the home guard firs
 then the main force. A group's tanker and supply truck are asked for once it has three fighting vehicles,
 and they run its supply line, so that a raid can go far.
 
+By the game's rules (`DESIGN.md`, section 8.2) a vehicle put in a group drives to it by itself, and new ones come with full supplies,
+the opponent's as the player's. It uses no rally points: it picks a group for each vehicle as it comes out. While a
+group is out on a raid or an assault (after gathering, before it is over), a new vehicle joins it on paper and
+stays at the base, because it would cross the map alone. A group that is waiting isn't sent to its waiting place again for the sake of one that is still coming.
+
 ### Strength
 
 One vehicle: `√(damage per second × health × (1 + armor ÷ 10))`, times its health share. With today's
@@ -547,7 +552,9 @@ Mistakes come from delay and misjudgment, never from random bad orders.
   it: with the slower mills, seeds 41 to 80 gave 34 of 40, not 38.
 - **`--check=3` plays 80 battles**, by the user's decision of 2026-12-22: with the true rate at nine in ten, about one run of eight in five
   missed the limit of 7. Seeds 1 to 8 go to minute 90, for the rescues and refused orders, and seeds 9 to 80 stop at minute 20. It takes
-  five to six minutes and stands at 72 of 80 (74 before the logistics changes). With `--seeds` or `--minutes` all battles are the same length.
+  five to six minutes and stands at 71 of 80 (74 before the logistics changes, 72 before free supplies). With `--seeds` or `--minutes` all battles are the same length.
+- **New vehicles with full supplies** (2026-12-22, seeds 1 to 8, 90 minutes, a side): 97 built by minute 60 instead of 86, 58 lost instead of 49, 63
+  alive instead of 60. By minute 20 it is 30 built instead of 23 and 46 alive instead of 40. Joining by itself came in with it, so the two aren't told apart. Not tuned for.
 
 ## 15. Accepted limits
 

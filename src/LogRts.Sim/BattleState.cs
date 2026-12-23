@@ -26,6 +26,15 @@ public enum UnitOrder : byte { None, Attack, AttackMove }
 /// <summary>What a vehicle has gone to a support vehicle of its company for.</summary>
 public enum SupplyNeed : byte { None, Fuel, Ammunition, Repair }
 
+/// <summary>How a vehicle is getting on with joining its company, or with going to the rally point of the building that made it.</summary>
+public enum JoinPhase : byte
+{
+    None,
+    /// <summary>Has something to finish first: a job, loading, or getting back in network.</summary>
+    Waiting,
+    OnTheWay,
+}
+
 public enum TruckJob : byte { None, ToOrigin, Loading, Waiting, ToDestination, Unloading, ToHub, WaitingBack }
 
 /// <summary>One unit. Kept as a flat struct in a dense array so 1,000 of them stay cheap to update.</summary>
@@ -105,6 +114,12 @@ public struct Unit
     public long SupplySince;
     public bool SupplyDeclined;
 
+    // Joining: the vehicle of its company it is to drive to (0 for the middle of the company), and where it was last sent. In no
+    // company, that is the rally point it is going to.
+    public JoinPhase Joining;
+    public int JoinUnit;
+    public Vector2 JoinTo;
+
     public int Salvo;
     public Vector2 StrikeAt;
 
@@ -180,6 +195,17 @@ public sealed class Ghost
     public long SeenAt { get; set; }
 }
 
+/// <summary>Where the vehicles a building makes go: a place, or one of the side's own vehicles and into the company it is in.</summary>
+public sealed class RallyPoint
+{
+    /// <summary>The place, or where the vehicle was last.</summary>
+    public Vector2 At { get; set; }
+    /// <summary>The vehicle it follows, or 0.</summary>
+    public int Unit { get; set; }
+    /// <summary>The company that vehicle is in, or 0.</summary>
+    public int Company { get; set; }
+}
+
 public sealed class Building
 {
     public int Id { get; set; }
@@ -216,6 +242,8 @@ public sealed class Building
     public float RecipeProgress { get; set; }
     public List<int> Queue { get; set; } = new();
     public float QueueProgress { get; set; }
+    /// <summary>Where the vehicles it makes go, or null: they stay where they come out.</summary>
+    public RallyPoint? Rally { get; set; }
     public BuildingStatus Status { get; set; }
     /// <summary>Entry points: which map entry this is.</summary>
     public string? EntryPoint { get; set; }

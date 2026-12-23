@@ -127,10 +127,11 @@ public sealed partial class BattleSim
         u.Mode = UnitMode.Idle;
     }
 
-    /// <summary>Whatever else a vehicle is told to do comes before its repair, and it isn't fetched back.</summary>
+    /// <summary>Whatever else a vehicle is told to do comes before its repair, and it isn't fetched back. It comes before joining its company too.</summary>
     void LeaveDepot(ref Unit u)
     {
         LeaveTrip(ref u);
+        EndJoining(ref u);
         if (u.RepairAt == 0) return;
         u.RepairAt = 0;
         u.ArrivedAt = 0;

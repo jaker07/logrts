@@ -59,6 +59,7 @@ public sealed partial class BattleSim
 
         // A tender off to refill carries on when its company is ordered about; ordered on its own, it obeys.
         if (units.Any(i => !State.Units[i].Resupplying)) units.RemoveAll(i => State.Units[i].Resupplying);
+        LeaveJoiners(units);
         center = units.Aggregate(Vector2.Zero, (sum, i) => sum + State.Units[i].Pos) / units.Count;
         // A company faces the way it will arrive, which round water or a town isn't the way it sets off.
         var forward = target - (Pace(units) > 0 && units.Count > 1 ? ApproachFrom(center, goal) : center);
@@ -134,13 +135,16 @@ public sealed partial class BattleSim
     public void StopUnits(IReadOnlyList<int> unitIds, int owner)
     {
         var halted = new List<int>();
+        // Those still on their way to a company that is told to stop go on to where it stops.
+        var told = unitIds.Select(UnitIndex).Where(i => i >= 0 && State.Units[i].Owner == owner).ToList();
+        LeaveJoiners(told);
         bool onlyTenders = unitIds.All(id => UnitIndex(id) is not (>= 0 and var i) || IsTender(State.Units[i].Type));
         foreach (int id in unitIds)
         {
             int i = UnitIndex(id);
             if (i < 0 || State.Units[i].Owner != owner || OnHaul(State.Units[i])) continue;
             ref var u = ref State.Units[i];
-            if (IsOutOfNetwork(u)) continue;
+            if (IsOutOfNetwork(u) || !told.Contains(i)) continue;
             if (u.Resupplying && !onlyTenders) continue;
             halted.Add(i);
             u.Resupplying = false;

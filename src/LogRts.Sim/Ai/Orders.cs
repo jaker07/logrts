@@ -68,7 +68,17 @@ public sealed class Orders
 
     public string? FormCompany(int number, IReadOnlyList<int> units) =>
         Try($"form company {number}", _sim.FormCompany(number, units, Owner) ? null : "None of them can join");
-    public string? JoinCompany(int unit, int number) => Try($"join group {number}", _sim.JoinCompany(unit, number, Owner));
+    /// <summary>A vehicle that joins a group drives to it by itself. While the group is out on a raid or an assault it is told to stay
+    /// where it is instead: it would cross the map alone, and joins the others when they are back.</summary>
+    public string? JoinCompany(int unit, int number)
+    {
+        var error = Try($"join group {number}", _sim.JoinCompany(unit, number, Owner));
+        if (error == null && Out(number) && _sim.State.Units[_sim.UnitIndex(unit)].Joining != JoinPhase.None) Stop(new[] { unit });
+        return error;
+    }
+
+    bool Out(int company) => _state.Operations.Exists(o => o.Kind is OperationKind.Raid or OperationKind.Assault
+        && o.Phase is > OperationPhase.Gather and < OperationPhase.Done && (o.Company == company || o.Companies.Contains(company)));
     public void Disband(int number) => _sim.Disband(number, Owner);
     public void LeaveCompany(int unit) => _sim.RemoveFromCompany(unit, Owner);
 

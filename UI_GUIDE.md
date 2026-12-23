@@ -156,6 +156,10 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **The top bar** shows the total of headquarters and Forward Operating Bases, labeled "All bases", with
   each place (and entry points apart) in the tooltip. With a base, or a building in its reach, selected
   it shows that base's stock under its name.
+- **A rally point** is a flag among the tools of a building that makes vehicles. A right click on the map with the building selected does the same, and one on
+  the building itself removes it. While the building is selected a white flag in a ring marks the place, with a line from the building and, on a
+  company's vehicle, "Company 3" over it; the minimap has a small flag. In a battle the flag icon means nothing else.
+- **A company vehicle on its way to join** has the arrow in the corner of its company card, amber, and "on its way to join" in the tooltip.
 - **A damaged building** shows, beside its health, a wrench and the steel a repair takes ("None" for the headquarters), with
   the reason in the tooltip. While engineers are sent to it, the line under its name says how the repair stands. An engineering
   vehicle shows the steel aboard as "12/20" among its bars.

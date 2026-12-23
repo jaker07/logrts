@@ -23,7 +23,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | F (or the attack button), then left click | On the ground: drive there, stopping to fight whatever comes into range. On an enemy or a bridge: destroy it |
 | Space, `[` and `]` | Pause (orders still work), slower and faster |
 | Tab, or click Build or Fight | Switch the bar between build mode and fight mode; selecting something switches it too |
-| Click or drag on the minimap | Move the camera; right-click there to send the selected units |
+| Click or drag on the minimap | Move the camera; right-click there to send the selected units, or to set the selected building's rally point |
 | R, C | Build a road, create a convoy route |
 | Delete | Demolish the selected building, after a question that shows what you get back; delete the selected supply line or cancel the selected planned road |
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
@@ -32,8 +32,9 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | N | Network view: control network coverage |
 | G | Drone strike with the selected launch vehicles |
 | Ctrl+1 to Ctrl+0 | Make the selection a company |
-| Shift+1 to Shift+0, or the + on its card | Add the selection to a company; the list with a minus beside the orders takes the selection out |
+| Shift+1 to Shift+0, or the + on its card | Add the selection to a company, which it drives to by itself; the list with a minus beside the orders takes the selection out |
 | 1 to 0, or click its card | Select a company; the list button beside the cards opens its details |
+| Right-click with a building selected that makes vehicles | Set its rally point, also on the minimap: new vehicles drive there. On one of your vehicles they follow it and join its company; on the building itself the rally point is removed. The flag beside the building's name does the same |
 | Right-click a site or planned road | With engineering vehicles selected: work on it |
 | Right-click a damaged building | With engineering vehicles selected: repair it (costs steel; not the headquarters) |
 | Right-click a Vehicle Repair Depot | With damaged vehicles selected: repair them there (costs steel and parts) |

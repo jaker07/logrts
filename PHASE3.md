@@ -44,7 +44,7 @@ say what feels wrong before the next one starts.
 
 An empty vehicle moves at 20% speed, "low" is under 25%, and a pump gives 3 fuel a second. Filling
 all six tanks now takes a refinery 8 minutes, and moving the starting combat force 1 km costs 70 fuel.
-New vehicles take their first tank from the base's stock. Enemy vehicles burn nothing.
+New vehicles took their first tank from the base's stock; since 2026-12-22 they come with full supplies. Enemy vehicles burn nothing.
 
 ### 2. Combat and ammunition
 

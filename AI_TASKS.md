@@ -846,13 +846,13 @@ most still end beaten or never get ready.
 # Open duel checks
 
 Not met, and not blocking anything (see `CLAUDE.md`). Run them after AI changes and report the figures; don't tune
-for them unless the user says to. Later features may move them. Figures as of 2026-12-21, after milestone 6 and the
+for them unless the user says to. Later features may move them. Figures as of 2026-12-22, with free supplies for new vehicles, after milestone 6 and the
 supply and depot rounds; `--seeds=1-16` unless noted.
 
 | Check | Command | Needs | Now | What is known |
 |---|---|---|---|---|
-| 4: both sides lost trucks | `-- duel --check=4` (normal against normal, 8 seeds) | 6 of 8 | 5 of 8 | The raid, scouting and defense rules don't make both sides lose trucks often enough. It reached 6 of 8 at milestone 5 and 2 of 8 after the milestone 6 delay and error; round 9 (taken out) brought it to 6 |
-| 5: first assault leaves between minutes 18 and 28 | `-- duel --a=exact --b=exact --check=5` | 6 of 8 (12 of 16) | 9 of 16 | Better after the depot rounds (6 before) |
+| 4: both sides lost trucks | `-- duel --check=4` (normal against normal, 8 seeds) | 6 of 8 | 6 of 8 (4 before free supplies) | The raid, scouting and defense rules don't make both sides lose trucks often enough. It reached 6 of 8 at milestone 5 and 2 of 8 after the milestone 6 delay and error; round 9 (taken out) brought it to 6 |
+| 5: first assault leaves between minutes 18 and 28 | `-- duel --a=exact --b=exact --check=5` | 6 of 8 (12 of 16) | 12 of 16 | Better after the depot rounds (6 before) |
 | 5: a headquarters destroyed by minute 120 | same | 6 of 8 (12 of 16) | 2 of 16 | Assaults on a headquarters time out in 12 minutes while their depot is built or stocked, or lose their groups to base defense; about 75 of 100 vehicles built are lost |
 | 6: a decisive battle of 55 to 95 minutes | `-- duel --a=hard --b=easy --check=6` | 4 of 8 (8 of 16) | 2 of 16 | Most battles run to the limit: assaults end beaten or never get ready |
 | 6: Hard beats Easy | same | 7 of 8 (14 of 16) | 3 of 16 | Same cause: how assaults fight once they arrive, and what triggers Defend |

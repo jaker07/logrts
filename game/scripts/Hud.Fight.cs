@@ -123,8 +123,9 @@ public partial class Hud
         return empty ? ($"Out of {(u.Store < 1 ? t.Good : t.Good2)}", Ui.Warn) : null;
     }
 
-    /// <summary>What a vehicle has left its place in the company for, as an icon, its color and a text for the tooltip; null if it hasn't.</summary>
-    (string Icon, Color Color, string Text)? FetchNote(Unit u) => u.SupplyNeed == SupplyNeed.None ? null
+    /// <summary>What a vehicle isn't in its place in the company for, as an icon, its color and a text for the tooltip; null if it hasn't.</summary>
+    (string Icon, Color Color, string Text)? FetchNote(Unit u) => u.Joining != JoinPhase.None && u.Company != 0 ? ("arrow", Ui.Accent, ": on its way to join")
+        : u.SupplyNeed == SupplyNeed.None ? null
         : _sim.ReturnsFromSupply(u) ? ("overlay_supply", Ui.Dim, ": going back to its place")
         : u.SupplyNeed == SupplyNeed.Fuel ? ("good_fuel", Ui.Accent, ": at a tanker for fuel")
         : u.SupplyNeed == SupplyNeed.Ammunition ? ("good_ammunition", Ui.Accent, ": at a supply truck for ammunition")
