@@ -57,7 +57,7 @@ public sealed partial class CampaignData
 
         foreach (string level in CampaignSim.Difficulties)
             if (!ai.Levels.TryGetValue(level, out var l) || !(l.Error >= 0 && l.Chance is > 0 and < 1 && l.Goods >= 0)) throw Wrong(AiFile, $"level '{level}' is missing or has a figure out of range");
-        if (!(ai.Army.Odds > 0 && ai.Army.Leave is >= 0 and < 1 && ai.Army.Parts.Length > 0 && ai.Army.Parts.All(p => p is > 0 and <= 1) && ai.Army.PoolFull > ai.Army.PoolLow && ai.Economy.Projects >= 0)) throw Wrong(AiFile, "army or economy has a figure out of range");
+        if (!(ai.Army.Odds > 0 && ai.Army.Leave is >= 0 and < 1 && ai.Army.Parts.Length > 0 && ai.Army.Parts.All(p => p is > 0 and <= 1) && ai.Army.PoolFull > ai.Army.PoolLow && ai.Economy.Projects >= 0 && ai.Economy.PayTurns >= 0)) throw Wrong(AiFile, "army or economy has a figure out of range");
         Ai = ai;
     }
 

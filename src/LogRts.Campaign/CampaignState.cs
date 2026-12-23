@@ -64,6 +64,8 @@ public sealed class NationState
     /// <summary>By good: what is not to be sent away from home, or used by its vehicle plants.</summary>
     public float[] Keep { get; set; } = Array.Empty<float>();
     public float Money { get; set; }
+    /// <summary>The share of its crews' pay that was missing last turn, 0 to 1. Its vehicle plants stand while it is above 0.</summary>
+    public float CrewsUnpaid { get; set; }
     /// <summary>Technologies it has, by index: its traits and what it has finished.</summary>
     public List<int> Techs { get; set; } = new();
     /// <summary>What it is researching now, at most two.</summary>

@@ -65,7 +65,7 @@ public partial class CampaignScreen
     void Follow(ReportKind kind)
     {
         if (kind == ReportKind.Researched) _tree.Show();
-        else if (kind is ReportKind.Delivered or ReportKind.DeliveryShort or ReportKind.AgreementEnded or ReportKind.ArmsOffered or ReportKind.ArmsBought) _market.Show();
+        else if (kind is ReportKind.CrewsUnpaid or ReportKind.Delivered or ReportKind.DeliveryShort or ReportKind.AgreementEnded or ReportKind.ArmsOffered or ReportKind.ArmsBought) _market.Show();
         else if (kind is ReportKind.Short or ReportKind.Lost or ReportKind.Unsupplied) _shortages.Show();
         else
         {
@@ -130,7 +130,7 @@ public partial class CampaignScreen
     {
         ReportKind.WarOver => 0,
         ReportKind.Taken or ReportKind.ForceLost or ReportKind.Joined => 1,
-        ReportKind.OrderDropped or ReportKind.ArmsOffered => 2,
+        ReportKind.OrderDropped or ReportKind.ArmsOffered or ReportKind.CrewsUnpaid => 2,
         ReportKind.Short or ReportKind.Unsupplied or ReportKind.SentShort or ReportKind.ProjectWaits or ReportKind.NoCrews or ReportKind.DeliveryShort => 3,
         ReportKind.Researched or ReportKind.Completed or ReportKind.Built => 4,
         _ => 5,
@@ -161,6 +161,8 @@ public partial class CampaignScreen
             ReportKind.VehiclesLeft => (UnitIcon(r.Item), Ui.Warn, $"{place}: no room on the way for {r.Amount:0} × {Unit()}"),
             ReportKind.Built => (UnitIcon(r.Item), Ui.Health, $"{place}: {r.Amount:0.#} × {Unit()} finished"),
             ReportKind.NoCrews => ("manpower", Ui.Warn, $"{place}: no crews for more {Unit()}"),
+            ReportKind.CrewsUnpaid => ("money", Ui.Alarm,
+                $"Crews went unpaid: {r.Amount * 100:0}% of their pay was missing. War support fell and the vehicle plants stand"),
             ReportKind.Researched => ("mode_research", Ui.Health, $"Researched: {Data.Game.Techs[r.Item].Name}"),
             ReportKind.Delivered => (GoodIcon(r.Good), Colors.White, $"Delivered: {r.Amount:0} {Good()}"),
             ReportKind.DeliveryShort => (GoodIcon(r.Good), Ui.Warn, $"Delivery short: {r.Amount:0} {Good()} ({r.Note})"),

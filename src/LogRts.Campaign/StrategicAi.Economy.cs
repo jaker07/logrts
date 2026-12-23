@@ -18,13 +18,26 @@ public sealed partial class StrategicAi
             for (int g = 0; g < Goods; g++) _takes[g] += upkeep[g] + (attack == null ? 0 : attack[g] * _rules.Army.Attack);
         }
         _missed = Missed();
-        _money = Math.Max(0, _view.Own.Money - _rules.Economy.Reserve) * _rules.Economy.Spend;
+        // What the crews will need beyond what comes in is not there to be spent.
+        var outlook = _view.MoneyOutlook();
+        float held = _rules.Economy.PayTurns * Math.Max(0, outlook.Pay - outlook.Income - outlook.Recurring);
+        _money = Math.Max(0, _view.Own.Money - _rules.Economy.Reserve - held) * _rules.Economy.Spend;
 
         FixWorst();
         SetLines();
         Research();
         BuyArms();
         SellSurplus();
+    }
+
+    /// <summary>
+    /// Whether the money lasts for so many turns of pay with something more to find: a sum now, or so much each turn.
+    /// </summary>
+    bool CanPay(float turns, float now = 0, float each = 0)
+    {
+        var outlook = _view.MoneyOutlook();
+        // What it has already ordered this turn is spent.
+        return outlook.Money + outlook.Trade - outlook.Recurring - now + turns * (outlook.Income + outlook.Recurring - outlook.Pay - each) >= 0;
     }
 
     /// <summary>Counts last turn's reports of things that ran short: forces first, then factories, then projects.</summary>
@@ -127,7 +140,7 @@ public sealed partial class StrategicAi
         float need = Math.Max(_takes[good] * _rules.Economy.CoverTurns - _makes[good], 200);
         float coming = _view.Agreements.Where(a => a.Buyer == _view.Nation && a.Good == good).Sum(a => a.Amount);
         var offer = _view.Offers.Where(o => o.Good == good && o.Amount * o.Price <= _money).MinBy(o => o.Price);
-        if (offer != null && coming < need && Order(new AcceptOffer { Offer = offer.Id }, Text($"Takes up {offer.Amount:0} {GoodName(good)} a turn from {Data.Nations[offer.Seller].Def.Name}")))
+        if (offer != null && coming < need && CanPay(_rules.Economy.PayTurns, each: offer.Amount * offer.Price) && Order(new AcceptOffer { Offer = offer.Id }, Text($"Takes up {offer.Amount:0} {GoodName(good)} a turn from {Data.Nations[offer.Seller].Def.Name}")))
         {
             _money -= offer.Amount * offer.Price;
             coming += offer.Amount;
@@ -168,7 +181,7 @@ public sealed partial class StrategicAi
 
     /// <summary>
     /// The vehicle plant makes what gives the most strength for what it takes to build and to keep, at what goods are worth
-    /// while some are short. It stops while more are waiting than can be sent.
+    /// while some are short. It stops while more are waiting than can be sent, and before their pay can't be found.
     /// </summary>
     void SetLines()
     {
@@ -177,9 +190,12 @@ public sealed partial class StrategicAi
         foreach (int plant in Enumerable.Range(0, Data.Game.Buildings.Count).Where(b => _view.Own.Facilities[b] > 0 && Data.Game.Buildings[b].Produces.Count > 0))
         {
             var now = _view.Own.Priorities[plant];
-            if (waiting >= _rules.Army.PoolFull && now != Priority.Off)
-                Order(new SetPriority { Building = plant, Priority = Priority.Off }, $"{waiting} vehicles wait to be sent: the plants stop");
-            else if (waiting <= _rules.Army.PoolLow && now == Priority.Off)
+            bool full = waiting >= _rules.Army.PoolFull, poor = !CanPay(_rules.Economy.PayTurns);
+            if ((full || poor) && now != Priority.Off)
+                Order(new SetPriority { Building = plant, Priority = Priority.Off },
+                    full ? $"{waiting} vehicles wait to be sent: the plants stop" : "The money won't pay more crews: the plants stop");
+            // A little more in hand before they start, so that they don't stop again at once.
+            else if (now == Priority.Off && waiting <= _rules.Army.PoolLow && CanPay(_rules.Economy.PayTurns + 2))
                 Order(new SetPriority { Building = plant, Priority = Priority.Normal }, "The plants start again");
         }
 
@@ -230,6 +246,7 @@ public sealed partial class StrategicAi
     {
         foreach (var offer in _view.Offers.Where(o => o.Unit >= 0 && _view.StrengthOf(o.Unit) > 0).ToList())
             if (offer.Amount * offer.Price <= _money && _view.Own.Pool.Sum() < _rules.Army.PoolLow
+                && CanPay(_rules.Economy.PayTurns, offer.Amount * offer.Price, offer.Amount * Data.Rules.Money.CrewPay)
                 && Order(new AcceptOffer { Offer = offer.Id }, Text($"Buys {offer.Amount:0} {Data.Game.Units[offer.Unit].Name.ToLowerInvariant()}s")))
                 _money -= offer.Amount * offer.Price;
     }

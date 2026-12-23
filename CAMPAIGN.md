@@ -82,7 +82,15 @@ Politics exists mainly to give the economy outside options.
   - **Embargoes and blockades:** trade needs a route (shared border, sea lane, or air route),
     and routes can be cut by enemy action.
 - **Money:** a national treasury, funded by the home economy, taxes in controlled regions,
-  and exports; spent on trade and some construction. **Draft.**
+  and exports; spent on crew pay and trade.
+- **Crew pay:** each vehicle of a major nation, in a force or waiting in the pool, costs 2 money
+  a turn, paid after trade (the figures are in `campaign/rules.json`). When the money doesn't
+  reach, the nation pays what it can; war support falls by up to 2 in that turn, in proportion
+  to the unpaid share; and its vehicle plants stop until all crews are paid again. Nobody
+  deserts and no vehicle is lost. Both sides follow the same rule, and local nations see to
+  their own. The money's tooltip shows income, pay and what is left next turn, warns two turns
+  ahead, and the turn report says when crews went unpaid. The computer keeps money for pay and
+  stops building vehicles before it can't pay.
 - **Deliberately left out:** elections, ideologies, complex diplomacy, puppet states.
 
 ## 4. Economy: home and theater
@@ -294,7 +302,7 @@ When the player returns to a region:
 - **Victory and defeat:** win by holding most of the theater's key regions for several turns (5 of 7 for 8 turns), or by
   driving the enemy's war support to zero; lose the same way.
 - **War support:** a value for each major nation. It falls with casualties, lost regions and shortages
-  at home, and rises with victories. The figures are in `game/data/campaign/rules.json`; how they were
+  at home and unpaid crews, and rises with victories. The figures are in `game/data/campaign/rules.json`; how they were
   tuned is in [PHASE4.md](PHASE4.md), Phase 4F.
 
 ## 14. Decisions log
@@ -316,7 +324,7 @@ When the player returns to a region:
 | Turn length | Two weeks |
 | Victory and defeat | Hold most key regions for several turns, or drive the enemy's war support to zero |
 | Pace of a war | After a capture, three turns before an offensive can start from that region. Key regions are to be held for 8 turns |
-| Money | Pays crews, a little for every vehicle each turn, and buys extra supplies for a battle (decided 2026-12-22, not built yet) |
+| Money | Pays crews, a little for every vehicle each turn (built), and buys extra supplies for a battle (decided 2026-12-22, not built yet) |
 | Battle time limits | 90 minutes for an attack, 45 for a defense, 30 for a raid; adjusted after the user has fought a few full battles |
 | Enemy raids | Can be played or left to the computer (not built yet); buildups stay worked out by the computer |
 | Local nations | Own regions, trade (also buying a few goods each; not built yet), allow or deny transit, can join a side through events, and defend themselves; they never attack, and their forces never leave their own land (those that lose it with nowhere of their own to fall back to are lost) |
