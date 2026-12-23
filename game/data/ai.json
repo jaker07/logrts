@@ -93,14 +93,14 @@
   },
   // Section 12. The blurb is what the menu says of the level.
   "difficulties": {
-    "easy":   { "reactSeconds": [20, 40], "strengthError": 0.35, "operations": 1, "firstRaidMinute": 12, "firstAssaultMinute": 30, "assaultGapMinutes": 12, "feintShare": 0,    "goodsBonus": 0,
+    "easy":   { "reactSeconds": [20, 40], "strengthError": 0.35, "operations": 1, "firstRaidMinute": 12, "firstAssaultMinute": 30, "assaultGapMinutes": 12, "feintShare": 0,    "electronic": false, "goodsBonus": 0,
       "blurb": "Slow to notice you and often wrong about your strength. Raids late and rarely, and its first attack comes after half an hour." },
-    "normal": { "reactSeconds": [8, 15],  "strengthError": 0.2,  "operations": 2, "firstRaidMinute": 8,  "firstAssaultMinute": 20, "assaultGapMinutes": 8,  "feintShare": 0.33, "goodsBonus": 0,
+    "normal": { "reactSeconds": [8, 15],  "strengthError": 0.2,  "operations": 2, "firstRaidMinute": 8,  "firstAssaultMinute": 20, "assaultGapMinutes": 8,  "feintShare": 0.33, "electronic": true, "goodsBonus": 0,
       "blurb": "Notices you within seconds and judges strength fairly well. Raids from the eighth minute and attacks from the twentieth, sometimes with a feint." },
-    "hard":   { "reactSeconds": [3, 6],   "strengthError": 0.1,  "operations": 3, "firstRaidMinute": 7,  "firstAssaultMinute": 18, "assaultGapMinutes": 6,  "feintShare": 0.5,  "goodsBonus": 0.25,
+    "hard":   { "reactSeconds": [3, 6],   "strengthError": 0.1,  "operations": 3, "firstRaidMinute": 7,  "firstAssaultMinute": 18, "assaultGapMinutes": 6,  "feintShare": 0.5,  "electronic": true, "goodsBonus": 0.25,
       "blurb": "Quick and rarely wrong, with three operations at once and a feint before every second attack. The enemy starts with 25% more goods and gets 25% more from home." },
     // Not offered in the menu: no delay, no error and no feints, so that a test sees only the rule it is about. Otherwise as normal.
-    "exact":  { "reactSeconds": [0, 0],   "strengthError": 0,    "operations": 2, "firstRaidMinute": 8,  "firstAssaultMinute": 20, "assaultGapMinutes": 8,  "feintShare": 0,    "goodsBonus": 0, "menu": false,
+    "exact":  { "reactSeconds": [0, 0],   "strengthError": 0,    "operations": 2, "firstRaidMinute": 8,  "firstAssaultMinute": 20, "assaultGapMinutes": 8,  "feintShare": 0,    "electronic": true, "goodsBonus": 0, "menu": false,
       "blurb": "For tests." }
   },
   // Section 12: how it judges enemy strength. One error is drawn for each group of enemies and kept this long.
@@ -108,6 +108,12 @@
   // Sections 9 and 12: a feint, which goes down another way ahead of an assault so that it is seen there
   "feints": { "unit": "recon_vehicle", "company": 7, "fewest": 2, "most": 4, "leadSeconds": [60, 90], "edgeMeters": 220, "different": 150,
     "staySeconds": 45, "waypointMeters": 250, "reached": 70, "approachSeconds": 420, "homeSeconds": 120, "leaveBelow": 0.5, "threatMeters": 250 },
+  // Section 9, electronic warfare: how many jammers and detectors, when a jammer transmits, what it does about being jammed, and
+  // which located transmitters raids and drones go for
+  "electronic": { "jammer": "jammer_vehicle", "detector": "signals_vehicle", "jammers": 2, "detectors": 2, "fightingFrom": 5, "affordTimes": 2, "jammedMinutes": 10,
+    "behindMeters": 90, "driftMeters": 40, "jamMeters": 300, "keepSeconds": 10, "droneMeters": 350, "quietSeconds": 12, "jammedShare": 0.2, "huntMeters": 250,
+    "freshSeconds": 30, "homeMeters": 300, "raidValue": 95, "raidError": 100, "raidGuard": 100, "sameMeters": 200, "strikeError": 100, "strikeSeconds": 20,
+    "listenMeters": 80, "listenApart": 160 },
   // Section 11, pacing: from this minute the gaps between assaults shrink, the home guard shrinks to the plan given, and
   // the goal is always the headquarters; after an assault is beaten off, no raid for a while
   "pacing": { "pushMinute": 60, "gapShare": 0.5, "guard": { "main_battle_tank": 2 }, "noRaidSeconds": 60 },

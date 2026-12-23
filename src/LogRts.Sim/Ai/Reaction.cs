@@ -22,13 +22,15 @@ public sealed class Reaction
     AiRules.DifficultyDef Level => _view.Rules.Difficulties[_state.Difficulty];
 
     /// <summary>Sorts what is known into what it has had time to react to, and notes what is new.</summary>
-    internal void Apply(IReadOnlyList<Contact> contacts, IReadOnlyList<BuildingContact> buildings, List<Contact> reactedContacts, List<BuildingContact> reactedBuildings)
+    internal void Apply(IReadOnlyList<Contact> contacts, IReadOnlyList<BuildingContact> buildings, IReadOnlyList<SignalContact> signals,
+        List<Contact> reactedContacts, List<BuildingContact> reactedBuildings, List<SignalContact> reactedSignals)
     {
         var react = Level.ReactSeconds;
         if (react[1] <= 0)
         {
             reactedContacts.AddRange(contacts);
             reactedBuildings.AddRange(buildings);
+            reactedSignals.AddRange(signals);
             return;
         }
         _index.Clear();
@@ -48,12 +50,16 @@ public sealed class Reaction
             if (Ready(c.Id)) reactedContacts.Add(c);
         foreach (var b in buildings)
             if (Ready(b.Id)) reactedBuildings.Add(b);
+        // By the number of the fix: which vehicle it is may not be known yet.
+        foreach (var s in signals)
+            if (Ready(s.Number)) reactedSignals.Add(s);
         // Whatever it no longer knows of is forgotten, now and then.
-        if (now % 100 == 0 && _state.Noticed.Count > contacts.Count + buildings.Count)
+        if (now % 100 == 0 && _state.Noticed.Count > contacts.Count + buildings.Count + signals.Count)
         {
             var known = new HashSet<int>(contacts.Count + buildings.Count);
             foreach (var c in contacts) known.Add(c.Id);
             foreach (var b in buildings) known.Add(b.Id);
+            foreach (var s in signals) known.Add(s.Number);
             _state.Noticed.RemoveAll(n => !known.Contains(n.Id));
         }
     }

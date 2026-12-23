@@ -75,6 +75,12 @@ public sealed class CommanderState
     public List<TargetSeen> Raided { get; set; } = new();
     public long NextRaidAt { get; set; }
 
+    // ElectronicWarfare: what it has decided for its jammers, when it was last jammed, and when it last sent drones at
+    // something its detectors had located
+    public List<JammerNote> Jammers { get; set; } = new();
+    public long JammedAt { get; set; }
+    public long LocatedStruckAt { get; set; }
+
     // Strategist: its vehicles as last looked at, those it has lost lately (the danger map is drawn from them too),
     // how its assaults went, newest last, and when the last one set out
     public List<Vehicle> Army { get; set; } = new();

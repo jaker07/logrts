@@ -29,6 +29,8 @@ public sealed class Operation
     public int Unit { get; set; }
     /// <summary>For a raid, the vehicles that go.</summary>
     public List<int> Units { get; set; } = new();
+    /// <summary>For a raid on a transmitter it has located, the number of the fix; otherwise 0.</summary>
+    public int Signal { get; set; }
     /// <summary>For a defense, the groups called to it.</summary>
     public List<int> Companies { get; set; } = new();
     /// <summary>When what it is about was last seen, and how strong the enemy there is taken to be.</summary>

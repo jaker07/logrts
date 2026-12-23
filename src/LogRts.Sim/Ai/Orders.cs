@@ -95,6 +95,9 @@ public sealed class Orders
         _sim.StopUnits(units, Owner);
     }
 
+    /// <summary>Has a jammer or command post stop transmitting, or start again.</summary>
+    public string? SetSilent(int unit, bool silent) => Try("silent mode", _sim.SetSilent(new[] { unit }, silent, Owner));
+
     public string? Move(IReadOnlyList<int> units, Vector2 to) => Give(GroupOrderKind.Move, units, to, 0);
     /// <summary>Moves, stopping to fight whatever is met on the way.</summary>
     public string? AttackMove(IReadOnlyList<int> units, Vector2 to) => Give(GroupOrderKind.AttackMove, units, to, 0);

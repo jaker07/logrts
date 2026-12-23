@@ -20,10 +20,12 @@ public sealed class RaidHandler : IOperationHandler
     readonly DangerMap _danger;
     readonly CommanderLog _log;
     readonly Repairs _repairs;
+    readonly ElectronicWarfare _electronic;
 
     public RaidHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Scouts scouts, Func<MapAnalysis> map,
-        OperationRunner runner, DangerMap danger, Repairs repairs)
+        OperationRunner runner, DangerMap danger, Repairs repairs, ElectronicWarfare electronic)
     {
+        _electronic = electronic;
         _repairs = repairs;
         _log = log;
         _danger = danger;
@@ -56,11 +58,13 @@ public sealed class RaidHandler : IOperationHandler
         }
     }
 
-    record struct Target(Vector2 At, int Building, float Value, string What);
+    record struct Target(Vector2 At, int Building, float Value, string What, int Signal = 0);
 
     IEnumerable<Target> Targets()
     {
         foreach (var t in _state.Trucks) yield return new Target(t.At, 0, Rules.TruckValue, "trucks seen there");
+        foreach (var s in _electronic.Located(_view.Rules.Electronic.RaidError))
+            yield return new Target(s.Pos, 0, _view.Rules.Electronic.RaidValue, "a transmitter", s.Number);
         foreach (var b in _view.ReactedBuildings)
         {
             var def = _view.Data.Buildings[b.Type];
@@ -79,6 +83,11 @@ public sealed class RaidHandler : IOperationHandler
     public bool KnowsConvoys(out string what)
     {
         int remote = Targets().Count(t => t.Building != 0);
+        if (_state.Trucks.Count == 0 && remote == 0 && _electronic.Located(_view.Rules.Electronic.RaidError).Count is > 0 and var located)
+        {
+            what = $"{located} of their transmitters are located";
+            return true;
+        }
         what = _state.Trucks.Count > 0 ? $"enemy trucks were seen in {_state.Trucks.Count} place(s)" : $"{remote} of their forward operating bases or remote mines are known";
         return _state.Trucks.Count > 0 || remote > 0;
     }
@@ -125,8 +134,10 @@ public sealed class RaidHandler : IOperationHandler
         {
             float drive = Vector2.Distance(from, target.At) * Rules.Detour * (supplied ? 1 : 2);
             var able = units.Where(u => Reaches(u, drive)).ToList();
-            float guards = Guards(target.At, out _);
-            if (able.Count < Rules.FewestVehicles || guards * Rules.Odds > _strength.Of(able)) continue;
+            float guards = Guards(target.At, out bool seen);
+            // One transmits for others: somebody will be with it, though not enough is known to value it less for that.
+            float most = target.Signal != 0 && !seen ? MathF.Max(guards, _view.Rules.Electronic.RaidGuard) : guards;
+            if (able.Count < Rules.FewestVehicles || most * Rules.Odds > _strength.Of(able)) continue;
             var visit = _state.Raided.FindLast(r => Vector2.Distance(r.At, target.At) < Rules.Same * 2);
             float since = visit == null ? Rules.StaleSeconds : MathF.Min(Rules.StaleSeconds, _view.SecondsSince(visit.Tick));
             // Where it has lost vehicles lately is worth less; where it raided and lost nothing stays as it was.
@@ -140,7 +151,7 @@ public sealed class RaidHandler : IOperationHandler
         if (!looked) _scouts.Request(chosen.At, "to look before a raid");
         var op = new Operation
         {
-            Kind = OperationKind.Raid, Company = company, Target = chosen.At, TargetBuilding = chosen.Building,
+            Kind = OperationKind.Raid, Company = company, Target = chosen.At, TargetBuilding = chosen.Building, Signal = chosen.Signal,
             Units = going.Select(u => u.Id).ToList(), StrengthAtStart = _strength.Of(going), Why = chosen.What,
         };
         Plan(op, from);
@@ -159,7 +170,7 @@ public sealed class RaidHandler : IOperationHandler
         var target = op.Target;
         // A road is watched from beside it, out of the trees for choice.
         var wait = target;
-        if (op.TargetBuilding == 0)
+        if (op.TargetBuilding == 0 && op.Signal == 0)
         {
             float best = float.MaxValue;
             for (int k = 0; k < 16; k++)
@@ -200,10 +211,10 @@ public sealed class RaidHandler : IOperationHandler
         };
     }
 
-    /// <summary>A truck in reach of the group, or of the place it lies in wait at.</summary>
+    /// <summary>A truck, or for a raid on one a transmitter, in reach of the group or of the place it lies in wait at.</summary>
     List<Contact> Prey(Operation op, Vector2 centre) => _view.Reacted
-        .Where(c => c.Live && Haulage(c.Type) && MathF.Min(Vector2.Distance(c.Pos, op.Target), Vector2.Distance(c.Pos, centre)) <= Rules.ChaseMeters)
-        .OrderBy(c => Vector2.DistanceSquared(c.Pos, centre)).ThenBy(c => c.Id).Take(1).ToList();
+        .Where(c => c.Live && (Haulage(c.Type) || op.Signal != 0 && _electronic.Transmitter(c.Type)) && MathF.Min(Vector2.Distance(c.Pos, op.Target), Vector2.Distance(c.Pos, centre)) <= Rules.ChaseMeters)
+        .OrderBy(c => op.Signal != 0 && !_electronic.Transmitter(c.Type)).ThenBy(c => Vector2.DistanceSquared(c.Pos, centre)).ThenBy(c => c.Id).Take(1).ToList();
 
     public void Tick(Operation op)
     {
@@ -221,6 +232,12 @@ public sealed class RaidHandler : IOperationHandler
             if (seconds > Rules.HomeSeconds || _view.BaseCovering(centre) != null) _runner.Advance(op, OperationPhase.Done, "home again");
             else if (present.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(again, _squads.NearestPost(centre)));
             return;
+        }
+        // A transmitter may drive on, and its place becomes surer as it is listened to.
+        if (op.Signal != 0 && _electronic.Again(op.Signal, op.Target) is { } heard)
+        {
+            op.Signal = heard.Number;
+            op.Target = op.Waypoints[^1] = heard.Pos;
         }
         if (Reason(op, units, centre) is { } why)
         {
@@ -298,9 +315,10 @@ public sealed class RaidHandler : IOperationHandler
         if (strength < op.StrengthAtStart * Rules.LeaveBelow) return "too few are left";
         if (_squads.AmmoShare(units) < Rules.LowAmmo && !_squads.Supplied(op.Company)) return "low on ammunition";
         if (op.Phase != OperationPhase.Strike) return null;
+        if (op.Signal != 0 && op.SeenAt == 0 && _view.InSight(_view.CellAt(op.Target)) && _electronic.Again(op.Signal, op.Target) == null) return "nothing transmits there any more";
         if (op.TargetBuilding != 0 && !_view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding)) return "the target is gone";
         // Trucks there were and are no more, and time enough for another to have come.
-        if (op.SeenAt > 0 && _view.SecondsSince(op.SeenAt) > Rules.AfterSeconds) return "the trucks are dealt with";
+        if (op.SeenAt > 0 && _view.SecondsSince(op.SeenAt) > Rules.AfterSeconds) return op.Signal != 0 ? "the transmitter is dealt with" : "the trucks are dealt with";
         if (_view.SecondsSince(op.PhaseSince) > Rules.WaitSeconds) return "nothing more is coming";
         return null;
     }
