@@ -496,7 +496,8 @@ public sealed partial class InputTest
         Check(line.Places.Exists(p => p.Type == fuelTanker && p.Out == crude), "a hauling tanker is added to the line carrying crude oil");
         await ClickNamed("AddVehicle");
         await ClickNamed("Morecargo_truck");
-        int lastPlace = line.Places.Count - 1;
+        // The escort goes last in the design, so the truck is the last place that carries.
+        int lastPlace = line.Places.FindLastIndex(p => p.Type == Sim.Data.Unit("cargo_truck"));
         await Frames(15);
         await ClickNamed($"Out{lastPlace}");
         Check(Named($"Good{line.Good}") != null && Named($"Good{fuelGood}") == null && Named($"Good{crude}") == null,
