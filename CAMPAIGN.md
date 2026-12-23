@@ -292,6 +292,7 @@ player builds stays (section 12).
 - **Roads, rail and port:** only bridges can be destroyed in a battle, so they are what counts: the map's own, not those built during the battle. All
   of them down is 60% damage.
 - **Fortification:** every two bunkers destroyed take a level. A taken region loses one level anyway, so only further ones count. Damaged bunkers are whole again.
+- **Retreating from an enemy raid** leaves the raiders the time to do what they came for: the region, and what you built there, suffers at least as in a raid that is worked out.
 - **Stock:** a won raid that left the industry alone burns 15% of the region's goods. A taken region's stock goes by the set share.
 - **Captured vehicles** are drawn by the set share of the enemy's real losses.
 

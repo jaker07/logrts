@@ -29,17 +29,23 @@ public sealed partial class CampaignSim
         {
             // Raiders wreck a base as they do a facility. A capture has cleared it already.
             if (!held || result.Kind != OperationKind.Raid || result.Outcome > FightOutcome.Win) return;
-            foreach (var b in region.Built) b.Health = MathF.Round(b.Health - Data.Rules.Operations.Raid.Damage, 2);
-            region.Built.RemoveAll(b => b.Health <= 0);
+            Raided(region);
             return;
         }
         // Those of before first, in their order: each levels the ground after the one before it, as when they were built.
         region.Built = !held ? new() : played.Structures.Where(s => s.Tag == StructureSpec.RestoredTag && s.Health > 0)
             .Select(s => new BuiltResult { Type = s.Type, X = s.X, Z = s.Z, Health = s.Health }).Concat(played.BuildingsBuilt).ToList();
+        if (LeftToRaiders(result, played)) Raided(region);
         var known = region.BuiltRoads.Select(c => (c.X, c.Z)).ToHashSet();
         region.BuiltRoads.AddRange(played.Roads.Where(c => c.Owner == Owners.Player && known.Add((c.X, c.Z))).Select(c => new CellSpec { X = c.X, Z = c.Z }));
         region.BuiltBridges = played.Bridges.Where(b => b.Built && (b.Down || b.Health < 1))
             .Select(b => new BridgeSpec { X = b.X, Z = b.Z, Health = b.Health, Down = b.Down }).ToList();
+    }
+
+    void Raided(RegionState region)
+    {
+        foreach (var b in region.Built) b.Health = MathF.Round(b.Health - Data.Rules.Operations.Raid.Damage, 2);
+        region.Built.RemoveAll(b => b.Health <= 0);
     }
 
     /// <summary>A region has changed hands, by an operation or by a passing clash. The enemy keeps none of the player's buildings.</summary>

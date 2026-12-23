@@ -106,4 +106,24 @@ public static partial class Tests
             Check(region.Damage.All(d => d is >= 0 and <= 1) && told.Damage.Sum() <= 2 * (1 - before) + 0.001f && region.TransportDamage == 1, "damage passes the whole");
         }
     }
+
+    public static void RetreatingFromARaidLeavesTheRegionToIt()
+    {
+        // The same raid, lost on the field and left at once, with nothing wrecked in either.
+        foreach (bool left in new[] { false, true })
+        {
+            var sim = Raided();
+            var region = sim.State.Regions[sim.BattleOperation!.Target];
+            Array.Clear(region.Damage);
+            region.TransportDamage = 0;
+            region.Built.Add(new BuiltResult { Type = "warehouse", X = 10, Z = 10, Health = 1 });
+            var result = new BattleResult { Outcome = left ? "withdrawn" : "defeat", Seconds = 5 };
+            result.Structures.Add(new StructureResult { Tag = StructureSpec.RestoredTag, Type = "warehouse", Owner = Owners.Player, X = 10, Z = 10, StartHealth = 1, Health = 1 });
+            var told = Ended(sim, result);
+            var raid = Campaign.Rules.Operations.Raid;
+            Near(told.TransportDamage, left ? raid.Transport : 0, 0.001f, $"damage to the roads, left {left}");
+            Near(told.StockLost, left ? raid.Stock : Campaign.Rules.Operations.Played.RaidStock, 0.001f, $"stock burnt, left {left}");
+            Near(region.Built.Single().Health, left ? 1 - raid.Damage : 1, 0.001f, $"what was built there, left {left}");
+        }
+    }
 }

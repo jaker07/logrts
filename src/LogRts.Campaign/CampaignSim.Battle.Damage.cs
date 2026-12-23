@@ -17,6 +17,8 @@ public sealed partial class CampaignSim
         var rules = Data.Rules.Operations.Played;
         var region = State.Regions[result.Target];
         var buildings = Data.Game.Buildings;
+        // Whoever leaves the field to raiders leaves them the time to do what they came for: at least the set figures.
+        var least = LeftToRaiders(result, played) ? (result.Damage, result.TransportDamage, result.StockLost) : (new float[buildings.Count], 0, 0);
         result.Damage = new float[buildings.Count];
         result.BuildingsDestroyed = new int[buildings.Count];
 
@@ -46,8 +48,17 @@ public sealed partial class CampaignSim
         // What a taken region's stock loses stays by the rules. A raid that got through and left the industry alone burns some.
         if (!result.Captured) result.StockLost = result.Kind == OperationKind.Raid && won && !industry ? rules.RaidStock : 0;
 
+        for (int b = 0; b < buildings.Count; b++)
+            if (least.Item1[b] > 0) result.Damage[b] = Math.Max(result.Damage[b], Math.Min(least.Item1[b], 1 - region.Damage[b]));
+        result.TransportDamage = Math.Max(result.TransportDamage, least.Item2);
+        result.StockLost = Math.Max(result.StockLost, least.Item3);
+
         TellDamage(result);
     }
+
+    /// <summary>The player was raided and retreated from the battle.</summary>
+    bool LeftToRaiders(OperationResult result, BattleResult played) =>
+        result.Kind == OperationKind.Raid && result.Attacker.Nation != State.PlayerNation && played.Outcome == "withdrawn";
 
     /// <summary>What was wrecked, to everyone who was in the fight.</summary>
     void TellDamage(OperationResult result)

@@ -215,8 +215,8 @@ public sealed partial class CampaignSim
         return units;
     }
 
-    /// <summary>A whole number whose average is the amount.</summary>
-    int Dice(float amount) => (int)amount + (State.Rng.Chance(amount - (int)amount) ? 1 : 0);
+    /// <summary>A whole number whose average is the amount. Nothing is rolled where nothing is open, so a new vehicle type doesn't shift every roll after it.</summary>
+    int Dice(float amount) => (int)amount + (amount > (int)amount && State.Rng.Chance(amount - (int)amount) ? 1 : 0);
 
     /// <summary>Turns a share of strength into wrecks and damage, by type.</summary>
     SideResult Losses(int nation, List<Force> forces, float loss)
