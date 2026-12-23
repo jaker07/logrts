@@ -9,7 +9,7 @@ public static partial class Tests
     /// <summary>A bare battle with a vehicle plant and plenty of everything.</summary>
     static (BattleSim Sim, Building Plant) Factory()
     {
-        var sim = Bare();
+        var sim = Bare("signal_discipline", "sensor_fusion", "hybrid_drives", "electric_drive");
         Fill(sim, 5000);
         return (sim, Damaged(sim, "vehicle_plant", 1, HqCell(sim) - 9));
     }

@@ -9,7 +9,7 @@ public static partial class Tests
     /// <summary>A base with a finished charging station, and a generator if it is to have power.</summary>
     static (BattleSim Sim, Building Station) Charged(bool generator)
     {
-        var sim = Bare();
+        var sim = Bare("electric_drive");
         Fill(sim);
         int at = sim.Map.CellAt(Hq(sim).Center);
         var station = Place(sim, "charging_station", at);
