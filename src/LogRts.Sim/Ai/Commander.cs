@@ -36,15 +36,16 @@ public sealed class Commander
         Rescues = new RescueRule(state, View, Orders, Log, Quartermaster);
         Operations = new OperationRunner(state, View, Log);
         var squads = new Squads(View);
+        Electronic = new ElectronicWarfare(state, View, Orders, Log, squads);
         Repairs = new Repairs(state, View, Orders, Log, squads, Strength, Quartermaster);
         Scouts = new Scouts(state, View, Orders, Log, squads, () => Map, Operations, Danger);
-        Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts, Repairs);
-        Defense = new DefendHandler(state, View, Orders, Log, squads, Strength, Logistics, Operations);
-        Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger, Repairs);
+        Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts, Repairs, Electronic);
+        Defense = new DefendHandler(state, View, Orders, Log, squads, Strength, Logistics, Operations, Electronic);
+        Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger, Repairs, Electronic);
         Targets = new Targets(state, View, Strength, squads);
         Staging = new Staging(state, View, Orders, squads, Quartermaster, () => Map, sites);
         Feints = new FeintHandler(state, View, Orders, Log, squads, Strength, () => Map, Operations);
-        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, Feints, () => Map, Operations, Repairs);
+        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, Feints, () => Map, Operations, Repairs, Electronic);
         sites.Guards = Assaults.Guarding;
         Strategist = new Strategist(state, View, Log, squads, Strength, Raids, Assaults, Feints, Quartermaster, Operations);
         Operations.Add(Scouts);
@@ -66,6 +67,7 @@ public sealed class Commander
     public Expansion Expansion { get; }
     public RescueRule Rescues { get; }
     public Repairs Repairs { get; }
+    public ElectronicWarfare Electronic { get; }
     public Scouts Scouts { get; }
     public Forces Forces { get; }
     public DefendHandler Defense { get; }
@@ -94,6 +96,7 @@ public sealed class Commander
             // Losses and trucks are only noted: they need no look of their own.
             Turn("Defense", () => { Strategist.Watch(); Defense.Watch(); Raids.Watch(); });
             Turn("Operations", Operations.Tick);
+            Turn("Electronic", Electronic.Think);
         }
         if (Due(rhythm.Strategist, StrategistTick)) Turn("Strategist", Strategist.Think);
         if (Due(rhythm.Quartermaster, QuartermasterTick))

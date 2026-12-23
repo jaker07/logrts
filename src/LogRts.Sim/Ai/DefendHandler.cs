@@ -17,9 +17,11 @@ public sealed class DefendHandler : IOperationHandler
     readonly Strength _strength;
     readonly Logistics _logistics;
     readonly OperationRunner _runner;
+    readonly ElectronicWarfare _electronic;
 
-    public DefendHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Logistics logistics, OperationRunner runner)
+    public DefendHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Logistics logistics, OperationRunner runner, ElectronicWarfare electronic)
     {
+        _electronic = electronic;
         _state = state;
         _view = view;
         _orders = orders;
@@ -161,6 +163,23 @@ public sealed class DefendHandler : IOperationHandler
                 }
                 return;
             }
+        }
+        // Its jammers come up close behind them.
+        var centre = Squads.Centre(units);
+        var back = home - op.Target;
+        if (back.LengthSquared() > 1)
+            _electronic.Follow(op.Companies.SelectMany(_squads.Free), _squads.Inside(centre + Vector2.Normalize(back) * _view.Rules.Electronic.BehindMeters));
+        // What jams them is shot at first.
+        if (_electronic.Culprit(units) is { } culprit)
+        {
+            if (op.Unit != culprit.Id || _view.SecondsSince(op.OrderedAt) > 10 && units.Any(u => u.Mode != UnitMode.Moving && !u.Engaged))
+            {
+                op.Unit = culprit.Id;
+                op.OrderedAt = _view.Tick;
+                _log.Again("Goes for the jammer that cuts it off", culprit.Pos);
+                _orders.Attack(ids, culprit.Id);
+            }
+            return;
         }
         // Ordered again only when they have moved, or some of its own have stopped short.
         bool moved = op.OrderedAt == 0 || Vector2.Distance(op.Staging, op.Target) > Rules.Reorder;

@@ -66,6 +66,7 @@ BattleSim.Tick
        ├─ Quartermaster   what to build next               every 2 s
        ├─ BasePlanner     where it goes                    when asked
        ├─ Repairs         buildings, damaged vehicles      every 2 s
+       ├─ ElectronicWarfare  jammers, located transmitters  every 1 s
        ├─ Scouts          where to look                    every 5 s
        └─ Operations      raids, defense, assaults         every 1 s
             └─ handlers, one for each kind of operation
@@ -123,6 +124,9 @@ public sealed class SideView
     IReadOnlyList<ConvoyRoute> OwnRoutes;
     IReadOnlyList<Contact> Contacts;                      // enemy vehicles seen now or remembered
     IReadOnlyList<BuildingContact> EnemyBuildings;        // as last seen
+    IReadOnlyList<SignalContact> Signals, ReactedSignals; // transmitters its detectors have located, and those it has had time to react to
+    IEnumerable<Vector2> EnemyDrones;                     // those in sight
+    bool Jammed(Unit own);                                // the sign a player sees on it
     bool Explored(int cell); bool InSight(int cell);
     float Stock(int good);                                // in all its bases together
     Building? BaseNear(Vector2 at);
@@ -325,6 +329,8 @@ be gathered (`Squads.Present`).
   forward operating base sites, then around the enemy base. They turn back when they see armed enemies.
 - Before an operation, a scout looks at the target. Without a look in the last three minutes it adds 30%
   to its estimate of the defense.
+- **Transmitters** it knows only from its signals-detection vehicles, as a place that may be rough and says nothing of what stands
+  there. It reacts to a new one after the level's delay, as to anything it sees.
 - **Hint:** if it has found no enemy building by minute 10, or has lost sight of everything for six
   minutes, it is told a point within 300 m of a random enemy building. It sends a scout there. The hint
   never gives a target. It is logged.
@@ -399,6 +405,25 @@ below half their health while there is a depot to repair them.
 - **The quiet way.** It gathers at its own waiting place and goes round the enemy headquarters, its forward operating bases
   and the guns seen lately, keeping 350 m clear where it can.
 - At an empty road it attacks trucks that come within 250 m. One that finds no trucks forgets that place.
+
+### Electronic warfare
+
+`ElectronicWarfare`, on Normal and Hard; Easy uses none. The figures are `electronic` in `ai.json`, the rules of the vehicles are in
+[UNITS.md](UNITS.md), section 3.
+
+- **What it makes:** at most two jammers and two signals-detection vehicles, one of each to a main force group with at least five
+  fighting vehicles, and only while its headquarters holds twice the price beyond the reserve. They come on top of a
+  group's plan, so no group waits for them.
+- **When a jammer transmits:** it goes with its group, in an assault or a defense, silent. It starts when the group fights and an armed enemy is
+  within 300 m, keeps 90 m behind the line (farther back its circle wouldn't reach), and falls silent 10 seconds after the last. Strike drones seen
+  within 350 m silence it for 12 seconds. Its command posts never go silent: its robots need them.
+- **Located transmitters** are raid targets (95, between trucks and a forward operating base) when they are known to within 100 m, were heard in the
+  last 30 seconds and lie more than 300 m from the enemy headquarters. A raid on one follows it when it moves, and takes it to be guarded with
+  strength 100 if nobody has looked. A loaded drone launcher within its range sends a salvo there, one every 20 seconds.
+- **Being jammed:** with a fifth of a force cut off, that force shoots at a jammer it sees within 250 m before anything else. For ten minutes after it was
+  jammed it wants detectors before jammers.
+- **Detectors** go with an assault behind the line. Between operations they listen in front of the base nearest the enemy, 160 m apart, so that
+  the two of them place exactly what they hear.
 
 ### Supply check for an assault
 
@@ -532,6 +557,7 @@ and it plays exactly as described above.**
 | Earliest assault | 30 min | 20 min | 18 min |
 | Least time between assaults | 12 min | 8 min | 6 min |
 | Feints | never | one in three | one in two |
+| Electronic warfare | none | yes | yes |
 | Starting goods and supply from home | as yours | as yours | 25% more (battles on their own; in a campaign its nation makes 10% more at home instead) |
 
 Mistakes come from delay and misjudgment, never from random bad orders.
@@ -603,4 +629,5 @@ minutes, and delay, error, operations at once and goods stay the level's.
 - An enemy already dug in.
 - Turrets, if the game gets them.
 - Named commander personalities, as sets of figures in `ai.json`.
-- Using cyber, electronic warfare and aircraft once they exist.
+- Using cyber and aircraft once they exist.
+- Silencing its own command posts when drones come for them.

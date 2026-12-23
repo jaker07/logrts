@@ -17,6 +17,7 @@ public sealed class SideView
     readonly List<BuildingContact> _enemyBuildings = new();
     readonly List<Contact> _reacted = new();
     readonly List<BuildingContact> _reactedBuildings = new();
+    readonly List<SignalContact> _reactedSignals = new();
 
     public SideView(BattleSim sim, int owner)
     {
@@ -130,6 +131,12 @@ public sealed class SideView
     public IReadOnlyList<BuildingContact> ReactedBuildings => _reactedBuildings;
     /// <summary>The other side's transmitters its signals detection has located: a rough one is a place and no more.</summary>
     public IReadOnlyList<SignalContact> Signals => _sim.SignalsOf(Owner).ToList();
+    /// <summary>Those of <see cref="Signals"/> it has had time to react to.</summary>
+    public IReadOnlyList<SignalContact> ReactedSignals => _reactedSignals;
+    /// <summary>Whether one of its own vehicles is cut off by jamming: the sign a player sees on it.</summary>
+    public bool Jammed(in Unit own) => own.Owner == Owner && _sim.IsJammed(own);
+    /// <summary>Where it sees the enemy's strike drones, as a player would.</summary>
+    public IEnumerable<Vector2> EnemyDrones => _sim.State.Drones.Where(d => d.Owner != Owner && _sim.CellInSight(_sim.Map.CellAt(d.Pos), Owner)).Select(d => d.Pos);
     internal Reaction? Reaction { get; set; }
     /// <summary>It plays for the end: the headquarters is the goal and little is kept at home. From a certain minute on, or
     /// where the battle has a goal, in the last hour of the side that has one.</summary>
@@ -232,7 +239,9 @@ public sealed class SideView
         foreach (var b in memory.Memories) _enemyBuildings.Add(new BuildingContact(b.Id, b.Type, b.Center, b.Health, b.Complete, b.SeenAt == memory.LookedAt));
         _reacted.Clear();
         _reactedBuildings.Clear();
-        if (Reaction == null) { _reacted.AddRange(_contacts); _reactedBuildings.AddRange(_enemyBuildings); }
-        else Reaction.Apply(_contacts, _enemyBuildings, _reacted, _reactedBuildings);
+        _reactedSignals.Clear();
+        var signals = Signals;
+        if (Reaction == null) { _reacted.AddRange(_contacts); _reactedBuildings.AddRange(_enemyBuildings); _reactedSignals.AddRange(signals); }
+        else Reaction.Apply(_contacts, _enemyBuildings, signals, _reacted, _reactedBuildings, _reactedSignals);
     }
 }

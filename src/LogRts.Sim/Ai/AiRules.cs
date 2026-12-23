@@ -21,6 +21,7 @@ public sealed class AiRules
     public DangerRules Danger { get; set; } = new();
     public JudgmentRules Judgment { get; set; } = new();
     public FeintRules Feints { get; set; } = new();
+    public ElectronicRules Electronic { get; set; } = new();
     public PacingRules Pacing { get; set; } = new();
     public TimelineRules Timeline { get; set; } = new();
     /// <summary>What changes for a side when the battle has a goal: "attacker", "defender", "raider" and "raided".</summary>
@@ -486,6 +487,49 @@ public sealed class AiRules
         public float ThreatMeters { get; set; } = 250;
     }
 
+    /// <summary>Jammers and signals detection (section 9, electronic warfare).</summary>
+    public sealed class ElectronicRules
+    {
+        public string Jammer { get; set; } = "jammer_vehicle";
+        public string Detector { get; set; } = "signals_vehicle";
+        /// <summary>At most so many of each, one to a main force group that has this many fighting vehicles.</summary>
+        public int Jammers { get; set; } = 2;
+        public int Detectors { get; set; } = 2;
+        public int FightingFrom { get; set; } = 5;
+        /// <summary>One is made only while its base has this many times its price beyond the reserve.</summary>
+        public float AffordTimes { get; set; } = 2;
+        /// <summary>Jammed within so many minutes, it wants detectors before jammers.</summary>
+        public float JammedMinutes { get; set; } = 10;
+        /// <summary>A jammer keeps so far behind the line, give or take the drift, and transmits in a fight with an armed enemy
+        /// this near to it, and for so long after the last.</summary>
+        public float BehindMeters { get; set; } = 90;
+        public float DriftMeters { get; set; } = 40;
+        public float JamMeters { get; set; } = 300;
+        public float KeepSeconds { get; set; } = 10;
+        /// <summary>Drones seen this near silence it for so long.</summary>
+        public float DroneMeters { get; set; } = 350;
+        public float QuietSeconds { get; set; } = 12;
+        /// <summary>With this share of a force cut off, it goes for a jammer it sees within so far.</summary>
+        public float JammedShare { get; set; } = 0.2f;
+        public float HuntMeters { get; set; } = 250;
+        /// <summary>A located transmitter is worth going after if it was heard within so long, and surely lies farther than this
+        /// from the enemy's headquarters: that transmits as well, and there is no getting at what stands around it.</summary>
+        public float FreshSeconds { get; set; } = 30;
+        public float HomeMeters { get; set; } = 300;
+        /// <summary>What one is worth to a raid, how closely it has to be known, and the guard it is taken to have if nobody has looked.
+        /// One heard again this near to where it was counts as the same.</summary>
+        public float RaidValue { get; set; } = 95;
+        public float RaidError { get; set; } = 100;
+        public float RaidGuard { get; set; } = 100;
+        public float SameMeters { get; set; } = 200;
+        /// <summary>The same for a salvo of drones, and how often one goes.</summary>
+        public float StrikeError { get; set; } = 100;
+        public float StrikeSeconds { get; set; } = 20;
+        /// <summary>Where idle detectors listen: so far in front of the base nearest the enemy, and so far from each other.</summary>
+        public float ListenMeters { get; set; } = 80;
+        public float ListenApart { get; set; } = 160;
+    }
+
     /// <summary>The long game (section 11, pacing).</summary>
     public sealed class PacingRules
     {
@@ -573,6 +617,8 @@ public sealed class AiRules
         public float AssaultGapMinutes { get; set; }
         /// <summary>Share of assaults that come with a feint.</summary>
         public float FeintShare { get; set; }
+        /// <summary>Whether it uses jammers and signals detection at all.</summary>
+        public bool Electronic { get; set; }
         /// <summary>Extra starting goods and supply from home, as a share.</summary>
         public float GoodsBonus { get; set; }
         /// <summary>What the menu says of the level. A level with "menu": false isn't offered there.</summary>
@@ -649,6 +695,9 @@ public sealed class AiRules
         Need(Repairs.GroupReady > Repairs.GroupBelow && Repairs.BackAbove > Repairs.BackBelow, "repairs need groupReady above groupBelow and backAbove above backBelow");
         Need(Feints.Fewest >= 1 && Feints.Most >= Feints.Fewest && Feints.Company is >= 1 and <= 10 && !Forces.Groups.Exists(g => g.Company == Feints.Company), "feints need a company number that no group has, and fewest at most most");
         Need(Feints.LeadSeconds.Length == 2 && Feints.LeadSeconds[0] <= Feints.LeadSeconds[1] && Feints.LeadSeconds[1] <= 90, "feints need leadSeconds [shortest, longest], at most 90");
+        Need(data.Units[data.Unit(Electronic.Jammer)].Jammer != null, $"electronic: {Electronic.Jammer} can't jam");
+        Need(data.Units[data.Unit(Electronic.Detector)].Detector != null, $"electronic: {Electronic.Detector} can't locate anything");
+        Need(Electronic.JammedShare is > 0 and <= 1 && Electronic.AffordTimes >= 1 && Electronic.StrikeSeconds > 0, "electronic needs jammedShare above 0 and at most 1, affordTimes from 1 and strikeSeconds above 0");
         foreach (string id in Pacing.Guard.Keys) data.Unit(id);
         Need(Pacing.GapShare > 0 && Pacing.Guard.Count > 0, "pacing needs a gapShare above zero and a guard plan");
         Need(Timeline.Most > Timeline.KeepFirst && Timeline.KeepFirst >= 0, "the timeline keeps fewer first moves than it shows");

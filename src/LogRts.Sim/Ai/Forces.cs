@@ -18,9 +18,11 @@ public sealed class Forces
     readonly Quartermaster _quartermaster;
     readonly Scouts _scouts;
     readonly Repairs _repairs;
+    readonly ElectronicWarfare _electronic;
 
-    public Forces(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Quartermaster quartermaster, Scouts scouts, Repairs repairs)
+    public Forces(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Quartermaster quartermaster, Scouts scouts, Repairs repairs, ElectronicWarfare electronic)
     {
+        _electronic = electronic;
         _state = state;
         _view = view;
         _orders = orders;
@@ -57,7 +59,11 @@ public sealed class Forces
         Ask();
         Supply();
         Wait();
+        _electronic.Listen();
     }
+
+    /// <summary>What a group has of what is planned for it: jammers and detectors come on top.</summary>
+    int Filled(int company) => _squads.Members(company).Count(u => !_electronic.Uses(u));
 
     /// <summary>The groups being filled: of the raiders, and of the main force, only one that isn't ready at a time.</summary>
     List<AiRules.GroupDef> Filling()
@@ -65,7 +71,7 @@ public sealed class Forces
         var filling = new List<AiRules.GroupDef>();
         var building = new HashSet<string>();
         foreach (var group in Groups)
-            if (group.Purpose == "guard" || _squads.Members(group.Company).Count >= Size(group) * Rules.ReadyShare || building.Add(group.Purpose))
+            if (group.Purpose == "guard" || Filled(group.Company) >= Size(group) * Rules.ReadyShare || building.Add(group.Purpose))
                 filling.Add(group);
         return filling;
     }
@@ -78,7 +84,7 @@ public sealed class Forces
         bool main = _state.Stance is Stance.BuildUp or Stance.Recover;
         return Filling()
             .OrderBy(g => g.Purpose switch { "guard" => 0, "raid" => main ? 2 : 1, _ => main ? 1 : 2 })
-            .ThenBy(g => _squads.Members(g.Company).Count / (float)Math.Max(1, Size(g)))
+            .ThenBy(g => Filled(g.Company) / (float)Math.Max(1, Size(g)))
             .ThenBy(g => g.Company).ToList();
     }
 
@@ -93,6 +99,11 @@ public sealed class Forces
             if (u.Company != 0 || u.Route != 0 || _state.ScoutIds.Contains(u.Id)) continue;
             // Some are left for the convoys that want an escort.
             if (_view.KindOf(u) == escort && held < _state.EscortsWanted) { held++; continue; }
+            if (_electronic.Uses(u))
+            {
+                if (_electronic.GroupFor(u) is > 0 and var with && _orders.JoinCompany(u.Id, with) == null) _view.Joined(u.Id, with);
+                continue;
+            }
             int type = _view.KindOf(u);
             neediest ??= Neediest();
             if (!lacking.TryGetValue(type, out var group))
@@ -126,6 +137,11 @@ public sealed class Forces
         }
         // An army it can't fuel is worse than a smaller one.
         if (_view.Stock(_view.Data.Good("fuel")) < Rules.FuelToGrow) return;
+        if (_electronic.Wanted(_quartermaster) is { } electronic)
+        {
+            _quartermaster.Ask(electronic);
+            return;
+        }
         var filling = Filling();
         foreach (var group in Neediest())
         {
@@ -227,7 +243,7 @@ public sealed class Forces
             int company = Groups[i].Company;
             if (Busy(company)) continue;
             // Those still on their way to it come by themselves.
-            var free = Squads.Present(_squads.Free(company)).Where(u => u.Joining == JoinPhase.None).ToList();
+            var free = Squads.Present(_squads.Free(company)).Where(u => u.Joining == JoinPhase.None && !_electronic.Detector(u)).ToList();
             if (free.Count == 0 || free.Any(u => u.Mode == UnitMode.Moving || u.Order != UnitOrder.None || u.Resupplying)) continue;
             var post = _squads.Post(i);
             if (Vector2.Distance(Squads.Centre(free), post) <= Rules.Drift && free.All(u => Vector2.Distance(u.Pos, post) <= Rules.Drift * 2.5f)) continue;

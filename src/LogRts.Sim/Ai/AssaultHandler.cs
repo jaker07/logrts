@@ -31,13 +31,15 @@ public sealed class AssaultHandler : IOperationHandler
     readonly Func<MapAnalysis> _map;
     readonly OperationRunner _runner;
     readonly Repairs _repairs;
+    readonly ElectronicWarfare _electronic;
 
     /// <summary>What an assault is waiting for while its feint goes ahead of it.</summary>
     const string FeintWaiting = "its feint goes ahead of it";
 
     public AssaultHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Targets targets,
-        Staging staging, DangerMap danger, Quartermaster quartermaster, Scouts scouts, FeintHandler feints, Func<MapAnalysis> map, OperationRunner runner, Repairs repairs)
+        Staging staging, DangerMap danger, Quartermaster quartermaster, Scouts scouts, FeintHandler feints, Func<MapAnalysis> map, OperationRunner runner, Repairs repairs, ElectronicWarfare electronic)
     {
+        _electronic = electronic;
         _repairs = repairs;
         _feints = feints;
         _state = state;
@@ -65,8 +67,8 @@ public sealed class AssaultHandler : IOperationHandler
 
     bool Launcher(int type) => _view.OwnStats.Units[type].DroneCapacity > 0;
     bool Post(int type) => _view.OwnStats.Units[type].Network > 0 && !_squads.Armed(type);
-    /// <summary>Those that go: the armed, the command post and the maintenance vehicle. Tankers and supply trucks run the supply line.</summary>
-    bool Goes(in Unit u) => _squads.Armed(u) || Post(u.Type) || _repairs.Mends(u.Type) && !u.Resupplying;
+    /// <summary>Those that go: the armed, the command post, the maintenance vehicle, and jammers and detectors. Tankers and supply trucks run the supply line.</summary>
+    bool Goes(in Unit u) => _squads.Armed(u) || Post(u.Type) || _repairs.Mends(u.Type) && !u.Resupplying || _electronic.Uses(u);
     /// <summary>The line: armed vehicles that shoot, launchers and the command post apart.</summary>
     bool Front(in Unit u) => _squads.Armed(u) && !Launcher(u.Type);
 
@@ -232,13 +234,13 @@ public sealed class AssaultHandler : IOperationHandler
     List<Unit> Going(Operation op) => _squads.Living(op.Units).Where(u => op.Companies.Contains(u.Company)).ToList();
 
     /// <summary>A point so far back from the front, toward where it came from.</summary>
-    Vector2 Behind(Operation op, Vector2 front)
+    Vector2 Behind(Operation op, Vector2 front, float? meters = null)
     {
         var back = op.NextWaypoint > 0 ? op.Waypoints[Math.Min(op.NextWaypoint, op.Waypoints.Count) - 1] : op.Staging;
         if (Vector2.DistanceSquared(back, front) < 100) back = op.Staging;
         var dir = back - front;
         dir = dir.LengthSquared() < 1 ? Vector2.Normalize(op.Staging - op.Target + new Vector2(0.01f, 0)) : Vector2.Normalize(dir);
-        return _squads.Inside(front + dir * Rules.BehindMeters);
+        return _squads.Inside(front + dir * (meters ?? Rules.BehindMeters));
     }
 
     /// <summary>On to the next waypoint, everyone: whoever is fetching something would be left behind with nobody to fetch it from.</summary>
@@ -668,6 +670,13 @@ public sealed class AssaultHandler : IOperationHandler
                 && (Vector2.Distance(c.Pos, op.Target) <= Rules.StrikeReach || Vector2.Distance(c.Pos, centre) <= Rules.StrikeReach))
             .OrderBy(c => Vector2.DistanceSquared(c.Pos, centre)).ThenBy(c => c.Id).ToList();
         op.Held = MathF.Max(op.Held, _strength.Of(foes.Where(c => Vector2.Distance(c.Pos, op.Target) <= Rules.DefenseReach)));
+        // What jams it is shot at before any of them.
+        if (_electronic.Culprit(front) is { } culprit)
+        {
+            foes.RemoveAll(c => c.Id == culprit.Id);
+            foes.Insert(0, culprit);
+            if (op.Unit != culprit.Id) _log.Again($"Assault {op.Id}: goes for the jammer that cuts it off", culprit.Pos);
+        }
         if (TargetGone(op))
         {
             FollowUp(op, going, front);
@@ -727,7 +736,8 @@ public sealed class AssaultHandler : IOperationHandler
     void Support(Operation op, List<Unit> going, Vector2 centre, List<Contact> foes)
     {
         var behind = Behind(op, centre);
-        var support = going.Where(u => !Front(u) && u.Salvo == 0 && Vector2.Distance(u.Pos, behind) > Rules.Reached && u.Mode != UnitMode.Moving
+        _electronic.Follow(going, Behind(op, centre, _view.Rules.Electronic.BehindMeters));
+        var support = going.Where(u => !Front(u) && !_electronic.Jammer(u) && u.Salvo == 0 && Vector2.Distance(u.Pos, behind) > Rules.Reached && u.Mode != UnitMode.Moving
             && !Squads.Away(u) && !u.Resupplying && !_repairs.AtWork(u)).ToList();
         if (support.Count > 0) _orders.Move(Ids(support), behind);
         var launchers = going.Where(u => Launcher(u.Type) && u.Drones >= 1 && u.Salvo == 0).ToList();
