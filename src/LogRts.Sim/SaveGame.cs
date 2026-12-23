@@ -6,7 +6,7 @@ namespace LogRts.Sim;
 /// <summary>Saves and loads a whole battle as compressed JSON.</summary>
 public sealed class SaveGame
 {
-    public const int CurrentVersion = 25;
+    public const int CurrentVersion = 26;
 
     public int Version { get; set; } = CurrentVersion;
     /// <summary>The data ids the state's indices refer to. A save only loads with matching definitions.</summary>

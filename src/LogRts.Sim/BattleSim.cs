@@ -25,7 +25,7 @@ public sealed partial class BattleSim
     readonly List<Building> _hubs = new();
     readonly GridSearch _search = new();
     readonly float[] _roadCost;
-    readonly (Building Entry, int Good, float PerTick)[] _supply;
+    readonly (Building Entry, int Good, float PerTick, float Total, string Source)[] _supply;
 
     /// <summary>The sides played by the AI, if any.</summary>
     public IReadOnlyList<Commander> Commanders { get; }
@@ -62,7 +62,8 @@ public sealed partial class BattleSim
         ShowBridges();
         _supply = state.Setup.StrategicSupply.Select(s => (
             state.Buildings.Find(b => b.EntryPoint == s.EntryPoint) ?? throw new InvalidDataException($"Strategic supply: unknown entry point '{s.EntryPoint}'"),
-            data.Good(s.Good), s.PerMinute / 60 * TickSeconds)).ToArray();
+            data.Good(s.Good), s.PerMinute / 60 * TickSeconds, s.Total, s.Source)).ToArray();
+        if (state.Arrived.Length != _supply.Length) state.Arrived = new double[_supply.Length];
         Commanders = state.Commanders.Select((c, i) => new Commander(this, c, i)).ToList();
     }
 
@@ -279,7 +280,11 @@ public sealed partial class BattleSim
         var queued = b.Queue.ToList();
         var paidFrom = FindBuilding(b.PaidFrom);
         RemoveBuilding(b);
-        Refund(paidFrom, b.Center, owner, CostReturned(b));
+        var back = CostReturned(b);
+        // Nothing was paid in this battle for what stood here when it began.
+        if (b.Id < State.FirstBuiltId && NearestBase(b.Center, owner) != null)
+            for (int g = 0; g < back.Length; g++) Account(owner).Granted[g] += back[g];
+        Refund(paidFrom, b.Center, owner, back);
         foreach (int type in queued) Refund(hub == b ? null : hub, b.Center, owner, Stats.UnitCosts[type]);
         return null;
     }
@@ -498,6 +503,7 @@ public sealed partial class BattleSim
                 Map.SetRoad(cell, RoadKind.Built);
                 LearnRoad(cell, road.Owner);
                 if (road.Owner == Owners.Player) State.RoadsBuilt++;
+                State.RoadsLaid.Add(new LaidRoad { Cell = cell, Owner = road.Owner });
             }
             road.Progress -= 1;
             done++;

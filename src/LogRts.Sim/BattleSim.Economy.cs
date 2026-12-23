@@ -252,7 +252,9 @@ public sealed partial class BattleSim
         {
             if (s.Outputs[g] <= 0) continue;
             float made = recipe.Deposit != null ? Extract(b, g, s.Outputs[g]) : s.Outputs[g];
-            b.Stock[g] = MathF.Min(b.Stock[g] + made, MathF.Max(b.Stock[g], OutputRoom(b, s.Outputs[g])));
+            float had = b.Stock[g];
+            b.Stock[g] = MathF.Min(had + made, MathF.Max(had, OutputRoom(b, s.Outputs[g])));
+            Account(b.Owner).Produced[g] += b.Stock[g] - had;
         }
     }
 

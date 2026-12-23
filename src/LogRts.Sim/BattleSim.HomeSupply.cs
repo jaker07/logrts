@@ -27,7 +27,7 @@ public sealed partial class BattleSim
         // Each side has its own entry points, and both are sent the same: the first line at each side's first, and so on.
         var sides = setup.Region.EntryPoints.GroupBy(e => e.Owner).OrderBy(e => e.Key).Select(e => e.ToList()).ToList();
         var entries = sides.Count > 0 ? sides[0] : new List<EntrySpec>();
-        setup.StrategicSupply = new();
+        setup.StrategicSupply = setup.StrategicSupply.Where(s => s.Source != "").ToList();
         foreach (var line in rules.Lines)
         {
             bool offered = rng.Range(0, 1) <= line.Chance;
@@ -44,7 +44,14 @@ public sealed partial class BattleSim
 
     void TickSupply()
     {
-        foreach (var (entry, good, perTick) in _supply)
-            entry.Stock[good] = MathF.Min(entry.Capacity, entry.Stock[good] + perTick);
+        for (int i = 0; i < _supply.Length; i++)
+        {
+            var (entry, good, perTick, total, _) = _supply[i];
+            float add = total > 0 ? MathF.Min(perTick, (float)(total - State.Arrived[i])) : perTick;
+            if (add <= 0) continue;
+            float had = entry.Stock[good];
+            entry.Stock[good] = MathF.Min(entry.Capacity, had + add);
+            State.Arrived[i] += MathF.Max(0, entry.Stock[good] - had);
+        }
     }
 }

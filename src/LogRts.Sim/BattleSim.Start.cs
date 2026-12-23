@@ -41,6 +41,29 @@ public sealed partial class BattleSim
             state.Buildings[^1].Stock = StartingGoods(data, setup, Owners.Enemy);
         }
         foreach (var e in map.EntryPoints) AddStarting("entry_point", e.X, e.Z, e.Id, e.Owner);
+        // Structures with a place of their own first, then the roads of before: what has to be searched for goes round them.
+        state.Structures = setup.Structures.Select(_ => new PlacedStructure()).ToList();
+        void Place(int k, int x0, int z0)
+        {
+            var spec = setup.Structures[k];
+            var def = data.Buildings[data.Building(spec.Type)];
+            int id = AddStarting(spec.Type, x0 + def.Size[0] / 2, z0 + def.Size[1] / 2, null, spec.Owner);
+            state.Buildings[^1].Health = Math.Clamp(spec.Health, 0.05f, 1);
+            state.Structures[k] = new PlacedStructure { Id = id, X = x0, Z = z0 };
+        }
+        for (int k = 0; k < setup.Structures.Count; k++)
+        {
+            if (setup.Structures[k] is not { X: { } x0, Z: { } z0 } spec) continue;
+            var def = data.Buildings[data.Building(spec.Type)];
+            for (int z = z0; z < z0 + def.Size[1]; z++)
+                for (int x = x0; x < x0 + def.Size[0]; x++)
+                    if (!map.InBounds(x, z) || map.Occupant[map.Index(x, z)] != 0 || map.Blocked[map.Index(x, z)] != 0)
+                        throw new InvalidDataException($"The {def.Name} '{spec.Tag}' can't stand at {x0}, {z0}");
+            Place(k, x0, z0);
+        }
+        var roads = setup.Roads.Where(c => map.InBounds(c.X, c.Z)).Select(c => map.Index(c.X, c.Z))
+            .Where(c => map.Occupant[c] == 0 && map.Blocked[c] == 0 && map.RoadCells[c] == 0).ToList();
+        foreach (int cell in roads) map.SetRoad(cell, RoadKind.Built);
 
         var sim = new BattleSim(data, state);
         // A point on the line from the headquarters (0) to the enemy's corner (1), or off to one side of it.
@@ -54,9 +77,10 @@ public sealed partial class BattleSim
         // Outposts and their guards only go where the base can get to them.
         var reach = new FlowField();
         reach.Build(map, map.Nearest(map.CellAt(map.Center(map.Index(map.StartX, map.StartZ))), 12, map.Passable));
-        foreach (var spec in setup.Buildings)
+        // The nearest free spot to a point with room around it for a building.
+        int Spot(string type, float at, float side)
         {
-            var def = data.Buildings[data.Building(spec.Type)];
+            var def = data.Buildings[data.Building(type)];
             int w = def.Size[0], h = def.Size[1];
             bool Free(int cell)
             {
@@ -67,13 +91,27 @@ public sealed partial class BattleSim
                         if (!map.InBounds(x, z) || !map.Passable(map.Index(x, z)) || map.RoadCells[map.Index(x, z)] != 0) return false;
                 return true;
             }
-            int spot = map.Nearest(map.CellAt(Along(spec.At, spec.Side)), 60, Free);
-            if (spot < 0) throw new InvalidDataException($"No room on the map for the {def.Name}");
+            int spot = map.Nearest(map.CellAt(Along(at, side)), 60, Free);
+            return spot >= 0 ? spot : throw new InvalidDataException($"No room on the map for the {def.Name}");
+        }
+        foreach (var spec in setup.Buildings)
+        {
+            int spot = Spot(spec.Type, spec.At, spec.Side);
             AddStarting(spec.Type, spot % map.Size, spot / map.Size, null, spec.Owner);
             map.RebuildCosts();
         }
+        for (int k = 0; k < setup.Structures.Count; k++)
+        {
+            var spec = setup.Structures[k];
+            if (spec.X != null && spec.Z != null) continue;
+            int spot = Spot(spec.Type, spec.At, spec.Side);
+            var def = data.Buildings[data.Building(spec.Type)];
+            Place(k, spot % map.Size - def.Size[0] / 2, spot / map.Size - def.Size[1] / 2);
+            map.RebuildCosts();
+        }
         // The buildings above are new to the simulation made earlier.
-        if (setup.Buildings.Count > 0) sim = new BattleSim(data, state);
+        if (setup.Buildings.Count > 0 || setup.Structures.Count > 0) sim = new BattleSim(data, state);
+        foreach (int cell in roads) sim.LearnRoad(cell, Owners.Player);
         // What a campaign sends may come damaged, or short of supplies.
         void Arrive(int unit, ForceSpec as_)
         {
@@ -111,6 +149,7 @@ public sealed partial class BattleSim
         if (setup.Goal is { Raid: > 0 }) state.RaidTargets = sim.RaidTargetsLeft;
         state.UnitsLost = new int[data.Units.Count];
         state.EnemyUnitsLost = new int[data.Units.Count];
+        sim.OpenAccounts();
         return sim;
     }
 }
