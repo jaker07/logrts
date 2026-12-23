@@ -120,6 +120,7 @@ public sealed partial class CampaignSim
 
         var result = played == null ? Resolve(op, nation, going) : FromBattle(op, nation, going, played);
         Apply(result);
+        KeepStructures(result, played);
         if (result.Captured)
             foreach (var force in going.Where(f => State.Forces.Contains(f)))
             {
@@ -174,7 +175,8 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>What a won operation does to the region besides the losses.</summary>
-    void Aftermath(OperationResult result, bool won)
+    /// <param name="played">What came of it in a battle; null when it was worked out.</param>
+    void Aftermath(OperationResult result, bool won, BattleResult? played = null)
     {
         var rules = Data.Rules;
         var region = State.Regions[result.Target];
@@ -200,6 +202,7 @@ public sealed partial class CampaignSim
             foreach (var side in result.Defenders)
                 for (int u = 0; u < side.UnitsLost.Length; u++) result.VehiclesCaptured[u] += Dice(side.UnitsLost[u] * capture.Vehicles);
         }
+        BattleDamage(result, won, played);
     }
 
     /// <summary>What ground and fortification do for whoever defends a region.</summary>
@@ -321,6 +324,7 @@ public sealed partial class CampaignSim
         region.Fortification = Math.Max(0, region.Fortification - 1);
         Array.Clear(region.Keep);
         Array.Clear(region.Priorities);
+        StructuresChangeHands(target, before, now);
         State.Projects.RemoveAll(p => p.Place == target);
         State.Shipments.RemoveAll(s => s.From == target || s.To == target);
         Report(ReportKind.Taken, now, target);

@@ -267,7 +267,7 @@ public sealed partial class BattleSim
         {
             var b = State.Buildings[k];
             if (b.Health > 0) continue;
-            if (b.Owner == Owners.Player) State.BuildingsLost.Add(b.Type);
+            (b.Owner == Owners.Player ? State.BuildingsLost : State.EnemyBuildingsLost).Add(b.Type);
             Events.Add(new BattleEvent(BattleEventKind.BuildingDestroyed, b.Type, b.Owner, b.Center));
             RemoveBuilding(b);
         }

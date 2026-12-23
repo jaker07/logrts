@@ -19,9 +19,9 @@ public readonly record struct FightResult(FightOutcome Outcome, float LossA, flo
 /// A fight in rounds (CAMPAIGN.md, section 10). In each, the shares two sides lose differ by the ratio of their effect
 /// to a power that is fitted to what the real battle does on open ground (campaigns --clash).
 ///
-/// What it can't say, because the clash it is fitted to has none of it (for Phase 5): bases and what is built during a
-/// battle, long sieges, supply lines cut while it goes on, drones, and a technology only one side has beyond what it does
-/// to strength.
+/// What it can't say, because the clash it is fitted to has none of it: bases and what is built during a battle, long
+/// sieges, supply lines cut while it goes on, drones, and a technology only one side has beyond what it does to strength.
+/// Battles the player plays can have all of these, so the two ways are still to be compared (PHASE5.md, G1).
 /// </summary>
 public static class AutoResolve
 {
