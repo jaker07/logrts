@@ -660,6 +660,12 @@ to jamming; the voices' radio dropouts if they cost little.
 
 **Touches:** `Ai/*`, `ai.json`. AI_OPPONENT.md.
 
+**As built (2026-12-23).** `ElectronicWarfare` in `Ai/`, figures under `electronic` in `ai.json`, rules in AI_OPPONENT.md section 9. At most two jammers and two signals-detection vehicles, out of plenty only, on top of
+the groups' plans; Easy uses none. It needs the technologies Signal discipline and Sensor fusion (F3), so battles on their own play exactly as before: `duel --check=3` gives the same figures.
+With both technologies on both sides `--check=3` holds too, and the open duel checks give 4 at 2 of 8, 5 at 2 of 16, 6 at 0 and 1 of 16.
+With it against without it, 32 battles: no difference beyond chance (2 won against 1, 29 undecided), and no raid went for a transmitter. A bolder variant made no measurable difference and isn't kept.
+In a campaign the computer still never owns either vehicle: F4 has to make it build and send them.
+
 ---
 
 # F. First energy technology
@@ -831,7 +837,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 4 | [x] B1 · [x] B2 · [x] B3 | [ ] Playtest 2 |
 | 5 | [x] D1 · [x] D3 · [x] E1 | |
 | 6 | [x] D4 · [x] E2 · [x] F1 | |
-| 7 | [ ] E3 · [x] F2 | [ ] Playtest 3 |
+| 7 | [x] E3 · [x] F2 | [ ] Playtest 3 |
 | 8 | [x] C4 · [x] F3 | |
 | 9 | [ ] F4 | |
 | 10 | [ ] G1 | [ ] Playtest 4 |
