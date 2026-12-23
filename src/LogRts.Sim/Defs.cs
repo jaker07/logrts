@@ -72,6 +72,17 @@ public sealed class BuildingDef
     public List<string> Produces { get; set; } = new();
     /// <summary>For a building that repairs vehicles.</summary>
     public RepairDepotDef? Repair { get; set; }
+    /// <summary>For a building that shelters vehicles near it.</summary>
+    public ShelterDef? Shelter { get; set; }
+}
+
+/// <summary>Cover for its side's vehicles. Several don't add up. Nobody fires at such a building without an order: it is no threat.</summary>
+public sealed class ShelterDef
+{
+    /// <summary>How close a vehicle has to be to its middle, in meters.</summary>
+    public float Radius { get; set; } = 48;
+    /// <summary>The share of a hit that still comes through.</summary>
+    public float Damage { get; set; } = 0.6f;
 }
 
 public sealed class RepairDepotDef
@@ -511,6 +522,7 @@ public sealed class GameData
             if (b.Recipe != null) Recipe(b.Recipe);
             if (b.Power.Fuel != null) Good(b.Power.Fuel);
             foreach (var u in b.Produces) Unit(u);
+            if (b.Shelter is { } s && (s.Radius <= 0 || s.Damage is <= 0 or > 1)) throw new InvalidDataException($"Building '{b.Id}': its shelter needs a radius above 0 and damage from 0 to 1");
         }
         foreach (var u in Units)
         {

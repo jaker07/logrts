@@ -142,6 +142,8 @@ public sealed partial class BattleSim
     /// <summary>The raided side's first depots and works that still stand, for a raid.</summary>
     public int RaidTargetsLeft => State.Buildings.Count(b => b.Owner == (State.Setup.PlayerRaided ? Owners.Player : Owners.Enemy) && (State.FirstBuiltId == 0 || b.Id < State.FirstBuiltId) && b.EntryPoint == null && Def(b).Id != "headquarters"
         && !State.Structures.Exists(s => s.Id == b.Id));
+    /// <summary>In a raid, the base of the region's own industry: it looks like the others but isn't one of those that count.</summary>
+    public bool NoRaidTarget(Building b) => State.Setup.Goal is { Raid: > 0 } && Def(b).Id == "depot" && State.Structures.Exists(s => s.Id == b.Id);
     /// <summary>How many more a raid has to destroy.</summary>
     public int RaidLeft => State.Setup.Goal is { Raid: > 0 } goal ? Math.Max(0, goal.Raid - (State.RaidTargets - RaidTargetsLeft)) : 0;
     /// <summary>The armed vehicles an enemy raid came with that are left. Those it has built since don't count.</summary>

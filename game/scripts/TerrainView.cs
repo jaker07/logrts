@@ -267,9 +267,13 @@ public partial class TerrainView : Node3D
         {
             var p = new System.Numerics.Vector2((s.X + s.W * 0.5f) * cell, (s.Z + s.H * 0.5f) * cell);
             var at = new Vector3(p.X, _map.HeightAt(p), p.Y);
+            if (s.Kind.StartsWith("railway")) continue; // one line, drawn below
             if (s.Kind == "rail") rails.Add(Basis.Identity, at, default);
             else (s.Kind == "factory" ? factories : houses).Add(Basis.FromScale(new Vector3(s.W * cell * 0.82f, s.Height, s.H * cell * 0.82f)), at, default);
         }
+
+        var trestles = Batch(new MeshBuilder().Box(0, -0.9f, 0, 1, 0.9f, 1, "#6E6A62").Box(0, -7, 0, 0.16f, 6.2f, 0.7f, "#57534D").Build(Models.Instanced));
+        LayRailway(rails, trestles);
 
         ArrayMesh[] kinds =
         {
@@ -278,7 +282,39 @@ public partial class TerrainView : Node3D
             TreeMeshes.Bush(6, TreeMeshes.Shrub),
         };
         _trees = kinds.Select(Batch).ToArray();
-        foreach (var b in new[] { houses, factories, rails }.Concat(_trees)) b.End();
+        foreach (var b in new[] { houses, factories, rails, trestles }.Concat(_trees)) b.End();
+    }
+
+    /// <summary>The region's rail line, one or two tracks along a smooth curve through its cells, on a trestle wherever the ground
+    /// falls away or there is water.</summary>
+    void LayRailway(InstanceBatch rails, InstanceBatch trestles)
+    {
+        var cells = _map.Neutrals.Where(s => s.Kind.StartsWith("railway")).ToDictionary(s => _map.Index(s.X, s.Z), s => s.Kind == "railway_double");
+        foreach (var run in RoadGeometry.Runs(_map.Size, cells.ContainsKey))
+        {
+            var line = RoadGeometry.Smooth(run.ConvertAll(_map.Center));
+            // A train climbs gently: the height is evened out along the line, and never under the ground.
+            var heights = line.Select(p => Mathf.Max(_map.HeightAt(p), MapState.DeckHeight)).ToArray();
+            for (int pass = 0; pass < 4; pass++)
+                for (int i = 1; i < heights.Length - 1; i++)
+                    heights[i] = Mathf.Max(_map.HeightAt(line[i]), (heights[i - 1] + heights[i] * 2 + heights[i + 1]) / 4);
+            for (int i = 1; i < line.Length; i++)
+            {
+                Vector3 from = new(line[i - 1].X, heights[i - 1], line[i - 1].Y), to = new(line[i].X, heights[i], line[i].Y);
+                float length = from.DistanceTo(to);
+                if (length < 0.1f) continue;
+                var along = (to - from) / length;
+                var across = along.Cross(Vector3.Up).Normalized();
+                var up = across.Cross(along);
+                bool twin = cells[run[i]];
+                var middle = (from + to) / 2;
+                // A little longer than the stretch, so that no gap opens on the outside of a bend.
+                var basis = new Basis(along * (length + 0.5f) / MapState.CellSize, up, across);
+                foreach (float off in twin ? new[] { -2.6f, 2.6f } : new[] { 0f }) rails.Add(basis, middle + across * off, default);
+                var under = new System.Numerics.Vector2(middle.X, middle.Z);
+                if (middle.Y - _map.HeightAt(under) > 1.2f) trestles.Add(new Basis(along * (length + 0.2f), Vector3.Up, across * (twin ? 11 : 6)), middle, default);
+            }
+        }
     }
 
     /// <summary>The player's own buildings, and the enemy's as last seen.</summary>

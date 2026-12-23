@@ -71,7 +71,8 @@ public sealed class RegionSpec
     /// the usual start: oil and iron in the headquarters' reach, and one more of each a short drive away.</summary>
     public bool ExactDeposits { get; set; }
     public List<EntrySpec> EntryPoints { get; set; } = new();
-    /// <summary>The region's road and rail levels; unset, the map as the generator makes it. Not read yet.</summary>
+    /// <summary>The region's road and rail levels, 0 to 3. They never move the ground. Roads of level 2, or unset, are the map as
+    /// the generator makes it; no rail line without a level.</summary>
     public int? RoadLevel { get; set; }
     public int? RailLevel { get; set; }
 

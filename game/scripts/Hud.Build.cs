@@ -322,6 +322,7 @@ public partial class Hud
         words.AddChild(Ui.Text(b.Owner == Owners.Player ? PlaceName(b.Id) : "Enemy " + def.Name.ToLowerInvariant(), 19));
         var status = Ui.Text("", 13, Ui.Dim);
         words.AddChild(status);
+        if (_sim.NoRaidTarget(b)) words.AddChild(Ui.Text("Serves the industry, not a raid target", 13, Ui.Dim));
         bool own = b.Owner == Owners.Player;
         var health = Ui.Spaced(new HBoxContainer(), 8);
         health.MouseFilter = Control.MouseFilterEnum.Stop;
@@ -645,6 +646,7 @@ public partial class Hud
         status = char.ToUpperInvariant(status[0]) + status[1..];
         if (!b.Complete) return $"{status}, {b.Progress * 100:0}%";
         if (_sim.Def(b).Hub != null) return $"Holds up to {b.Capacity:0} of each good";
+        if (_sim.Def(b).Shelter is { } shelter) return $"Your vehicles within {shelter.Radius:0} m take {(1 - shelter.Damage) * 100:0}% less damage";
         if (_sim.StatsOf(b).Recipe is { } recipe)
         {
             if (b.Working) status += $", {b.RecipeProgress * 100:0}%";

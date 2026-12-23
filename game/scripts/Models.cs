@@ -299,6 +299,13 @@ public static class Models
                 b.Box(0, 0.3f, 0, w * 0.75f, h * 0.55f, d * 0.75f, def.Color).Box(0, h * 0.55f, 0, w * 0.5f, h * 0.45f, d * 0.5f, def.Color)
                     .Box(0, h, 0, w * 0.4f, 0.3f, d * 0.4f, def.Color, 1).Box(w * 0.18f, h, d * 0.18f, 0.5f, 9, 0.5f, Palette.Trim).Box(-w * 0.3f, h * 0.55f + 0.3f, d * 0.3f, 3, 1.5f, 3, Palette.Roof);
                 break;
+            case "bunker":
+                // Low and half buried: earth banked against thick walls, a slab on top, and slits on every side.
+                b.Cylinder(0, -0.5f, 0, w * 0.62f, w * 0.42f, h * 0.55f, "#6F6B57", 8)
+                    .Box(0, 0.3f, 0, w * 0.6f, h * 0.7f, d * 0.6f, def.Color)
+                    .Box(0, h * 0.52f, 0, w * 0.61f, 0.5f, d * 0.4f, Palette.Trim).Box(0, h * 0.52f, 0, w * 0.4f, 0.5f, d * 0.61f, Palette.Trim)
+                    .Box(0, h * 0.7f + 0.3f, 0, w * 0.7f, 0.8f, d * 0.7f, def.Color).Box(0, h * 0.7f + 1.1f, 0, w * 0.3f, 0.12f, d * 0.3f, def.Color, 1);
+                break;
             default:
                 b.Box(0, 0.3f, 0, w * 0.82f, h * 0.72f, d * 0.78f, def.Color).Box(0, h * 0.72f + 0.3f, 0, w * 0.78f, 0.35f, d * 0.74f, Palette.Roof)
                     .Box(-w * 0.2f, h * 0.72f + 0.6f, 0, w * 0.24f, 0.3f, d * 0.5f, def.Color, 1)
