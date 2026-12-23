@@ -97,7 +97,9 @@ public sealed class ElectronicWarfare
             else if (On && !made) _log.Again(Quiet(u.Id) ? "A jammer goes silent: drones are coming" : "A jammer goes silent: there is nothing to jam", u.Pos);
         }
         _state.Jammers.RemoveAll(n => !_view.Own.Any(u => u.Id == n.Id));
-        if (On) StrikeLocated();
+        if (!On) return;
+        if (Located(Rules.RaidError) is { Count: > 0 } located) _log.Again($"{located.Count} of their transmitters located away from their headquarters", located[0].Pos);
+        StrikeLocated();
     }
 
     bool Quiet(int id) => _state.Jammers.Exists(n => n.Id == id && n.QuietUntil > _view.Tick);

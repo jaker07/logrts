@@ -7,6 +7,16 @@ namespace LogRts.SimTests;
 // Phase 5, E3: the opponent uses electronic warfare.
 public static partial class Tests
 {
+    static readonly string[] Electronics = { "signal_discipline", "sensor_fusion" };
+
+    /// <summary>The same battle with the technologies for jammers and detectors on both sides.</summary>
+    static BattleSim Equipped(BattleSim sim)
+    {
+        sim.State.Setup.Tech = Electronics.ToList();
+        sim.State.Setup.EnemyTech = Electronics.ToList();
+        return SaveGame.Read(SaveGame.Write(sim), Data);
+    }
+
     static List<SignalContact> LocatedBy(BattleSim sim) => sim.Commanders[0].Electronic.Located(Data.AiRules.Electronic.RaidError);
 
     /// <summary>One it can't see, but whose place two detectors give away.</summary>
@@ -21,7 +31,7 @@ public static partial class Tests
 
     public static void ItsJammerGoesWithTheAssault()
     {
-        var sim = Mustering();
+        var sim = Equipped(Mustering());
         var c = sim.Commanders[0];
         var depot = ShownDepot(sim, 750);
         var force = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 5, "mobile_command_post");
@@ -48,7 +58,8 @@ public static partial class Tests
         // What it makes: some of both on every level but easy, and only out of plenty.
         foreach (string level in new[] { "easy", "normal", "hard" })
         {
-            var (at_, commander) = AtLevel(level);
+            var at_ = Equipped(Mustering(level));
+            var commander = at_.Commanders[0];
             Fighting(at_, 4, Before(at_, Owners.Enemy, 70), Data.AiRules.Electronic.FightingFrom);
             Run(at_, 1);
             var stock = HqOf(at_, Owners.Enemy).Stock;
@@ -61,11 +72,18 @@ public static partial class Tests
             stock[Data.Good("electronics")] = 10;
             Check(Next() == null, "it would spend its last electronics on one");
         }
+
+        // Without the technologies it wants neither, and so never waits for one.
+        var plain = Mustering();
+        Fighting(plain, 4, Before(plain, Owners.Enemy, 70), Data.AiRules.Electronic.FightingFrom);
+        Run(plain, 1);
+        Array.Fill(HqOf(plain, Owners.Enemy).Stock, 500);
+        Check(plain.Commanders[0].Electronic.Wanted(plain.Commanders[0].Quartermaster) == null, "it wants one it can't make");
     }
 
     public static void ItShootsAtWhatJamsItFirst()
     {
-        var sim = Mustering();
+        var sim = Equipped(Mustering());
         ClearTrees(sim);
         MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3);
         int theirs = Add(sim, "jammer_vehicle", Owners.Player, Before(sim, Owners.Enemy, 230));
@@ -83,7 +101,7 @@ public static partial class Tests
 
     public static void ItHuntsWhatItHasLocated()
     {
-        var (sim, _) = Raiding(0);
+        var sim = Equipped(Raiding(0).Sim);
         CommanderOf(sim).Trucks.Clear();
         int post = Overheard(sim, "mobile_command_post", Before(sim, Owners.Player, 700));
         var op = RaidOf(sim, 30);
@@ -94,7 +112,7 @@ public static partial class Tests
         Check(Vector2.Distance(op.Target, Get(sim, post).Pos) < 5 && op.Waypoints[^1] == op.Target, "they go to where it was");
 
         // Drones go for one in their range, though nobody sees it.
-        var drones = Mustering();
+        var drones = Equipped(Mustering());
         int jammer = Overheard(drones, "jammer_vehicle", Before(drones, Owners.Enemy, 850));
         int launcher = Add(drones, "drone_launcher", Owners.Enemy, Open(drones, Before(drones, Owners.Enemy, 430)));
         drones.State.Units[drones.UnitIndex(launcher)].Drones = 4;
@@ -108,7 +126,7 @@ public static partial class Tests
         // One that transmits far from anyone, and one that doesn't: without a detector there is no telling them apart.
         string Did(bool silent)
         {
-            var sim = Mustering();
+            var sim = Equipped(Mustering());
             int id = Add(sim, "jammer_vehicle", Owners.Player, Before(sim, Owners.Player, 700));
             sim.SetSilent(new[] { id }, silent, Owners.Player);
             Run(sim, 15);
@@ -118,7 +136,8 @@ public static partial class Tests
         Check(Did(true) == Did(false), "it acted on a transmitter it hasn't located");
 
         // With detectors it is a place, on normal only after the time it takes to react, and gone again some time after it falls silent.
-        var (heard, c) = AtLevel("normal");
+        var heard = Equipped(Mustering("normal"));
+        var c = heard.Commanders[0];
         int jammer = Overheard(heard, "jammer_vehicle", Before(heard, Owners.Player, 700));
         Check(c.View.Signals.Count > 0 && LocatedBy(heard).Count == 0, "it reacts at once");
         Until(heard, 20, () => LocatedBy(heard).Count == 1, "it never reacts");
@@ -128,13 +147,13 @@ public static partial class Tests
         Check(LocatedBy(heard).Count == 0, "it still goes by the old place");
 
         // A detector hears the headquarters too, and the command post beside it: that is no news, and nothing to raid.
-        var home = Mustering();
+        var home = Equipped(Mustering());
         Add(home, "signals_vehicle", Owners.Enemy, Before(home, Owners.Player, 450));
         Run(home, 1.5f);
         Check(home.Commanders[0].View.Signals.Count > 0 && LocatedBy(home).Count == 0, "it means to raid the headquarters for its radio");
 
         // And on easy it makes nothing of what a captured one hears.
-        var (easy, _) = AtLevel("easy");
+        var easy = Equipped(Mustering("easy"));
         Overheard(easy, "jammer_vehicle", Before(easy, Owners.Player, 700));
         Run(easy, 1);
         Check(easy.Commanders[0].View.Signals.Count > 0 && LocatedBy(easy).Count == 0, "on easy it uses electronic warfare");

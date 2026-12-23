@@ -413,7 +413,8 @@ below half their health while there is a depot to repair them.
 
 - **What it makes:** at most two jammers and two signals-detection vehicles, one of each to a main force group with at least five
   fighting vehicles, and only while its headquarters holds twice the price beyond the reserve. They come on top of a
-  group's plan, so no group waits for them.
+  group's plan, so no group waits for them. It takes the technologies Signal discipline and Sensor fusion; without them (as in battles on their own) it
+  asks for neither, but uses what it was sent or has captured.
 - **When a jammer transmits:** it goes with its group, in an assault or a defense, silent. It starts when the group fights and an armed enemy is
   within 300 m, keeps 90 m behind the line (farther back its circle wouldn't reach), and falls silent 10 seconds after the last. Strike drones seen
   within 350 m silence it for 12 seconds. Its command posts never go silent: its robots need them.
@@ -424,6 +425,9 @@ below half their health while there is a depot to repair them.
   jammed it wants detectors before jammers.
 - **Detectors** go with an assault behind the line. Between operations they listen in front of the base nearest the enemy, 160 m apart, so that
   the two of them place exactly what they hear.
+- **Measured** (2026-12-23, 32 battles of 90 minutes, with it against without it): no difference beyond chance. Won 2 against 1,
+  29 undecided; built 128.5 against 129.8, lost 90.1 against 93.8. No raid in them went for a transmitter. Raising its value
+  to 130 and allowing fixes of 180 m made it 1 raid of about 114 and no measurable difference, so that isn't kept.
 
 ### Supply check for an assault
 
