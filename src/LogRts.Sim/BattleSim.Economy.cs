@@ -99,12 +99,6 @@ public sealed partial class BattleSim
         return best != null && Pay(best, cost, factor);
     }
 
-    void TickSupply()
-    {
-        foreach (var (entry, good, perTick) in _supply)
-            entry.Stock[good] = MathF.Min(entry.Capacity, entry.Stock[good] + perTick);
-    }
-
     void TickConstruction()
     {
         bool finished = false;
