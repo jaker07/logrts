@@ -4,7 +4,7 @@ using LogRts.Sim;
 
 namespace LogRts.Game;
 
-// What a battle of the campaign is about, how long is left, and the way out of it.
+// What a battle is about; in one of the campaign also how long is left, and the way out of it.
 public partial class Hud
 {
     Label? _goalText, _goalTime;
@@ -15,10 +15,15 @@ public partial class Hud
     public void CloseRetreat() => _retreat.Close();
     public void ConfirmRetreat() => _retreat.Accept();
 
+    /// <summary>What a battle outside the campaign is about; nothing for the stress test.</summary>
+    string AloneGoal => _sim.State.Setup.Commanders.Count > 0 ? "Destroy the enemy headquarters and keep yours"
+        : _sim.State.Outposts > 0 ? "Destroy the enemy outposts"
+        : _sim.State.Setup.Operation == "stress_test" ? "" : "Practice: there is no enemy and nothing to win.\nCampaign and battles are in the menu (Esc).";
+
     void BuildGoal(Control root)
     {
         _retreat = new Question(root, "Retreat");
-        if (_sim.State.Setup.Goal == null) return;
+        if (_sim.State.Setup.Goal == null && AloneGoal == "") return;
         var panel = new PanelContainer { Name = "BattleGoal" };
         Pin(panel, root, 0, 0, Margin, 0);
         var column = Ui.Spaced(new VBoxContainer(), 4);
@@ -26,6 +31,11 @@ public partial class Hud
         column.AddChild(Ui.Text(_sim.State.Setup.Name, 17, Ui.Accent));
         _goalText = Ui.Text("", 15);
         column.AddChild(_goalText);
+        if (_sim.State.Setup.Goal == null)
+        {
+            _goalText.Text = AloneGoal;
+            return;
+        }
         var row = Ui.Spaced(new HBoxContainer(), 8);
         column.AddChild(row);
         row.AddChild(Ui.Picture("clock", 16, Ui.Dim));

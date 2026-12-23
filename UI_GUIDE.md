@@ -273,6 +273,8 @@ Where things are (the places in section 2 stay):
   the attack off.
 - **The battle window** opens where the turn stops: who fights, what wins it, what is at stake, then "Fight the battle" (accent) or
   "Let the computer decide it". It can't be closed; Esc opens the menu, and it comes back after that.
+- **The game opens with the menu.** Outside the campaign the panel at the top left says what the battle is about, also that
+  practice has no enemy.
 - **In a campaign's battle** a panel at the top left holds the goal, the time left (yellow under 15 minutes, red under 5) and
   Retreat, which asks first. The battle's menu offers nothing that would leave the campaign, and the result leads back to it.
 - **How the war is played** opens from the menu only.

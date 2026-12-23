@@ -14,6 +14,17 @@ public sealed partial class InputTest
     /// <summary>Camera, box selection, orders, the fuel warning and active pause.</summary>
     async Task Controls()
     {
+        // Started without anything asked for, the game offers what there is to play.
+        _main.OpenFirst();
+        await Frames(20);
+        Check(Named("MenuCampaign") != null && Named("MenuCustom") != null, "the game opens with the menu, which offers the campaign and a custom battle");
+        await Snap("start");
+        await Press(Key.Escape);
+        Check(Named("MenuCampaign") == null && _main.Hud.GoalText.Contains("no enemy"), $"the practice map behind it says that it has no enemy ({_main.Hud.GoalText})");
+        await Snap("practice");
+        await Start("skirmish");
+        Check(_main.Hud.GoalText.Contains("outposts"), $"a skirmish says what to destroy ({_main.Hud.GoalText})");
+
         await Start("sandbox");
         var hq = Sim.Hubs[0];
 

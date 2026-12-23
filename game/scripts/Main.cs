@@ -70,9 +70,17 @@ public partial class Main : Node3D
             _automation.Begin(showroom);
             return;
         }
-        if (_automation?.InCampaign == true) StartCampaign((ulong)(_automation.Seed ?? 1));
-        else StartSetup(_automation?.Setup ?? "sandbox", _automation?.Seed);
+        if (_automation == null) OpenFirst();
+        else if (_automation.InCampaign) StartCampaign((ulong)(_automation.Seed ?? 1));
+        else StartSetup(_automation.Setup ?? "sandbox", _automation.Seed);
         _automation?.Begin();
+    }
+
+    /// <summary>What the game opens with when nothing else is asked for: the menu, over the practice map.</summary>
+    public void OpenFirst()
+    {
+        StartSetup("sandbox");
+        Hud.ToggleMenu();
     }
 
     static string ReadText(string path)

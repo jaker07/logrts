@@ -356,20 +356,20 @@ public partial class Hud : CanvasLayer
             Item("Quit", () => GetTree().Quit());
             return;
         }
-        Item("New sandbox, same map", () => _main.StartSetup("sandbox"));
-        Item("New sandbox, random map", () => _main.StartSetup("sandbox", (int)(Time.GetUnixTimeFromSystem() % 100000)));
-        var level = Ui.Button("Base against base", () => { _menu.Visible = false; OpenLevels(); }, "Fight an enemy base. You choose how strong the enemy is.");
-        level.Name = "MenuBaseAgainstBase";
-        column.AddChild(level);
-        Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
-        Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
-        Item("End battle and see the result", () => _sim.Withdraw());
         var campaign = Ui.Button("Campaign", () => { _menu.Visible = false; OpenCampaignWindow(); }, "Lead a nation through the whole war, turn by turn");
         campaign.Name = "MenuCampaign";
         column.AddChild(campaign);
         var custom = Ui.Button("Custom battle", () => { _menu.Visible = false; OpenCustomWindow(); }, "One battle in a region of your choice, with armies, supply and technology as you like");
         custom.Name = "MenuCustom";
         column.AddChild(custom);
+        var level = Ui.Button("Base against base", () => { _menu.Visible = false; OpenLevels(); }, "Fight an enemy base. You choose how strong the enemy is.");
+        level.Name = "MenuBaseAgainstBase";
+        column.AddChild(level);
+        Item("Practice without an enemy, same map", () => _main.StartSetup("sandbox"));
+        Item("Practice without an enemy, random map", () => _main.StartSetup("sandbox", (int)(Time.GetUnixTimeFromSystem() % 100000)));
+        Item("Skirmish (combat test)", () => _main.StartSetup("skirmish"));
+        Item("Stress test (1,000 units)", () => _main.StartSetup("stress_1000"));
+        Item("End battle and see the result", () => _sim.Withdraw());
         var sound = Ui.Button("Sound", () => { _menu.Visible = false; OpenSound(); }, "Volume of music, voices and effects");
         sound.Name = "MenuSound";
         column.AddChild(sound);

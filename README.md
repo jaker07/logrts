@@ -47,6 +47,9 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | F4 | Look into the computer opponent: what it wants and why, what it has seen (again: the next one, then off) |
 | Esc | Cancel the current tool, or open the menu; closes the Sound window, the choice of enemy level or the custom battle window back to the menu |
 
+The game opens with the menu, over a **practice** map without an enemy, for building and trying the controls. **Campaign**,
+**Custom battle** and **Base against base** are the ones with an opponent.
+
 **Sound** (in the menu) sets master, music, voices and effects volume separately. Releasing a slider plays a sample, and
 the settings are kept between runs. The music is turned down by 9 dB while a voice speaks.
 
