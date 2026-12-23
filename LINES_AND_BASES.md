@@ -1,13 +1,13 @@
 # Lines and bases: power lines, pipelines and stronger bases
 
-Status (2026-12-23): **planned, nothing is built.** Work starts only when the user says so.
+Status (2026-12-23): **approved by the user, nothing is built.** Work starts only when the user says so; the approval is not that word.
 
 **Goal:** power and fuel can reach a base without trucks, at the price of something the enemy can cut; and a base is a position worth attacking, without making battles slower.
 
 **Where it fits:** after Phase 5 is playtested and in `main`, before Phase 6. Phase 6 builds on it (see [Effects on Phase 6](#effects-on-phase-6)).
 
 **Decided by the user on 2026-12-23:** both ideas, with the changes recommended in the discussion. Everything under *Rules* follows from that.
-**Every figure is a starting value** in the data files, to be measured in task Z1. What is still open is under [Questions](#questions-for-the-user).
+**Every figure is a starting value** in the data files, to be measured in task Z1. The four [questions](#questions-for-the-user) stand as recommended.
 
 ## At a glance
 
@@ -277,6 +277,8 @@ Models as in [PHASE5.md](PHASE5.md): Sonnet for rules that are written down, Opu
 | **I1, N3** Opponents, technology trees | Build on L4 and B5. New technologies here have to fit into both trees |
 
 # Questions for the user
+
+The plan was approved without separate answers, so the recommendations hold unless the user says otherwise. Ask once more before L5 (question 1) and B1 (question 2).
 
 | # | Question | Recommended |
 |---|---|---|
