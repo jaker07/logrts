@@ -44,7 +44,7 @@ public sealed class Logistics
         Strays();
     }
 
-    Building? Headquarters() => _view.Bases.MaxBy(b => _view.Stats.Buildings[b.Type].HubRadius);
+    Building? Headquarters() => _view.Bases.MaxBy(b => _view.StatsOf(b).HubRadius);
     Building? Own(int id) => _view.OwnBuildings.FirstOrDefault(b => b.Id == id);
     int Gate(Building b) => _view.Nearest(Math.Min(_view.MapSize - 1, b.Z + b.H) * _view.MapSize + b.X + b.W / 2, 6, _view.Crossable);
 
@@ -198,7 +198,7 @@ public sealed class Logistics
     /// before it moves up.</summary>
     bool Awaited(Building depot)
     {
-        float near = _view.Stats.Buildings[depot.Type].HubRadius * 2;
+        float near = _view.StatsOf(depot).HubRadius * 2;
         return _view.Data.Buildings[depot.Type].Hub != null && _state.Operations.Exists(o => o.Kind == OperationKind.Assault && o.Phase == OperationPhase.Gather
             && (o.Base == depot.Id || o.DepotSite is { } site && Vector2.Distance(site, depot.Center) <= near));
     }

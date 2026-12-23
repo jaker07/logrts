@@ -24,8 +24,8 @@ public sealed partial class BattleSim
 {
     readonly int _strikeDrones;
 
-    public bool IsLauncher(in Unit u) => Stats.Units[u.Type].DroneCapacity > 0;
-    public float DroneShare(in Unit u) => IsLauncher(u) ? u.Drones / Stats.Units[u.Type].DroneCapacity : 1;
+    public bool IsLauncher(in Unit u) => StatsOf(u).DroneCapacity > 0;
+    public float DroneShare(in Unit u) => IsLauncher(u) ? u.Drones / StatsOf(u).DroneCapacity : 1;
     public bool IsLowOnDrones(in Unit u) => FullSide(u.Owner) && DroneShare(u) < Data.Rules.Ammo.LowShare;
 
     /// <summary>Sends a salvo from each launcher at an area, driving into range first if need be.</summary>
@@ -137,9 +137,9 @@ public sealed partial class BattleSim
                     ref var o = ref State.Units[j];
                     if (o.Owner == d.Owner || o.Health <= 0 || Vector2.DistanceSquared(o.Pos, d.Area) > rack.Leash * rack.Leash) continue;
                     float dist = Vector2.DistanceSquared(o.Pos, d.Pos);
-                    if (dist >= bestD || (!Notices(d.Pos, rack.Sight, -1, o, fromAbove: true) && !(d.Linked && o.Shared))) continue;
+                    if (dist >= bestD || (!Notices(d.Pos, rack.Sight, 1, o, fromAbove: true) && !(d.Linked && o.Shared))) continue;
                     // Enough already on the way, counting what its armor will stop?
-                    if (Doomed(o.Id, o.Health * Stats.Units[o.Type].MaxHealth, rack.Damage * ArmorFactor(Stats.Units[o.Type].Armor, rack.Piercing))) continue;
+                    if (Doomed(o.Id, o.Health * StatsOf(o).MaxHealth, rack.Damage * ArmorFactor(StatsOf(o).Armor, rack.Piercing))) continue;
                     best = o.Id;
                     bestD = dist;
                 }

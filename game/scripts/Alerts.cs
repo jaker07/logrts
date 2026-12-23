@@ -135,7 +135,7 @@ public sealed class Alerts
             break;
         }
         var type = _sim.Data.Units[e.Type];
-        bool convoy = _sim.Stats.Units[e.Type].IsTruck || _sim.InConvoyAt(e.Pos);
+        bool convoy = _sim.IsTruck(e.Type) || _sim.InConvoyAt(e.Pos);
         (fight.What, fight.Icon) = (convoy ? "Convoy" : company > 0 ? $"Company {company % 10}" : type.Name, Ui.UnitIcon(type));
     }
 

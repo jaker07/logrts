@@ -97,12 +97,12 @@ public sealed partial class BattleSim
     /// weapon, or with it in range of its own.</summary>
     bool UnderThreat(Vector2 at, in Unit u, float margin)
     {
-        float own = CanFire(u) ? Stats.Units[u.Type].Range : 0;
+        float own = CanFire(u) ? StatsOf(u).Range : 0;
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var e = ref State.Units[i];
             if (e.Owner == u.Owner || e.Health <= 0 || e.Mode == UnitMode.Docked || !IsVisible(e, u.Owner)) continue;
-            float range = MathF.Max(own, Stats.Units[e.Type].Range) + margin;
+            float range = MathF.Max(own, StatsOf(e).Range) + margin;
             if (range > margin && Vector2.DistanceSquared(e.Pos, at) <= range * range) return true;
         }
         return false;
@@ -122,7 +122,7 @@ public sealed partial class BattleSim
             for (int i = 0; i < State.UnitCount; i++)
             {
                 ref var e = ref State.Units[i];
-                if (e.Owner == u.Owner || e.Health <= 0 || e.Mode == UnitMode.Docked || Stats.Units[e.Type].Range <= 0 || !IsVisible(e, u.Owner)) continue;
+                if (e.Owner == u.Owner || e.Health <= 0 || e.Mode == UnitMode.Docked || StatsOf(e).Range <= 0 || !IsVisible(e, u.Owner)) continue;
                 float d = Vector2.DistanceSquared(e.Pos, tender.Pos);
                 if (d < nearest) { nearest = d; way = tender.Pos - e.Pos; }
             }

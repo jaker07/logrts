@@ -38,7 +38,12 @@ public sealed class Forces
     int Type(string id) => _view.Data.Units.FindIndex(u => u.Id == id);
     /// <summary>What a group is meant to have: the plan in ai.json, but in the final push the home guard keeps only a
     /// couple of vehicles and the rest go to the main force (AI_OPPONENT.md, section 11, pacing).</summary>
-    Dictionary<string, int> PlanOf(AiRules.GroupDef group) => group.Purpose == "guard" && _view.Pushing ? _view.Rules.Pacing.Guard : group.Plan;
+    /// <remarks>What its technologies don't let it make is no part of a plan, or a group would wait for it forever.</remarks>
+    Dictionary<string, int> PlanOf(AiRules.GroupDef group)
+    {
+        var plan = group.Purpose == "guard" && _view.Pushing ? _view.Rules.Pacing.Guard : group.Plan;
+        return plan.Keys.All(id => _view.CanMake(Type(id))) ? plan : plan.Where(p => _view.CanMake(Type(p.Key))).ToDictionary(p => p.Key, p => p.Value);
+    }
     int Planned(AiRules.GroupDef group, int type) => PlanOf(group).GetValueOrDefault(_view.Data.Units[type].Id);
     int Size(AiRules.GroupDef group) => PlanOf(group).Values.Sum();
 
@@ -109,7 +114,7 @@ public sealed class Forces
         // One hauling on a convoy route isn't there for a group.
         int ForGroups(int type) => _view.Own.Count(u => u.Type == type && (u.Company != 0 || u.Route == 0)) + Queued(type);
         int scout = Type(_view.Rules.Scouting.Unit);
-        if (_state.ScoutIds.Count < _view.Rules.Scouting.Count && !_view.OwnBuildings.Any(b => b.Queue.Contains(scout)))
+        if (_view.CanMake(scout) && _state.ScoutIds.Count < _view.Rules.Scouting.Count && !_view.OwnBuildings.Any(b => b.Queue.Contains(scout)))
         {
             _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = scout, Count = Have(scout) + 1, Reason = "for scouting" });
             return;

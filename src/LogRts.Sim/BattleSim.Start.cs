@@ -134,7 +134,7 @@ public sealed partial class BattleSim
                 for (int i = 0; i < f.Count; i++)
                 {
                     // A side with a headquarters and an economy of its own starts with its trucks inside.
-                    if (sim.Stats.Units[type].IsTruck && sim.FullSide(owner)
+                    if (sim.IsTruck(type) && sim.FullSide(owner)
                         && state.Buildings.Find(b => b.Owner == owner && data.Buildings[b.Type].Id == "headquarters") is { } own)
                     { Arrive(sim.AddDockedTruck(type, owner, own), f); continue; }
                     if (!spots.MoveNext()) throw new InvalidDataException("No room on the map for all starting forces");

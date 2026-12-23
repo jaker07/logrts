@@ -22,7 +22,7 @@ public sealed class BattleSetup
     public EconomySpec? Economy { get; set; }
     /// <summary>The player's technologies; with <see cref="EnemyTech"/> unset, both sides'.</summary>
     public List<string> Tech { get; set; } = new();
-    /// <summary>The enemy's technologies; unset, the same as <see cref="Tech"/>, and empty for none. Not read yet.</summary>
+    /// <summary>The enemy's technologies; unset, the same as <see cref="Tech"/>, and empty for none.</summary>
     public List<string>? EnemyTech { get; set; }
     /// <summary>The enemy follows the same rules as the player: it pays, hauls, builds and needs supply.</summary>
     public bool EqualSides { get; set; }

@@ -36,7 +36,7 @@ public sealed class Staging
 
     // ---- Damage ----
 
-    float PerShot(int type) => _view.Stats.Units[type].AmmoPerShot > 0 ? _view.Stats.Units[type].Damage / _view.Stats.Units[type].AmmoPerShot : 0;
+    float PerShot(int type) => _view.OwnStats.Units[type].AmmoPerShot > 0 ? _view.OwnStats.Units[type].Damage / _view.OwnStats.Units[type].AmmoPerShot : 0;
 
     /// <summary>What a force can do with what it carries, and its supply trucks with theirs.</summary>
     public float Damage(IReadOnlyList<Unit> force)
@@ -62,7 +62,7 @@ public sealed class Staging
     public float Takes(Target target, IEnumerable<Contact> defenders)
     {
         float half = _view.Data.Rules.Combat.ArmorHalving;
-        float health = target.Health + defenders.Sum(c => c.Health * _view.Stats.Units[c.Type].MaxHealth * (half + _view.Stats.Units[c.Type].Armor) / half);
+        float health = target.Health + defenders.Sum(c => c.Health * _view.StatsOf(c).MaxHealth * (half + _view.StatsOf(c).Armor) / half);
         return health * Rules.AmmoMargin;
     }
 
@@ -79,7 +79,7 @@ public sealed class Staging
         float fuelNeed = 0, ammoNeed = 0;
         foreach (var u in force)
         {
-            ref readonly var s = ref _view.Stats.Units[u.Type];
+            ref readonly var s = ref _view.StatsOf(u);
             fuelNeed += MathF.Max(0, s.FuelCapacity - u.Fuel) + s.FuelPerKm * Vector2.Distance(u.Pos, hub.Center) / 1000;
             ammoNeed += MathF.Max(0, s.AmmoCapacity - u.Ammo);
         }
@@ -101,7 +101,7 @@ public sealed class Staging
         float fuelNeed = 0, ammoNeed = 0;
         foreach (var u in units)
         {
-            ref readonly var s = ref _view.Stats.Units[u.Type];
+            ref readonly var s = ref _view.StatsOf(u);
             fuelNeed += MathF.Max(0, s.FuelCapacity - u.Fuel) + s.FuelPerKm * Vector2.Distance(u.Pos, depot.Center) / 1000;
             ammoNeed += MathF.Max(0, s.AmmoCapacity - u.Ammo);
             if (_view.Data.Units[u.Type].Tender is not { } tender) continue;
@@ -134,7 +134,7 @@ public sealed class Staging
         int empty = 0;
         foreach (var u in going)
         {
-            ref readonly var s = ref _view.Stats.Units[u.Type];
+            ref readonly var s = ref _view.StatsOf(u);
             bool lowFuel = s.FuelCapacity > 0 && u.Fuel < s.FuelCapacity * Rules.FullShare;
             bool lowAmmo = s.AmmoCapacity > 0 && u.Ammo < s.AmmoCapacity * Rules.FullShare;
             // Only those still to fill up draw on the base: the rest top up as they go, or not at all.
@@ -157,9 +157,8 @@ public sealed class Staging
         {
             var members = _squads.Members(company);
             foreach (string id in new[] { "fuel_tanker", "supply_truck" })
-                if (!members.Exists(u => _view.Data.Units[u.Type].Id == id))
+                if (_view.Data.Unit(id) is var type && _view.CanMake(type) && !members.Exists(u => u.Type == type))
                 {
-                    int type = _view.Data.Unit(id);
                     _quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = type, Count = Have(type) + 1, Reason = $"for group {company}" });
                     return $"group {company} has no {_view.Data.Units[type].Name.ToLowerInvariant()}";
                 }

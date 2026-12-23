@@ -54,7 +54,7 @@ public sealed partial class InputTest
         hq.Stock[fuel] = 0;
         var picked = _main.Input.Units.Select(Sim.UnitIndex).ToList();
         for (int k = 0; k < picked.Count; k++)
-            Sim.State.Units[picked[k]].Fuel = Sim.Stats.Units[Sim.State.Units[picked[k]].Type].FuelCapacity * (k < 3 ? 0 : k < 8 ? 0.15f : 0.7f);
+            Sim.State.Units[picked[k]].Fuel = Sim.StatsOf(Sim.State.Units[picked[k]]).FuelCapacity * (k < 3 ? 0 : k < 8 ? 0.15f : 0.7f);
         // Some damage too, to show the health bar; nothing in the game causes any yet.
         for (int k = 0; k < picked.Count; k++) Sim.State.Units[picked[k]].Health = k % 4 == 1 ? 0.4f : k % 4 == 2 ? 0.2f : 1;
         await Frames(15);
@@ -65,7 +65,7 @@ public sealed partial class InputTest
         hq.Stock[fuel] = stored;
         foreach (int i in picked)
         {
-            Sim.State.Units[i].Fuel = Sim.Stats.Units[Sim.State.Units[i].Type].FuelCapacity;
+            Sim.State.Units[i].Fuel = Sim.StatsOf(Sim.State.Units[i]).FuelCapacity;
             Sim.State.Units[i].Health = 1;
         }
         await Frames(15);

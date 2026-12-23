@@ -193,6 +193,7 @@ public sealed partial class InputTest
         await Click(OnScreen(new System.Numerics.Vector2(spot % map.Size + 1.5f, spot / map.Size + 1.5f) * MapState.CellSize));
         Check(Sim.State.Buildings.Count == before + 1, "clicking a free spot places the building");
         Check(_main.Input.Tool == Tool.None, "placement ends after one building");
+        await LockedEntries(hq);
         await StoresAndDemolition(hq, Sim.State.Buildings[^1]);
         await RallyPoints(hq);
 

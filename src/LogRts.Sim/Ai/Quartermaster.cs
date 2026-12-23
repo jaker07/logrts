@@ -48,7 +48,7 @@ public sealed class Quartermaster
     /// <summary>Puts a want on the list, unless it is there already: last, or ahead of everything.</summary>
     public void Ask(Want want, bool first = false)
     {
-        if (Wanted(want) || Met(want)) return;
+        if (Locked(want) || Wanted(want) || Met(want)) return;
         _state.Wants.Insert(first ? 0 : _state.Wants.Count, want);
         _log.Write($"{Name(want)}: {want.Reason}", want.Near);
     }
@@ -61,14 +61,14 @@ public sealed class Quartermaster
     public void AskForMore(int good, int most, int mines, IReadOnlySet<int> awaited)
     {
         if (Income == null) return;
-        var makers = _view.OwnBuildings.Where(b => _view.Stats.Buildings[b.Type].Outputs[good] > 0).ToList();
+        var makers = _view.OwnBuildings.Where(b => _view.StatsOf(b).Outputs[good] > 0).ToList();
         if (makers.Count >= most && makers.All(b => b.Complete && Income.Work(b).Short < 0)) return;
         var plan = new List<(int Building, string Reason)>();
         FindMaker(good, $"short of {Good(good)}", plan, new List<int>());
         foreach (var (type, reason) in plan)
         {
             if (awaited.Contains(type)) return;
-            bool digs = _view.Stats.Buildings[type].Recipe?.Deposit != null;
+            bool digs = _view.OwnStats.Buildings[type].Recipe?.Deposit != null;
             if (digs && _view.OwnBuildings.Count(b => b.Type == type && _view.DepositShare(b) >= _view.Rules.Expansion.EmptyShare) >= mines) return;
             Ask(new Want { Kind = WantKind.Building, Type = type, Count = Have(type) + 1, Reason = reason });
         }
@@ -107,6 +107,11 @@ public sealed class Quartermaster
     void DropMet()
     {
         bool opening = _state.Wants.Exists(w => w.Opening);
+        foreach (var locked in _state.Wants.Where(Locked).ToList())
+        {
+            _state.Wants.Remove(locked);
+            _log.Write($"{Name(locked)}: left out, it takes a technology this side doesn't have");
+        }
         _state.Wants.RemoveAll(Met);
         if (!opening || _state.Wants.Exists(w => w.Opening)) return;
         _state.OpeningDoneAt = _view.Tick;
@@ -114,12 +119,20 @@ public sealed class Quartermaster
         _log.Moment("Finished building its base");
     }
 
+    /// <summary>Its technologies don't let it have this. They don't change during a battle, so it never will.</summary>
+    bool Locked(Want want) => want.Kind switch
+    {
+        WantKind.Route => false,
+        WantKind.Unit => !_view.CanMake(want.Type),
+        _ => !_view.CanBuild(want.Type),
+    };
+
     /// <summary>It has it, or has it under way.</summary>
     bool Met(Want want) => want.Kind switch
     {
         WantKind.Building => Have(want.Type) >= want.Count,
         WantKind.Unit => _view.Own.Count(u => u.Type == want.Type) + _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == want.Type)) >= want.Count,
-        WantKind.Depot => _view.OwnBuildings.Any(b => b.Type == want.Type && Vector2.Distance(b.Center, want.Near ?? _view.Home) <= _view.Stats.Buildings[b.Type].HubRadius),
+        WantKind.Depot => _view.OwnBuildings.Any(b => b.Type == want.Type && Vector2.Distance(b.Center, want.Near ?? _view.Home) <= _view.StatsOf(b).HubRadius),
         _ => false,
     };
 
@@ -143,8 +156,8 @@ public sealed class Quartermaster
     float[]? Cost(Want want) => want.Kind switch
     {
         WantKind.Route => null,
-        WantKind.Unit => _view.Stats.UnitCosts[want.Type],
-        _ => _view.Stats.Buildings[want.Type].Cost,
+        WantKind.Unit => _view.OwnStats.UnitCosts[want.Type],
+        _ => _view.OwnStats.Buildings[want.Type].Cost,
     };
 
     /// <summary>What every base keeps back of a good, unless it is for one of the buildings that may use that too.</summary>
@@ -185,14 +198,14 @@ public sealed class Quartermaster
         if (want.Kind != WantKind.Building || PowerFor(want)) return false;
         int best = -1;
         for (int t = 0; t < _view.Data.Buildings.Count; t++)
-            if (Def(t).Buildable && Def(t).Hub == null && _view.Stats.Buildings[t].PowerOutput > 0
-                && (best < 0 || _view.Stats.Buildings[t].PowerOutput > _view.Stats.Buildings[best].PowerOutput)) best = t;
+            if (_view.CanBuild(t) && Def(t).Hub == null && _view.OwnStats.Buildings[t].PowerOutput > 0
+                && (best < 0 || _view.OwnStats.Buildings[t].PowerOutput > _view.OwnStats.Buildings[best].PowerOutput)) best = t;
         if (best < 0 || _state.Wants[0].Type == best && _state.Wants[0].Kind == WantKind.Building) return false;
         var hub = HubFor(want)!;
         var power = new Power(_view, hub, planned: true);
         // It may be on the list already, for later: it is needed now.
         _state.Wants.RemoveAll(w => w.Kind == WantKind.Building && w.Type == best && w.Count <= Have(best) + 1);
-        Insert(0, best, $"the {Name(want).ToLowerInvariant()} would bring power use to {power.Use + _view.Stats.Buildings[want.Type].PowerUse:0} of {power.Supply:0}", want.Near);
+        Insert(0, best, $"the {Name(want).ToLowerInvariant()} would bring power use to {power.Use + _view.OwnStats.Buildings[want.Type].PowerUse:0} of {power.Supply:0}", want.Near);
         return true;
     }
 
@@ -201,7 +214,7 @@ public sealed class Quartermaster
 
     bool PowerFor(Want want)
     {
-        float use = _view.Stats.Buildings[want.Type].PowerUse;
+        float use = _view.OwnStats.Buildings[want.Type].PowerUse;
         if (use <= 0 || HubFor(want) is not { } hub) return true;
         var power = new Power(_view, hub, planned: true);
         return power.Use + use <= power.Supply * Rules.PowerShare;
@@ -245,7 +258,7 @@ public sealed class Quartermaster
     bool PutPlantFirst(Want want)
     {
         string id = _view.Data.Units[want.Type].Id;
-        var plants = Enumerable.Range(0, _view.Data.Buildings.Count).Where(t => Def(t).Buildable && Def(t).Produces.Contains(id)).ToList();
+        var plants = Enumerable.Range(0, _view.Data.Buildings.Count).Where(t => _view.CanBuild(t) && Def(t).Produces.Contains(id)).ToList();
         if (plants.Exists(t => _view.OwnBuildings.Any(b => b.Type == t && !b.Complete))) return false;
         int plant = plants.FindIndex(t => !Wanted(t) && _sites.Site(t, null) != null);
         if (plant < 0) return false;
@@ -260,8 +273,8 @@ public sealed class Quartermaster
     /// </summary>
     bool FindMaker(int good, string why, List<(int Building, string Reason)> plan, List<int> above)
     {
-        var makers = Enumerable.Range(0, _view.Data.Buildings.Count).Where(t => Def(t).Buildable && _view.Stats.Buildings[t].Outputs[good] > 0)
-            .OrderByDescending(t => _view.Stats.Buildings[t].Outputs[good] / _view.Stats.Buildings[t].Recipe!.Seconds).ToList();
+        var makers = Enumerable.Range(0, _view.Data.Buildings.Count).Where(t => _view.CanBuild(t) && _view.OwnStats.Buildings[t].Outputs[good] > 0)
+            .OrderByDescending(t => _view.OwnStats.Buildings[t].Outputs[good] / _view.OwnStats.Buildings[t].Recipe!.Seconds).ToList();
         foreach (int type in makers)
         {
             if (above.Contains(type) || above.Count >= Rules.ChainSteps) continue;
@@ -274,7 +287,7 @@ public sealed class Quartermaster
                 continue;
             }
             if (_sites.Site(type, null) == null) continue;
-            var stats = _view.Stats.Buildings[type];
+            var stats = _view.OwnStats.Buildings[type];
             int had = plan.Count;
             bool fed = true;
             for (int g = 0; g < stats.Inputs.Length && fed; g++)

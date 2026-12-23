@@ -42,7 +42,7 @@ sealed class RaidReport
 
     float Minute => _sim.State.Tick / 600f;
     bool Hauls(in Unit u) => _sim.Data.Units[u.Type].Role is "logistics" or "tanker" or "ammo";
-    bool Armed(in Unit u) => _sim.Stats.Units[u.Type].Range > 0 || _sim.Stats.Units[u.Type].DroneCapacity > 0;
+    bool Armed(in Unit u) => _sim.StatsOf(u).Range > 0 || _sim.StatsOf(u).DroneCapacity > 0;
 
     /// <summary>Called once a second, right after the commander has had its turn with its operations.</summary>
     public void Look()
@@ -115,8 +115,8 @@ sealed class RaidReport
         foreach (var group in _sim.Data.AiRules.Forces.Groups.Where(g => g.Purpose == "raid"))
         {
             var members = units.Where(u => u.Owner == _owner && u.Company == group.Company && Armed(u)).ToList();
-            float Fuel(Unit u) => u.Fuel / _sim.Stats.Units[u.Type].FuelCapacity;
-            float Ammo(Unit u) => u.Ammo / _sim.Stats.Units[u.Type].AmmoCapacity;
+            float Fuel(Unit u) => u.Fuel / _sim.StatsOf(u).FuelCapacity;
+            float Ammo(Unit u) => u.Ammo / _sim.StatsOf(u).AmmoCapacity;
             int need = _sim.Data.AiRules.Raids.FewestVehicles;
             if (_state.Operations.Exists(o => o.Kind == OperationKind.Raid && o.Company == group.Company)) Count("raiding");
             else if (_state.Operations.Exists(o => o.Kind == OperationKind.Defend && o.Companies.Contains(group.Company))) Count("defending");
@@ -139,7 +139,7 @@ sealed class RaidReport
         {
             ref readonly var u = ref _sim.State.Units[i];
             if (u.Owner != _owner || u.Mode == UnitMode.Docked || u.Fuel <= 0) continue;
-            ref readonly var st = ref _sim.Stats.Units[u.Type];
+            ref readonly var st = ref _sim.StatsOf(u);
             float drive = st.FuelPerKm * u.Speed / 1000;
             string key = _sim.Data.Units[u.Type].Id + (drive > st.FuelIdle ? "" : "(idle)");
             _burnt[key] = _burnt.GetValueOrDefault(key) + MathF.Max(drive, st.FuelIdle);
@@ -148,10 +148,10 @@ sealed class RaidReport
         {
             if (_sim.Def(b).Id == "refinery" && b.Status == BuildingStatus.Working) _refining++;
             if (_sim.Def(b).Id == "oil_well" && b.Status == BuildingStatus.Working) _pumping += _sim.DepositShare(b);
-            if (_sim.Stats.Buildings[b.Type].PowerFuel >= 0 && b.Status == BuildingStatus.Working && b.Hub is { } hub)
+            if (_sim.StatsOf(b).PowerFuel >= 0 && b.Status == BuildingStatus.Working && b.Hub is { } hub)
             {
-                float built = _sim.Stats.Buildings[hub.Type].PowerOutput, gen = hub.PowerSupply - built;
-                if (gen > 0) _burnt["generators"] = _burnt.GetValueOrDefault("generators") + _sim.Stats.Buildings[b.Type].FuelPerSecond * Math.Clamp((hub.PowerDemand - built) / gen, 0, 1);
+                float built = _sim.StatsOf(hub).PowerOutput, gen = hub.PowerSupply - built;
+                if (gen > 0) _burnt["generators"] = _burnt.GetValueOrDefault("generators") + _sim.StatsOf(b).FuelPerSecond * Math.Clamp((hub.PowerDemand - built) / gen, 0, 1);
             }
         }
     }
@@ -162,7 +162,7 @@ sealed class RaidReport
         var hq = _sim.State.Buildings.Find(b => b.Owner == _owner && _sim.Def(b).Id == "headquarters");
         if (hq == null) return;
         string groups = string.Join(" ", Enumerable.Range(0, 7).Select(c => $"g{c}:{own.Count(u => u.Company == c && Armed(u))}"));
-        string empty = $"dry {own.Count(u => Armed(u) && u.Fuel <= 0)} no ammo {own.Count(u => Armed(u) && _sim.Stats.Units[u.Type].AmmoCapacity > 0 && u.Ammo < _sim.Stats.Units[u.Type].AmmoPerShot)}";
+        string empty = $"dry {own.Count(u => Armed(u) && u.Fuel <= 0)} no ammo {own.Count(u => Armed(u) && _sim.StatsOf(u).AmmoCapacity > 0 && u.Ammo < _sim.StatsOf(u).AmmoPerShot)}";
         var stock = string.Join(" ", new[] { "fuel", "ammunition", "steel", "parts", "electronics", "crude_oil", "copper", "rare_earths" }.Select(g => $"{g} {hq.Stock[_sim.Data.Good(g)]:0}"));
         foreach (var b in _sim.State.Buildings.Where(b => b.Owner == _owner && b != hq && _sim.Def(b).Hub != null && _sim.Def(b).Buildable))
             stock += $" / depot {Vector2.Distance(b.Center, hq.Center):0} m: fuel {b.Stock[_sim.Data.Good("fuel")]:0} ammo {b.Stock[_sim.Data.Good("ammunition")]:0}, "

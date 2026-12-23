@@ -559,7 +559,7 @@ public static partial class Tests
         Check(generator.Complete, "the generator wasn't built");
         var hq = Hq(sim);
         int fuel = Data.Good("fuel");
-        float kept = sim.Stats.Buildings[generator.Type].FuelPerSecond * Data.Rules.Fuel.GeneratorReserveSeconds;
+        float kept = sim.StatsOf(generator).FuelPerSecond * Data.Rules.Fuel.GeneratorReserveSeconds;
         int tank = Add(sim, "main_battle_tank", Owners.Player, FromHq(sim, 60, 0));
         sim.State.Units[sim.UnitIndex(tank)].Fuel = 0;
         hq.Stock[fuel] = kept;
@@ -601,7 +601,7 @@ public static partial class Tests
         var setup = Setup("sandbox");
         setup.Tech.Add("improved_trucks");
         var sim = BattleSim.New(Data, setup);
-        Near(sim.Stats.Units[Data.Unit("cargo_truck")].Cargo, 25, 0.001f, "truck cargo");
+        Near(sim.StatsFor(Owners.Player).Units[Data.Unit("cargo_truck")].Cargo, 25, 0.001f, "truck cargo");
     }
 
     public static void VehiclePlantBuildsUnits()
@@ -869,7 +869,7 @@ public static partial class Tests
         sim.SetWaitUntilFull(line.Id, copper, true, Owners.Player);
         home.Stock[copper] = 12;
         Run(sim, 200);
-        float full = 2 * sim.Stats.Units[Data.Unit("cargo_truck")].Cargo;
+        float full = 2 * sim.StatsFor(Owners.Player).Units[Data.Unit("cargo_truck")].Cargo;
         Check(sim.WaitingFor(line) is { } w && w.Good == copper && MathF.Abs(w.Have - 12) < 0.1f && w.Want == full, $"waits for {sim.WaitingFor(line)}, not 12 of {full}");
         Check(far.Stock[copper] == 0, "left part-full");
         home.Stock[copper] = 100;
@@ -1093,7 +1093,7 @@ public static partial class Tests
     public static void GroupsReachDistantTargets()
     {
         var sim = Sandbox();
-        var ids = Enumerable.Range(0, sim.State.UnitCount).Where(i => !sim.Stats.Units[sim.State.Units[i].Type].IsTruck).Select(i => sim.State.Units[i].Id).ToList();
+        var ids = Enumerable.Range(0, sim.State.UnitCount).Where(i => !sim.StatsOf(sim.State.Units[i]).IsTruck).Select(i => sim.State.Units[i].Id).ToList();
         var target = sim.Map.Center(sim.Map.Nearest(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ), 5, sim.Map.Passable));
         Check(sim.MoveUnits(ids, target, Owners.Player) == null, "order refused");
         for (int t = 0; t < 4000; t++)
@@ -1140,7 +1140,7 @@ public static partial class Tests
         return sim.AddUnit(Data.Unit("main_battle_tank"), Owners.Player, far, 0);
     }
 
-    static float Capacity(BattleSim sim, int unit) => sim.Stats.Units[sim.State.Units[unit].Type].FuelCapacity;
+    static float Capacity(BattleSim sim, int unit) => sim.StatsOf(sim.State.Units[unit]).FuelCapacity;
 
     public static void DrivingBurnsFuel()
     {
@@ -1156,7 +1156,7 @@ public static partial class Tests
         }
         Check(driven > 150, $"drove only {driven} m");
         float used = Capacity(sim, i) - sim.State.Units[i].Fuel;
-        float expected = sim.Stats.Units[sim.State.Units[i].Type].FuelPerKm * driven / 1000;
+        float expected = sim.StatsOf(sim.State.Units[i]).FuelPerKm * driven / 1000;
         Near(used, expected, expected * 0.1f + 0.05f, "fuel used over the drive");
     }
 
@@ -1797,7 +1797,7 @@ public static partial class Tests
         var sim = Bare();
         int tanker = Put(sim, "fuel_tanker", FromHq(sim, 400, 0));
         int low = Put(sim, "main_battle_tank", FromHq(sim, 415, 0)), half = Put(sim, "main_battle_tank", FromHq(sim, 385, 0));
-        float capacity = sim.Stats.Units[Data.Unit("main_battle_tank")].FuelCapacity;
+        float capacity = sim.StatsFor(Owners.Player).Units[Data.Unit("main_battle_tank")].FuelCapacity;
         sim.State.Units[sim.UnitIndex(low)].Fuel = capacity * 0.45f; // it starts below half
         sim.State.Units[sim.UnitIndex(half)].Fuel = capacity * 0.55f;
         Run(sim, 10);
@@ -1813,7 +1813,7 @@ public static partial class Tests
         int tank = Put(sim, "main_battle_tank", FromHq(sim, 415, 0));
         sim.State.Units[sim.UnitIndex(tank)].Ammo = 0;
         Run(sim, 10);
-        Check(Get(sim, tank).Ammo > sim.Stats.Units[Data.Unit("main_battle_tank")].AmmoCapacity - 0.01f, $"{Get(sim, tank).Ammo}");
+        Check(Get(sim, tank).Ammo > sim.StatsFor(Owners.Player).Units[Data.Unit("main_battle_tank")].AmmoCapacity - 0.01f, $"{Get(sim, tank).Ammo}");
     }
 
     public static void AnEmptyTankerRefillsAndComesBack()
@@ -1871,7 +1871,7 @@ public static partial class Tests
             var battle = Bare();
             int shooter = Put(battle, "main_battle_tank", FromHq(battle, 400, 0));
             int hit = Add(battle, target, Owners.Enemy, Get(battle, shooter).Pos + new Vector2(0, 30));
-            float full = battle.Stats.Units[Data.Unit(target)].MaxHealth;
+            float full = battle.StatsFor(Owners.Player).Units[Data.Unit(target)].MaxHealth;
             battle.Attack(new[] { shooter }, hit, Owners.Player);
             for (int i = 0; i < 100 && Get(battle, hit).Health >= 1; i++) battle.Tick();
             Near((1 - Get(battle, hit).Health) * full, expected, 0.5f, $"a tank's shot on a {target}");
@@ -1883,7 +1883,7 @@ public static partial class Tests
         var sim = Bare();
         foreach (var def in Data.Units.Where(u => u.Weapon != null))
         {
-            var s = sim.Stats.Units[Data.Unit(def.Id)];
+            var s = sim.StatsFor(Owners.Player).Units[Data.Unit(def.Id)];
             float shots = MathF.Ceiling(s.MaxHealth / (s.Damage * sim.ArmorFactor(s.Armor, s.Piercing)));
             Check(shots <= s.AmmoCapacity / s.AmmoPerShot, $"{def.Id} needs {shots} shots and carries {s.AmmoCapacity / s.AmmoPerShot}");
         }
@@ -2033,18 +2033,18 @@ public static partial class Tests
         var target = from + new Vector2(150, 0);
         int scout = Put(sim, "main_battle_tank", from);
         int foe = Add(sim, "supply_truck", Owners.Enemy, target);
-        float Share() => sim.CoverFactor(from, Get(sim, scout).Type, Get(sim, foe));
+        float Share() => sim.CoverFactor(from, sim.StatsOf(Get(sim, scout)).Scouting, Get(sim, foe));
         Near(Share(), 1, 0.001f, "in the open");
         Trees(sim, from + new Vector2(80, 0));
         Near(Share(), Data.Rules.Cover.BehindTrees, 0.001f, "behind a tree line");
-        Near(sim.CoverFactor(from, -1, Get(sim, foe), fromAbove: true), 1, 0.001f, "a drone looks over a tree line");
+        Near(sim.CoverFactor(from, 1, Get(sim, foe), fromAbove: true), 1, 0.001f, "a drone looks over a tree line");
         Trees(sim, target);
         Near(Share(), Data.Rules.Cover.InTrees, 0.001f, "among trees");
-        sim.Stats.Units[Get(sim, scout).Type].Scouting = 2;
+        sim.StatsFor(Owners.Player).Units[Get(sim, scout).Type].Scouting = 2;
         Near(Share(), 1 - (1 - Data.Rules.Cover.InTrees) / 2, 0.001f, "with better scouting");
-        sim.Stats.Units[Get(sim, scout).Type].Scouting = 1;
+        sim.StatsFor(Owners.Player).Units[Get(sim, scout).Type].Scouting = 1;
         // And it matters: 150 m is inside its sight, but not when the truck is among trees.
-        Check(sim.Stats.Units[Get(sim, scout).Type].Sight is > 160 and < 300, "the case no longer fits the tank's sight");
+        Check(sim.StatsOf(Get(sim, scout)).Sight is > 160 and < 300, "the case no longer fits the tank's sight");
         Run(sim, 1);
         Check(!Get(sim, foe).Spotted, "noticed among trees");
         Trees(sim, target, false);
@@ -2524,8 +2524,8 @@ public static partial class Tests
     static void SetShare(BattleSim sim, int id, SupplyNeed need, float share)
     {
         ref var u = ref Ref(sim, id);
-        if (need == SupplyNeed.Fuel) u.Fuel = share * sim.Stats.Units[u.Type].FuelCapacity;
-        else if (need == SupplyNeed.Ammunition) u.Ammo = share * sim.Stats.Units[u.Type].AmmoCapacity;
+        if (need == SupplyNeed.Fuel) u.Fuel = share * sim.StatsOf(u).FuelCapacity;
+        else if (need == SupplyNeed.Ammunition) u.Ammo = share * sim.StatsOf(u).AmmoCapacity;
         else u.Health = share;
     }
 

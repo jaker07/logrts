@@ -32,7 +32,7 @@ public sealed class StressDriver
             for (int i = 0; i < sim.State.UnitCount; i++)
             {
                 ref var u = ref sim.State.Units[i];
-                if (u.Owner == owner && !sim.Stats.Units[u.Type].IsTruck) ids.Add(u.Id);
+                if (u.Owner == owner && !sim.StatsOf(u).IsTruck) ids.Add(u.Id);
             }
             _groups.AddRange(ids.Chunk(GroupSize).Select(c => c.ToList()));
         }
@@ -49,8 +49,8 @@ public sealed class StressDriver
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
             ref var u = ref _sim.State.Units[i];
-            u.Fuel = _sim.Stats.Units[u.Type].FuelCapacity;
-            u.Ammo = _sim.Stats.Units[u.Type].AmmoCapacity;
+            u.Fuel = _sim.StatsOf(u).FuelCapacity;
+            u.Ammo = _sim.StatsOf(u).AmmoCapacity;
         }
 
         // A full sky of drones, on top of the units.

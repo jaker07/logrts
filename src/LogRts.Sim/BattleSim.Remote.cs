@@ -11,13 +11,15 @@ public sealed partial class BattleSim
     string? Carrier(int good) => Data.Goods[good].Carrier;
 
     /// <summary>How much a vehicle can load: a truck's bed, or what a hauling vehicle of another kind takes.</summary>
-    public float CarryCapacity(in Unit u) => Stats.Units[u.Type].IsTruck ? Stats.Units[u.Type].Cargo : Data.Units[u.Type].Haul;
+    /// <summary>Whether a type is a cargo truck, whoever has it.</summary>
+    public bool IsTruck(int type) => Data.Units[type].Cargo > 0;
+    public float CarryCapacity(in Unit u) => StatsOf(u).IsTruck ? StatsOf(u).Cargo : Data.Units[u.Type].Haul;
 
     /// <summary>Busy with a convoy route, so not the player's to order about.</summary>
-    public bool OnHaul(in Unit u) => Stats.Units[u.Type].IsTruck || u.Route != 0;
+    public bool OnHaul(in Unit u) => StatsOf(u).IsTruck || u.Route != 0;
 
     /// <summary>The good a remote site makes.</summary>
-    int SiteGood(Building b) => Array.FindIndex(Stats.Buildings[b.Type].Outputs, o => o > 0);
+    int SiteGood(Building b) => Array.FindIndex(StatsOf(b).Outputs, o => o > 0);
 
     public int MineGood(Building site) => SiteGood(site);
 
@@ -79,7 +81,7 @@ public sealed partial class BattleSim
         u.Job = TruckJob.None;
         u.Path = null;
         u.Timer = 0;
-        bool truck = Stats.Units[u.Type].IsTruck;
+        bool truck = StatsOf(u).IsTruck;
         if (u.Mode == UnitMode.Road && !truck) u.Mode = UnitMode.Idle;
         if (u.Mode != UnitMode.Docked || FindBuilding(u.Dock) is not { } dock) return;
         if (truck && Def(dock).Hub != null) return;

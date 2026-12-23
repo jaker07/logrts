@@ -140,6 +140,17 @@ The removal of infantry and the near-future focus change the draft branches (see
   small modular reactors)
 - Industry and Extraction
 
+How technologies work in a battle (built 2026-12-22):
+
+- Each side fights with its own technologies. In a campaign battle they are those of its nation, traits
+  included; where several nations defend together, the enemy has those of the strongest one there. A setup
+  without `EnemyTech` gives both sides the same.
+- Something that a technology unlocks can't be ordered or placed by a side that has none of the technologies
+  that unlock it. Its entry stays in the menu, grayed, and names the technology. What a side brings to the
+  battle, or has standing when it begins, isn't limited.
+- The computer opponent leaves out what it can't make: in its opening, its groups and everything it asks for later.
+- The campaign and the battles use the same rule and the same figures. No technology unlocks anything yet.
+
 ## 9. Open questions
 
 1. Final unit names and the exact roster per faction.

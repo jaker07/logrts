@@ -795,7 +795,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | Wave | Built | Seen |
 |---|---|---|
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
-| 2 | [ ] A2 · [ ] C2 · [ ] C3 | [ ] Playtest 1 |
+| 2 | [x] A2 · [ ] C2 · [ ] C3 | [ ] Playtest 1 |
 | 3 | [ ] A3 · [ ] A4 · [ ] C1 | |
 | 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
 | 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
@@ -835,3 +835,9 @@ no long shortage 335 to **366** (passes now). So one of the three known misses i
 - A planned attack's `Goods` rise when vehicles are sent to it in the same turn, by what those need.
 - Text in the world (`Label3D`) needs `Font = Ui.Font`. Tooltips of a panel pinned to the foot of the screen stand above it by themselves.
 - Not covered: a route too full to bring the extra goods.
+
+**A2 Technology for each side.** `duel --check=3` equals wave 1 line for line; `bench` 1.88 and 2.38 ms (1.96 and 2.49 before); 322 headless tests in 18.9 s. Twelve campaign battles, now with both nations' technologies: the same winners, other losses (an attack 4 and 6 vehicles instead of 0 and 10, a raid 2 and 7 instead of 4 and 5).
+- Figures always belong to a side: `StatsOf(unit)`, `StatsOf(building)`, or `StatsFor(owner)` by type. There is no `sim.Stats` any more. `IsTruck(type)` holds for both sides. The commander has `OwnStats` and `EnemyStats`, and `StatsOf` for its own and for contacts.
+- `GameData.LockedBy` is the one rule for `unlocks`, used by the campaign and the battles. In a battle: `UnitLocked`/`BuildingLocked` give the refusal, `ResolvedStats.UnitNeeds`/`BuildingNeeds` the technology. The commander asks `CanMake`/`CanBuild`; new code that picks a type to make or build must ask too.
+- `BattleTech` gives each side its nation's technologies. When several nations defend together, the enemy has those of the strongest there. The player's side always has the player's own, also when allies help.
+- No technology unlocks anything yet, so the locks are tried with changed data only. A vehicle whose only plant is locked would still hold up an opening: data shouldn't do that.

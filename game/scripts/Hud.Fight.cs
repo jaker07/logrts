@@ -63,7 +63,7 @@ public partial class Hud
         {
             var units = Group(type);
             if (units.Count == 0) return null;
-            int have = units.Sum(i => (int)_sim.State.Units[i].Drones), room = units.Count * (int)_sim.Stats.Units[type].DroneCapacity;
+            int have = units.Sum(i => (int)_sim.State.Units[i].Drones), room = units.Count * (int)_sim.StatsFor(Owners.Player).Units[type].DroneCapacity;
             return (have / Mathf.Max(1f, room), $"{have}/{room}", units.Max(i => _sim.AmmoLevel(_sim.State.Units[i])));
         }
         (float, string, int)? Steel()
@@ -132,10 +132,10 @@ public partial class Hud
         : ("wrench", Ui.Accent, ": at a maintenance vehicle for repair");
 
     /// <summary>Carrying goods on a line, or with some still aboard.</summary>
-    bool Hauling(Unit u) => _sim.Stats.Units[u.Type].IsTruck || u.Cargo > 0
+    bool Hauling(Unit u) => _sim.StatsOf(u).IsTruck || u.Cargo > 0
         || u.Route != 0 && u.Place >= 0 && _sim.State.Routes.Find(r => r.Id == u.Route) is { Company: 0 } line && line.Places[u.Place].Hauls;
 
-    bool CanHaul(int type) => _sim.Stats.Units[type].IsTruck || _sim.Data.Units[type].Haul > 0;
+    bool CanHaul(int type) => _sim.IsTruck(type) || _sim.Data.Units[type].Haul > 0;
 
     /// <summary>What a type's selected haulers have aboard: the good, and how much of how much.</summary>
     Action LoadRow(Container into, int type)

@@ -358,7 +358,7 @@ public sealed partial class BattleSim
             foreach (int i in members)
             {
                 ref var u = ref State.Units[i];
-                if (u.Job != ready || !Stats.Units[u.Type].IsTruck) continue;
+                if (u.Job != ready || !StatsOf(u).IsTruck) continue;
                 Release(ref u);
                 u.Job = TruckJob.ToHub;
             }

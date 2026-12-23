@@ -18,8 +18,8 @@ public sealed class Strength
         _state = state;
     }
 
-    /// <summary>A vehicle of a type, undamaged and loaded.</summary>
-    public float Full(int type) => Full(_view.Stats.Units[type], _view.Data);
+    /// <summary>One of its own of a type, undamaged and loaded.</summary>
+    public float Full(int type) => Full(_view.OwnStats.Units[type], _view.Data);
 
     /// <summary>The same from its stats alone. The campaign counts forces with this too, so that both layers agree.</summary>
     public static float Full(in ResolvedStats.UnitStats s, GameData data)
@@ -31,7 +31,7 @@ public sealed class Strength
     /// <summary>One of its own. Out of ammunition or drones it counts for nothing.</summary>
     public float Of(in Unit u)
     {
-        ref readonly var s = ref _view.Stats.Units[u.Type];
+        ref readonly var s = ref _view.StatsOf(u);
         bool loaded = s.DroneCapacity > 0 ? u.Drones >= 1 : u.Ammo >= s.AmmoPerShot;
         return loaded ? Full(u.Type) * u.Health : 0;
     }
@@ -42,7 +42,7 @@ public sealed class Strength
         var rules = _view.Rules.Strength;
         float age = c.Live ? 0 : _view.SecondsSince(c.SeenAt);
         float sure = Math.Clamp((rules.ContactGoneSeconds - age) / (rules.ContactGoneSeconds - rules.ContactFullSeconds), 0, 1);
-        return Full(c.Type) * c.Health * sure * Error(c.Pos);
+        return Full(_view.StatsOf(c), _view.Data) * c.Health * sure * Error(c.Pos);
     }
 
     /// <summary>How much stronger or weaker than it is the group of enemies at a place is taken to be.</summary>

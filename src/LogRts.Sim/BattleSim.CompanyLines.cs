@@ -75,7 +75,7 @@ public sealed partial class BattleSim
     void DispatchCompany(ConvoyRoute route)
     {
         if (FindBuilding(route.From) is not { } from || CompanyCentre(route.Company, route.Owner) is not { } centre) return;
-        float yard = Stats.Buildings[from.Type].HubRadius * 0.6f;
+        float yard = StatsOf(from).HubRadius * 0.6f;
         foreach (var convoy in route.Convoys)
         {
             var members = ConvoyMembers(route, convoy).Select(UnitIndex).ToList();
@@ -89,7 +89,7 @@ public sealed partial class BattleSim
                         && members.All(i => Vector2.Distance(State.Units[i].Pos, from.Center) <= yard + 30);
                     convoy.Waited = gathered ? convoy.Waited + 5 * TickSeconds : 0;
                     // A company camped at the base fills up there without help.
-                    if (!gathered || Vector2.Distance(centre, from.Center) <= Stats.Buildings[from.Type].HubRadius) break;
+                    if (!gathered || Vector2.Distance(centre, from.Center) <= StatsOf(from).HubRadius) break;
                     bool full = carriers.All(i => State.Units[i].Store >= Data.Units[State.Units[i].Type].Tender!.Capacity - 0.5f);
                     if ((full || convoy.Waited > Data.Rules.ConvoyMaxWaitSeconds)
                         && carriers.Any(i => State.Units[i].Store >= 1 && CompanyNeeds(route, TenderGood(Data.Units[State.Units[i].Type].Tender!), RunShare)))
@@ -139,7 +139,7 @@ public sealed partial class BattleSim
         var members = ConvoyMembers(route, convoy);
         int place = members.IndexOf(u.Id);
         var aside = Direction(MathF.Tau * place / Math.Max(1, members.Count)) * (members.Count > 1 ? 16 : 0);
-        float yard = Stats.Buildings[from.Type].HubRadius * 0.6f;
+        float yard = StatsOf(from).HubRadius * 0.6f;
         switch (convoy.Phase)
         {
             case ConvoyPhase.AtBase or ConvoyPhase.Back:

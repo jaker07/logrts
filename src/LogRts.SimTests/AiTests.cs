@@ -404,7 +404,7 @@ public static partial class Tests
             shots += sim.Events.Count(e => e.Kind == BattleEventKind.Shot && e.Owner == Owners.Enemy);
         }
         Check(driven >= 2000 && shots >= 30, $"only {driven:0} m and {shots} shots");
-        Check(sim.FuelShare(Get(sim, tank)) == 1 && sim.AmmoShare(Get(sim, tank)) == 1 && Get(sim, tank).Fuel == sim.Stats.Units[Get(sim, tank).Type].FuelCapacity, "used supply");
+        Check(sim.FuelShare(Get(sim, tank)) == 1 && sim.AmmoShare(Get(sim, tank)) == 1 && Get(sim, tank).Fuel == sim.StatsOf(Get(sim, tank)).FuelCapacity, "used supply");
     }
 
     // ---- Even maps ----
@@ -522,7 +522,7 @@ public static partial class Tests
         foreach (var u in units)
         {
             var home = HqOf(sim, u.Owner);
-            if (sim.Stats.Units[u.Type].IsTruck) Check(u.Mode == UnitMode.Docked && u.Dock == home.Id, "a truck isn't docked at its own headquarters");
+            if (sim.StatsOf(u).IsTruck) Check(u.Mode == UnitMode.Docked && u.Dock == home.Id, "a truck isn't docked at its own headquarters");
             else Check(Vector2.Distance(u.Pos, home.Center) < 200, $"a vehicle starts {Vector2.Distance(u.Pos, home.Center):0} m from its headquarters");
         }
         string Supply(int owner) => string.Join(",", sim.State.Setup.StrategicSupply
@@ -935,7 +935,7 @@ public static partial class Tests
         int route = RoutesOf(sim).First(r => r.Good == Data.Good("steel")).Id;
         for (int i = 0; i < sim.State.UnitCount; i++)
             if (sim.State.Units[i].Route == route) { sim.State.Units[i].Health = 0; break; }
-        bool Escorted() => sim.State.Routes.Find(r => r.Id == route) is { } r && r.Design.Any(t => sim.Stats.Units[t].Range > 0) && r.Convoys.Count > 0;
+        bool Escorted() => sim.State.Routes.Find(r => r.Id == route) is { } r && r.Design.Any(t => sim.StatsFor(Owners.Player).Units[t].Range > 0) && r.Convoys.Count > 0;
         for (int t = 0; t < 1800 && !Escorted(); t++) sim.Tick();
         var r = sim.State.Routes.Find(r => r.Id == route)!;
         Check(Escorted(), $"the raided route has no escorted convoy after {sim.State.Tick}: {string.Join(",", r.Design)} convoys {r.Convoys.Count} {r.Status} {sim.ConvoyShortfall(r)}; {LogText(sim)}");
@@ -1118,7 +1118,7 @@ public static partial class Tests
     {
         var sim = Hauling(level, exact);
         Destroy(sim, sim.State.Units.Take(sim.State.UnitCount)
-            .Where(u => u.Owner == Owners.Enemy && !sim.Stats.Units[u.Type].IsTruck && sim.Data.Units[u.Type].Role != "engineer").Select(u => u.Id).ToList());
+            .Where(u => u.Owner == Owners.Enemy && !sim.StatsOf(u).IsTruck && sim.Data.Units[u.Type].Role != "engineer").Select(u => u.Id).ToList());
         Run(sim, 0.1f);
         // Exactly a second more, for the strategist to note them gone, and then it never had them. A whole second
         // keeps the tests that time a probe against its once-a-second watch where they were.
@@ -1335,7 +1335,7 @@ public static partial class Tests
     public static void WithoutItsTankerARaidGoesOnlyAsFarAsItCanComeBack()
     {
         var (sim, trucks) = Raiding(0, tenders: false);
-        var tank = sim.Stats.Units[Data.Unit("main_battle_tank")];
+        var tank = sim.StatsFor(Owners.Player).Units[Data.Unit("main_battle_tank")];
         float there = Vector2.Distance(HomeOf(sim, Owners.Enemy), trucks);
         Check(tank.FuelCapacity / tank.FuelPerKm * 1000 < there * 2 * Data.AiRules.Raids.Detour, "the map is too small for this test");
         // The tanks can get there but not back, which leaves too few to go.
@@ -1589,7 +1589,7 @@ public static partial class Tests
         foreach (int id in op.Units)
         {
             var u = Get(sim, id);
-            ref readonly var s = ref sim.Stats.Units[u.Type];
+            ref readonly var s = ref sim.StatsOf(u);
             Check(u.Fuel >= s.FuelCapacity * Data.AiRules.Assaults.FullShare - 0.01f && u.Ammo >= s.AmmoCapacity * Data.AiRules.Assaults.FullShare - 0.01f,
                 $"a {Data.Units[u.Type].Id} set out with {u.Fuel:0} fuel and {u.Ammo:0} ammunition");
         }
@@ -1612,7 +1612,7 @@ public static partial class Tests
         var forward = Forward()!;
         // While the depot holds nothing, the force stays out of its reach, which would empty it, and waits. (Its
         // tankers and supply trucks load where their supply line starts, which is the nearest base.)
-        float reach = sim.Stats.Buildings[forward.Type].HubRadius;
+        float reach = sim.StatsOf(forward).HubRadius;
         var members = () => op.Companies.SelectMany(c => GroupOf(sim, c)).Where(u => Data.Units[u.Type].Tender == null).ToList();
         for (int second = 0; second < 90; second++)
         {
@@ -1762,7 +1762,7 @@ public static partial class Tests
     static float AmmoOf(BattleSim sim, IEnumerable<int> units)
     {
         var tanks = units.Where(id => sim.UnitIndex(id) >= 0 && Data.Units[Get(sim, id).Type].Id == "main_battle_tank").ToList();
-        return tanks.Average(id => Get(sim, id).Ammo / sim.Stats.Units[Get(sim, id).Type].AmmoCapacity);
+        return tanks.Average(id => Get(sim, id).Ammo / sim.StatsOf(Get(sim, id)).AmmoCapacity);
     }
 
     static Operation? NextOf(BattleSim sim, Operation op) => CommanderOf(sim).Operations.Find(o => o.Kind == OperationKind.Assault && o.Id > op.Id && o.FollowUp);

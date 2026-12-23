@@ -52,16 +52,6 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>Whether a nation may make a unit or building: no technology holds it back, or it has one that unlocks it.</summary>
-    public bool Unlocked(int nation, string id, bool building)
-    {
-        bool held = false;
-        for (int t = 0; t < Data.Game.Techs.Count; t++)
-        {
-            var unlocks = Data.Game.Techs[t].Unlocks;
-            if (!(building ? unlocks.Buildings : unlocks.Units).Contains(id)) continue;
-            if (State.Nations[nation].Techs.Contains(t)) return true;
-            held = true;
-        }
-        return !held;
-    }
+    public bool Unlocked(int nation, string id, bool building) =>
+        Data.Game.LockedBy(id, building, tech => State.Nations[nation].Techs.Exists(t => Data.Game.Techs[t].Id == tech)) == null;
 }

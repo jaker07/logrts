@@ -23,14 +23,14 @@ public sealed partial class BattleSim
     int _targetSize;
     int[] _targetHead = Array.Empty<int>(), _targetNext = Array.Empty<int>();
 
-    public bool IsArmed(in Unit u) => Stats.Units[u.Type].Range > 0;
+    public bool IsArmed(in Unit u) => StatsOf(u).Range > 0;
     /// <summary>Like fuel, ammunition is only counted for full sides: scripted enemies have no economy.</summary>
-    public bool UsesAmmo(in Unit u) => FullSide(u.Owner) && Stats.Units[u.Type].AmmoCapacity > 0;
-    public float AmmoShare(in Unit u) => UsesAmmo(u) ? u.Ammo / Stats.Units[u.Type].AmmoCapacity : 1;
+    public bool UsesAmmo(in Unit u) => FullSide(u.Owner) && StatsOf(u).AmmoCapacity > 0;
+    public float AmmoShare(in Unit u) => UsesAmmo(u) ? u.Ammo / StatsOf(u).AmmoCapacity : 1;
     public bool IsLowOnAmmo(in Unit u) => AmmoShare(u) < Data.Rules.Ammo.LowShare;
-    public bool CanFire(in Unit u) => IsArmed(u) && (!UsesAmmo(u) || u.Ammo >= Stats.Units[u.Type].AmmoPerShot - 1e-4f);
+    public bool CanFire(in Unit u) => IsArmed(u) && (!UsesAmmo(u) || u.Ammo >= StatsOf(u).AmmoPerShot - 1e-4f);
     public bool CanRearm(in Unit u) => SupplySource(u, _ammo) != null;
-    public bool CanBeAttacked(Building b) => Stats.Buildings[b.Type].MaxHealth > 0;
+    public bool CanBeAttacked(Building b) => StatsOf(b).MaxHealth > 0;
 
     /// <summary>Orders armed units to destroy one enemy unit or building, or a bridge, chasing it if need be.</summary>
     public string? Attack(IReadOnlyList<int> unitIds, int targetId, int owner)
@@ -148,7 +148,7 @@ public sealed partial class BattleSim
         {
             ref var u = ref State.Units[i];
             if (u.Mode == UnitMode.Docked || u.Health <= 0 || !IsArmed(u)) continue;
-            ref readonly var s = ref Stats.Units[u.Type];
+            ref readonly var s = ref StatsOf(u);
             u.Cooldown = MathF.Max(0, u.Cooldown - TickSeconds);
             bool armed = CanFire(u);
             float range2 = s.Range * s.Range;
@@ -230,7 +230,7 @@ public sealed partial class BattleSim
             ref var o = ref State.Units[i];
             o.LastFight = State.Tick;
             o.RepairDeclined = false;
-            o.Health = MathF.Max(floor, o.Health - damage * ArmorFactor(Stats.Units[o.Type].Armor, piercing) / Stats.Units[o.Type].MaxHealth);
+            o.Health = MathF.Max(floor, o.Health - damage * ArmorFactor(StatsOf(o).Armor, piercing) / StatsOf(o).MaxHealth);
             // Only the player's losses are news.
             if (o.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.UnitHit, o.Type, o.Owner, o.Pos));
         }
@@ -238,7 +238,7 @@ public sealed partial class BattleSim
         else if (FindBuilding(targetId) is { } b)
         {
             b.LastHit = State.Tick;
-            b.Health = MathF.Max(floor, b.Health - damage / Stats.Buildings[b.Type].MaxHealth);
+            b.Health = MathF.Max(floor, b.Health - damage / StatsOf(b).MaxHealth);
             if (b.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.BuildingHit, b.Type, b.Owner, b.Center));
         }
     }

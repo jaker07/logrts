@@ -122,7 +122,7 @@ static class Clash
             var at = center + across * ((i % 10 - 4.5f) * 16 + rng.Range(-3, 3)) - along * (i / 10 * 18) * (owner == Owners.Player ? 1 : -1);
             int id = Tests.Drop(sim, type, owner, at);
             int index = sim.UnitIndex(id);
-            sim.State.Units[index].Ammo = sim.Stats.Units[sim.State.Units[index].Type].AmmoCapacity * load;
+            sim.State.Units[index].Ammo = sim.StatsOf(sim.State.Units[index]).AmmoCapacity * load;
             ids.Add(id);
         }
         return ids;
@@ -133,7 +133,7 @@ static class Clash
     {
         float sum = 0;
         foreach (int id in ids)
-            if (sim.UnitIndex(id) is >= 0 and var i) sum += Strength.Full(sim.Stats.Units[sim.State.Units[i].Type], sim.Data) * sim.State.Units[i].Health;
+            if (sim.UnitIndex(id) is >= 0 and var i) sum += Strength.Full(sim.StatsOf(sim.State.Units[i]), sim.Data) * sim.State.Units[i].Health;
         return sum;
     }
 }

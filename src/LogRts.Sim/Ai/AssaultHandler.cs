@@ -60,8 +60,8 @@ public sealed class AssaultHandler : IOperationHandler
 
     // ---- Who ----
 
-    bool Launcher(int type) => _view.Stats.Units[type].DroneCapacity > 0;
-    bool Post(int type) => _view.Stats.Units[type].Network > 0 && !_squads.Armed(type);
+    bool Launcher(int type) => _view.OwnStats.Units[type].DroneCapacity > 0;
+    bool Post(int type) => _view.OwnStats.Units[type].Network > 0 && !_squads.Armed(type);
     /// <summary>Those that go: the armed, the command post and the maintenance vehicle. Tankers and supply trucks run the supply line.</summary>
     bool Goes(in Unit u) => _squads.Armed(u) || Post(u.Type) || _repairs.Mends(u.Type) && !u.Resupplying;
     /// <summary>The line: armed vehicles that shoot, launchers and the command post apart.</summary>
@@ -173,7 +173,7 @@ public sealed class AssaultHandler : IOperationHandler
     {
         var toward = target - hub.Center;
         toward = toward.LengthSquared() < 1 ? new Vector2(0, 1) : Vector2.Normalize(toward);
-        return _squads.OffRoad(hub.Center + toward * _view.Stats.Buildings[hub.Type].HubRadius * 0.5f);
+        return _squads.OffRoad(hub.Center + toward * _view.StatsOf(hub).HubRadius * 0.5f);
     }
 
     /// <summary>
@@ -395,7 +395,7 @@ public sealed class AssaultHandler : IOperationHandler
 
     /// <summary>Whether it has moved up to the forward depot it draws on.</summary>
     bool MovedUp(Operation op) => op.DepotSite is { } site && _view.Bases.FirstOrDefault(b => b.Id == op.Base) is { } hub
-        && Vector2.Distance(hub.Center, site) <= _view.Stats.Buildings[hub.Type].HubRadius * 2;
+        && Vector2.Distance(hub.Center, site) <= _view.StatsOf(hub).HubRadius * 2;
 
     /// <summary>The strength of the forces getting ready to fill up at a forward depot to stand at this site.</summary>
     public float Guarding(Vector2 site) => _state.Operations.Where(o => o.Kind == OperationKind.Assault && o.Phase == OperationPhase.Gather && o.DepotSite == site)
@@ -408,7 +408,7 @@ public sealed class AssaultHandler : IOperationHandler
     Building? ForwardDepot(Operation op, Vector2 site, List<Unit> going)
     {
         int type = _view.Data.Building("depot");
-        float near = _view.Stats.Buildings[type].HubRadius * 2;
+        float near = _view.OwnStats.Buildings[type].HubRadius * 2;
         if (_view.Bases.FirstOrDefault(b => b.Type == type && Vector2.Distance(b.Center, site) <= near) is { } depot) return depot;
         // Once begun, it is the engineers' and the convoys' business until it stands.
         bool begun = _view.OwnBuildings.Any(b => b.Type == type && Vector2.Distance(b.Center, site) <= near);
@@ -435,12 +435,12 @@ public sealed class AssaultHandler : IOperationHandler
     {
         var back = (_view.BaseNear(_view.Home)?.Center ?? _view.Home) - depot.Center;
         back = back.LengthSquared() < 1 ? new Vector2(0, 1) : Vector2.Normalize(back);
-        return _squads.OffRoad(depot.Center + back * _view.Stats.Buildings[depot.Type].HubRadius * Rules.DepotGuardRadii);
+        return _squads.OffRoad(depot.Center + back * _view.StatsOf(depot).HubRadius * Rules.DepotGuardRadii);
     }
 
     /// <summary>Whether it has gone out to guard its forward depot.</summary>
     bool Guards(Operation op, Building depot) =>
-        Vector2.Distance(op.Staging, depot.Center) <= _view.Stats.Buildings[depot.Type].HubRadius * Rules.DepotGuardRadii * 2;
+        Vector2.Distance(op.Staging, depot.Center) <= _view.StatsOf(depot).HubRadius * Rules.DepotGuardRadii * 2;
 
     /// <summary>Filled up at home, with its tankers and supply trucks loaded, it goes out to guard its forward depot.</summary>
     void GoGuard(Operation op, Building depot, List<Unit> going)
@@ -651,7 +651,7 @@ public sealed class AssaultHandler : IOperationHandler
     /// <summary>The building to shoot at next: those that supply the place, then the target, then the nearest.</summary>
     BuildingContact? Next(Operation op, Vector2 centre)
     {
-        var near = _view.ReactedBuildings.Where(b => b.Live && Vector2.Distance(b.Center, op.Target) <= Rules.StrikeReach && _view.Stats.Buildings[b.Type].MaxHealth > 0).ToList();
+        var near = _view.ReactedBuildings.Where(b => b.Live && Vector2.Distance(b.Center, op.Target) <= Rules.StrikeReach && _view.StatsOf(b).MaxHealth > 0).ToList();
         if (near.Count == 0) return null;
         return near.OrderBy(b => _view.Data.Buildings[b.Type].Hub != null ? 0 : b.Id == op.TargetBuilding ? 1 : 2)
             .ThenBy(b => Vector2.DistanceSquared(b.Center, centre)).ThenBy(b => b.Id).First();
@@ -672,7 +672,7 @@ public sealed class AssaultHandler : IOperationHandler
 
     float AmmoShare(in Unit u)
     {
-        ref readonly var s = ref _view.Stats.Units[u.Type];
+        ref readonly var s = ref _view.StatsOf(u);
         return s.DroneCapacity > 0 ? u.Drones / s.DroneCapacity : s.AmmoCapacity > 0 ? u.Ammo / s.AmmoCapacity : 1;
     }
 
@@ -793,7 +793,7 @@ public sealed class AssaultHandler : IOperationHandler
         _runner.Start(next);
     }
 
-    bool Reaches(in Unit u, float meters) => _view.Stats.Units[u.Type] is not { FuelCapacity: > 0, FuelPerKm: > 0 } s || u.Fuel / s.FuelPerKm * 1000 >= meters;
+    bool Reaches(in Unit u, float meters) => _view.StatsOf(u) is not { FuelCapacity: > 0, FuelPerKm: > 0 } s || u.Fuel / s.FuelPerKm * 1000 >= meters;
 
     /// <summary>The nearest base with fuel and ammunition to fill up at, or failing that the nearest.</summary>
     Building? Haven(Vector2 from) =>
@@ -816,8 +816,8 @@ public sealed class AssaultHandler : IOperationHandler
         op.Staging = haven != null ? Gathering(haven, centre) : _view.Home;
         op.WaitSince = _view.Tick;
         // Tanks that can still fire leave last, to cover the others.
-        float heaviest = going.Where(u => Front(u)).Select(u => _view.Stats.Units[u.Type].Armor).DefaultIfEmpty().Max();
-        var rear = going.Where(u => Front(u) && _view.Stats.Units[u.Type].Armor >= heaviest && _strength.Of(u) > 0).ToList();
+        float heaviest = going.Where(u => Front(u)).Select(u => _view.StatsOf(u).Armor).DefaultIfEmpty().Max();
+        var rear = going.Where(u => Front(u) && _view.StatsOf(u).Armor >= heaviest && _strength.Of(u) > 0).ToList();
         op.Resting = Ids(rear);
         var others = going.Where(u => !op.Resting.Contains(u.Id)).ToList();
         if (others.Count > 0) Order(op, () => _orders.Move(Ids(others), op.Staging));

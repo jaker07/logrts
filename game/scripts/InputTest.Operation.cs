@@ -144,7 +144,7 @@ public sealed partial class InputTest
         Check(_main.Overlay.Visible && _main.Overlay.Texts.Any(t => t.StartsWith("Steel")) && _main.Overlay.Texts.Any(t => t.Contains("ammunition")),
             $"L shows routes and depot stock ({string.Join(" | ", _main.Overlay.Texts)})");
         // Enemy vehicles come up beside a truck, and shoot whatever is near.
-        var truck = Enumerable.Range(0, Sim.State.UnitCount).First(i => Sim.State.Units[i].Owner == Owners.Player && Sim.Stats.Units[Sim.State.Units[i].Type].IsTruck);
+        var truck = Enumerable.Range(0, Sim.State.UnitCount).First(i => Sim.State.Units[i].Owner == Owners.Player && Sim.StatsOf(Sim.State.Units[i]).IsTruck);
         var beside = Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(Sim.State.Units[truck].Pos + new System.Numerics.Vector2(40, 40)), 20, Sim.Map.Passable));
         Sim.AddUnit(Sim.Data.Unit("main_battle_tank"), Owners.Enemy, beside, 0);
         Sim.AddUnit(Sim.Data.Unit("armed_robot"), Owners.Enemy, beside + new System.Numerics.Vector2(14, 0), 0);

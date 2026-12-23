@@ -1761,7 +1761,7 @@ public static partial class Tests
         var battle = BattleSim.New(Data, setup);
         Check(battle.State.RaidTargets == Campaign.Rules.Operations.Battle.Depots && battle.RaidLeft == setup.Goal!.Raid, $"{battle.State.RaidTargets} depots, {battle.RaidLeft} to go");
         // Everything armed goes from depot to depot.
-        var units = Enumerable.Range(0, battle.State.UnitCount).Where(i => battle.State.Units[i].Owner == Owners.Player && battle.Stats.Units[battle.State.Units[i].Type].Range > 0)
+        var units = Enumerable.Range(0, battle.State.UnitCount).Where(i => battle.State.Units[i].Owner == Owners.Player && battle.StatsOf(battle.State.Units[i]).Range > 0)
             .Select(i => battle.State.Units[i].Id).ToList();
         while (battle.State.Outcome == BattleOutcome.None)
         {

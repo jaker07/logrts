@@ -102,7 +102,7 @@ public partial class Hud
 
         // Types it has none of yet, as long as the player owns some.
         var others = Enumerable.Range(0, _sim.State.UnitCount).Select(i => _sim.State.Units[i]).Where(u => u.Owner == Owners.Player).Select(u => u.Type).Distinct()
-            .Where(t => !HasSlots(t) && !_sim.Stats.Units[t].IsTruck && !_rosterTypes.Contains(t)).Order().ToList();
+            .Where(t => !HasSlots(t) && !_sim.IsTruck(t) && !_rosterTypes.Contains(t)).Order().ToList();
         string key = $"{string.Join(",", members)} + {string.Join(",", others)}";
         if (key != _rosterKey)
         {
@@ -217,7 +217,7 @@ public partial class Hud
             if (_sim.UnitIndex(id) is not (>= 0 and var i)) return;
             var u = _sim.State.Units[i];
             bool launcher = _sim.IsLauncher(u), loaded = launcher || tender || _sim.UsesAmmo(u);
-            float share = kit != null ? u.Store / kit.Capacity : tender ? _sim.LoadShare(u) : launcher ? u.Drones / _sim.Stats.Units[type].DroneCapacity : _sim.AmmoShare(u);
+            float share = kit != null ? u.Store / kit.Capacity : tender ? _sim.LoadShare(u) : launcher ? u.Drones / _sim.StatsFor(Owners.Player).Units[type].DroneCapacity : _sim.AmmoShare(u);
             int level = tender ? (_sim.TenderEmpty(u) ? 2 : _sim.LoadShare(u) < 0.25f ? 1 : 0) : _sim.AmmoLevel(u);
             health.Set(u.Health);
             fuel.Visible = _sim.BurnsFuel(u);

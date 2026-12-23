@@ -141,7 +141,7 @@ public sealed class Scouts : IOperationHandler
     bool Threatened(in Unit scout)
     {
         foreach (var c in _view.Contacts)
-            if (c.Live && _squads.Armed(c.Type) && Vector2.Distance(c.Pos, scout.Pos) <= _view.Stats.Units[c.Type].Range + Rules.Margin) return true;
+            if (c.Live && _squads.Armed(c.Type) && Vector2.Distance(c.Pos, scout.Pos) <= _view.StatsOf(c).Range + Rules.Margin) return true;
         return false;
     }
 

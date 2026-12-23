@@ -10,7 +10,8 @@ public sealed class Squads
     public Squads(SideView view) => _view = view;
 
     public bool Armed(in Unit u) => Armed(u.Type);
-    public bool Armed(int type) => _view.Stats.Units[type].Range > 0 || _view.Stats.Units[type].DroneCapacity > 0;
+    /// <summary>Whether a type fights at all, whoever has it.</summary>
+    public bool Armed(int type) => _view.Data.Units[type].Weapon != null || _view.Data.Units[type].Drones != null;
 
     /// <summary>A group's vehicles, those away on its supply line included.</summary>
     public List<Unit> Members(int company) => _view.Own.Where(u => u.Company == company).ToList();
@@ -21,7 +22,7 @@ public sealed class Squads
 
     /// <summary>Those of a group that take orders: not the ones hauling on its supply line.</summary>
     public List<Unit> Free(int company) => _view.Own.Where(u => u.Company == company && TakesOrders(u)).ToList();
-    bool TakesOrders(in Unit u) => u.Route == 0 && (u.Linked || !_view.Stats.Units[u.Type].Autonomous);
+    bool TakesOrders(in Unit u) => u.Route == 0 && (u.Linked || !_view.StatsOf(u).Autonomous);
     public List<Unit> Living(IEnumerable<int> ids)
     {
         var wanted = ids.ToHashSet();
@@ -44,13 +45,13 @@ public sealed class Squads
     public static float Gathered(IReadOnlyList<Unit> units, Vector2 at, float meters) =>
         units.Count == 0 ? 0 : units.Count(u => Vector2.Distance(u.Pos, at) <= meters) / (float)units.Count;
 
-    public float FuelShare(in Unit u) => _view.Stats.Units[u.Type].FuelCapacity <= 0 ? 1 : u.Fuel / _view.Stats.Units[u.Type].FuelCapacity;
+    public float FuelShare(in Unit u) => _view.StatsOf(u).FuelCapacity <= 0 ? 1 : u.Fuel / _view.StatsOf(u).FuelCapacity;
 
     /// <summary>Average share of a full load of ammunition among those that shoot with it.</summary>
     public float AmmoShare(IReadOnlyList<Unit> units)
     {
-        var shooting = units.Where(u => _view.Stats.Units[u.Type].AmmoCapacity > 0).ToList();
-        return shooting.Count == 0 ? 1 : shooting.Average(u => u.Ammo / _view.Stats.Units[u.Type].AmmoCapacity);
+        var shooting = units.Where(u => _view.StatsOf(u).AmmoCapacity > 0).ToList();
+        return shooting.Count == 0 ? 1 : shooting.Average(u => u.Ammo / _view.StatsOf(u).AmmoCapacity);
     }
 
     /// <summary>The nearest open ground to a place that is neither road nor under or beside a building.</summary>

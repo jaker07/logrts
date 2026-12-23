@@ -30,7 +30,7 @@ public partial class NetworkOverlay : Node3D
         _wait = 0;
     }
 
-    bool Relevant(int id) => _sim.UnitIndex(id) is >= 0 and var i && _sim.Stats.Units[_sim.State.Units[i].Type] is var s && (s.Autonomous || s.Network > 0);
+    bool Relevant(int id) => _sim.UnitIndex(id) is >= 0 and var i && _sim.StatsOf(_sim.State.Units[i]) is var s && (s.Autonomous || s.Network > 0);
 
     public override void _Process(double delta)
     {

@@ -59,7 +59,7 @@ public sealed class Targets
             bool far = _view.Bases.All(own => Vector2.Distance(own.Center, b.Center) > Rules.ForwardMeters);
             float value = worth - Vector2.Distance(from, b.Center) * Rules.PerMeter - defense * Rules.PerStrength - (looked ? 0 : Rules.StaleValue)
                 - failed * Rules.FailedValue - (far ? Rules.FarValue : 0);
-            float health = b.Health * _view.Stats.Buildings[b.Type].MaxHealth;
+            float health = b.Health * _view.StatsOf(b).MaxHealth;
             targets.Add(new Target(b.Id, b.Type, b.Center, hq, health, defense, looked, value, $"their {def.Name.ToLowerInvariant()}"));
         }
         return targets.OrderByDescending(t => t.Value).ThenBy(t => t.Building).ToList();

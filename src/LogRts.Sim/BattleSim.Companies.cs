@@ -153,7 +153,7 @@ public sealed partial class BattleSim
         {
             if (company >= 0 && State.Units[i].Company != company) return 0;
             company = State.Units[i].Company;
-            pace = MathF.Min(pace, Stats.Units[State.Units[i].Type].Speed);
+            pace = MathF.Min(pace, StatsOf(State.Units[i]).Speed);
         }
         return company > 0 ? pace : 0;
     }

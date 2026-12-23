@@ -17,7 +17,7 @@ public sealed partial class BattleSim
         {
             if (hub.Owner != owner || !hub.Complete) continue;
             float d = Vector2.Distance(hub.Center, pos);
-            if (d <= Stats.Buildings[hub.Type].HubRadius && d < bestD) { best = hub; bestD = d; }
+            if (d <= StatsOf(hub).HubRadius && d < bestD) { best = hub; bestD = d; }
         }
         return best;
     }
@@ -29,21 +29,21 @@ public sealed partial class BattleSim
         foreach (var b in State.Buildings)
             if (Def(b).Hub != null) _hubs.Add(b);
         _members = _hubs.Select(_ => new List<Building>()).ToArray();
-        foreach (var hub in _hubs) { hub.Capacity = Stats.Buildings[hub.Type].Storage; hub.FuelKept = 0; }
+        foreach (var hub in _hubs) { hub.Capacity = StatsOf(hub).Storage; hub.FuelKept = 0; }
         foreach (var b in State.Buildings)
         {
             if (Def(b).Hub != null) { b.Hub = b; continue; }
             b.Hub = HubCovering(b.Center, b.Owner);
             if (b.Hub == null) continue;
             _members[_hubs.IndexOf(b.Hub)].Add(b);
-            if (b.Complete) b.Hub.Capacity += Stats.Buildings[b.Type].Storage;
-            if (b.Complete && IsGenerator(b) && Stats.Buildings[b.Type].PowerFuel == _fuel)
-                b.Hub.FuelKept += Stats.Buildings[b.Type].FuelPerSecond * Data.Rules.Fuel.GeneratorReserveSeconds;
+            if (b.Complete) b.Hub.Capacity += StatsOf(b).Storage;
+            if (b.Complete && IsGenerator(b) && StatsOf(b).PowerFuel == _fuel)
+                b.Hub.FuelKept += StatsOf(b).FuelPerSecond * Data.Rules.Fuel.GeneratorReserveSeconds;
         }
         BuildingsVersion++;
     }
 
-    bool IsGenerator(Building b) => Stats.Buildings[b.Type].PowerFuel >= 0;
+    bool IsGenerator(Building b) => StatsOf(b).PowerFuel >= 0;
 
     /// <summary>What vehicles, tankers and trucks may take of a hub's good. Fuel kept for its generators isn't theirs:
     /// otherwise vehicles refuelling at a base drink every drop a refinery makes, the power fails, the refinery slows,
@@ -67,7 +67,7 @@ public sealed partial class BattleSim
     public string? SetPaused(int id, bool paused, int owner)
     {
         if (FindBuilding(id) is not { } b || b.Owner != owner) return "No such building";
-        if (!b.Complete || (Stats.Buildings[b.Type].Recipe == null && Def(b).Produces.Count == 0)) return $"{Def(b).Name} makes nothing to pause";
+        if (!b.Complete || (StatsOf(b).Recipe == null && Def(b).Produces.Count == 0)) return $"{Def(b).Name} makes nothing to pause";
         b.Paused = paused;
         return null;
     }
@@ -134,7 +134,7 @@ public sealed partial class BattleSim
         {
             if (!b.Complete || b.Hub != null) continue;
             // A remote mine or well runs on its own power and keeps what it makes until it is collected.
-            if (IsExtractor(b.Type)) RunRecipe(b, Stats.Buildings[b.Type], 1);
+            if (IsExtractor(b.Type)) RunRecipe(b, StatsOf(b), 1);
             else { b.Status = BuildingStatus.NoHub; b.Working = false; }
         }
     }
@@ -143,7 +143,7 @@ public sealed partial class BattleSim
     void ExchangeGoods(Building hub, List<Building> members)
     {
         if (members.Count == 0) return;
-        float hubBudget = Stats.Buildings[hub.Type].HubThroughput * TickSeconds;
+        float hubBudget = StatsOf(hub).HubThroughput * TickSeconds;
         float cycles = Data.Rules.BufferCycles;
         // Start with a different building each tick so a busy hub shares its throughput fairly.
         int offset = (int)(State.Tick % members.Count);
@@ -152,7 +152,7 @@ public sealed partial class BattleSim
             {
                 var b = members[(k + offset) % members.Count];
                 if (!b.Complete || IsGenerator(b) != (pass == 0)) continue;
-                ref readonly var s = ref Stats.Buildings[b.Type];
+                ref readonly var s = ref StatsOf(b);
                 float budget = s.Throughput * TickSeconds;
                 if (s.PowerFuel >= 0) Pull(s.PowerFuel, s.FuelPerSecond * 60);
                 // A repair depot keeps steel and parts by, as a factory keeps its inputs.
@@ -185,11 +185,11 @@ public sealed partial class BattleSim
     /// <summary>Runs the generators and returns the share of demand that is met, 0..1.</summary>
     float BalancePower(Building hub, List<Building> members)
     {
-        float builtIn = Stats.Buildings[hub.Type].PowerOutput, generated = 0, demand = 0;
+        float builtIn = StatsOf(hub).PowerOutput, generated = 0, demand = 0;
         foreach (var b in members)
         {
             if (!b.Complete) continue;
-            ref readonly var s = ref Stats.Buildings[b.Type];
+            ref readonly var s = ref StatsOf(b);
             if (b.Working && !b.Paused) demand += s.PowerUse;
             if (s.PowerOutput <= 0) continue;
             if (s.PowerFuel < 0) builtIn += s.PowerOutput;
@@ -198,7 +198,7 @@ public sealed partial class BattleSim
         float load = generated > 0 ? Math.Clamp((demand - builtIn) / generated, 0, 1) : 0;
         foreach (var b in members)
         {
-            ref readonly var s = ref Stats.Buildings[b.Type];
+            ref readonly var s = ref StatsOf(b);
             if (!b.Complete || s.PowerFuel < 0) continue;
             bool fueled = b.Stock[s.PowerFuel] > 0;
             b.Status = !fueled ? BuildingStatus.NoFuel : load > 0 ? BuildingStatus.Working : BuildingStatus.Idle;
@@ -211,7 +211,7 @@ public sealed partial class BattleSim
 
     void Produce(Building b, Building hub, float power)
     {
-        ref readonly var s = ref Stats.Buildings[b.Type];
+        ref readonly var s = ref StatsOf(b);
         if (s.Recipe != null) RunRecipe(b, s, power);
         else if (Def(b).Produces.Count > 0) RunUnitQueue(b, hub, s, power);
     }
@@ -294,10 +294,11 @@ public sealed partial class BattleSim
     {
         if (FindBuilding(buildingId) is not { } b || b.Owner != owner || !b.Complete) return "That building isn't ready";
         if (!Def(b).Produces.Contains(Data.Units[unitType].Id)) return $"{Def(b).Name} can't build that";
+        if (UnitLocked(unitType, owner) is { } locked) return locked;
         if (b.Queue.Count >= 20) return "The build queue is full";
         if (b.Hub == null) return "Not connected to a base";
-        if (Shortfall(b.Hub, Stats.UnitCosts[unitType]) is { } lack) return lack;
-        Pay(b.Hub, Stats.UnitCosts[unitType]);
+        if (Shortfall(b.Hub, StatsFor(owner).UnitCosts[unitType]) is { } lack) return lack;
+        Pay(b.Hub, StatsFor(owner).UnitCosts[unitType]);
         b.Queue.Add(unitType);
         return null;
     }
@@ -314,7 +315,7 @@ public sealed partial class BattleSim
         b.Queue.RemoveAt(0);
         b.QueueProgress = 0;
         int unit;
-        if (Stats.Units[type].IsTruck) unit = AddDockedTruck(type, b.Owner, hub);
+        if (IsTruck(type)) unit = AddDockedTruck(type, b.Owner, hub);
         else
         {
             int cell = Exit(b);

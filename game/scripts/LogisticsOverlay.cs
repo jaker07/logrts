@@ -47,7 +47,7 @@ public partial class LogisticsOverlay : Node3D
         int fuel = _sim.Data.Good("fuel"), ammo = _sim.Data.Good("ammunition");
         foreach (var hub in _sim.Hubs.Where(h => h.Owner == Owners.Player))
         {
-            float radius = _sim.Stats.Buildings[hub.Type].HubRadius;
+            float radius = _sim.StatsOf(hub).HubRadius;
             if (radius <= 0 || hub.EntryPoint != null) continue;
             var shortages = new[] { fuel, ammo }.Where(g => hub.Stock[g] < LowStock)
                 .Select(g => $"{_sim.Data.Goods[g].Name.ToLowerInvariant()} {hub.Stock[g]:0}").ToList();
