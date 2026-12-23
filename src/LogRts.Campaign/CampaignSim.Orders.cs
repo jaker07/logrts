@@ -3,7 +3,7 @@ namespace LogRts.Campaign;
 public sealed partial class CampaignSim
 {
     /// <summary>Step 1: the orders of the nations the computer plays. Local nations have none to give: they trade and hold their land.</summary>
-    void GiveAiOrders()
+    internal void GiveAiOrders()
     {
         for (int n = 0; n < State.Nations.Count; n++)
         {

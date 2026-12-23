@@ -78,7 +78,10 @@
       // What usually arrives in a minute; a turn is turnMinutes of battle. Links and stocks make it more or less, from
       // "leastSupply" of it, which is free, to "mostSupply". What a headquarters starts with has the same least.
       "supply": { "steel": 30, "fuel": 20, "parts": 25, "electronics": 3, "ammunition": 5, "copper": 2, "chemicals": 2, "explosives": 1 },
-      "leastSupply": 0.3333, "mostSupply": 1.5
+      "leastSupply": 0.3333, "mostSupply": 1.5,
+      // What money can add to that: the most, as a share of what usually arrives, at this share of the market price.
+      // Paid by what arrives, and only in a battle that is played.
+      "buy": { "steel": 0.5, "parts": 0.5 }, "buyPrice": 1.5
     }
   },
   // Local nations replace their losses at this share of what they began with.

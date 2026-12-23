@@ -77,7 +77,7 @@ public sealed partial class CampaignSim
             {
                 if (IsPlayed(n, op))
                 {
-                    State.Battle = new BattlePause { Nation = n, Left = majors.Skip(k + 1).ToList(), Busy = busy.ToList() };
+                    State.Battle = new BattlePause { Nation = n, Left = majors.Skip(k + 1).ToList(), Busy = busy.ToList(), Attacker = SetAside(n, op.Kind, op.Supplies) };
                     return;
                 }
                 if (op.Kind == OperationKind.Buildup)

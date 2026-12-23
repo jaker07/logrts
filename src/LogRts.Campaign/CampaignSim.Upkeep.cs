@@ -56,6 +56,8 @@ public sealed partial class CampaignSim
         float pay = vehicles * Data.Rules.Money.CrewPay;
         float first = money + income + once + recurring - pay;
         float left = Math.Max(0, first);
+        // What a battle's supplies cost is only paid after the crews.
+        if (waiting.OfType<PlanOperation>().LastOrDefault()?.Supplies is { } supplies) left = Math.Max(0, left - BoughtCost(supplies));
         int shortIn = first < -0.5f ? 1 : left + income + lasting - pay < -0.5f ? 2 : 0;
         return new MoneyOutlook(money, income, once + recurring, recurring, vehicles, pay, left, shortIn);
     }

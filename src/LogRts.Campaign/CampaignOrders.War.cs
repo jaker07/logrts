@@ -123,6 +123,8 @@ public sealed class PlanOperation : CampaignOrder
     public float Leave { get; set; }
     /// <summary>By good; null for what it is worked out to need.</summary>
     public float[]? Goods { get; set; }
+    /// <summary>What to buy for the battle, by good; null for nothing. It is paid for only if the battle is played, by what arrives.</summary>
+    public float[]? Supplies { get; set; }
 
     public override string? Refusal(CampaignSim sim, int nation)
     {
@@ -138,6 +140,13 @@ public sealed class PlanOperation : CampaignOrder
             return $"{sim.Data.Theater.Regions[From].Def.Name} was only just taken: an offensive can start from it in {wait} {(wait == 1 ? "turn" : "turns")}";
         if (!(Leave >= 0 && Leave < 1)) return "Something has to go";
         if (Goods != null && (Goods.Length != sim.Data.Game.Goods.Count || Goods.Any(g => !float.IsFinite(g) || g < 0))) return "Say how much of each good";
+        if (Supplies != null)
+        {
+            var most = sim.BoughtLimit(Kind, nation == sim.State.PlayerNation);
+            if (Supplies.Length != most.Length || Supplies.Any(g => !float.IsFinite(g) || g < 0)) return "Say how much of each good to buy";
+            for (int g = 0; g < most.Length; g++)
+                if (Supplies[g] > most[g] + 0.5f) return $"No more than {most[g]:0} {sim.Data.Game.Goods[g].Name.ToLowerInvariant()} can be brought in during the battle";
+        }
         if (Forces.Length == 0 || Forces.Distinct().Count() != Forces.Length) return "Say which forces take part";
         foreach (int id in Forces)
         {
@@ -153,6 +162,7 @@ public sealed class PlanOperation : CampaignOrder
         Forces = Kind == OperationKind.Buildup ? new List<int>() : Forces.ToList(),
         Goods = Kind == OperationKind.Buildup ? new float[sim.Data.Game.Goods.Count]
             : Goods ?? sim.OperationNeeds(nation, sim.Committed(Kind, Forces.Select(id => sim.FindForce(id)!), Leave)),
+        Supplies = Kind == OperationKind.Buildup || Supplies == null ? Array.Empty<float>() : Supplies,
     };
 }
 

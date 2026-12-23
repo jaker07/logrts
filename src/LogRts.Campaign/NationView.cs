@@ -87,6 +87,9 @@ public sealed partial class NationView
     public int KeyRegions => _sim.KeyRegions(Nation);
     public float PriceOf(int good) => _sim.PriceOf(good);
     public float Cost(int good, float amount) => _sim.Cost(good, amount);
+    /// <summary>The most of each good it can buy for an operation's battle, and what an amount of each would cost.</summary>
+    public float[] BoughtLimit(OperationKind kind) => _sim.BoughtLimit(kind, Nation == _sim.State.PlayerNation);
+    public float BoughtCost(float[] amounts) => _sim.BoughtCost(amounts);
     public bool CanAfford(EventChoiceDef choice) => _sim.CanAfford(Nation, choice);
 
     /// <summary>The offensives it could order against the enemy with all it has next to each region, the best chance first.</summary>

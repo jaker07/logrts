@@ -30,6 +30,7 @@ public sealed partial class InputTest
         await RaidUs();
         Check(Named("BattleFight") != null && _main.Campaign!.FindChild("BattleTitle", true, false) != null, "the turn stops for an enemy raid");
         await Snap("campaign_raid");
+        await BuyForADefense(_main.Campaign!);
         int turn = _main.Campaign!.Sim.State.Turn;
         await ClickNamed("BattleAuto");
         await Frames(10);

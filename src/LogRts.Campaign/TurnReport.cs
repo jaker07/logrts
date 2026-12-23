@@ -75,6 +75,8 @@ public enum ReportKind
     BunkersWrecked,
     /// <summary>A raid burned this share of the region's stock.</summary>
     StockBurned,
+    /// <summary>Amount is the money paid for the goods bought for a battle that arrived.</summary>
+    SuppliesPaid,
 }
 
 /// <summary>One thing that happened in a turn, for the interface and the logs.</summary>

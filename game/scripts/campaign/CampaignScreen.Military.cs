@@ -24,6 +24,8 @@ public partial class CampaignScreen
     float _leave;
     /// <summary>Goods the player has set for the operation, by good; the others go by what it is worked out to need.</summary>
     readonly Dictionary<int, float> _supplies = new();
+    /// <summary>What is to be bought for the battle, by good.</summary>
+    float[] _bought = Array.Empty<float>();
 
     Force? Chosen => V.Forces.FirstOrDefault(f => f.Id == _force);
     string Forces(int count) => count == 1 ? "1 vehicle" : $"{count} vehicles";
@@ -288,6 +290,7 @@ public partial class CampaignScreen
         _target = attack ? region : -1;
         _kind = plan?.Kind ?? OperationKind.Offensive;
         _leave = plan?.Leave ?? 0;
+        _bought = plan?.Supplies?.ToArray() ?? new float[Data.Game.Goods.Count];
         _supplies.Clear();
         _committed.Clear();
         foreach (var force in V.ForcesIn(_from))
@@ -410,6 +413,8 @@ public partial class CampaignScreen
                 box.AddChild(Ui.Text($"{stock[g]:0} there now", 13, Ui.Dim));
                 goods.AddChild(box);
             }
+            BuyRow(into, _kind, _bought, V.Own.Money, n => _bought = n);
+            order.Supplies = Within(_bought, V.BoughtLimit(_kind));
             if (_supplies.Count > 0)
                 order.Goods = forecast.Goods.Select((need, g) => _supplies.GetValueOrDefault(g, need)).ToArray();
         }
@@ -423,6 +428,7 @@ public partial class CampaignScreen
         {
             Withdraw<PlanOperation>(_ => true);
             if (_supplies.Count > 0 && order.Goods != null) order.Goods = order.Goods.Select((need, g) => _supplies.GetValueOrDefault(g, need)).ToArray();
+            if (order.Supplies != null) order.Supplies = Within(_bought, V.BoughtLimit(_kind));
             if (!Give(order)) return false;
             _operation.Close();
             return true;
@@ -435,6 +441,48 @@ public partial class CampaignScreen
         var now = Act("OperationFight", "End turn and fight", "attack_move", () => { if (Order()) EndTurn(); }, "Orders it, ends the turn and opens the battle", refusal);
         if (refusal == null) Main(now, 44, 18);
         bottom.AddChild(now);
+    }
+
+    static float[] Within(float[] amounts, float[] most) => amounts.Select((a, g) => Math.Clamp(a, 0, most[g])).ToArray();
+
+    /// <summary>Goods to buy for a battle: how much of each, the most there can be, and what it costs.</summary>
+    /// <param name="money">What there is to pay it with.</param>
+    /// <param name="set">Takes the new amounts.</param>
+    void BuyRow(VBoxContainer into, OperationKind kind, float[] amounts, float money, Action<float[]> set)
+    {
+        var most = V.BoughtLimit(kind);
+        var now = Within(amounts, most);
+        var row = Ui.Spaced(new HBoxContainer { Name = "BuyForBattle" }, 18);
+        into.AddChild(row);
+        var label = Cell(row, "Buy for the battle", 160, Ui.Dim);
+        label.MouseFilter = Control.MouseFilterEnum.Stop;
+        label.TooltipText = $"Arrives at your entry points on top of your supply, evenly over the battle, at {Data.Rules.Operations.Battle.BuyPrice:0.#} times the market price.\n"
+            + "You pay for what has arrived when the battle ends. If the computer decides it, you pay nothing.";
+        for (int g = 0; g < most.Length; g++)
+        {
+            if (most[g] <= 0) continue;
+            int good = g;
+            var box = Ui.Spaced(new HBoxContainer(), 4);
+            box.MouseFilter = Control.MouseFilterEnum.Stop;
+            box.TooltipText = $"{GoodName(g)}: at most {most[g]:N0} in this battle";
+            row.AddChild(box);
+            box.AddChild(Widgets.GoodPicture(Data.Game.Goods[g], 18));
+            float[] With(float n) => now.Select((a, i) => i == good ? Math.Clamp(n, 0, most[good]) : a).ToArray();
+            Widgets.AmountControls(box, "Buy{0}_" + Data.Game.Goods[g].Id, "How much to buy", () => now[good], n =>
+            {
+                if (Math.Abs(Math.Clamp(n, 0, most[good]) - now[good]) < 0.5f) return;
+                now = With(n);
+                set(now);
+                Changed();
+            }, 100);
+            box.AddChild(Ui.Text($"of {most[g]:N0}", 13, Ui.Dim));
+        }
+        float cost = V.BoughtCost(now);
+        var price = Line("money", $"{cost:N0} of {money:N0}", cost > money + 0.5f ? Ui.Alarm : cost > 0 ? null : Ui.Dim, 0, 15);
+        price.Name = "BuyCost";
+        price.TooltipText = cost > money + 0.5f ? "There isn't money for all of it: you get what the money reaches to" : "What it costs if all of it arrives, and the money you have";
+        price.MouseFilter = Control.MouseFilterEnum.Stop;
+        row.AddChild(price);
     }
 
     /// <summary>What the figures come to, in words, and what would help.</summary>

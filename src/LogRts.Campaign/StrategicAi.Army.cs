@@ -114,7 +114,7 @@ public sealed partial class StrategicAi
                 if (best == null || score > best.Value.Score) best = (score, from, target, forces, leave, forecast);
             }
         }
-        if (best is { } go && Order(new PlanOperation { Kind = OperationKind.Offensive, From = go.From, Target = go.Target, Forces = go.Forces.Select(f => f.Id).ToArray(), Leave = go.Leave },
+        if (best is { } go && Order(new PlanOperation { Kind = OperationKind.Offensive, From = go.From, Target = go.Target, Forces = go.Forces.Select(f => f.Id).ToArray(), Leave = go.Leave, Supplies = SuppliesFor(OperationKind.Offensive, go.Forecast.Chance) },
             Text($"Attacks {Name(go.Target)} from {Name(go.From)}: {go.Forecast.Strength:0} against about {go.Forecast.EnemyStrength:0}, chance {go.Forecast.Chance:0%} (wanted {wanted:0%})")))
         {
             Memory.Idle = 0;
@@ -125,6 +125,19 @@ public sealed partial class StrategicAi
         if (Raid() is { } raiders) committed.UnionWith(raiders);
         else BuildUp();
         return committed;
+    }
+
+    /// <summary>What it buys for a battle that could go either way, from money it can do without; null for nothing.</summary>
+    float[]? SuppliesFor(OperationKind kind, float chance)
+    {
+        if (chance > _rules.Army.Buy) return null;
+        var most = _view.BoughtLimit(kind);
+        var outlook = _view.MoneyOutlook();
+        // What its orders of this turn cost is spent, and the crews of the turns to come are kept.
+        float held = _rules.Economy.PayTurns * Math.Max(0, outlook.Pay - outlook.Income - outlook.Recurring);
+        float spare = (outlook.Money + outlook.Trade - outlook.Recurring - _rules.Economy.Reserve - held) * _rules.Economy.Spend;
+        float cost = _view.BoughtCost(most), share = cost <= 0 ? 0 : Math.Clamp(spare / cost, 0, 1);
+        return share < 0.1f ? null : most.Select(m => MathF.Floor(m * share)).ToArray();
     }
 
     List<int>? Raid()
@@ -141,7 +154,7 @@ public sealed partial class StrategicAi
         }
         if (best is not { } go) return null;
         var ids = go.Forces.Select(f => f.Id).ToList();
-        return Order(new PlanOperation { Kind = OperationKind.Raid, From = go.From, Target = go.Target, Forces = ids.ToArray() },
+        return Order(new PlanOperation { Kind = OperationKind.Raid, From = go.From, Target = go.Target, Forces = ids.ToArray(), Supplies = SuppliesFor(OperationKind.Raid, go.Forecast.Chance) },
             Text($"Raids {Name(go.Target)} from {Name(go.From)}, chance {go.Forecast.Chance:0%}")) ? ids : null;
     }
 

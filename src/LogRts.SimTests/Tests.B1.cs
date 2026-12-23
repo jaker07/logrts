@@ -39,7 +39,10 @@ public static partial class Tests
     static float[] AllGoods(CampaignSim sim) => Data.Goods.Select((_, g) => sim.State.Regions.Sum(r => r.Stock[g]) + sim.State.Nations.Sum(n => n.Goods[g])).ToArray();
 
     /// <summary>Settles a battle's goods and applies what else it does to the stocks, without the rest of the turn around it.</summary>
-    static OperationResult Settle(CampaignSim sim, bool won, SideGoods attacker, SideGoods defender)
+    static OperationResult Settle(CampaignSim sim, bool won, SideGoods attacker, SideGoods defender) =>
+        Settle(sim, won, new BattleResult { Goods = sim.PlayerAttacks ? attacker : defender, EnemyGoods = sim.PlayerAttacks ? defender : attacker });
+
+    static OperationResult Settle(CampaignSim sim, bool won, BattleResult battle)
     {
         var op = sim.BattleOperation!;
         var goods = Data.Goods.Count;
@@ -47,7 +50,7 @@ public static partial class Tests
         {
             Nation = nation, UnitsLost = new int[Data.Units.Count], Wounds = new float[Data.Units.Count], GoodsUsed = new float[goods],
         };
-        bool captured = won && op.Kind != OperationKind.Raid, player = sim.PlayerAttacks;
+        bool captured = won && op.Kind != OperationKind.Raid;
         var result = new OperationResult
         {
             Kind = op.Kind, From = op.Region, Target = op.Target, Outcome = won ? FightOutcome.Win : FightOutcome.Loss, Captured = captured,
@@ -56,7 +59,7 @@ public static partial class Tests
             StockLost = captured ? 1 - CaptureShare : 0, Damage = new float[Data.Buildings.Count], VehiclesCaptured = new int[Data.Units.Count],
         };
         sim.State.Battle = null;
-        sim.SettleGoods(result, op, new BattleResult { Goods = player ? attacker : defender, EnemyGoods = player ? defender : attacker });
+        sim.SettleGoods(result, op, battle);
         sim.Apply(result);
         return result;
     }

@@ -209,6 +209,17 @@ public sealed class BattlePause
     public List<int> Busy { get; set; } = new();
     /// <summary>A battle that was begun was saved along with the campaign.</summary>
     public bool Begun { get; set; }
+    /// <summary>What each side has bought for the battle; null for nothing.</summary>
+    public BoughtGoods? Attacker { get; set; }
+    public BoughtGoods? Defender { get; set; }
+}
+
+/// <summary>Goods bought for a battle, with the money set aside for all of them. By good.</summary>
+public sealed class BoughtGoods
+{
+    public float[] Amounts { get; set; } = Array.Empty<float>();
+    /// <summary>For one unit, as it was when they were ordered.</summary>
+    public float[] Prices { get; set; } = Array.Empty<float>();
 }
 
 public enum OperationKind { Buildup, Offensive, Raid }
@@ -227,6 +238,8 @@ public sealed class OperationStore
     public float Leave { get; set; }
     /// <summary>By good.</summary>
     public float[] Goods { get; set; } = Array.Empty<float>();
+    /// <summary>What is to be bought for the battle, by good. Only a battle that is played uses and costs it.</summary>
+    public float[] Supplies { get; set; } = Array.Empty<float>();
 }
 
 /// <summary>Goods one nation sends another each turn for money.</summary>

@@ -258,7 +258,16 @@ fuel and ammunition; the goods gathered for the operation; the enemy commander; 
 - **Entry points:** one by road and one by rail or port, whichever of those carries more, as far as such links exist. Each has a share
   of the goods by its room. A side that nothing reaches still has one road. They always lie in the same places, so a
   new railway doesn't change the region's map.
-- **Reserved, not paid:** except for what the forces brought, these goods aren't taken out of the stocks yet (Phase 5, B1).
+- **Paid afterwards:** except for what the forces brought, these goods stay in the stocks until the battle is over (section 9).
+
+**Bought for the battle** (`buy` and `buyPrice` in the same place): money can add steel and parts to that, each up to half its usual rate
+over the whole battle, at 1.5 times the market price.
+
+- They are ordered with the operation, or in the window before a battle, also one the enemy starts. They arrive evenly over the battle's
+  time at the entry point the rest of that good comes by.
+- The money is set aside when the battle opens, after the crews are paid; an order shrinks to what there is money for. When the battle
+  ends, you pay for what arrived and get the rest back.
+- A battle left to the computer uses none and costs nothing. The computer buys some for attacks it isn't sure of, from money it can spare.
 
 ## 9. From battle to campaign: the battle result
 
@@ -278,9 +287,9 @@ player builds stays (section 12).
 **Goods in a played battle** (fights that are worked out keep their own rule):
 
 - Both sides pay for what they used, from the stocks it was taken from: the region, its neighbors or home. What is left of it stays there.
-- A side's goods are used up in this order: the free ones of the supply's floor (section 8), then those from the stocks, then those made
-  in the battle. Free goods that are left over are nobody's, and vehicles go home with the loads they came with.
-- Goods made in the battle and not used stay in the region for whoever holds it afterwards, as far as the storage holds. A raider's are lost.
+- A side's goods are used up in this order: the free ones of the supply's floor (section 8), then those bought for the battle, then those from the
+  stocks, then those made in the battle. Free goods that are left over are nobody's, and vehicles go home with the loads they came with.
+- Goods made in the battle or bought for it and not used stay in the region for whoever holds it afterwards, as far as the storage holds. A raider's are lost.
 - The attacker who loses, and the defender who loses the region, leave everything on the field. The winner gets the capture share of it
   (the share of a taken region's stock that survives). A raided side stays where it is and keeps its goods, whoever won the raid, but
   for what the raid burns (below).

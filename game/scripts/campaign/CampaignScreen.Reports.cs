@@ -208,6 +208,7 @@ public partial class CampaignScreen
             ReportKind.BridgesWrecked => ("road", Ui.Warn, $"{place}: {WreckedBridges(r)}"),
             ReportKind.BunkersWrecked => ("fort", Ui.Warn, $"{place}: {WreckedBunkers(r)}"),
             ReportKind.StockBurned => ("alert", Ui.Warn, $"{place}: {r.Amount * 100:0}% of the stock burned"),
+            ReportKind.SuppliesPaid => ("money", Colors.White, $"{place}: {r.Amount:N0} money paid for the supplies that reached the battle"),
             ReportKind.EventChoice => ("alert", Ui.Dim, $"{Data.Events[r.Item].Title}: {r.Note}"),
             _ => null,
         };

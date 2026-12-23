@@ -28,6 +28,15 @@ public sealed partial class CampaignSim
                     {
                         EntryPoint = supply.By[g] == road ? first + "_road" : $"{second}_{supply.Entries[supply.By[g]].Kind}", Good = Data.Game.Goods[g].Id, PerMinute = supply.Rate[g],
                     });
+            // What was bought comes the way the rest of that good does.
+            if ((attacker ? State.Battle!.Attacker : State.Battle!.Defender) is { } bought)
+                for (int g = 0; g < bought.Amounts.Length; g++)
+                    if (bought.Amounts[g] > 0)
+                        setup.StrategicSupply.Add(new SupplySpec
+                        {
+                            EntryPoint = supply.By[g] == road ? first + "_road" : $"{second}_{supply.Entries[supply.By[g]].Kind}", Good = Data.Game.Goods[g].Id,
+                            PerMinute = bought.Amounts[g] / BattleMinutes(BattleOperation!), Total = bought.Amounts[g], Source = BoughtSource,
+                        });
             var start = Enumerable.Range(0, supply.Start.Length).Where(g => supply.Start[g] > 0).ToDictionary(g => Data.Game.Goods[g].Id, g => supply.Start[g]);
             if (owner == Owners.Player) setup.StartingGoods = start;
             else setup.EnemyStartingGoods = start;
@@ -43,10 +52,13 @@ public sealed partial class CampaignSim
         : defenders.GroupBy(f => f.Nation).OrderByDescending(g => Data.Nations[g.Key].Def.Major).ThenByDescending(g => StrengthOf(g.ToList())).ThenBy(g => g.Key).First().Key;
 
     /// <summary>The minutes the battle can last.</summary>
-    float BattleMinutes(OperationStore op)
+    float BattleMinutes(OperationStore op) => BattleMinutes(op.Kind, PlayerAttacks);
+
+    /// <param name="byPlayer">Whether the player is the one who attacks.</param>
+    float BattleMinutes(OperationKind kind, bool byPlayer)
     {
         var rules = Data.Rules.Operations.Battle;
-        return op.Kind == OperationKind.Raid ? rules.Raid : PlayerAttacks ? rules.Attack : rules.Defense;
+        return kind == OperationKind.Raid ? rules.Raid : byPlayer ? rules.Attack : rules.Defense;
     }
 
     /// <summary>The goods an operation really has: what was asked for, as far as they are in the region it starts from. The

@@ -39,7 +39,7 @@ Checked on 2026-12-22 at `7512153`. The earlier list in PHASE4.md was written be
 | Enemy raids | `IsPlayed` leaves them out, and a raid's goal only counts the **enemy's** buildings, so the player can't be the one raided | C2 |
 | Terrain | The theater uses six types (plains, coast, forest, hills, urban, industrial). The generator refuses all but `industrial_mixed`; only hills and water differ | C3 |
 | Custom battles | Not begun | C4 |
-| Crew pay, battle supplies, local buyers | Not begun | D1 to D3 |
+| Crew pay, battle supplies, local buyers | Built | D1 to D3 |
 | Electronic warfare, energy | Not begun. `drive.type` is declared in `units.json`, but only fuel is simulated | E, F |
 | Vehicles sent in the turn of an attack | Still bring no fuel or ammunition for it | S1 |
 
@@ -797,8 +797,8 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
 | 2 | [x] A2 · [x] C2 · [x] C3 | [ ] Playtest 1 |
 | 3 | [x] A3 · [x] A4 · [x] C1 | |
-| 4 | [x] B1 · [ ] B2 · [x] B3 | [ ] Playtest 2 |
-| 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
+| 4 | [x] B1 · [x] B2 · [x] B3 | [ ] Playtest 2 |
+| 5 | [x] D1 · [x] D3 · [x] E1 | |
 | 6 | [ ] D4 · [ ] E2 · [ ] F1 | |
 | 7 | [ ] E3 · [ ] F2 | [ ] Playtest 3 |
 | 8 | [ ] C4 · [ ] F3 | |
@@ -915,3 +915,27 @@ Headless suite 24 s on a quiet computer (wave 2: 20 s, measured one after the ot
 - `SettleGoods` runs before `Aftermath` and leaves one stock too high until `Apply` takes `GoodsUsed` from it: don't read stocks of regions inside `BattleDamage`.
 - **D3:** take bought goods out of `Arrived` before `SpentBy` sees them, or the stocks are charged for them too; what is left of them needs a rule of its own.
 - **D4 and G1:** a played attack takes about 800 to 3,200 goods from the stocks of both sides together, far more than before; a raid can add up to about 420 through oil and ore dug up. Computed fights didn't change, so the two differ more now.
+
+**B2 Raids and captures.** 
+
+- A facility's buildings share its levels evenly, and repair carries over. All of the map's own bridges down is 60% transport damage; built ones don't count. Every two bunkers destroyed take a fortification level. A won raid that leaves industry alone burns 15% of the stock (`operations.played` in `campaign/rules.json`).
+- Reports: `FacilityWrecked`, `BridgesWrecked`, `BunkersWrecked`, `StockBurned`. `OperationResult` has `BuildingsDestroyed`, `BridgesDestroyed`, `BunkersDestroyed`, `FortificationLost`.
+- Added at the merge: retreating from an enemy raid costs at least what a raid that is worked out does, or leaving at once would have been the best defense.
+- **D4 and G1:** the computer's raiders go for the bases, so its played raids mostly burn stock.
+- Known: "Wrecked" in the region panel shows until the next turn ends; saved buildings that were destroyed aren't named in the report. No bridge has been downed or repaired in a real battle test.
+
+**D1 Local nations buy.** `wants` in `nations.json`, `agreement.buyPrice` 1.1 in `market.json`, `economy.sellTurns` 2 in `campaign/ai.json`; `CampaignSim.IsSale(offer, nation)`.
+
+- Sales are taken before a nation's own supply. After it was tried and made shortages worse (331 against 347).
+- **D4:** "No essential good at nothing" fell below its limit of 350, mostly for steel, and is to meet it again; the order of sales and supply is D4's to decide. Money for sales comes from outside the game, buying from one local nation at 0.9 and selling to another at 1.1 is possible, and `MoneyOutlook` counts sales as delivered in full.
+
+**E1 Jamming and detection.** `BattleSim.Signals.cs`; units `jammer_vehicle` and `signals_vehicle`; `signals` in `rules.json`; battle save version 27. One jammer and two detectors a company at most. A fix is off by up to 20%, at least 60 m, and is kept 2 minutes; even an exact one doesn't make a vehicle visible or attackable. `bench` and `duel --check=3` didn't change.
+
+- **E2:** no button or key for silent mode yet. `SideView.Signals` is ready but the AI doesn't read it, and `SideView` says nothing of enemy jamming. The computer never builds or sends these vehicles; it may capture one. Raids leave them behind.
+- **F1:** variants keep jammer and detector data; more than 12 plant buttons overflow. **F3:** both units are to be unlocked.
+
+**D3 Money for battle supplies.** `CampaignSim.Battle.Bought.cs`; `buy` and `buyPrice` in `campaign/rules.json`, `army.buy` in `campaign/ai.json`; report `SuppliesPaid`; `BattlePause.Attacker` and `.Defender` hold what is bought and the money set aside. The battle layer needed no change.
+
+- Bought goods count as used before those from the stocks, so buying spares the stocks; what is left over stays in the region like goods made in the battle.
+- An operation takes the order along at any amount of money; it shrinks to what is there when the battle opens. The window shows the price in red then.
+- The computer buys only as the attacker, and only when the forecast is at most 85%. In wars between two computers nothing is ever paid, so campaign figures move only by nothing or chance.

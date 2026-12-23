@@ -34,6 +34,8 @@
     "parts": [1, 0.6, 0.35, 0.2], "fed": 0.9,
     // Unsent vehicles at which the plants stop, and at which they start again.
     "poolFull": 150, "poolLow": 60,
+    // It buys supplies for an attack with money to spare when its chance is no better than this.
+    "buy": 0.85,
     // Recon vehicles for each hundred others.
     "recon": 8,
     // Turns of upkeep that count in what a vehicle costs.

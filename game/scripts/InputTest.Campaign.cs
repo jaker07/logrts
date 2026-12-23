@@ -140,7 +140,7 @@ public sealed partial class InputTest
         await Click(view.OnScreen(against));
         Check(screen.FindChild("OperationChance", true, false) != null, "the operation window forecasts it");
         await Snap("campaign_operation");
-        await Press(Key.Escape);
+        await BuyForAnOperation(screen);
         int far = Enumerable.Range(0, theater.Regions.Count).First(r => Mine().IsEnemy(r) && !theater.Regions[r].Neighbors.Any(Mine().IsFriendly));
         await Click(view.OnScreen(far));
         await Frames(5);

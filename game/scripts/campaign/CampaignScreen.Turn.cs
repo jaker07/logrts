@@ -116,6 +116,9 @@ public partial class CampaignScreen
         Side("Your technology", Ui.Dim, TechRow(V.BattleTechs(), "BattleTechOwn"));
         Side("Their technology", Ui.Dim, TechRow(V.KnownTechs(theirs.Nation), "BattleTechEnemy"));
 
+        // What is ordered already is set aside.
+        BuyRow(into, op.Kind, Sim.BoughtForBattle, V.Own.Money + V.BoughtCost(Sim.BoughtForBattle), Sim.BuyForBattle);
+
         string goal = raid && !ours ? $"Keep {rules.Depots - rules.DepotsToDestroy + 1} of your {rules.Depots} forward operating bases for {rules.Raid:0} minutes, or destroy the raiding force."
             : raid ? $"Destroy {rules.DepotsToDestroy} of their {rules.Depots} forward operating bases within {rules.Raid:0} minutes, or their headquarters."
             : ours ? $"Destroy the enemy headquarters within {rules.Attack:0} minutes." : $"Hold your headquarters for {rules.Defense:0} minutes, or destroy theirs.";

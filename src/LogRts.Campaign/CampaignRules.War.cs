@@ -88,6 +88,9 @@ public sealed class BattleRules
     public Dictionary<string, float> Supply { get; set; } = new();
     public float LeastSupply { get; set; }
     public float MostSupply { get; set; }
+    /// <summary>What can be bought for a battle: by good, the most of it as a share of what usually arrives, and the price as a share of the market's.</summary>
+    public Dictionary<string, float> Buy { get; set; } = new();
+    public float BuyPrice { get; set; }
 }
 
 public sealed class BuildupRules
@@ -246,6 +249,8 @@ public sealed class StrategicAiRules
         public float Fed { get; set; }
         public int PoolFull { get; set; }
         public int PoolLow { get; set; }
+        /// <summary>It buys goods for an attack whose forecast is no better than this.</summary>
+        public float Buy { get; set; }
         public float Recon { get; set; }
         public float Horizon { get; set; }
     }

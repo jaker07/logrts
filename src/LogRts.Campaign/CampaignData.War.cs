@@ -40,9 +40,10 @@ public sealed partial class CampaignData
         Need(o.Capture.Damage is [>= 0 and <= 1, >= 0 and <= 1] && o.Capture.Damage[0] <= o.Capture.Damage[1], "operations: capture.damage needs a least and a most, 0 to 1");
         Need(o.Capture.Transport is >= 0 and <= 1 && o.Capture.Stock is >= 0 and <= 1 && o.Capture.Vehicles is >= 0 and <= 1 && o.Capture.Turns >= 0 && o.Capture.Hold >= 0 && o.Capture.Hold < Math.Max(1, o.Capture.Turns) && o.Capture.Yield is >= 0 and <= 1, "operations: capture has a figure out of range");
         Need(o.Clashes.Least >= 0 && o.Clashes.Most >= o.Clashes.Least && o.Clashes.Share is > 0 and <= 1 && o.Clashes.Rounds >= 1 && o.Clashes.Breakthrough is >= 0 and <= 1, "operations: clashes has a figure out of range");
-        foreach (string good in o.Battle.Goods.Keys.Concat(o.Battle.Supply.Keys)) Known(Game.Good, good, what => Wrong(RulesFile, what));
+        foreach (string good in o.Battle.Goods.Keys.Concat(o.Battle.Supply.Keys).Concat(o.Battle.Buy.Keys)) Known(Game.Good, good, what => Wrong(RulesFile, what));
         Need(o.Battle.Goods.Values.Concat(o.Battle.Supply.Values).All(v => v >= 0) && o.Battle.Supply.Values.Any(v => v > 0), "operations: battle.goods and battle.supply can't be below zero, and something has to arrive");
         Need(o.Battle.LeastSupply is >= 0 and <= 1 && o.Battle.MostSupply >= 1, "operations: battle.leastSupply must be 0 to 1, and mostSupply at least 1");
+        Need(o.Battle.Buy.All(b => b.Value >= 0 && (b.Value == 0 || o.Battle.Supply.GetValueOrDefault(b.Key) > 0)) && o.Battle.BuyPrice > 0, "operations: battle.buy is of goods that usually arrive, and buyPrice more than zero");
         Need(Rules.Garrison.Regrow >= 0, "garrison: regrow can't be below zero");
 
         var w = Rules.WarSupport;
@@ -61,7 +62,7 @@ public sealed partial class CampaignData
 
         foreach (string level in CampaignSim.Difficulties)
             if (!ai.Levels.TryGetValue(level, out var l) || !(l.Error >= 0 && l.Chance is > 0 and < 1 && l.Goods >= 0)) throw Wrong(AiFile, $"level '{level}' is missing or has a figure out of range");
-        if (!(ai.Army.Odds > 0 && ai.Army.Leave is >= 0 and < 1 && ai.Army.Parts.Length > 0 && ai.Army.Parts.All(p => p is > 0 and <= 1) && ai.Army.PoolFull > ai.Army.PoolLow && ai.Economy.Projects >= 0 && ai.Economy.PayTurns >= 0 && ai.Economy.SellTurns > 0)) throw Wrong(AiFile, "army or economy has a figure out of range");
+        if (!(ai.Army.Odds > 0 && ai.Army.Leave is >= 0 and < 1 && ai.Army.Parts.Length > 0 && ai.Army.Parts.All(p => p is > 0 and <= 1) && ai.Army.PoolFull > ai.Army.PoolLow && ai.Economy.Projects >= 0 && ai.Economy.PayTurns >= 0 && ai.Army.Buy is >= 0 and <= 1 && ai.Economy.SellTurns > 0)) throw Wrong(AiFile, "army or economy has a figure out of range");
         Ai = ai;
     }
 

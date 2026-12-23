@@ -52,6 +52,7 @@ public sealed partial class CampaignSim
     {
         var pause = State.Battle ?? throw new InvalidOperationException("There is no battle");
         State.Battle = null;
+        SettleBought(pause, played);
         var busy = pause.Busy.ToHashSet();
         if (State.Nations[pause.Nation].Operation is { } op && Attack(pause.Nation, op, played) is { } result)
         {

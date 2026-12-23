@@ -4,14 +4,15 @@ namespace LogRts.Campaign;
 
 // The goods a battle used and left (CAMPAIGN.md, section 9). Both sides are supplied out of the campaign's stocks, which
 // SupplyOfBattle only reserves: what is paid is settled here. A side's goods are used up in this order: those from nowhere
-// (the floor of its supply), those from its stocks, those made in the battle. So what was made is the first to be left over.
+// (the floor of its supply), those bought for the battle, those from its stocks, those made in the battle. So what was made is the
+// first to be left over.
 public sealed partial class CampaignSim
 {
     /// <summary>One side's goods after a battle, by good.</summary>
     /// <param name="Taken">What it had from each stock, a region or <see cref="Home"/>.</param>
     /// <param name="From">The sum of those.</param>
     /// <param name="Back">What is left of them.</param>
-    /// <param name="Made">What is left of what was made in the battle.</param>
+    /// <param name="Made">What is left of what was made in the battle or bought for it: no stock had it, and it stays in the region.</param>
     sealed record Spent(int Nation, Dictionary<int, float[]> Taken, float[] From, float[] Back, float[] Made);
 
     internal void SettleGoods(OperationResult result, OperationStore op, BattleResult battle)
@@ -23,8 +24,8 @@ public sealed partial class CampaignSim
         State.Battle = new BattlePause { Nation = nation };
         BattleSupply attackers = SupplyOfBattle(true), defenders = SupplyOfBattle(false);
         State.Battle = open;
-        var attacker = SpentBy(attackers, player ? battle.Goods : battle.EnemyGoods);
-        var defender = SpentBy(defenders, player ? battle.EnemyGoods : battle.Goods);
+        var attacker = SpentBy(attackers, player ? battle.Goods : battle.EnemyGoods, BoughtThatArrived(battle, player ? Owners.Player : Owners.Enemy));
+        var defender = SpentBy(defenders, player ? battle.EnemyGoods : battle.Goods, BoughtThatArrived(battle, player ? Owners.Enemy : Owners.Player));
 
         // A side that leaves the field leaves its goods there. A raided side stays where it is, whoever won.
         bool attackerBeaten = result.Outcome is not (FightOutcome.Win or FightOutcome.DecisiveWin), defenderBeaten = result.Captured;
@@ -56,10 +57,12 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>What a side had from the stocks and what it has left of it.</summary>
-    Spent SpentBy(BattleSupply supply, SideGoods had)
+    /// <param name="bought">What arrived of the goods bought for the battle, by good. They are in what arrived, but no stock pays for them.</param>
+    Spent SpentBy(BattleSupply supply, SideGoods had, float[] bought)
     {
         int goods = Data.Game.Goods.Count;
         float[] started = ByGood(had.Started), arrived = ByGood(had.Arrived), produced = ByGood(had.Produced), left = ByGood(had.Left);
+        for (int g = 0; g < goods; g++) arrived[g] = Math.Max(0, arrived[g] - bought[g]);
         var taken = new Dictionary<int, float[]>();
         float[] from = new float[goods], back = new float[goods], made = new float[goods];
         foreach (var r in supply.Reserved)
@@ -79,6 +82,7 @@ public sealed partial class CampaignSim
             float rest = Math.Max(0, left[g] - Math.Max(0, started[g] - supply.Start[g]));
             made[g] = Math.Min(produced[g], rest);
             back[g] = Math.Min(from[g], rest - made[g]);
+            made[g] += Math.Min(bought[g], rest - made[g] - back[g]);
         }
         return new Spent(supply.Nation, taken, from, back, made);
     }
