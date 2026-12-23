@@ -50,8 +50,6 @@ public sealed partial class InputTest
     async Task CampaignMap()
     {
         // Its own files, so that the player's campaign is left alone.
-        _main.CampaignPath = "user://inputtest.campaign";
-        _main.AutosavePath = "user://inputtest-auto.campaign";
         _main.StartCampaign(1);
         await Frames(20);
         var screen = _main.Campaign!;

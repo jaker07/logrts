@@ -289,7 +289,6 @@ public sealed partial class InputTest
         }
 
         // Save and load. Uses its own file so a player's quicksave is never touched.
-        _main.SavePath = "user://inputtest.battle";
         await Press(Key.Space);
         await Press(Key.F5);
         long saved = Sim.State.Tick;

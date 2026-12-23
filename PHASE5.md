@@ -854,3 +854,7 @@ A frame takes 7.3 ms at worst (forest, close by, no vehicles about) against 4.3 
 - A4: in an urban region most of the middle is taken by houses, so whatever is placed there needs a wide search. Its edge comes to about 18 cells from a headquarters.
 - Any change to the order in which the generator draws random numbers changes all maps; `IndustrialMapsAreUnchanged` catches it.
 - With screenshots, the campaign section photographs all six types (`InputTest.C3.cs`) and prints their frame times.
+- In-game tests set their own save paths at the start of `InputTest.Run`, before any section: a test that plays a campaign must never write the player's saves.
+
+**Wave 2 as a whole.** All seven in-game sections pass; `campaigns --check` equals wave 1 (hard beats easy 277 of 400, needs 300, open); `bench` 1.92 and 2.43 ms. Duel checks before C3: 4 passes, 5 at 2 of 16 headquarters, 6 at 2 and 3 of 16 (C3 doesn't touch their maps).
+The twelve campaign battles on Ashfields' new ground: the same winners, more fighting (attacks lose 14 and 15 vehicles instead of 4 and 6).

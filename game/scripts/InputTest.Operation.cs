@@ -198,7 +198,6 @@ public sealed partial class InputTest
 
     async Task EndBattle()
     {
-        _main.ResultFolder = "user://test_results";
         Sim.Withdraw();
         await Frames(5);
         Check(_main.Hud.ResultShown, "ending the battle shows the result");

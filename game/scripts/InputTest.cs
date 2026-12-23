@@ -42,6 +42,11 @@ public sealed partial class InputTest
 
     public async Task Run()
     {
+        // Before anything else: whatever is played here must never reach the player's own saves.
+        _main.SavePath = "user://inputtest.battle";
+        _main.CampaignPath = "user://inputtest.campaign";
+        _main.AutosavePath = "user://inputtest-auto.campaign";
+        _main.ResultFolder = "user://test_results";
         (string Name, Func<Task> Play)[] sections =
         {
             ("controls", Controls), ("base", Base), ("combat", Combat), ("operation", Operation), ("engineers", Engineers), ("companies", Companies), ("campaign", CampaignMap),
