@@ -797,7 +797,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
 | 2 | [x] A2 · [x] C2 · [x] C3 | [ ] Playtest 1 |
 | 3 | [x] A3 · [x] A4 · [x] C1 | |
-| 4 | [ ] B1 · [ ] B2 · [x] B3 | [ ] Playtest 2 |
+| 4 | [x] B1 · [ ] B2 · [x] B3 | [ ] Playtest 2 |
 | 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
 | 6 | [ ] D4 · [ ] E2 · [ ] F1 | |
 | 7 | [ ] E3 · [ ] F2 | [ ] Playtest 3 |
@@ -907,3 +907,11 @@ Headless suite 24 s on a quiet computer (wave 2: 20 s, measured one after the ot
 - Demolishing a restored building gives steel back and counts as `Granted`.
 - F2: solar fields and charging stations are saved like any other building; stored charge isn't.
 - Known: a player who walls off the whole map with buildings could keep the next battle there from opening. It can still be left to the computer.
+
+**B1 Goods used and left.** 356 headless tests; the 12 battles equal wave 3. A check that wasn't kept found the goods balanced in 24 of 24 battles, captured regions among them.
+
+- A side's goods are used up in this order: the free ones of the supply's floor, those from the stocks, those made in the battle. Free ones left over vanish; vehicles go home with their own loads.
+- A beaten attacker, and a defender who loses the region, leave everything there, and the winner gets the capture share (40%). A raided side keeps its goods, whoever won; what a raider made there is lost.
+- `SettleGoods` runs before `Aftermath` and leaves one stock too high until `Apply` takes `GoodsUsed` from it: don't read stocks of regions inside `BattleDamage`.
+- **D3:** take bought goods out of `Arrived` before `SpentBy` sees them, or the stocks are charged for them too; what is left of them needs a rule of its own.
+- **D4 and G1:** a played attack takes about 800 to 3,200 goods from the stocks of both sides together, far more than before; a raid can add up to about 420 through oil and ore dug up. Computed fights didn't change, so the two differ more now.
