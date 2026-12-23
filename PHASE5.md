@@ -1,6 +1,6 @@
 # Phase 5: the campaign and its battles joined
 
-Status (2026-12-22): **approved by the user; wave 1 is under way** on the branch `phase-5`. This is the only list of what is left of Phase 5.
+Status (2026-12-22): **approved by the user; wave 2 is under way** on the branch `phase-5`. This is the only list of what is left of Phase 5.
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a short campaign can be played with real-time operations that affect the map.
 
@@ -242,6 +242,8 @@ Figures at `4c937e0`, to compare with. The full output is in the shared notes fo
 
 What rally points changed, for tasks that touch vehicles: new vehicles get their supplies in `AddUnit`, and any new way of making them must call `SendToRally`. Put a vehicle in a company with `JoinCompany`, `AddToCompany`, `FormCompany` or `Reinforce`,
 never through `Unit.Company`. A new order goes through `LeaveJob` or `LeaveDepot`. The user hasn't playtested it yet, so its distances may change.
+
+After each wave the orchestrator records new figures beside `baseline`, in `wave1` and so on. A task compares with the newest.
 
 ## Rules for every task
 
@@ -786,13 +788,13 @@ Not to be cut: A1 to A3, B1 to B3 and C1. Without them the finish line isn't met
 
 # Progress
 
-Wave 1 started on 2026-12-22.
+Wave 1 was finished on 2026-12-22: 318 of 318 headless tests in 19.7 s, all in-game sections pass. Wave 2 is under way.
 
 Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for the user.
 
 | Wave | Built | Seen |
 |---|---|---|
-| 1 | [ ] A1 · [ ] D2 · [ ] S1 | |
+| 1 | [x] A1 · [x] D2 · [x] S1 | |
 | 2 | [ ] A2 · [ ] C2 · [ ] C3 | [ ] Playtest 1 |
 | 3 | [ ] A3 · [ ] A4 · [ ] C1 | |
 | 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
@@ -816,6 +818,8 @@ What later tasks must know, added at each merge.
 - Anything new that gives a side goods from nowhere must add them to `Account(owner).Granted`, and anything that makes goods to `Produced`, or the sums stop adding up.
 - Empty calls wait for: A2 in `Battle.Tech.cs`, B2 in `Battle.Damage.cs` (`BattleDamage`), B3 in `Battle.Structures.cs` (`BattleStructures`, `KeepStructures`, `StructuresChangeHands`). B1 changes `SettleGoods` in `Battle.Goods.cs`.
 - The raid rules (`CheckOutcome`, `RaidTargetsLeft`) are in `BattleResult.cs`.
+- B2: neither entry points nor road cells can be destroyed in a battle, so only `Bridges` can show wrecked roads.
+- B3: restored roads are known to the player only. A structure whose exact place is taken or blocked stops the battle from starting, so whatever should give way must be removed first.
 
 **D2 Crew pay.** `campaigns --check` against wave 0: ends on time 299 to **316** (passes now), hard beats easy 285 to 283, no long shortage 339 to 335, regions change hands 374 to 392; money left a side about 71,200 to 42,000.
 - Figures: `crewPay` and `unpaidSupport` in `campaign/rules.json`, `payTurns` (turns of shortfall the AI keeps) in `campaign/ai.json`.
@@ -823,3 +827,11 @@ What later tasks must know, added at each merge.
 - `ReportKind` is saved as numbers: new kinds go at the end.
 - Goods are still brought to a region's plant that stands still for want of pay.
 - The money figure is in `CampaignScreen.Top.cs`; the money rules are in `CampaignData.cs`.
+
+**S1 Small things.** Headless suite 30.6 s to **18.8 s**, with two tests more and none tested less. `campaigns --check` against D2: ends on time 316 to 324, hard beats easy 283 to 277 (needs 300, open),
+no long shortage 335 to **366** (passes now). So one of the three known misses is left; these are the figures wave 2 compares with.
+- Tests start battles on kept maps: `BattleSim.MapSource`, replaced only in the test runner's `Program.cs`. A new kind of field in `MapState` must be added to `Copy` in `MapCache.cs`; the tests fail until it is.
+  `[Long]` marks a slow test, which then starts first.
+- A planned attack's `Goods` rise when vehicles are sent to it in the same turn, by what those need.
+- Text in the world (`Label3D`) needs `Font = Ui.Font`. Tooltips of a panel pinned to the foot of the screen stand above it by themselves.
+- Not covered: a route too full to bring the extra goods.
