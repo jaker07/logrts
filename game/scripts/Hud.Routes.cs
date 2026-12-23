@@ -536,6 +536,15 @@ public partial class Hud
                         // A support vehicle of the same type has its own place, which the design leaves out.
                         () => _sim.SetDesign(route, type, r.Places.Count(p => p.Type == type && (company || p.Hauls || !_sim.IsTender(type))) + 1, Owners.Player));
                 }
+                // A tanker that hauls a liquid can join any line, whatever the line carries: one row for each liquid.
+                if (!company)
+                    foreach (int good in _sim.Liquids())
+                    {
+                        int liquid = good;
+                        if (r.Places.Exists(p => p.Out == liquid || p.Back == liquid)) continue;
+                        Row($"Haul{_sim.Data.Goods[liquid].Id}", _sim.HaulerFor(liquid), $"hauls {_sim.Data.Goods[liquid].Name.ToLowerInvariant()}", true,
+                            () => _sim.AddGood(route, liquid, false, 1, Owners.Player));
+                    }
                 if (!company)
                     for (int t = 0; t < _sim.Data.Units.Count; t++)
                     {

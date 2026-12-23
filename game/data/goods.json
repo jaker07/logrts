@@ -1,6 +1,6 @@
 [
   { "id": "crude_oil",     "name": "Crude oil",     "color": "#3B2F2A", "carrier": "tanker" },
-  { "id": "fuel",          "name": "Fuel",          "color": "#F2A93B" },
+  { "id": "fuel",          "name": "Fuel",          "color": "#F2A93B", "carrier": "tanker" },
   { "id": "chemicals",     "name": "Chemicals",     "color": "#9ACD32" },
   { "id": "iron_ore",      "name": "Iron ore",      "color": "#9C5B3C" },
   { "id": "steel",         "name": "Steel",         "color": "#9FB3C8" },

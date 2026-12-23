@@ -65,6 +65,21 @@ public sealed class Quartermaster
     }
 
     /// <summary>
+    /// Asks for a building that is being rebuilt, and puts it ahead of any tanker already waiting in the queue: a tanker for
+    /// a short fuel route waits behind a rebuilding, not the other way round. Other vehicles keep their place.
+    /// </summary>
+    public void AskForRebuilding(Want want)
+    {
+        Ask(want);
+        int from = _state.Wants.FindIndex(w => ReferenceEquals(w, want));
+        if (from < 0) return;
+        int ahead = _state.Wants.FindIndex(w => w.Kind == WantKind.Unit && _view.Data.Units[w.Type].Role == "tanker");
+        if (ahead < 0 || ahead > from) return;
+        _state.Wants.RemoveAt(from);
+        _state.Wants.Insert(ahead, want);
+    }
+
+    /// <summary>
     /// Wants whatever it takes to get more of a good that is made: another maker, or if those there are stand idle for
     /// want of something, a maker of that. At most so many makers, and so many mines of a kind that aren't running out.
     /// Nothing that waits to be rebuilt: that is put back where it stood, once it is safe.

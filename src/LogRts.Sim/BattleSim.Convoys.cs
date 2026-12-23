@@ -42,7 +42,10 @@ public sealed partial class BattleSim
     }
 
     /// <summary>The type that usually carries a good: the ordinary truck, or the tanker for what only that can take.</summary>
-    int HaulerFor(int good) => Enumerable.Range(0, Data.Units.Count).First(t => CanHaul(t, good));
+    public int HaulerFor(int good) => Enumerable.Range(0, Data.Units.Count).First(t => CanHaul(t, good));
+
+    /// <summary>The goods that only a tanker can take: the liquids.</summary>
+    public IEnumerable<int> Liquids() => Enumerable.Range(0, Data.Goods.Count).Where(g => Data.Goods[g].Carrier != null);
 
     /// <summary>Why a good can't be sent on from a place, or null.</summary>
     string? CantSend(Building from, int good)
