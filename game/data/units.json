@@ -14,7 +14,7 @@
     "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 1.5, "idlePerMinute": 0.2 }, "repairSeconds": 60, "buildSeconds": 20, "cost": { "steel": 12, "parts": 10 }, "crew": 2, "health": 150,
     "sight": 150 },
   { "id": "fuel_tanker", "name": "Fuel tanker", "role": "tanker", "size": [3.6, 3.6, 10.0], "armor": 1, "speed": 14, "offRoadFactor": 0.75, "accel": 4, "turnRate": 2.2,
-    "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 1.5, "idlePerMinute": 0.2 }, "repairSeconds": 60, "buildSeconds": 20, "cost": { "steel": 8, "parts": 8 }, "crew": 2, "health": 130,
+    "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 1.5, "idlePerMinute": 0.2 }, "repairSeconds": 60, "buildSeconds": 20, "cost": { "steel": 12, "parts": 10 }, "crew": 2, "health": 130,
     "sight": 150, "haul": 40, "hauls": ["crude_oil", "fuel"], "tender": { "good": "fuel", "capacity": 150, "range": 45, "perSecond": 4, "loadPerSecond": 15 } },
   { "id": "supply_truck", "name": "Supply truck", "role": "ammo", "size": [3.4, 3.4, 9.0], "armor": 1, "speed": 14, "offRoadFactor": 0.75, "accel": 4, "turnRate": 2.2,
     "drive": { "type": "diesel", "supply": "fuel", "capacity": 16, "perKm": 1.5, "idlePerMinute": 0.2 }, "repairSeconds": 60, "buildSeconds": 20, "cost": { "steel": 10, "parts": 8 }, "crew": 2, "health": 130,
