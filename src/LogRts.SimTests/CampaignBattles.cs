@@ -93,7 +93,7 @@ static class CampaignBattles
             foreach (var b in _battle.State.Buildings)
             {
                 if (b.Owner == _owner || b.EntryPoint != null || b.Id >= _battle.State.FirstBuiltId) continue;
-                if (_battle.Data.Buildings[b.Type].Id != (_raid ? "depot" : "headquarters")) continue;
+                if (_battle.Data.Buildings[b.Type].Id != (_raid ? "depot" : "headquarters") || _battle.NoRaidTarget(b)) continue;
                 var near = new List<float>();
                 for (int i = 0; i < _battle.State.UnitCount; i++)
                     if (_battle.State.Units[i] is var u && u.Owner == _owner && _battle.IsArmed(u)) near.Add(Vector2.Distance(u.Pos, b.Center));

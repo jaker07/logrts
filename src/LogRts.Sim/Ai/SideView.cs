@@ -56,6 +56,12 @@ public sealed class SideView
     public GoalSpec? Goal => _sim.State.Setup.Goal;
     /// <summary>What the attacker has left, or null when there is no limit.</summary>
     public float? SecondsLeft => _sim.SecondsLeft;
+    /// <summary>Whether a building it knows of is part of the region's own industry, which doesn't count in a raid. The interface says the same of it.</summary>
+    public bool OfTheSite(in BuildingContact b)
+    {
+        foreach (var s in _sim.State.Structures) if (s.Id == b.Id) return true;
+        return false;
+    }
     /// <summary>What that asks of this side.</summary>
     public Mission Mission { get; }
 

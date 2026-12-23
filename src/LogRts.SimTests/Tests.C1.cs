@@ -155,6 +155,13 @@ public static partial class Tests
         Run(sim, 2);
         Check(op.TargetBuilding == bases[0].Id && op.Phase < OperationPhase.Withdraw, $"it doesn't turn to the base it has found: {OpText(sim, op)}");
         Check(c.Targets.All(c.View.Home).All(t => bases.Exists(b => b.Id == t.Building)), "it would go for something that doesn't count");
+        // Nor does the base of the region's own industry.
+        Show(sim, bases[1]);
+        Run(sim, 2);
+        Check(c.Targets.All(c.View.Home).Exists(t => t.Building == bases[1].Id), "it doesn't know of the second base");
+        sim.State.Structures.Add(new PlacedStructure { Id = bases[1].Id });
+        Check(!c.Targets.All(c.View.Home).Exists(t => t.Building == bases[1].Id), "it would go for the site's own base");
+        sim.State.Structures.Clear();
         // No economy, and home before nothing is left.
         c.Quartermaster.Ask(new Want { Kind = WantKind.Unit, Type = Data.Unit("main_battle_tank"), Count = 99, Reason = "a test" });
         Check(CommanderOf(sim).Wants.Count == 0, "it wants to build");

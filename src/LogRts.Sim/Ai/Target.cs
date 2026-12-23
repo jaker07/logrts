@@ -51,7 +51,7 @@ public sealed class Targets
             var def = _view.Data.Buildings[b.Type];
             if (!def.Buildable && def.Id != "headquarters") continue;
             bool hq = def.Id == "headquarters";
-            if (_view.Mission.Raids && (hq || def.Hub == null)) continue; // nothing else counts for a raid
+            if (_view.Mission.Raids && (hq || def.Hub == null || _view.OfTheSite(b))) continue; // nothing else counts for a raid
             bool mine = def.Recipe != null && _view.Data.Recipe(def.Recipe).Deposit != null;
             float worth = hq ? Rules.HeadquartersValue : def.Hub != null ? Rules.DepotValue : mine ? Rules.MineValue : Rules.BuildingValue;
             float defense = Defense(b.Center, hq, out bool looked);
