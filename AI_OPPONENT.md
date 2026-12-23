@@ -70,6 +70,7 @@ BattleSim.Tick
        └─ Operations      raids, defense, assaults         every 1 s
             └─ handlers, one for each kind of operation
   reads through SideView, acts through Orders, remembers in CommanderState
+  Mission          what the battle's goal asks of this side; nothing without one (section 11, Goals)
 ```
 
 ### 4.1 Interfaces
@@ -115,6 +116,7 @@ public sealed class SideView
 {
     int Owner; long Tick; float Seconds;
     GameData Data; ResolvedStats Stats; AiRules Rules;
+    GoalSpec? Goal; float? SecondsLeft; Mission Mission;  // null, null and an empty one in a battle on its own
     Vector2 Home; Vector2 EnemyHome;                      // both sides know both starting corners
     IReadOnlyList<Unit> Own;                              // copies, refreshed when the commander thinks
     IReadOnlyList<Building> OwnBuildings;
@@ -493,6 +495,32 @@ home guard shrinks to two vehicles, and the goal is always the headquarters.
   outcome, with its feint) and the strategist (big losses, at most one in ten minutes). `BattleResult` carries it with the
   level and the number of rescues, and the result screen lists it.
 
+### Goals
+
+A campaign battle has a goal: an attacker with a time limit, who has to destroy the headquarters, or in a raid a number of forward
+operating bases. `SideView` hands the commander that goal and the time left, which both sides know; nothing else is new knowledge.
+`Mission` works out the side's role from it, and the role's figures are in `ai.json` under `roles`. **Without a goal there is no role,
+and it plays exactly as described above.**
+
+| Role | What it does |
+|---|---|
+| **attacker** | Plans backward from the limit. Its last hour comes when what is left is the time to get ready (`prepareMinutes`), the drive between the headquarters at `pace`, and the fight (`strikeMinutes`). Until then it builds only what pays off in time (`paybackMinutes`) and attacks early if it is strong enough for the headquarters and for the most it has seen of their army (`countsArmy`), at odds that fall from `odds` to `lastOdds`. Then everything goes, nothing calls it back, and new vehicles follow. In the last `onlyGoalMinutes` it shoots at the headquarters alone |
+| **defender** | Only has to hold: a bigger home guard, repairs, no raids. It attacks only when its army is `counterOdds` times the most it has seen of theirs within `counterMinutes`, and starts nothing that won't pay off in time |
+| **raider** | One force, no economy (`builds`). It goes straight for the forward operating bases that count and never for the headquarters or the base of the region's own industry. Those it hasn't seen it looks for at the places in `search`, which are the same on every map. It doesn't wait at the look-out for a scout. It turns back at `pullBack` and `fewLeft`, earlier than in an assault, and stays home below `stopBelow` of what it came with |
+| **raided** | Like the defender, with one main force group fewer |
+
+- **A campaign's army is there from the start**, up to 175 vehicles, not the twenty of an even battle. With `everyone`, vehicles no group has
+  a place for join the smallest main force group, and all groups go together. A force of more than `crowdFrom` vehicles gets more room to
+  gather and arrive in, by the square root of its size; otherwise it would never be all there. One that has
+  come to a stop with half of it around a waypoint goes on.
+- **No long preparations:** no forward operating base for an assault (`forward`), and a force that has gathered leaves after
+  `readySeconds` whatever it still lacks.
+- **An attacker knows where the headquarters is**, as both sides know both corners, and can set out for it unseen. The building itself becomes the
+  target once it has been seen.
+- **The region's own industry** (`SideView.OfTheSite`) doesn't stand in for the buildings of the opening, and one of its works that stands idle
+  is no reason not to build another. What it makes still counts as income.
+- The groups come from `Mission.Groups`: the role's, or those in `forces`.
+
 ## 12. Difficulty
 
 | | Easy | Normal | Hard |
@@ -507,6 +535,9 @@ home guard shrinks to two vehicles, and the goal is always the headquarters.
 | Starting goods and supply from home | as yours | as yours | 25% more (battles on their own; in a campaign its nation makes 10% more at home instead) |
 
 Mistakes come from delay and misjudgment, never from random bad orders.
+
+In a battle with a goal the levels count on top of the role: `firstAssault` and `assaultGap` of a role are shares of the level's
+minutes, and delay, error, operations at once and goods stay the level's.
 
 ## 13. Where it will be hard, and the shortcut
 
@@ -533,6 +564,9 @@ Mistakes come from delay and misjudgment, never from random bad orders.
   several seeds, side by side. It prints a table and fails on the limits below.
 - **Fairness test:** two copies of a battle differ only in something the commander hasn't seen. Its orders
   must be identical.
+- **Battles with a goal:** `campaigns --battles --kind=attack|defense|raid|raided --seeds=1-24 --stop=500` plays battles of one kind out of
+  campaigns (`raided`: the enemy raids the player). It says whether the attacker reached the enemy's base (three armed vehicles within 300 m of
+  the headquarters, or of a base that counts), and `--log=FOLDER` writes what each side did.
 - **Debug view** (F4): its stance, wants, operations, what it knows, and its log, drawn over the map.
 
 **Limits for `duel` at the end of each milestone** (Normal against Normal; eight seeds, 80 for milestone 3):
@@ -566,8 +600,6 @@ Mistakes come from delay and misjudgment, never from random bad orders.
 
 ## 16. Later
 
-- The campaign's operation types. It already plays the enemy in campaign attacks, defenses and raids, but as in an even battle:
-  it doesn't know who attacks, the goal, or the time limit ([PHASE5.md](PHASE5.md), C1).
 - An enemy already dug in.
 - Turrets, if the game gets them.
 - Named commander personalities, as sets of figures in `ai.json`.

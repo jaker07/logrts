@@ -139,7 +139,7 @@ public sealed class Repairs
     {
         if (Depot() is not { } depot || !Stocked(depot) || EnemyNear(depot.Center)) return;
         var going = new List<int>();
-        foreach (var group in _view.Rules.Forces.Groups)
+        foreach (var group in _view.Mission.Groups)
         {
             if (Busy(group.Company)) continue;
             var members = _squads.Free(group.Company);
@@ -254,7 +254,7 @@ public sealed class Repairs
                 _log.Write($"Group {note.Company} has waited long enough for repairs, at {whole:P0} of its health", Squads.Centre(members));
             }
         }
-        foreach (var group in _view.Rules.Forces.Groups.Where(g => g.Purpose == "main"))
+        foreach (var group in _view.Mission.Groups.Where(g => g.Purpose == "main"))
         {
             if (Busy(group.Company) || _state.Mending.Exists(m => m.Company == group.Company)) continue;
             var members = _squads.Free(group.Company);

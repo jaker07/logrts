@@ -796,7 +796,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 |---|---|---|
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
 | 2 | [x] A2 · [x] C2 · [x] C3 | [ ] Playtest 1 |
-| 3 | [x] A3 · [x] A4 · [ ] C1 | |
+| 3 | [x] A3 · [x] A4 · [x] C1 | |
 | 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
 | 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
 | 6 | [ ] D4 · [ ] E2 · [ ] F1 | |
@@ -878,3 +878,21 @@ A4 without A3 gave quite another picture (0 and 25, region taken): these are onl
 - The commander takes the region's mines and mills for its own opening's, and doesn't send home steel made there.
 - Rail is scenery, also when A3 opens no rail entry. Ports aren't built. The site's generators start without fuel. Battles saved before this don't load.
 - Buildings level the ground under them, so compare maps before anything stands on them (`BattleSim.MapSource`), as `EachSideHasAnEntryPoint` now does.
+
+**C1 A commander that knows the goal.** 345 headless tests; `duel --check=3` equals wave 2 line for line, as battles without a goal play as before. 24 battles of each kind, a computer on both sides ("before" was played without A3 and A4, so not the same battles):
+
+| Kind | Attacker reached the base, before and now | Attacker won, before and now | Middle length now |
+|---|---|---|---|
+| Player attacks | 12, 23 | 7, 21 | 15 min |
+| Enemy attacks | 5, 24 | 1, 22 | 15 min |
+| Player raids | 22, 24 | 5, 16 | 12 min |
+| Enemy raids | 23, 23 | 1, 22 | 9 min |
+
+- **For D4 and G1:** most of this is settled before anything is built. In 13 of the 24 enemy attacks the attacker has four times as many vehicles or more, and enemy raids often meet 2 or 3 vehicles (what of a garrison meets a raid is a campaign rule).
+  Where the attacker is the weaker side it still fails (Ashfields on turn 1, 16 against 25: lost after 90 minutes). See first how a person fares in playtest 2.
+- `Mission` (`Ai/Mission.cs`) says what the goal asks; its figures are `roles` in `ai.json`. E3 and F4: take groups from `Mission.Groups`, not `Forces.Groups`; a new role needs an entry under `roles`.
+- `SideView.OfTheSite` tells the region's industry from the side's own buildings. B3: restored buildings of the player aren't the site's; decide whether they are in `State.Structures`, because raids, the opening and `NoRaidTarget` go by that list.
+- `campaigns --battles` takes `--kind=attack|defense|raid|raided` and `--log=FOLDER`, and says when the attacker reached the base.
+- Not fixed: a large force can stop at a waypoint for good in battles without a goal too; changing that would change the duels. In small battles the side with industry still has a few vehicles fewer at minute 10, cause unknown.
+
+**Wave 3 as a whole.** All seven in-game sections pass; `campaigns --check` equals wave 2 (hard beats easy 277 of 400, needs 300, open); `bench` 1.89 and 2.36 ms, commander 0.064 ms. Open duel checks not rerun, as those battles have no goal: 4 passes, 5 at 2 of 16 headquarters, 6 at 2 and 3 of 16.

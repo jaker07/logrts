@@ -32,6 +32,7 @@ public sealed class Forces
     }
 
     AiRules.ForceRules Rules => _view.Rules.Forces;
+    IReadOnlyList<AiRules.GroupDef> Groups => _view.Mission.Groups;
 
     public bool Busy(int company) => _state.Operations.Exists(o => o.Kind != OperationKind.Scout && (o.Company == company || o.Companies.Contains(company)));
 
@@ -63,7 +64,7 @@ public sealed class Forces
     {
         var filling = new List<AiRules.GroupDef>();
         var building = new HashSet<string>();
-        foreach (var group in Rules.Groups)
+        foreach (var group in Groups)
             if (group.Purpose == "guard" || _squads.Members(group.Company).Count >= Size(group) * Rules.ReadyShare || building.Add(group.Purpose))
                 filling.Add(group);
         return filling;
@@ -95,7 +96,8 @@ public sealed class Forces
             int type = u.Type;
             neediest ??= Neediest();
             if (!lacking.TryGetValue(type, out var group))
-                lacking[type] = group = neediest.Find(g => _squads.Members(g.Company).Count(m => m.Type == type) < Planned(g, type));
+                lacking[type] = group = neediest.Find(g => _squads.Members(g.Company).Count(m => m.Type == type) < Planned(g, type))
+                    ?? (_view.Mission.Role.Everyone && _squads.Armed(type) ? Smallest() : null);
             if (group == null) continue;
             if (_orders.JoinCompany(u.Id, group.Company) != null) continue;
             _view.Joined(u.Id, group.Company);
@@ -104,10 +106,13 @@ public sealed class Forces
         }
     }
 
+    /// <summary>The main force group with the fewest vehicles, for those that no plan has a place for.</summary>
+    AiRules.GroupDef? Smallest() => Groups.Where(g => g.Purpose == "main" && !Busy(g.Company)).OrderBy(g => _squads.Members(g.Company).Count).ThenBy(g => g.Company).FirstOrDefault();
+
     /// <summary>One vehicle at a time is asked for, of the kind the neediest group lacks most.</summary>
     void Ask()
     {
-        if (_state.OpeningDoneAt == 0) return;
+        if (_state.OpeningDoneAt == 0 || !_view.Mission.Role.Builds) return;
         if (_state.Wants.Exists(w => w.Kind == WantKind.Unit && w.Reason.StartsWith("for "))) return;
         int Queued(int type) => _view.OwnBuildings.Sum(b => b.Queue.Count(t => t == type));
         int Have(int type) => _view.Own.Count(u => u.Type == type) + Queued(type);
@@ -153,7 +158,7 @@ public sealed class Forces
     void Release()
     {
         if (!_view.Pushing) return;
-        foreach (var group in Rules.Groups.Where(g => g.Purpose == "guard" && !Busy(g.Company)))
+        foreach (var group in Groups.Where(g => g.Purpose == "guard" && !Busy(g.Company)))
         {
             int released = 0;
             var kept = new Dictionary<int, int>();
@@ -172,7 +177,7 @@ public sealed class Forces
     void Merge()
     {
         while (_state.Peak.Count < Numbers) _state.Peak.Add(0);
-        foreach (var group in Rules.Groups)
+        foreach (var group in Groups)
         {
             var members = _squads.Members(group.Company);
             _state.Peak[group.Company] = Math.Max(_state.Peak[group.Company], members.Count);
@@ -181,7 +186,7 @@ public sealed class Forces
             int moved = 0;
             foreach (var u in members)
             {
-                var into = Rules.Groups.Where(g => g.Company != group.Company && !Busy(g.Company))
+                var into = Groups.Where(g => g.Company != group.Company && !Busy(g.Company))
                     .OrderBy(g => g.Purpose != group.Purpose)
                     .ThenByDescending(g => _squads.Members(g.Company).Count)
                     .FirstOrDefault(g => _squads.Members(g.Company) is var m && m.Count > 0 && m.Count(x => x.Type == u.Type) < Planned(g, u.Type));
@@ -217,9 +222,9 @@ public sealed class Forces
     /// <summary>A group with nothing to do waits in front of the headquarters, off the road.</summary>
     void Wait()
     {
-        for (int i = 0; i < Rules.Groups.Count; i++)
+        for (int i = 0; i < Groups.Count; i++)
         {
-            int company = Rules.Groups[i].Company;
+            int company = Groups[i].Company;
             if (Busy(company)) continue;
             // Those still on their way to it come by themselves.
             var free = Squads.Present(_squads.Free(company)).Where(u => u.Joining == JoinPhase.None).ToList();

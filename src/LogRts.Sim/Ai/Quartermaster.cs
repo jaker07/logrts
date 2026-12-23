@@ -43,12 +43,23 @@ public sealed class Quartermaster
     BuildingDef Def(int type) => _view.Data.Buildings[type];
     string Good(int good) => _view.Data.Goods[good].Name.ToLowerInvariant();
 
+    /// <summary>At the start of a battle: a side that is there for something else than building has no opening.</summary>
+    public void Begin()
+    {
+        if (_view.Mission.Role.Builds) return;
+        _state.Wants.Clear();
+        _state.OpeningDoneAt = 1;
+    }
+
+    /// <summary>What it won't begin because of what it is there for: anything at all, or a building too late to be of use.</summary>
+    bool Pointless(Want want) => want.Kind != WantKind.Route && (!_view.Mission.Role.Builds || want.Kind != WantKind.Unit && !_view.Mission.PaysOff);
+
     // ---- For the other parts ----
 
     /// <summary>Puts a want on the list, unless it is there already: last, or ahead of everything.</summary>
     public void Ask(Want want, bool first = false)
     {
-        if (Locked(want) || Wanted(want) || Met(want)) return;
+        if (Pointless(want) || Locked(want) || Wanted(want) || Met(want)) return;
         _state.Wants.Insert(first ? 0 : _state.Wants.Count, want);
         _log.Write($"{Name(want)}: {want.Reason}", want.Near);
     }
@@ -60,7 +71,7 @@ public sealed class Quartermaster
     /// </summary>
     public void AskForMore(int good, int most, int mines, IReadOnlySet<int> awaited)
     {
-        if (Income == null) return;
+        if (Income == null || !_view.Mission.Role.Builds || !_view.Mission.PaysOff) return;
         var makers = _view.OwnBuildings.Where(b => _view.StatsOf(b).Outputs[good] > 0).ToList();
         if (makers.Count >= most && makers.All(b => b.Complete && Income.Work(b).Short < 0)) return;
         var plan = new List<(int Building, string Reason)>();
@@ -94,12 +105,22 @@ public sealed class Quartermaster
     public void Think()
     {
         Income = new Income(_view);
+        DropPointless();
         DropMet();
         // What has to come first is put first, and then looked at in its turn. Each time adds at least one want, and
         // never one that is there already, so a few rounds are plenty.
-        for (int round = 0; round < Rules.ChainSteps && First() is { } first; round++)
+        for (int round = 0; round < Rules.ChainSteps && _view.Mission.PaysOff && First() is { } first; round++)
             if (!PutPowerFirst(first) && !PutMakersFirst(first)) break;
         Start();
+    }
+
+    void DropPointless()
+    {
+        bool opening = _state.Wants.Exists(w => w.Opening);
+        int dropped = _state.Wants.RemoveAll(Pointless);
+        if (dropped == 0) return;
+        _log.Write($"Begins no more buildings: they would be of no use before the time is up ({dropped} left out)");
+        if (opening && !_state.Wants.Exists(w => w.Opening)) _state.OpeningDoneAt = _view.Tick;
     }
 
     Want? First() => _state.Wants.Find(w => w.Kind != WantKind.Route);
@@ -136,8 +157,9 @@ public sealed class Quartermaster
         _ => false,
     };
 
-    /// <summary>Buildings of a type, finished or not.</summary>
-    int Have(int type) => _view.OwnBuildings.Count(b => b.Type == type);
+    /// <summary>Buildings of a type, finished or not. The region's own industry doesn't count: it works for its own base, often
+    /// far off and short of power, and a side that took it for its own would leave half its opening out.</summary>
+    int Have(int type) => _view.OwnBuildings.Count(b => b.Type == type && !_view.OfTheSite(b.Id));
 
     bool Wanted(Want want) => _state.Wants.Exists(w => w.Kind == want.Kind && w.Type == want.Type && w.Count >= want.Count
         && (want.Kind != WantKind.Depot || w.Near == want.Near));
@@ -281,7 +303,7 @@ public sealed class Quartermaster
             if (plan.Exists(p => p.Building == type) || Wanted(type) || _view.OwnBuildings.Any(b => b.Type == type && !b.Complete)) return true;
             var below = above.Append(type).ToList();
             // One that stands idle for want of an input isn't helped by a second.
-            if (_view.OwnBuildings.Where(b => b.Type == type).Select(b => Income!.Work(b).Short).Where(g => g >= 0).ToList() is { Count: > 0 } starved)
+            if (_view.OwnBuildings.Where(b => b.Type == type && !_view.OfTheSite(b.Id)).Select(b => Income!.Work(b).Short).Where(g => g >= 0).ToList() is { Count: > 0 } starved)
             {
                 if (FindMaker(starved[0], $"the {Def(type).Name.ToLowerInvariant()} is short of {Good(starved[0])}", plan, below)) return true;
                 continue;

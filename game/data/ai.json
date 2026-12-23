@@ -48,6 +48,49 @@
   "assaults": { "odds": 1.7, "pullBack": 0.4, "fewLeft": 0.25, "homeGuard": 300, "forwardMeters": 1800, "fullShare": 0.9, "baseFuel": 150, "baseAmmunition": 60,
     "failedSiteMeters": 150, "failedSiteMinutes": 10, "depotGuardRadii": 1.5, "depotShort": 800 },
   "danger": { "square": 64, "halfLifeSeconds": 300 },
+  // Section 11, Goals: what changes for a side when the battle has a goal. What a role leaves out stays as in an even battle.
+  // The levels count on top: firstAssault and assaultGap are shares of theirs. A last assault begins prepare, drive and strike before the limit.
+  "roles": {
+    // Attacks the headquarters against the clock, with an army from the start
+    "attacker": {
+      "everyone": true, "crowdFrom": 12, "smallRaids": false, "openMinutes": 0, "firstAssault": 0.4, "assaultGap": 0.5, "odds": 1.5, "lastOdds": 1.2, "forward": false, "readySeconds": 180,
+      "paybackMinutes": 20, "prepareMinutes": 3, "pace": 6, "strikeMinutes": 10, "toTheEnd": true, "countsArmy": true, "counterMinutes": 15, "onlyGoalMinutes": 6,
+      "groups": [
+        { "company": 1, "purpose": "guard", "plan": { "armed_robot": 2 } },
+        { "company": 2, "purpose": "raid", "plan": { "recon_vehicle": 3 } },
+        { "company": 4, "purpose": "main", "plan": { "main_battle_tank": 6, "armed_robot": 4, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } },
+        { "company": 5, "purpose": "main", "plan": { "main_battle_tank": 6, "armed_robot": 4, "recon_vehicle": 1, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } }
+      ]
+    },
+    // Only has to hold: no raids, and an attack of its own only when it is clearly stronger
+    "defender": {
+      "everyone": true, "crowdFrom": 12, "smallRaids": false, "counterOdds": 2, "counterMinutes": 10, "paybackMinutes": 10,
+      "groups": [
+        { "company": 1, "purpose": "guard", "plan": { "main_battle_tank": 3, "armed_robot": 3 } },
+        { "company": 4, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 2, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } },
+        { "company": 5, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 2, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } },
+        { "company": 6, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 2, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } }
+      ]
+    },
+    // Straight for the forward operating bases, no economy, and home before it is destroyed
+    "raider": {
+      "everyone": true, "crowdFrom": 12, "builds": false, "smallRaids": false, "openMinutes": 0, "firstAssault": 0.1, "assaultGap": 0.25, "odds": 1.3, "lastOdds": 0.8,
+      "pullBack": 0.6, "fewLeft": 0.5, "stopBelow": 0.5, "forward": false, "readySeconds": 60, "prepareMinutes": 2, "pace": 6, "strikeMinutes": 8,
+      "search": [ [0.7, 0], [0.7, -0.25], [0.7, 0.25] ],
+      "groups": [
+        { "company": 4, "purpose": "main", "plan": { "main_battle_tank": 8, "armed_robot": 6, "recon_vehicle": 6, "mobile_command_post": 1, "fuel_tanker": 2, "supply_truck": 2, "field_maintenance_vehicle": 2 } }
+      ]
+    },
+    // The other side of a raid: holds like a defender
+    "raided": {
+      "everyone": true, "crowdFrom": 12, "smallRaids": false, "counterOdds": 2, "counterMinutes": 10, "paybackMinutes": 10,
+      "groups": [
+        { "company": 1, "purpose": "guard", "plan": { "main_battle_tank": 3, "armed_robot": 3 } },
+        { "company": 4, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 2, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } },
+        { "company": 5, "purpose": "main", "plan": { "main_battle_tank": 4, "armed_robot": 3, "recon_vehicle": 2, "mobile_command_post": 1, "fuel_tanker": 1, "supply_truck": 1, "field_maintenance_vehicle": 1 } }
+      ]
+    }
+  },
   // Section 12. The blurb is what the menu says of the level.
   "difficulties": {
     "easy":   { "reactSeconds": [20, 40], "strengthError": 0.35, "operations": 1, "firstRaidMinute": 12, "firstAssaultMinute": 30, "assaultGapMinutes": 12, "feintShare": 0,    "goodsBonus": 0,

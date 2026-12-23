@@ -82,6 +82,10 @@ public sealed class CommanderState
     public List<AssaultNote> Assaults { get; set; } = new();
     public long AssaultAt { get; set; }
     public long NextAssaultAt { get; set; }
+    // Only where the battle has a goal: the strength it came with, and the most it has seen of the enemy's lately
+    public float Began { get; set; }
+    public float EnemyMost { get; set; }
+    public long EnemyMostAt { get; set; }
     /// <summary>Forward depot sites that couldn't be begun, and when: chosen again only after a while.</summary>
     public List<FailedSite> FailedSites { get; set; } = new();
 

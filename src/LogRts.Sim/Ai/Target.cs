@@ -51,6 +51,7 @@ public sealed class Targets
             var def = _view.Data.Buildings[b.Type];
             if (!def.Buildable && def.Id != "headquarters") continue;
             bool hq = def.Id == "headquarters";
+            if (_view.Mission.Raids && (hq || def.Hub == null || _view.OfTheSite(b.Id))) continue; // nothing else counts for a raid
             bool mine = def.Recipe != null && _view.Data.Recipe(def.Recipe).Deposit != null;
             float worth = hq ? Rules.HeadquartersValue : def.Hub != null ? Rules.DepotValue : mine ? Rules.MineValue : Rules.BuildingValue;
             float defense = Defense(b.Center, hq, out bool looked);
@@ -62,7 +63,30 @@ public sealed class Targets
             float health = b.Health * _view.StatsOf(b).MaxHealth;
             targets.Add(new Target(b.Id, b.Type, b.Center, hq, health, defense, looked, value, $"their {def.Name.ToLowerInvariant()}"));
         }
+        if (_view.Mission.Attacks && !targets.Exists(t => t.Headquarters)) targets.Add(Unseen(from));
+        if (_view.Mission.Raids && targets.Count == 0) targets.AddRange(Searches(from));
         return targets.OrderByDescending(t => t.Value).ThenBy(t => t.Building).ToList();
+    }
+
+    /// <summary>Their headquarters before anyone has seen it: where they started is no secret.</summary>
+    Target Unseen(Vector2 from)
+    {
+        int type = _view.Data.Building("headquarters");
+        float defense = Defense(_view.EnemyHome, true, out bool looked);
+        float value = Rules.HeadquartersValue - Vector2.Distance(from, _view.EnemyHome) * Rules.PerMeter - defense * Rules.PerStrength - Rules.StaleValue;
+        return new Target(0, type, _view.EnemyHome, true, _view.EnemyStats.Buildings[type].MaxHealth, defense, looked, value, "their headquarters");
+    }
+
+    /// <summary>Where a raider that knows of no base of theirs goes to look for one: the places nobody has seen yet, the nearest first.</summary>
+    IEnumerable<Target> Searches(Vector2 from)
+    {
+        int type = _view.Data.Building("depot");
+        foreach (var p in _state.Places.Where(p => p.Search && p.SeenAt == 0))
+        {
+            float defense = Defense(p.At, false, out bool looked);
+            yield return new Target(0, type, p.At, false, _view.EnemyStats.Buildings[type].MaxHealth, defense, looked,
+                -Vector2.Distance(from, p.At) * Rules.PerMeter - defense * Rules.PerStrength, "a base of theirs to be found");
+        }
     }
 
     /// <summary>The armed enemies it knows of near a place, for the damage it will take to get through them.</summary>

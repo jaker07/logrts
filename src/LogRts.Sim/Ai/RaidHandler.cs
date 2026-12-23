@@ -100,7 +100,7 @@ public sealed class RaidHandler : IOperationHandler
     /// <summary>A raider group that is up to strength and has nothing to do, or 0.</summary>
     public int ReadyGroup()
     {
-        foreach (var group in _view.Rules.Forces.Groups.Where(g => g.Purpose == "raid"))
+        foreach (var group in _view.Mission.Groups.Where(g => g.Purpose == "raid"))
         {
             if (_state.Operations.Exists(o => o.Kind != OperationKind.Scout && (o.Company == group.Company || o.Companies.Contains(group.Company)))) continue;
             var units = Fit(group.Company);

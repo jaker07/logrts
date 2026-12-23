@@ -57,6 +57,9 @@ public sealed class AssaultHandler : IOperationHandler
 
     AiRules.AssaultRules Rules => _view.Rules.Assaults;
     public OperationKind Kind => OperationKind.Assault;
+    Mission Mission => _view.Mission;
+    /// <summary>In the final push nothing but the headquarters will do (AI_OPPONENT.md, section 11, pacing), except to a raider.</summary>
+    bool OnlyHeadquarters => _view.Pushing && !Mission.Raids;
 
     // ---- Who ----
 
@@ -73,19 +76,19 @@ public sealed class AssaultHandler : IOperationHandler
     List<(int Company, float Strength)> Available()
     {
         var groups = new List<(int, float)>();
-        foreach (var group in _view.Rules.Forces.Groups.Where(g => g.Purpose == "main"))
+        foreach (var group in _view.Mission.Groups.Where(g => g.Purpose == "main"))
         {
-            if (Busy(group.Company) || _repairs.Held(group.Company)) continue;
+            if (Busy(group.Company) || _repairs.Held(group.Company) && !Mission.AllIn) continue;
             var fighting = _squads.Free(group.Company).Where(u => Front(u) || Launcher(u.Type)).ToList();
             if (fighting.Count > 0) groups.Add((group.Company, _strength.Of(fighting)));
         }
         return groups.OrderByDescending(g => g.Item2).ThenBy(g => g.Item1).ToList();
     }
 
-    /// <summary>What the last target turned out to hold: the next assault needs more than that.</summary>
-    float LastHeld() => _state.Assaults.LastOrDefault(a => a.Outcome != AssaultOutcome.NotReady)?.Held ?? 0;
+    /// <summary>What the last target turned out to hold: the next assault needs more than that. An attacker with a goal counts their whole army, which will be there to meet it.</summary>
+    float LastHeld() => MathF.Max(_state.Assaults.LastOrDefault(a => a.Outcome != AssaultOutcome.NotReady)?.Held ?? 0, Mission.Role.CountsArmy ? _state.EnemyMost : 0);
 
-    float Need(Target target, float last) => MathF.Max(MathF.Max(target.Defense, last) * Rules.Odds, Rules.Fewest);
+    float Need(Target target, float last) => Mission.ToTheEnd ? 0 : Mission.AllIn ? target.Defense * Mission.Odds : MathF.Max(MathF.Max(target.Defense, last) * Mission.Odds, Rules.Fewest);
 
     Vector2 From() => _view.BaseNear(_view.Home)?.Center ?? _view.Home;
 
@@ -104,8 +107,7 @@ public sealed class AssaultHandler : IOperationHandler
         float last = LastHeld();
         foreach (var target in _targets.All(From()))
         {
-            // In the final push nothing but the headquarters will do (AI_OPPONENT.md, section 11, pacing).
-            if (_view.Pushing && !target.Headquarters) continue;
+            if (OnlyHeadquarters && !target.Headquarters) continue;
             float need = Need(target, last);
             if (need > all)
             {
@@ -116,7 +118,7 @@ public sealed class AssaultHandler : IOperationHandler
             float strength = 0;
             foreach (var (company, s) in groups)
             {
-                if (strength >= need) break;
+                if (strength >= need && !Mission.Role.Everyone) break;
                 chosen.Add(company);
                 strength += s;
             }
@@ -129,7 +131,7 @@ public sealed class AssaultHandler : IOperationHandler
                 chosen.Add(company);
                 strength += s;
             }
-            if (Damage() < takes)
+            if (Damage() < takes && !Mission.AllIn)
             {
                 if (shortfall == "") shortfall = $"{target.What} takes {takes:0} damage and the main force carries {Damage():0}";
                 continue;
@@ -138,7 +140,7 @@ public sealed class AssaultHandler : IOperationHandler
             return new AssaultPlan(target, chosen, strength, need,
                 $"{target.What}: defense {target.Defense:0}{seen}; needs {need:0}, goes with {strength:0} in group(s) {string.Join(", ", chosen)}");
         }
-        if (shortfall == "") shortfall = _view.Pushing ? "it doesn't know where their headquarters is" : "it knows of nothing of theirs to attack";
+        if (shortfall == "") shortfall = OnlyHeadquarters ? "it doesn't know where their headquarters is" : "it knows of nothing of theirs to attack";
         return null;
     }
 
@@ -157,7 +159,7 @@ public sealed class AssaultHandler : IOperationHandler
         op.Staging = Gathering(hub, target.At);
         var way = Route(op, op.Staging);
         // Far off: a depot on the way first, to fill up at and fall back on.
-        if (Staging.Length(way) > Rules.ForwardMeters)
+        if (Staging.Length(way) > Rules.ForwardMeters && Mission.Role.Forward)
         {
             op.DepotSite = _staging.ForwardSite(way, target.At, _strength.Of(force));
             if (op.DepotSite == null) op.Waiting = "no place for a forward operating base";
@@ -262,6 +264,7 @@ public sealed class AssaultHandler : IOperationHandler
             _runner.Advance(op, OperationPhase.Done, "its groups are needed at home");
             return;
         }
+        if (op.TargetBuilding == 0 && op.Phase < OperationPhase.Withdraw && Seek(op)) return;
         switch (op.Phase)
         {
             case OperationPhase.Gather: Gather(op); break;
@@ -287,7 +290,7 @@ public sealed class AssaultHandler : IOperationHandler
 
     // ---- Gather: fill up at a base, behind a forward depot if it is far ----
 
-    bool Headquarters(Operation op) => _view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding && _view.Data.Buildings[b.Type].Id == "headquarters");
+    bool Headquarters(Operation op) => op.TargetBuilding == 0 && Mission.Attacks || _view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding && _view.Data.Buildings[b.Type].Id == "headquarters");
 
     void Gather(Operation op)
     {
@@ -339,7 +342,8 @@ public sealed class AssaultHandler : IOperationHandler
         going = Squads.Present(going);
         bool headquarters = Headquarters(op);
         _staging.Fetch(op, headquarters);
-        float there = Squads.Gathered(going, op.Staging, Rules.GatherMeters);
+        float near = Rules.GatherMeters * Mission.Room(going.Count);
+        float there = Squads.Gathered(going, op.Staging, near);
         if (there < Rules.GatherShare && !(seconds >= Rules.GatherSeconds && there >= Rules.LateShare))
         {
             op.Waiting = $"{there:P0} have gathered";
@@ -347,8 +351,11 @@ public sealed class AssaultHandler : IOperationHandler
             return;
         }
         // Stragglers stay behind for the next one.
-        var ready = going.Where(u => Vector2.Distance(u.Pos, op.Staging) <= Rules.GatherMeters).ToList();
-        if (_staging.Lacks(op, ready, headquarters) is { } lack)
+        var ready = going.Where(u => Vector2.Distance(u.Pos, op.Staging) <= near).ToList();
+        // A side with little time goes with what it has once it has waited long enough.
+        if (ready.Count == 0) { Regather(op, going); return; }
+        bool goes = Mission.AllIn || Mission.Role.ReadySeconds > 0 && seconds >= Mission.Role.ReadySeconds;
+        if (!goes && _staging.Lacks(op, ready, headquarters) is { } lack)
         {
             if (op.Waiting != lack) _log.Again($"Assault {op.Id} waits: {lack}", op.Staging);
             op.Waiting = lack;
@@ -361,7 +368,7 @@ public sealed class AssaultHandler : IOperationHandler
             return;
         }
         var target = _targets.All(op.Staging).Find(t => t.Building == op.TargetBuilding);
-        if (target != null && _staging.Damage(ready.Concat(op.Companies.SelectMany(_squads.Members).Where(u => u.Route != 0)).ToList())
+        if (!goes && target != null && _staging.Damage(ready.Concat(op.Companies.SelectMany(_squads.Members).Where(u => u.Route != 0)).ToList())
                 < _staging.Takes(target, _targets.Defenders(target.At)))
         {
             _staging.WantsMoreAmmunition(op);
@@ -499,18 +506,23 @@ public sealed class AssaultHandler : IOperationHandler
 
         var to = op.Waypoints[op.NextWaypoint];
         var present = Squads.Present(front);
-        bool there = Squads.Gathered(present, to, Rules.Reached) >= Rules.Arrived;
-        bool late = _view.SecondsSince(op.OrderedAt) > Rules.WaypointSeconds && Squads.Gathered(present, to, Rules.Reached * 2) >= 0.5f;
-        if (there || late)
+        float room = Mission.Room(present.Count), reached = Rules.Reached * room;
+        bool there = Squads.Gathered(present, to, reached) >= Rules.Arrived;
+        bool late = _view.SecondsSince(op.OrderedAt) > Rules.WaypointSeconds && Squads.Gathered(present, to, reached * 2) >= 0.5f;
+        bool halted = present.All(u => u.Mode != UnitMode.Moving && !u.Engaged) && _view.SecondsSince(op.OrderedAt) > 15;
+        // A large force that has come to a stop around the place is there: ordering it on again would only start the wait anew.
+        bool stands = halted && present.Count > 0 && Mission.Role.CrowdFrom > 0 && Squads.Gathered(present, to, reached * 2) >= 0.5f;
+        if (there || late || stands)
         {
             if (op.NextWaypoint < op.Waypoints.Count - 1)
             {
                 op.NextWaypoint++;
                 OrderOn(op, going);
             }
-            else if (LookedAgain(op)) Look(op, going);
+            // An attacker with a goal doesn't stand there under fire until a scout has been, and a raider has no time for it at all.
+            else if (Mission.ToTheEnd || Mission.Raids || Mission.Attacks && front.Any(u => u.Engaged) || LookedAgain(op)) Look(op, going);
         }
-        else if (present.All(u => u.Mode != UnitMode.Moving && !u.Engaged) && _view.SecondsSince(op.OrderedAt) > 15) OrderOn(op, Squads.Present(going));
+        else if (halted) OrderOn(op, Squads.Present(going));
     }
 
     /// <summary>
@@ -537,18 +549,18 @@ public sealed class AssaultHandler : IOperationHandler
         float defense = _targets.Defense(op.Target, hq, out _);
         float own = _strength.Of(going);
         op.Held = MathF.Max(op.Held, defense);
-        if (defense * Rules.Odds <= own)
+        if (defense * Mission.Odds <= own || Mission.ToTheEnd)
         {
             _runner.Advance(op, OperationPhase.Strike, $"goes in: strength {own:0} against a defense of {defense:0}");
             return;
         }
         // More of the main force, if that would be enough.
         var more = Available();
-        if (more.Sum(g => g.Strength) + own >= defense * Rules.Odds)
+        if (more.Sum(g => g.Strength) + own >= defense * Mission.Odds)
         {
             foreach (var (company, s) in more)
             {
-                if (own >= defense * Rules.Odds) break;
+                if (own >= defense * Mission.Odds) break;
                 op.Companies.Add(company);
                 own += s;
                 Order(op, () => _orders.AttackMove(Ids(_squads.Free(company).Where(u => Goes(u))), op.Waypoints[^1]));
@@ -560,26 +572,74 @@ public sealed class AssaultHandler : IOperationHandler
         // Something else in reach that it is strong enough for.
         float last = LastHeld();
         var centre = Squads.Centre(front);
-        if (_targets.All(centre).Find(t => t.Building != op.TargetBuilding && (!_view.Pushing || t.Headquarters) && Need(t, last) <= own && Vector2.Distance(t.At, centre) < Rules.ForwardMeters
+        if (_targets.All(centre).Find(t => t.Building != op.TargetBuilding && (!OnlyHeadquarters || t.Headquarters) && Need(t, last) <= own && Vector2.Distance(t.At, centre) < Rules.ForwardMeters
                 && _staging.Damage(going) >= _staging.Takes(t, _targets.Defenders(t.At))) is { } other)
         {
             _log.Write($"Assault {op.Id}: the defense there is now {defense:0}, too much for {own:0}; it turns to {other.What}", other.At);
             Note(op, AssaultOutcome.CalledOff, going.Count);
             op.Feinted = "";
-            op.What = other.What;
-            op.Target = other.At;
-            op.TargetBuilding = other.Building;
-            op.Need = Need(other, last);
-            op.Held = 0;
-            op.Noted = false;
-            op.LookAsked = 0;
-            op.Why = other.What;
-            op.Staging = centre;
-            Route(op, centre);
+            TurnTo(op, other, centre, last);
             OrderOn(op, going);
             return;
         }
         BeginWithdraw(op, going, $"called off: the defense is now {defense:0}, too much for {own:0}", AssaultOutcome.CalledOff);
+    }
+
+    void TurnTo(Operation op, Target other, Vector2 from, float last)
+    {
+        op.What = other.What;
+        op.Target = other.At;
+        op.TargetBuilding = other.Building;
+        op.Need = Need(other, last);
+        op.Held = 0;
+        op.Noted = false;
+        op.LookAsked = 0;
+        op.Why = other.What;
+        op.Staging = from;
+        Route(op, from);
+    }
+
+    /// <summary>
+    /// An assault that set out for a place, not for a building it knows of: on the headquarters, which it takes for its target
+    /// as soon as it has been seen, or a raider's search, which turns to the first base found, looks at the next place
+    /// if there is nothing at this one, and goes home when there is nowhere left to look. True if the operation is over or
+    /// has new orders.
+    /// </summary>
+    bool Seek(Operation op)
+    {
+        if (Mission.Attacks)
+        {
+            int hq = _view.ReactedBuildings.Where(b => _view.Data.Buildings[b.Type].Id == "headquarters").Select(b => b.Id).FirstOrDefault();
+            if (hq != 0) op.TargetBuilding = hq;
+            return false;
+        }
+        if (!Mission.Raids) return false;
+        bool gathering = op.Phase == OperationPhase.Gather;
+        var going = gathering ? Gathering(op) : Going(op);
+        if (going.Count == 0) return false;
+        var from = gathering ? op.Staging : Squads.Centre(going);
+        float last = LastHeld();
+        // Those found come first in the list; without one it holds the places still to be searched, and goes on with the one it is on.
+        var best = _targets.All(from).FirstOrDefault();
+        bool found = best != null && best.Building != 0, searched = _view.InSight(_view.CellAt(op.Target));
+        if (!found && !searched) return false;
+        if (best == null)
+        {
+            if (gathering) { Note(op, AssaultOutcome.NotReady); _runner.Advance(op, OperationPhase.Done, "there is nowhere left to look"); }
+            else BeginWithdraw(op, going, "there is nowhere left to look", AssaultOutcome.NotReady);
+            return true;
+        }
+        _log.Write($"Assault {op.Id}: {(found ? "has found" : "nothing there; goes on to look for")} {best.What}", best.At);
+        if (op.Phase == OperationPhase.Strike)
+        {
+            Next(op, going, best, _strength.Of(going), last, "nothing here");
+            return true;
+        }
+        TurnTo(op, best, from, last);
+        if (gathering) return false;
+        op.WaitSince = 0;
+        OrderOn(op, going);
+        return true;
     }
 
     void WaitForMore(Operation op, List<Unit> going)
@@ -615,7 +675,7 @@ public sealed class AssaultHandler : IOperationHandler
             return;
         }
         if (Reason(op, front, out _) is { } why) { BeginWithdraw(op, going, why, AssaultOutcome.Failed); return; }
-        if (_view.SecondsSince(op.PhaseSince) > Rules.StrikeSeconds) { BeginWithdraw(op, going, "the fight has gone on too long", AssaultOutcome.Failed); return; }
+        if (_view.SecondsSince(op.PhaseSince) > Rules.StrikeSeconds && !Mission.ToTheEnd) { BeginWithdraw(op, going, "the fight has gone on too long", AssaultOutcome.Failed); return; }
 
         Rest(op, front, going);
         var fighting = Squads.Present(front).Where(u => !op.Resting.Contains(u.Id)).ToList();
@@ -623,7 +683,7 @@ public sealed class AssaultHandler : IOperationHandler
         if (fighting.Count > 0 && _view.SecondsSince(op.OrderedAt) >= 4)
         {
             // Defenders first, then what supplies the place, then the target and the rest.
-            if (foes.Count > 0)
+            if (foes.Count > 0 && !Mission.OnlyGoal)
             {
                 if (op.Unit != foes[0].Id || idle && _view.SecondsSince(op.OrderedAt) >= 10)
                 {
@@ -631,7 +691,7 @@ public sealed class AssaultHandler : IOperationHandler
                     Order(op, () => _orders.Attack(Ids(fighting), foes[0].Id));
                 }
             }
-            else if (Next(op, centre) is { } building)
+            else if (((Mission.OnlyGoal ? Goal(op) : null) ?? Next(op, centre)) is { } building)
             {
                 if (op.Unit != building.Id || idle && _view.SecondsSince(op.OrderedAt) >= 10)
                 {
@@ -646,6 +706,12 @@ public sealed class AssaultHandler : IOperationHandler
             }
         }
         Support(op, going, centre, foes);
+    }
+
+    BuildingContact? Goal(Operation op)
+    {
+        foreach (var b in _view.ReactedBuildings) if (b.Id == op.TargetBuilding) return b;
+        return null;
     }
 
     /// <summary>The building to shoot at next: those that supply the place, then the target, then the nearest.</summary>
@@ -722,12 +788,14 @@ public sealed class AssaultHandler : IOperationHandler
     /// <summary>Why it should pull back, or null: the enemy near is too strong, too few are left, or it is out of ammunition with no supply truck.</summary>
     string? Reason(Operation op, List<Unit> front, out bool outmatched)
     {
+        outmatched = false;
+        if (Mission.ToTheEnd) return null;
         var centre = Squads.Centre(front);
         float own = _strength.Of(front);
         float enemy = _strength.Of(_view.Reacted.Where(c => c.Live && _squads.Armed(c.Type) && Vector2.Distance(c.Pos, centre) <= Rules.StrikeReach));
-        outmatched = enemy > 0 && own < enemy * Rules.PullBack;
+        outmatched = enemy > 0 && own < enemy * Mission.PullBack;
         if (outmatched) return $"outmatched: strength {own:0} against {enemy:0}";
-        if (own < op.StrengthAtStart * Rules.FewLeft) return $"too few are left: strength {own:0} of the {op.StrengthAtStart:0} it set out with";
+        if (own < op.StrengthAtStart * Mission.FewLeft) return $"too few are left: strength {own:0} of the {op.StrengthAtStart:0} it set out with";
         float ammo = AmmoShare(front);
         if (ammo < Rules.LowAmmo && !op.Companies.Any(_squads.Supplied)) return "low on ammunition, with no supply truck";
         return null;
@@ -749,7 +817,7 @@ public sealed class AssaultHandler : IOperationHandler
             op.WaitSince = _view.Tick;
             Note(op, AssaultOutcome.Won, going.Count);
         }
-        if (_repairs.ShouldMend(front, out _, out string mend))
+        if (!Mission.AllIn && _repairs.ShouldMend(front, out _, out string mend))
         {
             BeginWithdraw(op, going, $"won, and goes home for repairs: {mend}", AssaultOutcome.Won);
             return;
@@ -762,11 +830,11 @@ public sealed class AssaultHandler : IOperationHandler
         if (ammo >= Rules.FollowAmmo)
             foreach (var t in _targets.All(centre))
             {
-                if (_view.Pushing && !t.Headquarters) continue;
+                if (OnlyHeadquarters && !t.Headquarters) continue;
                 if (Need(t, last) > own) { why = $"{t.What} needs {Need(t, last):0} and it has {own:0}"; continue; }
                 float drive = Vector2.Distance(centre, t.At) * Rules.Detour;
                 if (!supplied && !front.All(u => Reaches(u, drive * 2))) { why = $"not the fuel for {t.What}"; continue; }
-                if (_staging.Damage(going) < _staging.Takes(t, _targets.Defenders(t.At))) { why = $"not the ammunition for {t.What}"; continue; }
+                if (!Mission.AllIn && _staging.Damage(going) < _staging.Takes(t, _targets.Defenders(t.At))) { why = $"not the ammunition for {t.What}"; continue; }
                 Next(op, going, t, own, last);
                 return;
             }
@@ -779,9 +847,9 @@ public sealed class AssaultHandler : IOperationHandler
         BeginWithdraw(op, going, $"won, and goes back to fill up: {why}", AssaultOutcome.Won);
     }
 
-    void Next(Operation op, List<Unit> going, Target target, float own, float last)
+    void Next(Operation op, List<Unit> going, Target target, float own, float last, string how = "won")
     {
-        _runner.Advance(op, OperationPhase.Done, $"won; goes on to {target.What}");
+        _runner.Advance(op, OperationPhase.Done, $"{how}; goes on to {target.What}");
         var next = new Operation
         {
             Kind = OperationKind.Assault, Company = op.Company, Companies = op.Companies.ToList(), Target = target.At, TargetBuilding = target.Building,

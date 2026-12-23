@@ -11,6 +11,8 @@ public sealed class PlaceSeen
     public long SeenAt { get; set; }
     /// <summary>Left alone until then: a scout was driven off it, or couldn't get there.</summary>
     public long AvoidUntil { get; set; }
+    /// <summary>Where a raider may find what it is after (<see cref="Mission.Search"/>). Those come before all others.</summary>
+    public bool Search { get; set; }
     /// <summary>Why another part wants it looked at, or null.</summary>
     public string? Why { get; set; }
 }
