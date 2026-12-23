@@ -14,7 +14,7 @@ public partial class CampaignScreen
     void BuildSystemWindows()
     {
         _menu = new Sheet(this, "CampaignMenuWindow", 280, MenuContent);
-        _new = new Sheet(this, "CampaignStartWindow", 560, c => CampaignStart.Fill(c, Data, (nation, level) => _main.NewCampaign(nation, level), () => _menu.Show()));
+        _new = new Sheet(this, "CampaignStartWindow", 560, c => CampaignStart.Fill(c, Data, _main.NewCampaign, () => _menu.Show()));
         _end = new Sheet(this, "CampaignEndWindow", 900, EndContent);
     }
 

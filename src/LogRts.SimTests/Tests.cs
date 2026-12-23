@@ -1733,10 +1733,11 @@ public static partial class Tests
     }
 
     /// <summary>The sandbox with nothing on it but what a test puts there.</summary>
-    static BattleSim Bare()
+    static BattleSim Bare(params string[] tech)
     {
         var setup = Setup("sandbox");
         setup.Forces.Clear();
+        setup.Tech = tech.ToList(); // what the test needs to build; the sandbox has none
         setup.Region.ExactDeposits = true; // nothing in the way close to the base
         var sim = BattleSim.New(Data, setup);
         sim.FullCoverage = true;

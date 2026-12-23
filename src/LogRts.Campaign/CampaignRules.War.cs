@@ -194,6 +194,21 @@ public sealed class VictoryRules
     public int Turns { get; set; }
     /// <summary>The turn after which an armistice ends the war.</summary>
     public int LastTurn { get; set; }
+    /// <summary>The figures of a short war, chosen at the start.</summary>
+    public ShortWarRules Short { get; set; } = new();
+}
+
+public sealed class ShortWarRules
+{
+    public int Turns { get; set; }
+    public int LastTurn { get; set; }
+}
+
+/// <summary>Figures of a custom battle.</summary>
+public sealed class CustomRules
+{
+    /// <summary>The vehicles of an army by id, for "small", "medium" and "large".</summary>
+    public Dictionary<string, Dictionary<string, int>> Armies { get; set; } = new();
 }
 
 public sealed class EventRules

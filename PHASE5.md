@@ -703,7 +703,7 @@ to jamming; the voices' radio dropouts if they cost little.
 **As built (2026-12-23).** The solar field makes 8 power and stores what nobody uses; stored power goes before generators' fuel. In the campaign it stands in regions only, spares its industry's fuel
 and charges electric vehicles there. In a plant's panel the drives share one place, switched in its corner (the battery carrier shares the tanker's). Charge has its own bar, badge and warning.
 The build bar's places are narrower with more than five buildings in a group. Save version 29. All headless tests and in-game sections pass.
-Not done yet: `campaigns --check` and `duel --check=3` after this change. The computer doesn't build solar fields; that belongs to F4.
+Checked on 2026-12-23: `campaigns --check` and `duel --check=3` give exactly the figures from before it. The computer doesn't build solar fields; that belongs to F4.
 Tests: `SolarNeedsNoFuel`, `StorageCarriesAShortage`, `AnElectricForceNeedsLessFuelBrought`, `SolarStandsInRegions`.
 
 ## F3 The technologies

@@ -10,6 +10,8 @@ public sealed class CampaignState
     public Rng Rng { get; set; } = new();
     public int PlayerNation { get; set; }
     public string Difficulty { get; set; } = "normal";
+    /// <summary>A short war was chosen: the key regions are held for fewer turns, and the armistice comes sooner.</summary>
+    public bool ShortWar { get; set; }
     public List<NationState> Nations { get; set; } = new();
     public List<RegionState> Regions { get; set; } = new();
     /// <summary>Given this turn and not yet carried out.</summary>

@@ -306,10 +306,12 @@ public sealed partial class InputTest
         Check(_main.Hud.CampaignWindowOpen && Named("Nation_east") != null && Named("CampaignContinue") != null, "a battle's menu offers a new campaign or the saved one");
         await Snap("campaign_start");
         await ClickNamed("Nation_east");
+        await ClickNamed("WarShort");
         await ClickNamed("CampaignLevel_hard");
         await Frames(20);
         Check(_main.Campaign is { } east && east.Sim.Data.Nations[east.Sim.State.PlayerNation].Def.Id == "east" && east.Sim.State.Difficulty == "hard",
             "it starts with the nation and level chosen");
+        Check(_main.Campaign!.Sim is { State.ShortWar: true } brief && brief.Victory.LastTurn == brief.Data.Rules.Victory.Short.LastTurn, "and the short war");
         if (Looking) await Terrains();
         if (Looking) await WhatStandsThere();
     }

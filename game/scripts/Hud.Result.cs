@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using LogRts.Campaign;
 using LogRts.Sim;
 
 namespace LogRts.Game;
@@ -119,6 +120,17 @@ public partial class Hud
             back.AddThemeStyleboxOverride("normal", Ui.Box(Ui.Accent with { A = 0.32f }, 14, 6, Ui.Accent));
             back.AddThemeStyleboxOverride("hover", Ui.Box(Ui.Accent with { A = 0.55f }, 14, 6, Ui.Accent));
             buttons.AddChild(back);
+            return;
+        }
+        if (_sim.State.Setup.Id == CampaignSim.CustomId)
+        {
+            var replay = Ui.Button("Play again", _main.ReplayCustom, "The same battle, from its start.");
+            replay.Name = "ResultAgain";
+            buttons.AddChild(replay);
+            buttons.AddChild(Ui.Button("Look at the map", () => _result.Visible = false, "Esc opens the menu."));
+            var menu = Ui.Button("Back to the menu", () => { _result.Visible = false; _menu.Visible = true; }, "Start another battle or a campaign");
+            menu.Name = "ResultMenu";
+            buttons.AddChild(menu);
             return;
         }
         var again = Ui.Button("Play again", () => _main.StartSetup(_sim.State.Setup.Id, _sim.State.Setup.Region.Seed, EnemyLevel == "" ? null : EnemyLevel), "The same setup, map and level of enemy.");

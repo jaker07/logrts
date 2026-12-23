@@ -9,7 +9,7 @@ public static partial class Tests
     /// <summary>A base with finished buildings and nothing that moves.</summary>
     static (BattleSim Sim, List<Building> Built) Powered(params string[] buildings)
     {
-        var sim = Bare();
+        var sim = Bare("tactical_solar", "electric_drive");
         Fill(sim);
         var built = new List<Building>();
         foreach (string id in buildings)
