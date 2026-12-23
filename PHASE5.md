@@ -795,7 +795,7 @@ Tick a task when it is merged into `phase-5` and its tests pass. **Seen** is for
 | Wave | Built | Seen |
 |---|---|---|
 | 1 | [x] A1 · [x] D2 · [x] S1 | |
-| 2 | [x] A2 · [x] C2 · [ ] C3 | [ ] Playtest 1 |
+| 2 | [x] A2 · [x] C2 · [x] C3 | [ ] Playtest 1 |
 | 3 | [ ] A3 · [ ] A4 · [ ] C1 | |
 | 4 | [ ] B1 · [ ] B2 · [ ] B3 | [ ] Playtest 2 |
 | 5 | [ ] D1 · [ ] D3 · [ ] E1 | |
@@ -846,3 +846,11 @@ no long shortage 335 to **366** (passes now). So one of the three known misses i
 - `PlayerRaided` says whose bases `Goal.Raid` counts: `RaidTargetsLeft`, `RaidLeft` and `State.RaidTargets` are always the raided side's. `RaidersLeft` counts the armed vehicles an enemy raid came with; at 0 the raid is beaten, whatever the enemy has built since.
 - C1: the raiders still play as in an even battle, so they don't go for the bases by themselves. The part of the garrison that meets them can be very small (3 vehicles against up to 20 in one case): look at that when the raiders know their goal.
 - The in-game test stops the turn for a raid by itself (`RaidUs` in `InputTest.C2.cs`); any later test of enemy raids can use it.
+
+**C3 Regions that differ.** 328 headless tests; the industrial maps are the same to the last tree. Share of the map by type: woods 33 to 38 % in forest and 3 to 5 % on plains (industrial 9 to 10 %), town 30 to 35 % in urban regions (elsewhere 2 % at most), water 17 to 25 % on a coast.
+A frame takes 7.3 ms at worst (forest, close by, no vehicles about) against 4.3 on an industrial map.
+- `GameData.Terrain[type]` (`TerrainDef.cs`, `terrain.json`) holds all figures; `ground` is gone from `campaign/rules.json`. `Hills` and `Water` are only the campaign's choice: a setup that names its own `Hilliness` and `Water` keeps them. C4: a custom battle only has to set `Region.Terrain` and take those two from there.
+- A4: the sea lies round the northwest or the southeast corner, away from both headquarters, at a place that differs by region. Nothing says yet where it is, so a port has to look for water at the map's edge.
+- A4: in an urban region most of the middle is taken by houses, so whatever is placed there needs a wide search. Its edge comes to about 18 cells from a headquarters.
+- Any change to the order in which the generator draws random numbers changes all maps; `IndustrialMapsAreUnchanged` catches it.
+- With screenshots, the campaign section photographs all six types (`InputTest.C3.cs`) and prints their frame times.

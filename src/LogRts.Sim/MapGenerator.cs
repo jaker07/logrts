@@ -5,7 +5,7 @@ public static class MapGenerator
 {
     public static MapState Generate(RegionSpec region, GameData data)
     {
-        if (region.Terrain != "industrial_mixed") throw new InvalidDataException($"Unknown terrain type '{region.Terrain}'");
+        if (!data.Terrain.ContainsKey(region.Terrain)) throw new InvalidDataException($"Unknown terrain type '{region.Terrain}'");
         if (region.Size < 128 || region.Size % 32 != 0) throw new InvalidDataException("Map size must be a multiple of 32, at least 128");
         if (region.Layout == "frontier") return new Builder(region, data).Run();
         if (region.Layout != "even") throw new InvalidDataException($"Unknown map layout '{region.Layout}'");
@@ -32,6 +32,7 @@ public static class MapGenerator
     {
         readonly RegionSpec _r;
         readonly GameData _data;
+        readonly TerrainDef _t;
         readonly MapState _m;
         readonly Rng _rng;
         readonly int _n, _w;
@@ -47,7 +48,7 @@ public static class MapGenerator
 
         public Builder(RegionSpec r, GameData data)
         {
-            _r = r; _data = data;
+            _r = r; _data = data; _t = data.Terrain[r.Terrain];
             _n = r.Size; _w = _n + 1;
             _m = new MapState(_n);
             _rng = new Rng((ulong)r.Seed * 7919 + 13);
@@ -72,6 +73,7 @@ public static class MapGenerator
         {
             ShapeTerrain();
             CarveRiver();
+            CutCoast();
             PickStarts();
             PlaceEntryPoints();
             PlaceTowns();
@@ -99,12 +101,12 @@ public static class MapGenerator
                 {
                     float plain = 3 + Noise.Fbm(x / 40f, z / 40f, _r.Seed, 4) * 7;
                     // Ridges and hollows across the open country: gentle enough to drive and mostly to build on.
-                    float swell = 14 + 24 * _r.Hilliness;
+                    float swell = (14 + 24 * _r.Hilliness) * _t.Swell;
                     plain += 5 + (Noise.Fbm(x / 34f, z / 34f, _r.Seed + 1700, 3) - 0.5f) * swell
                         + (Noise.Fbm(x / 13f, z / 13f, _r.Seed + 1900, 2) - 0.5f) * swell * 0.16f;
                     plain = MathF.Max(plain, 2.2f);
                     float hillMask = Noise.Fbm(x / 70f, z / 70f, _r.Seed + 500, 3);
-                    float hill = Smooth(0.62f - 0.12f * _r.Hilliness, 0.80f, hillMask) * (18 + 30 * _r.Hilliness)
+                    float hill = Smooth(0.62f - 0.12f * _r.Hilliness - _t.Heights, 0.80f - _t.Heights, hillMask) * (18 + 30 * _r.Hilliness)
                         * (0.6f + 0.8f * Noise.Fbm(x / 14f, z / 14f, _r.Seed + 900, 3));
                     float lake = Smooth(0.30f + 0.06f * _r.Water, 0.22f, Noise.Fbm(x / 55f, z / 55f, _r.Seed + 1300, 2));
                     _m.Heights[z * _w + x] = (plain + hill) * (1 - lake) - 4 * lake;
@@ -130,6 +132,30 @@ public static class MapGenerator
                     _m.Heights[v] = MathF.Min(_m.Heights[v], bed);
                 }
             }
+        }
+
+        /// <summary>
+        /// The sea along one edge. Two corners of the map are a headquarters' each and have its entry points on their edges, so it
+        /// lies round one of the others, and ends before it comes near either: neither side has it nearer than the other.
+        /// </summary>
+        void CutCoast()
+        {
+            if (_t.Sea <= 0) return;
+            bool northwest = _rng.Chance(0.5f), alongX = _rng.Chance(0.5f);
+            int phase = _rng.Int(0, 1000);
+            for (int z = 0; z < _w; z++)
+                for (int x = 0; x < _w; x++)
+                {
+                    // Along the edge from the corner, and in from it.
+                    int fromX = northwest ? x : _n - x, fromZ = northwest ? z : _n - z;
+                    int along = alongX ? fromX : fromZ, inland = alongX ? fromZ : fromX;
+                    float shore = _t.Sea * Smooth(_n * 0.62f, _n * 0.3f, along) * (0.7f + 0.6f * Noise.Fbm(along / 26f, phase, _r.Seed + 3100, 3));
+                    // A beach that vehicles can drive along, rising to the country behind it.
+                    float bed = MathF.Min(-4 + (inland - shore) * 0.55f, 40);
+                    if (shore < 6) bed += (6 - shore) * 3;
+                    ref float h = ref _m.Heights[z * _w + x];
+                    h = MathF.Max(MathF.Min(h, bed), -4);
+                }
         }
 
         /// <summary>Smoothstep from 0 at <paramref name="a"/> to 1 at <paramref name="b"/> (b may be below a).</summary>
@@ -253,14 +279,18 @@ public static class MapGenerator
 
         void PlaceTowns()
         {
-            int count = 2 + (int)MathF.Round(_r.Urbanization * 4);
+            var rules = _t.Towns;
+            int count = (int)MathF.Round(rules.Count + (int)MathF.Round(_r.Urbanization * rules.CountBuiltUp));
             for (int i = 0; i < count; i++)
             {
-                int radius = _rng.Int(8, 11 + (int)(_r.Urbanization * 6));
+                int radius = _rng.Int(rules.Smallest, rules.Largest + 1 + (int)(_r.Urbanization * rules.LargestBuiltUp));
+                // Room to build a base, however large the town.
+                int clear = Math.Max(40, radius + 22), gate = Math.Max(26, radius + 10);
                 var site = BestSite(24, 24, _n - 24, _n - 24, radius, (x, z) =>
-                    Far(x, z, _m.StartX, _m.StartZ, 40) && Far(x, z, _m.EnemyX, _m.EnemyZ, Even ? 40 : 34)
-                    && _m.EntryPoints.All(e => Far(x, z, e.X, e.Z, 26)) && _towns.All(t => Far(x, z, t.X, t.Z, 44)));
+                    Far(x, z, _m.StartX, _m.StartZ, clear) && Far(x, z, _m.EnemyX, _m.EnemyZ, Even ? clear : clear - 6)
+                    && _m.EntryPoints.All(e => Far(x, z, e.X, e.Z, gate)) && _towns.All(t => Far(x, z, t.X, t.Z, rules.Apart)));
                 if (site is not { } s) continue;
+                if (rules.OneGrid) s = (s.X / Block * Block, s.Z / Block * Block);
                 Flatten(s.X, s.Z, radius, 0.85f);
                 _towns.Add((s.X, s.Z, radius));
             }
@@ -428,7 +458,7 @@ public static class MapGenerator
                     else if (_m.DepositGood[i] != 0) g = Ground.Dirt;
                     
                     else if (h < 1.2f) g = Ground.Dirt;
-                    else g = dry > 0.52f ? Ground.DryGrass : Ground.Grass;
+                    else g = dry > _t.Dry ? Ground.DryGrass : Ground.Grass;
                     _m.GroundCells[i] = (byte)g;
                 }
         }
@@ -448,13 +478,15 @@ public static class MapGenerator
             _m.Neutrals.Add(new NeutralStructure { Kind = kind, X = x0, Z = z0, W = w, H = h, Height = height });
         }
 
+        /// <summary>Cells from one street of a town to the next.</summary>
+        const int Block = 5;
+
         void BuildTownsAndIndustry()
         {
-            const int block = 5;
             for (int t = 0; t < _towns.Count; t++)
             {
                 var (cx, cz, r) = _towns[t];
-                bool industrial = t == 0;
+                bool industrial = t < _t.Towns.Industrial;
                 for (int z = cz - r; z <= cz + r; z++)
                     for (int x = cx - r; x <= cx + r; x++)
                     {
@@ -462,14 +494,14 @@ public static class MapGenerator
                         int i = _m.Index(x, z);
                         if (_m.GroundAt(i) is Ground.Water or Ground.Rock || _m.DepositGood[i] != 0) continue;
                         _m.GroundCells[i] = (byte)Ground.Urban;
-                        if ((x - cx) % block == 0 || (z - cz) % block == 0) _m.RoadCells[i] = (byte)RoadKind.Existing;
+                        if ((x - cx) % Block == 0 || (z - cz) % Block == 0) _m.RoadCells[i] = (byte)RoadKind.Existing;
                     }
                 // One block at a time, between the streets.
-                int reach = r / block + 1;
+                int reach = r / Block + 1;
                 for (int bz = -reach; bz < reach; bz++)
                     for (int bx = -reach; bx < reach; bx++)
                     {
-                        int x0 = cx + bx * block + 1, z0 = cz + bz * block + 1;
+                        int x0 = cx + bx * Block + 1, z0 = cz + bz * Block + 1;
                         if (Far(x0 + 2, z0 + 2, cx, cz, r - 1)) continue;
                         if (industrial || _rng.Chance(0.15f))
                         {
@@ -517,14 +549,14 @@ public static class MapGenerator
                 {
                     // Woods: broad patches, thinned so that there are clearings and stragglers.
                     float wood = Noise.Fbm(x / 18f, z / 18f, _r.Seed + 2500, 3) + (Noise.Fbm(x / 4f, z / 4f, _r.Seed + 2600, 2) - 0.5f) * 0.3f;
-                    if (wood > 0.69f && rng.Chance(0.75f)) Plant(x, z);
+                    if (wood > _t.Woods && rng.Chance(0.75f)) Plant(x, z);
                     // River banks, in stretches.
                     else if (Noise.Fbm(x / 9f, z / 9f, _r.Seed + 2700, 2) > 0.52f && Beside(x, z, i => _m.GroundAt(i) == Ground.Water) && rng.Chance(0.4f)) Plant(x, z);
                 }
 
             // Tree lines: the country is laid out in fields, so they run one of two ways, at right angles.
             float lie = rng.Range(0, MathF.PI / 2);
-            for (int line = _n * _n / 1100; line > 0; line--)
+            for (int line = (int)(_n * _n / 1100 * _t.TreeLines); line > 0; line--)
             {
                 float angle = lie + (rng.Chance(0.5f) ? MathF.PI / 2 : 0) + rng.Range(-0.08f, 0.08f);
                 float x = rng.Range(0, _n), z = rng.Range(0, _n), dx = MathF.Cos(angle), dz = MathF.Sin(angle);
@@ -533,7 +565,7 @@ public static class MapGenerator
             }
 
             // Groves of a few trees, and some that stand alone.
-            for (int grove = _n * _n / 900; grove > 0; grove--)
+            for (int grove = (int)(_n * _n / 900 * _t.Groves); grove > 0; grove--)
             {
                 int x = rng.Int(0, _n), z = rng.Int(0, _n);
                 for (int k = rng.Int(1, 7); k > 0; k--) Plant(x + rng.Int(-2, 3), z + rng.Int(-2, 3));

@@ -67,14 +67,11 @@
     // Attacking a local nation: what it does to relations with the others, and to war support at home.
     "aggression": { "relations": -15, "warSupport": -4 },
     // Battles the player fights in real time: the minutes the attacker has, the depots a raid finds and has to destroy, what
-    // both sides are lent for the battle, what their headquarters start with, and hills and water by terrain.
+    // both sides are lent for the battle, and what their headquarters start with.
     "battle": {
       "attack": 90, "defense": 45, "raid": 30, "depots": 4, "depotsToDestroy": 3,
       "support": { "engineering_vehicle": 2, "mobile_command_post": 1, "fuel_tanker": 2, "supply_truck": 2, "field_maintenance_vehicle": 2, "cargo_truck": 8 },
-      "goods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 120 },
-      "ground": {
-        "plains": [0.25, 0.3], "forest": [0.5, 0.4], "hills": [0.8, 0.3], "coast": [0.4, 0.7], "urban": [0.3, 0.4], "industrial_mixed": [0.5, 0.5]
-      }
+      "goods": { "steel": 450, "parts": 220, "fuel": 250, "electronics": 60, "ammunition": 120 }
     }
   },
   // Local nations replace their losses at this share of what they began with.

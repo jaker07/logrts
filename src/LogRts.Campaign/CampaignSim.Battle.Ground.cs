@@ -7,8 +7,8 @@ public sealed partial class CampaignSim
 {
     void BattleGround(BattleSetup setup, RegionDef def)
     {
-        var ground = Data.Rules.Operations.Battle.Ground[def.Terrain];
-        setup.Region = new RegionSpec { Seed = def.Seed, Layout = "even", Urbanization = def.Urbanization, Hilliness = ground[0], Water = ground[1] };
+        var ground = Data.Game.Terrain[def.Terrain];
+        setup.Region = new RegionSpec { Seed = def.Seed, Layout = "even", Terrain = def.Terrain, Urbanization = def.Urbanization, Hilliness = ground.Hills, Water = ground.Water };
         // Each side has what it takes to build near it; what the region is known for lies between them.
         foreach (int owner in new[] { Owners.Player, Owners.Enemy })
         {

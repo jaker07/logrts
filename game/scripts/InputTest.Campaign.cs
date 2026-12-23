@@ -305,5 +305,6 @@ public sealed partial class InputTest
         await Frames(20);
         Check(_main.Campaign is { } east && east.Sim.Data.Nations[east.Sim.State.PlayerNation].Def.Id == "east" && east.Sim.State.Difficulty == "hard",
             "it starts with the nation and level chosen");
+        if (Looking) await Terrains();
     }
 }

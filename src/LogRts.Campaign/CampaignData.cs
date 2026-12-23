@@ -469,6 +469,7 @@ public sealed partial class CampaignData
 
         if (string.IsNullOrWhiteSpace(r.Name)) throw Bad("needs a name");
         if (!Theater.Terrains.Contains(r.Terrain)) throw Bad($"unknown terrain '{r.Terrain}'");
+        if (!Game.Terrain.ContainsKey(r.Terrain)) throw Bad($"terrain.json has nothing for '{r.Terrain}'");
         if (r.Urbanization is not (>= 0 and <= 1)) throw Bad($"urbanization must be 0 to 1, not {r.Urbanization}");
         foreach (var (what, level) in new[] { ("fortification", r.Fortification), ("road", r.Road), ("rail", r.Rail), ("port", r.Port) })
             if (level is < 0 or > 3) throw Bad($"{what} must be 0 to 3, not {level}");

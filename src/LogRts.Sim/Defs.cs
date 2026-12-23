@@ -373,12 +373,15 @@ public sealed class GameData
     public RulesDef Rules { get; }
     /// <summary>The AI opponent's figures.</summary>
     public AiRules AiRules { get; }
+    /// <summary>What each terrain type makes of a battle map, by its id.</summary>
+    public Dictionary<string, TerrainDef> Terrain { get; }
 
     readonly Dictionary<string, int> _good = new(), _building = new(), _unit = new();
 
     GameData(List<GoodDef> goods, List<RecipeDef> recipes, List<BuildingDef> buildings, List<UnitDef> units,
-        List<TechDef> techs, RulesDef rules, AiRules aiRules)
+        List<TechDef> techs, RulesDef rules, AiRules aiRules, Dictionary<string, TerrainDef> terrain)
     {
+        Terrain = terrain;
         Goods = goods; Recipes = recipes; Buildings = buildings; Units = units; Techs = techs; Rules = rules; AiRules = aiRules;
         for (int i = 0; i < goods.Count; i++) AddUnique(_good, goods[i].Id, i, "good");
         for (int i = 0; i < buildings.Count; i++) AddUnique(_building, buildings[i].Id, i, "building");
@@ -396,7 +399,7 @@ public sealed class GameData
         }
         return new GameData(Get<List<GoodDef>>("goods.json"), Get<List<RecipeDef>>("recipes.json"),
             Get<List<BuildingDef>>("buildings.json"), Get<List<UnitDef>>("units.json"),
-            Get<List<TechDef>>("tech.json"), Get<RulesDef>("rules.json"), Get<AiRules>("ai.json"));
+            Get<List<TechDef>>("tech.json"), Get<RulesDef>("rules.json"), Get<AiRules>("ai.json"), Get<Dictionary<string, TerrainDef>>("terrain.json"));
     }
 
     public static GameData LoadFrom(string directory) => Load(f => File.ReadAllText(Path.Combine(directory, f)));
@@ -417,6 +420,15 @@ public sealed class GameData
     static void AddUnique(Dictionary<string, int> map, string id, int i, string kind)
     {
         if (string.IsNullOrEmpty(id) || !map.TryAdd(id, i)) throw new InvalidDataException($"Missing or duplicate {kind} id '{id}'");
+    }
+
+    void ValidateTerrain()
+    {
+        if (!Terrain.ContainsKey("industrial_mixed")) throw new InvalidDataException("terrain.json: industrial_mixed is missing");
+        foreach (var (id, t) in Terrain)
+            if (t.Hills is < 0 or > 1 || t.Water is < 0 or > 1 || t.Swell < 0 || MathF.Abs(t.Heights) > 0.2f || t.Sea is < 0 or > 70 || t.Woods is < 0.3f or > 1 || t.TreeLines < 0 || t.Groves < 0
+                || t.Towns.Count < 0 || t.Towns.CountBuiltUp < 0 || t.Towns.Smallest < 4 || t.Towns.Largest < t.Towns.Smallest || t.Towns.LargestBuiltUp < 0 || t.Towns.Apart < 10 || t.Towns.Industrial < 0)
+                throw new InvalidDataException($"terrain.json: '{id}' has a figure out of range");
     }
 
     void ValidateTechs()
@@ -506,6 +518,7 @@ public sealed class GameData
             if (u.Size.Length != 3 || u.Speed <= 0) throw new InvalidDataException($"Unit '{u.Id}' needs size [w, h, l] and speed > 0");
         }
         ValidateTechs();
+        ValidateTerrain();
         Amounts(Rules.Road.Cost);
         AiRules.Validate(this);
     }
