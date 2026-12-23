@@ -13,7 +13,7 @@ public partial class Hud
 
     Control _companyShade = null!;
     Label _companyTitle = null!, _companySize = null!;
-    HBoxContainer _slots = null!;
+    HFlowContainer _slots = null!;
     VBoxContainer _roster = null!;
     readonly List<Action> _rosterUpdates = new();
     /// <summary>The types listed while the panel is open: one emptied by mistake keeps its row, so it can be refilled.</summary>
@@ -66,7 +66,7 @@ public partial class Hud
         header.AddChild(Ui.Glyph("CloseCompany", "close", 18, CloseCompany, "Close (Esc)"));
 
         // Support vehicles have places of their own: one for each, filled or waiting to be.
-        _slots = Ui.Spaced(new HBoxContainer(), 8);
+        _slots = Ui.Spaced(new HFlowContainer(), 8);
         column.AddChild(_slots);
 
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 460), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
@@ -103,14 +103,16 @@ public partial class Hud
         // Types it has none of yet, as long as the player owns some.
         var others = Enumerable.Range(0, _sim.State.UnitCount).Select(i => _sim.State.Units[i]).Where(u => u.Owner == Owners.Player).Select(u => u.Type).Distinct()
             .Where(t => !HasSlots(t) && !_sim.IsTruck(t) && !_rosterTypes.Contains(t)).Order().ToList();
-        string key = $"{string.Join(",", members)} + {string.Join(",", others)}";
+        // The electronic warfare vehicles get their places as soon as the player has one.
+        var warfare = Enumerable.Range(0, _sim.Data.Units.Count).Where(t => _sim.Data.Units[t].Role is "jammer" or "signals" && Owned(t));
+        string key = $"{string.Join(",", members)} + {string.Join(",", others)} + {string.Join(",", warfare)}";
         if (key != _rosterKey)
         {
             _rosterKey = key;
             Ui.Clear(_roster);
             Ui.Clear(_slots);
             _rosterUpdates.Clear();
-            foreach (string role in new[] { "command", "tanker", "ammo", "maintenance" }) SupportSlots(role, members);
+            foreach (string role in new[] { "command", "tanker", "ammo", "maintenance", "jammer", "signals" }) SupportSlots(role, members);
             foreach (int type in _rosterTypes) RosterGroup(type, members.Where(id => _sim.State.Units[_sim.UnitIndex(id)].Type == type).ToList());
             if (others.Count > 0)
             {
@@ -130,6 +132,8 @@ public partial class Hud
         for (int type = 0; type < _sim.Data.Units.Count; type++)
         {
             if (_sim.Data.Units[type].Role != role) continue;
+            // The electronic warfare vehicles only take up room once the player has one.
+            if (role is "jammer" or "signals" && !Owned(type)) continue;
             var filled = members.Where(id => _sim.State.Units[_sim.UnitIndex(id)].Type == type).ToList();
             for (int n = 0; n < _sim.CompanyLimit(type); n++)
             {
@@ -138,6 +142,8 @@ public partial class Hud
             }
         }
     }
+
+    bool Owned(int type) => _sim.State.Units.Take(_sim.State.UnitCount).Any(u => u.Owner == Owners.Player && u.Type == type);
 
     void RosterGroup(int type, List<int> ids)
     {

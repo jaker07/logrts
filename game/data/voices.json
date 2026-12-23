@@ -14,7 +14,7 @@
   "roles": {
     "combat": {
       "voice": "am_michael", "speed": 1.08, "radio": 1.0,
-      "units": ["main_battle_tank", "recon_vehicle", "drone_launcher"],
+      "units": ["main_battle_tank", "recon_vehicle", "drone_launcher", "jammer_vehicle", "signals_vehicle"],
       "lines": {
         "select": ["Ready.", "Standing by.", "Go ahead.", "Awaiting orders.", "Combat ready."],
         "move": ["Moving out.", "On the move.", "Copy, moving.", "Roger that.", "Rolling."],

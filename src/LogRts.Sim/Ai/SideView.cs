@@ -126,6 +126,8 @@ public sealed class SideView
     /// has only just seen. The parts that look after the vehicles themselves read the whole lists.</summary>
     public IReadOnlyList<Contact> Reacted => _reacted;
     public IReadOnlyList<BuildingContact> ReactedBuildings => _reactedBuildings;
+    /// <summary>The other side's transmitters its signals detection has located: a rough one is a place and no more.</summary>
+    public IReadOnlyList<SignalContact> Signals => _sim.SignalsOf(Owner).ToList();
     internal Reaction? Reaction { get; set; }
     /// <summary>It plays for the end: the headquarters is the goal and little is kept at home. From a certain minute on, or
     /// where the battle has a goal, in the last hour of the side that has one.</summary>

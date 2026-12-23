@@ -302,7 +302,7 @@ public sealed partial class BattleSim
             var wanted = dir + steer;
             if (wanted.LengthSquared() > 0.01f) dir = Vector2.Normalize(wanted);
             int cell = Map.CellAt(u.Pos);
-            float speed = MarchSpeed(u, s.Speed) * SpeedFactor(u) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
+            float speed = MarchSpeed(u, s.Speed) * SpeedFactor(u) * (IsJamming(u) ? Data.Units[u.Type].Jammer!.SpeedFactor : 1) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
             float toSlot = Vector2.Distance(u.Pos, u.Slot);
             speed = MathF.Min(speed, 1 + toSlot * 0.8f);
             Advance(ref u, s, dir, speed);
