@@ -65,11 +65,6 @@ public static partial class Tests
         Check(mood.Level < 0.1, $"it settles when the quiet lasts ({mood.Level:0.000})");
     }
 
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<MapState>> Maps = new();
-    /// <summary>A region's map, generated once for all the tests that only read it: making one takes a tenth of a second.</summary>
-    static MapState ReadOnlyMap(RegionSpec region) =>
-        Maps.GetOrAdd(System.Text.Json.JsonSerializer.Serialize(region), _ => new(() => MapGenerator.Generate(region, Data))).Value;
-
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
     static void Near(float actual, float expected, float tolerance, string what) =>
         Check(MathF.Abs(actual - expected) <= tolerance, $"{what}: expected {expected}, got {actual}");
@@ -153,7 +148,7 @@ public static partial class Tests
             region.Urbanization = seed % 5 / 4f;
             region.Hilliness = seed % 3 / 2f;
             region.Water = seed % 4 / 3f;
-            var map = ReadOnlyMap(region);
+            var map = ReadOnlyMap(region, Data);
             foreach (var (x, z) in k % 2 == 0 ? new[] { (map.StartX, map.StartZ) } : new[] { (map.StartX, map.StartZ), (map.EnemyX, map.EnemyZ) })
             {
                 var field = new FlowField();

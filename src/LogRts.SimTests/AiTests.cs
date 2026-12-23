@@ -444,7 +444,7 @@ public static partial class Tests
             region.Hilliness = seed % 3 / 2f;
             region.Water = seed % 4 / 3f;
             MapState map;
-            try { map = ReadOnlyMap(region); }
+            try { map = ReadOnlyMap(region, Data); }
             catch (InvalidDataException e) { bad.Add($"{seed}: {e.Message}"); return; }
             var fields = new[] { new FlowField(), new FlowField() };
             var homes = new[] { map.Index(map.StartX, map.StartZ), map.Index(map.EnemyX, map.EnemyZ) };

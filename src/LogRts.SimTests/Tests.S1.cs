@@ -1,9 +1,36 @@
+using System.Text.Json;
 using LogRts.Campaign;
+using LogRts.Sim;
 
 namespace LogRts.SimTests;
 
 public static partial class Tests
 {
+    public static void AKeptMapReachesEachBattleAsGenerated()
+    {
+        var region = Setup("sandbox").Region;
+        region.Seed = 90210; // no other test's
+        var first = MapOfItsOwn(region, Data);
+        // As a battle might change it, and every other way there is: each array and list, whatever they are called.
+        foreach (var field in typeof(MapState).GetFields(Fields))
+            if (field.GetValue(first) is Array { Length: > 0 } array) array.SetValue(Convert.ChangeType(7, array.GetType().GetElementType()!), 0);
+        first.Neutrals[0].X += 3;
+        first.Neutrals.RemoveAt(first.Neutrals.Count - 1);
+        first.EntryPoints[0].X += 3;
+        first.Reshaped.Add(5);
+        first.StartX += 3;
+        first.DirtyChunks.Add(9999);
+
+        static string All(MapState map) => JsonSerializer.Serialize(map, new JsonSerializerOptions { IncludeFields = true }) + Convert.ToHexString(map.Cost);
+        string fresh = All(MapGenerator.Generate(region, Data));
+        Check(All(MapOfItsOwn(region, Data)) == fresh, "what one battle changed reached the next");
+        Check(All(first) != fresh, "nothing was changed");
+        Check(!MapOfItsOwn(region, Data).DirtyChunks.Contains(9999), "a changed chunk reached the next");
+        // A region that differs in anything is another map's.
+        region.ExactDeposits = true;
+        Check(All(MapOfItsOwn(region, Data)) == All(MapGenerator.Generate(region, Data)), "the kept map of another region");
+    }
+
     public static void VehiclesSentToAnAttackBringItsGoods()
     {
         foreach (var kind in new[] { OperationKind.Offensive, OperationKind.Raid })
