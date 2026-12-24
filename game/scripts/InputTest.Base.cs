@@ -341,6 +341,9 @@ public sealed partial class InputTest
         var depot = Sim.State.Buildings[^1];
         (depot.Complete, depot.Progress) = (true, 1);
 
+        // No line wants a tank for its escort any more: one that does takes the first free one, damaged or not.
+        foreach (var r in Sim.State.Routes.Where(r => r.Owner == Owners.Player && r.Company == 0).ToList())
+            Sim.SetDesign(r.Id, Sim.Data.Unit("main_battle_tank"), 0, Owners.Player);
         // Two damaged tanks beside it, and a recon vehicle farther off than it would come from by itself.
         int Damaged(string unit, float health, System.Numerics.Vector2 at)
         {
@@ -357,7 +360,8 @@ public sealed partial class InputTest
         _main.Paused = false;
         await Until(() => tanks.All(id => It(id).ArrivedAt > 0));
         _main.Paused = true;
-        Check(tanks.All(id => It(id).RepairAt == depot.Id) && It(recon).RepairAt == 0, "idle damaged vehicles in the base's reach come by themselves");
+        Check(tanks.All(id => It(id).RepairAt == depot.Id) && It(recon).RepairAt == 0, "idle damaged vehicles in the base's reach come by themselves ("
+            + string.Join("; ", tanks.Select(id => Sim.UnitIndex(id) < 0 ? "gone" : $"line {It(id).Route}, company {It(id).Company}, depot {It(id).RepairAt}, health {It(id).Health:P0}")) + ")");
 
         _main.Input.SelectUnit(recon);
         _main.Rig.LookAtPoint(new Vector2((depot.Center.X + It(recon).Pos.X) / 2, (depot.Center.Y + It(recon).Pos.Y) / 2));
