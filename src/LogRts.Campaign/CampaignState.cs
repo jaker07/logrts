@@ -3,7 +3,7 @@ using LogRts.Sim;
 namespace LogRts.Campaign;
 
 /// <summary>Everything about a running campaign that is saved. Nations, regions, goods and buildings are by index.</summary>
-public sealed class CampaignState
+public sealed partial class CampaignState
 {
     public int Turn { get; set; }
     /// <summary>The only source of chance, so that the same start and orders give the same campaign.</summary>
@@ -268,6 +268,11 @@ public sealed class Agreement
     /// <summary>For each unit.</summary>
     public float Price { get; set; }
     public int TurnsLeft { get; set; }
+    /// <summary>What has arrived under it so far.</summary>
+    public float Delivered { get; set; }
+    /// <summary>The turn it ended, or -1 while it runs; and why.</summary>
+    public int Ended { get; set; } = -1;
+    public string? Why { get; set; }
 }
 
 /// <summary>Something a nation may take up: goods each turn for some turns, or vehicles once.</summary>

@@ -93,6 +93,7 @@ public partial class CampaignScreen
         LedgerCause.Drift => "Drift to the middle",
         LedgerCause.Limit => "Kept between 0 and 100",
         LedgerCause.UnpaidCrews => "Unpaid crews",
+        LedgerCause.AllyCrews => "Crews for an ally's vehicles",
         _ => e.Cause.ToString(),
     };
 

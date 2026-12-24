@@ -10,7 +10,7 @@ public enum LedgerCause
 {
     HomeEconomy, Taxes, MarketSales, MarketPurchases, Deliveries, Imports, Arms, CrewPay, BattleSupplies, Events, Gifts,
     HomeRecruits, Recruits, Crews, ArmsCrews, CapturedVehicles, CrewsBack,
-    Fighting, Territory, Aggression, Casualties, Shortages, Drift, Limit, UnpaidCrews,
+    Fighting, Territory, Aggression, Casualties, Shortages, Drift, Limit, UnpaidCrews, AllyCrews,
 }
 
 /// <summary>What one cause did to one figure of one nation in a turn.</summary>

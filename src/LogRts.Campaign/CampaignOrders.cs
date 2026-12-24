@@ -21,6 +21,8 @@ public enum TurnStep { Orders, Production, Research, Trade, Supply, Upkeep, Move
 [JsonDerivedType(typeof(AcceptOffer), "accept")]
 [JsonDerivedType(typeof(CancelAgreement), "cancel")]
 [JsonDerivedType(typeof(Embargo), "embargo")]
+[JsonDerivedType(typeof(GiveGift), "gift")]
+[JsonDerivedType(typeof(SignTreaty), "treaty")]
 [JsonDerivedType(typeof(Build), "build")]
 [JsonDerivedType(typeof(CancelProject), "cancelProject")]
 [JsonDerivedType(typeof(Keep), "keep")]

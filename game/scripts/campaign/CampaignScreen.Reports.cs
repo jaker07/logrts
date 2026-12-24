@@ -132,6 +132,7 @@ public partial class CampaignScreen
         ReportKind.Taken or ReportKind.ForceLost or ReportKind.Joined => 1,
         ReportKind.FacilityWrecked or ReportKind.BridgesWrecked or ReportKind.BunkersWrecked or ReportKind.StockBurned => 1,
         ReportKind.OrderDropped or ReportKind.ArmsOffered or ReportKind.CrewsUnpaid => 2,
+        ReportKind.TreatyWarned or ReportKind.TreatyEnded or ReportKind.SentHome => 2,
         ReportKind.Short or ReportKind.Unsupplied or ReportKind.SentShort or ReportKind.ProjectWaits or ReportKind.NoCrews or ReportKind.DeliveryShort => 3,
         ReportKind.Researched or ReportKind.Completed or ReportKind.Built => 4,
         _ => 5,
@@ -178,6 +179,12 @@ public partial class CampaignScreen
         return r.Kind switch
         {
             ReportKind.WarOver => ("flag", Ui.Accent, "The war is over"),
+            ReportKind.GiftSent => ("flag", Colors.White, $"Your gift reached {r.Note}"),
+            ReportKind.TreatySigned => ("flag", Ui.Health, $"{TreatyNames[r.Item]} signed with {r.Note}"),
+            ReportKind.TreatyWarned => ("alert", Ui.Warn, $"{TreatyNames[r.Item]} with {r.Note}: relations too low, it lapses next turn"),
+            ReportKind.TreatyEnded => ("close", Ui.Warn, $"{TreatyNames[r.Item]} ended. {r.Note}"),
+            ReportKind.AllyVehicles => (UnitIcon(r.Item), Ui.Health, $"{r.Note} sent {r.Amount:0} × {Unit()} to the pool"),
+            ReportKind.SentHome => ("arrow", Ui.Warn, r.Region < 0 ? $"A force of {r.Amount:0} is back in the pool" : $"{place}: a force of {r.Amount:0} marched back"),
             ReportKind.Taken => ("flag", r.Nation == Me ? Ui.Health : Ui.Warn, $"{place}: taken by {NationName(r.Nation)}"),
             ReportKind.Joined => ("flag", Ui.Accent, $"{NationName(r.Nation)} joins the side of {r.Note}"),
             ReportKind.ForceLost => ("alert", Ui.Alarm, $"{place}: a force with {r.Amount:0} vehicles is lost, with nowhere to fall back to"),

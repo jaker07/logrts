@@ -40,10 +40,13 @@ public partial class CampaignScreen
         buttons.AddChild(Act("CampaignSend", "Send", "route", () => { _to = Place == CampaignSim.Home ? V.Regions.DefaultIfEmpty(CampaignSim.Home).First() : CampaignSim.Home; _send.Show(); },
             Data.Descriptions.Orders.GetValueOrDefault("send", ""), notYours));
         buttons.AddChild(Act("CampaignBuild", "Build", "wrench", () => _build.Show(), Data.Descriptions.Orders.GetValueOrDefault("build", ""), notYours));
-        buttons.AddChild(Act("CampaignMarket", "Market", "money", () => _market.Show(), "The world market, offers, agreements and other nations"));
+        var dealings = Ui.Spaced(new HBoxContainer(), 3);
+        buttons.AddChild(dealings);
+        dealings.AddChild(Act("CampaignMarket", "Market", "money", () => _market.Show(), "The world market, offers, agreements and other nations"));
+        dealings.AddChild(Act("CampaignDiplomacy", "Diplomacy", "flag", () => ShowDiplomacy(HolderOf(Place)), "Other countries: relations, gifts and treaties"));
         buttons.AddChild(Act("CampaignShortages", "Shortages", "alert", () => _shortages.Show(), "What is short, and why"));
         buttons.AddThemeConstantOverride("separation", 2);
-        foreach (var button in buttons.GetChildren().OfType<Button>()) button.AddThemeFontSizeOverride("font_size", 14);
+        foreach (var button in buttons.GetChildren().OfType<Button>().Concat(dealings.GetChildren().OfType<Button>())) button.AddThemeFontSizeOverride("font_size", 14);
         if (!mine) { into.AddChild(Line("", V.IsFriendly(Place) ? "An ally's land: its economy is its own." : "What is made there is not yours to run.", Ui.Dim)); return; }
 
         var stock = V.StockOf(Place);
@@ -153,6 +156,7 @@ public partial class CampaignScreen
         _send = new Sheet(this, "SendWindow", 760, SendContent);
         _build = new Sheet(this, "BuildWindow", 700, BuildContent);
         _market = new Sheet(this, "MarketWindow", 1180, MarketContent);
+        _diplomacy = new Sheet(this, "DiplomacyWindow", 1120, DiplomacyContent);
         _shortages = new Sheet(this, "ShortageWindow", 900, ShortageContent);
     }
 

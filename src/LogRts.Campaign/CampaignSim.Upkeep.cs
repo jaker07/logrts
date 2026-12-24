@@ -41,6 +41,7 @@ public sealed partial class CampaignSim
             {
                 case BuyGoods buy: once -= Cost(buy.Good, buy.Amount); break;
                 case SellGoods sell: once += Proceeds(sell.Good, sell.Amount); break;
+                case GiveGift { Good: < 0 } gift: once -= gift.Money; break;
                 case AcceptOffer accept when State.Offers.Find(o => o.Id == accept.Offer && (o.Buyer == nation || IsSale(o, nation))) is { } offer:
                     if (offer.Unit >= 0)
                     {
@@ -171,7 +172,7 @@ public sealed partial class CampaignSim
             var (nation, region) = here.Key;
             var needs = UpkeepAt(nation, region);
             var stock = State.Regions[region].Stock;
-            bool held = Friendly(State.Regions[region].Controller, nation);
+            bool held = MayEnter(nation, region);
             var got = new float[needs.Length];
             for (int g = 0; g < needs.Length; g++)
             {

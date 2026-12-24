@@ -102,7 +102,8 @@ public sealed partial class CampaignSim
                 State.Nations[n].Seen[r] = new Sighting
                 {
                     Turn = State.Turn, Error = error, Fortification = region.Fortification,
-                    Strength = StrengthOf(State.Forces.Where(f => f.Region == r && !Friendly(f.Nation, n))) * (1 + wrong),
+                    // Forces only passing through don't defend it, and aren't counted.
+                    Strength = StrengthOf(State.Forces.Where(f => f.Region == r && !Friendly(f.Nation, n) && Friendly(f.Nation, region.Controller))) * (1 + wrong),
                 };
             }
         }

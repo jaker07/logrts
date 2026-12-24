@@ -21,7 +21,7 @@ public sealed partial class CampaignSim
         if (!PlayBattles || op.Kind == OperationKind.Buildup) return false;
         int player = State.PlayerNation, holder = State.Regions[op.Target].Controller;
         var forces = GoingOn(nation, op);
-        if (StrengthOf(forces) <= 0 || Friendly(holder, nation) || !Friendly(State.Regions[op.Region].Controller, nation)) return false;
+        if (StrengthOf(forces) <= 0 || Friendly(holder, nation) || !MayStartFrom(nation, op.Region)) return false;
         var defenders = DefendersOf(op);
         if (StrengthOf(defenders) <= 0) return false; // nobody there to fight
         return nation == player || Friendly(holder, player) && defenders.Any(f => f.Nation == player);

@@ -76,6 +76,8 @@ public sealed partial class CampaignSim
             int n = majors[k];
             if (State.Nations[n].Operation is { } op)
             {
+                // Said before anyone fights: the attacked nation's ally is in the war from this turn.
+                if (op.Kind != OperationKind.Buildup && CanAttack(n, op)) Provoke(n, State.Regions[op.Target].Controller);
                 if (IsPlayed(n, op))
                 {
                     State.Battle = new BattlePause { Nation = n, Left = majors.Skip(k + 1).ToList(), Busy = busy.ToList(), Attacker = SetAside(n, op.Kind, op.Supplies) };
@@ -97,6 +99,9 @@ public sealed partial class CampaignSim
         foreach (var force in State.Forces) force.Moved = false;
     }
 
+    bool CanAttack(int nation, OperationStore op) =>
+        StrengthOf(GoingOn(nation, op)) > 0 && !Friendly(State.Regions[op.Target].Controller, nation) && MayStartFrom(nation, op.Region);
+
     /// <summary>Carries out an offensive or a raid.</summary>
     /// <returns>Null when there was nothing left to do it with, or against.</returns>
     /// <param name="played">What came of it in a battle; null to work it out.</param>
@@ -104,12 +109,12 @@ public sealed partial class CampaignSim
     {
         var forces = op.Forces.Select(FindForce).OfType<Force>().Where(f => f.Nation == nation && f.Region == op.Region).ToList();
         int holder = State.Regions[op.Target].Controller;
-        if (StrengthOf(forces) <= 0 || Friendly(holder, nation) || !Friendly(State.Regions[op.Region].Controller, nation))
+        if (StrengthOf(forces) <= 0 || Friendly(holder, nation) || !MayStartFrom(nation, op.Region))
         {
             Report(ReportKind.OrderDropped, nation, op.Target, note: "The operation could no longer be carried out");
             return null;
         }
-        if (!Data.Nations[holder].Def.Major && !AtWar(nation, holder)) Offend(nation, holder);
+        Provoke(nation, holder);
 
         // Those who go are a force of their own while it lasts.
         bool raid = op.Kind == OperationKind.Raid;
@@ -358,6 +363,12 @@ public sealed partial class CampaignSim
 
         foreach (var force in State.Forces.Where(f => f.Region == target && !Friendly(f.Nation, by)).ToList())
         {
+            // One that was only passing through goes home.
+            if (Data.Nations[force.Nation].Def.Major && !Friendly(force.Nation, before))
+            {
+                SendHome(force);
+                continue;
+            }
             // A local nation's forces never leave its own land, not even for an ally's.
             bool major = Data.Nations[force.Nation].Def.Major;
             int refuge = Data.Theater.Regions[target].Neighbors
@@ -381,12 +392,13 @@ public sealed partial class CampaignSim
     {
         if (State.Nations[local].AttackedBy[nation]) return;
         State.Nations[local].AttackedBy[nation] = true;
-        ChangeRelations(nation, local, -200);
+        ChangeRelations(nation, local, -200, RelationCause.Attack);
         State.Nations[local].Transit[nation] = 0;
-        State.Agreements.RemoveAll(a => a.Buyer == nation && a.Seller == local);
+        EndAgreements(a => a.Buyer == nation && a.Seller == local, "you attacked them");
+        EndTreaties(nation, local, "you attacked them");
         PendWarSupport(nation, Data.Rules.Operations.Aggression.WarSupport, LedgerCause.Aggression);
         for (int n = 0; n < State.Nations.Count; n++)
-            if (n != local && !Data.Nations[n].Def.Major) ChangeRelations(nation, n, Data.Rules.Operations.Aggression.Relations);
+            if (n != local && !Data.Nations[n].Def.Major) ChangeRelations(nation, n, Data.Rules.Operations.Aggression.Relations, RelationCause.Aggression);
     }
 
     /// <summary>Two or three smaller clashes where the two sides face each other. They wear both down and rarely move a border.</summary>

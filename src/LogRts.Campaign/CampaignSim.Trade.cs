@@ -4,6 +4,8 @@ public sealed partial class CampaignSim
 {
     /// <summary>The network of the turn under way: trade uses some of it, and supply has the rest.</summary>
     Network? _network;
+    /// <summary>The links as the turn's gifts have left them, until trade takes them over.</summary>
+    Network? _giftNetwork;
 
     /// <summary>What one unit of a good costs on the market now.</summary>
     public float PriceOf(int good) => Data.BasePrice[good] * State.Prices[good];
@@ -33,17 +35,11 @@ public sealed partial class CampaignSim
     public bool CanTrade(int a, int b) =>
         a != b && State.Nations[a].Relations[b] >= Data.Rules.Relations.Trade && !State.Nations[a].Embargoes[b] && !State.Nations[b].Embargoes[a];
 
-    internal void ChangeRelations(int a, int b, int by)
-    {
-        int value = Math.Clamp(State.Nations[a].Relations[b] + by, -100, 100);
-        State.Nations[a].Relations[b] = State.Nations[b].Relations[a] = value;
-    }
-
     /// <summary>Step 4: prices settle, agreements deliver, and new offers are made.</summary>
     internal void Trade()
     {
         for (int g = 0; g < State.Prices.Length; g++) State.Prices[g] += (1 - State.Prices[g]) * Data.Market.Settle;
-        _network = new Network(this);
+        (_network, _giftNetwork) = (_giftNetwork ?? new Network(this), null); // gifts of goods have gone first
         foreach (var agreement in State.Agreements.ToList()) Deliver(_network, agreement);
         MakeOffers();
     }
@@ -67,6 +63,7 @@ public sealed partial class CampaignSim
             float want = a.Price > 0 ? Math.Min(a.Amount, buyer.Money / a.Price) : a.Amount;
             if (want < a.Amount - 0.5f) why = "not enough money";
             arrived = Import(network, a.Buyer, a.Seller, a.Good, want);
+            a.Delivered += arrived;
             if (arrived < want - 0.5f)
                 why = Held(a.Seller).Sum(r => State.Regions[r].Stock[a.Good]) > Trifle ? "there is no way through" : "they have none to send";
             ChangeMoney(a.Buyer, Math.Max(0, buyer.Money - arrived * a.Price) - buyer.Money, LedgerCause.Imports);
@@ -75,7 +72,7 @@ public sealed partial class CampaignSim
         if (arrived > Trifle)
         {
             Report(ReportKind.Delivered, a.Buyer, good: a.Good, amount: arrived);
-            ChangeRelations(a.Buyer, a.Seller, Data.Rules.Relations.ForDelivery);
+            ChangeRelations(a.Buyer, a.Seller, Data.Rules.Relations.ForDelivery, RelationCause.Delivery);
         }
         if (why != null) Report(ReportKind.DeliveryShort, a.Buyer, good: a.Good, amount: arrived, note: why);
         if (--a.TurnsLeft <= 0) End(a, a.Buyer);
@@ -98,13 +95,14 @@ public sealed partial class CampaignSim
         else
         {
             arrived = Export(network, a.Seller, a.Buyer, a.Good, a.Amount);
+            a.Delivered += arrived;
             if (arrived < a.Amount - 0.5f) why = SpareToSell(network, a.Seller, a.Good) > Trifle ? "there is no way through" : "you have none to send";
             ChangeMoney(a.Seller, arrived * a.Price, LedgerCause.Deliveries);
         }
         if (arrived > Trifle)
         {
             Report(ReportKind.Delivered, a.Seller, good: a.Good, amount: arrived);
-            ChangeRelations(a.Seller, a.Buyer, Data.Rules.Relations.ForDelivery);
+            ChangeRelations(a.Seller, a.Buyer, Data.Rules.Relations.ForDelivery, RelationCause.Delivery);
         }
         if (why != null) Report(ReportKind.DeliveryShort, a.Seller, good: a.Good, amount: arrived, note: why);
         if (--a.TurnsLeft <= 0) End(a, a.Seller);
@@ -112,7 +110,7 @@ public sealed partial class CampaignSim
 
     void End(Agreement a, int told)
     {
-        State.Agreements.Remove(a);
+        EndAgreements(other => other == a, a.TurnsLeft <= 0 ? "ran its course" : "they buy no more");
         Report(ReportKind.AgreementEnded, told, good: a.Good);
     }
 
@@ -210,7 +208,7 @@ public sealed partial class CampaignSim
                     State.Offers.Add(new Offer
                     {
                         Id = ++State.LastId, Seller = seller, Buyer = buyer, Good = g, Amount = MathF.Floor(left),
-                        Price = PriceOf(g) * market.Agreement.Price, Turns = market.Agreement.Turns,
+                        Price = PriceOf(g) * market.Agreement.Price * Buying(buyer, seller), Turns = LengthFor(buyer, seller),
                     });
             }
         }
@@ -228,7 +226,7 @@ public sealed partial class CampaignSim
                     State.Offers.Add(new Offer
                     {
                         Id = ++State.LastId, Seller = seller, Buyer = local, Good = g, Amount = MathF.Floor(left),
-                        Price = PriceOf(g) * market.Agreement.BuyPrice, Turns = market.Agreement.Turns,
+                        Price = PriceOf(g) * market.Agreement.BuyPrice * Selling(seller, local), Turns = LengthFor(seller, local),
                     });
             }
         }
@@ -241,15 +239,22 @@ public sealed partial class CampaignSim
             var arms = market.Arms.Offers[State.Rng.Int(0, market.Arms.Offers.Count)];
             int unit = Data.Game.Unit(arms.Unit);
             float each = Stats(buyer).UnitCosts[unit].Select((amount, g) => amount * Data.BasePrice[g]).Sum() * market.Arms.Markup;
+            int from = sellers[State.Rng.Int(0, sellers.Count)];
             var offer = new Offer
             {
-                Id = ++State.LastId, Seller = sellers[State.Rng.Int(0, sellers.Count)], Buyer = buyer, Unit = unit,
-                Amount = arms.Count, Price = each, Expires = State.Turn + market.Arms.Lasts,
+                Id = ++State.LastId, Seller = from, Buyer = buyer, Unit = unit,
+                Amount = arms.Count, Price = each * Buying(buyer, from), Expires = State.Turn + market.Arms.Lasts,
             };
             State.Offers.Add(offer);
             Report(ReportKind.ArmsOffered, buyer, amount: arms.Count, item: unit);
         }
     }
+
+    // What a trade treaty does to what a major nation pays a local one, to what it is paid, and to how long it lasts.
+    float Buying(int major, int local) => TreatyLevelWith(major, local) >= TreatyLevel.Trade ? 1 - Data.Rules.Treaties.Better : 1;
+    float Selling(int major, int local) => TreatyLevelWith(major, local) >= TreatyLevel.Trade ? 1 + Data.Rules.Treaties.Better : 1;
+    int LengthFor(int major, int local) =>
+        (int)MathF.Round(Data.Market.Agreement.Turns * (TreatyLevelWith(major, local) >= TreatyLevel.Trade ? Data.Rules.Treaties.Longer : 1));
 
     internal void Accept(Offer offer)
     {

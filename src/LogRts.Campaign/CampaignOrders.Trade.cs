@@ -73,8 +73,7 @@ public sealed class CancelAgreement : CampaignOrder
     internal override void Apply(CampaignSim sim, int nation)
     {
         var agreement = sim.State.Agreements.Find(a => a.Id == Agreement)!;
-        sim.State.Agreements.Remove(agreement);
-        sim.ChangeRelations(nation, agreement.Seller == nation ? agreement.Buyer : agreement.Seller, sim.Data.Rules.Relations.ForCancel);
+        sim.CallOff(nation, agreement);
     }
 }
 
@@ -94,7 +93,6 @@ public sealed class Embargo : CampaignOrder
     {
         sim.State.Nations[nation].Embargoes[Nation] = !Lift;
         if (Lift) return;
-        sim.State.Agreements.RemoveAll(a => a.Buyer == nation && a.Seller == Nation || a.Buyer == Nation && a.Seller == nation);
-        sim.ChangeRelations(nation, Nation, sim.Data.Rules.Relations.ForEmbargo);
+        sim.ShutOut(nation, Nation);
     }
 }
