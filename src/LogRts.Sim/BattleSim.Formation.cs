@@ -60,7 +60,7 @@ public sealed partial class BattleSim
     float DistanceToGo(in Unit u)
     {
         float straight = Vector2.Distance(u.Pos, u.Slot);
-        if (straight < DirectRange && Map.LineClear(u.Pos, u.Slot)) return straight;
+        if (straight < DirectRange && Map.LineClear(u.Pos, u.Slot)) return straight + (u.Convoy != 0 ? u.Depth : 0); // a convoy's vehicles share one place
         if (Fields.Get(Map, u.GoalCell) is not { } field || !field.Reaches(Map.CellAt(u.Pos))) return -1;
         return MathF.Max(0, field.Meters(Map, Map.CellAt(u.Pos)) + u.Depth);
     }

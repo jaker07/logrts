@@ -97,7 +97,8 @@ public sealed partial class BattleSim
                     break;
                 case ConvoyPhase.Out:
                     if (carriers.Count == 0) next = ConvoyPhase.Back;
-                    else if (carriers.Any(i => Vector2.Distance(State.Units[i].Pos, centre) < 50 || State.Units[i].Serving)) next = ConvoyPhase.Delivering;
+                    // Topping up its own escort on the way isn't delivering yet; serving the company's outermost vehicles is.
+                    else if (carriers.Any(i => Vector2.Distance(State.Units[i].Pos, centre) is var d && (d < 50 || d < 150 && State.Units[i].Serving))) next = ConvoyPhase.Delivering;
                     break;
                 case ConvoyPhase.Delivering:
                     bool more = carriers.Any(i => State.Units[i].Store >= 0.5f && CompanyNeeds(route, TenderGood(Data.Units[State.Units[i].Type].Tender!), EnoughShare));
@@ -120,6 +121,12 @@ public sealed partial class BattleSim
         var tender = Data.Units[u.Type].Tender;
         u.Serving = false;
         u.Job = convoy.Phase == ConvoyPhase.Out ? TruckJob.ToDestination : TruckJob.ToOrigin;
+        // On the way it keeps together as a company on the march does: all make for one point, each so far behind the
+        // one ahead of it in the driving order, and a fast escort neither runs ahead nor overtakes. Under attack each drives as it can.
+        bool together = convoy.Phase is ConvoyPhase.Out or ConvoyPhase.Back && !convoy.Threatened;
+        u.March = together ? convoy.Id : 0;
+        u.Pace = together ? Pace(route) : 0;
+        u.Depth = together ? (route.Places.Count - 1 - DriveRank(route, u)) * Data.Rules.ConvoySpacing : 0;
         if (tender == null)
         {
             if (EscortFights(ref u, convoy)) return;
@@ -139,14 +146,9 @@ public sealed partial class BattleSim
         var members = ConvoyMembers(route, convoy);
         int place = members.IndexOf(u.Id);
         var aside = Direction(MathF.Tau * place / Math.Max(1, members.Count)) * (members.Count > 1 ? 16 : 0);
-        // Going out or back they drive one behind the other in the line's driving order: the front one ahead, along the way.
-        if (members.Count > 1 && convoy.Phase is ConvoyPhase.Out or ConvoyPhase.Delivering or ConvoyPhase.Back)
-        {
-            var centre = CompanyCentre(route.Company, route.Owner) ?? from.Center;
-            var travel = convoy.Phase == ConvoyPhase.Back ? from.Center - centre : centre - from.Center;
-            var along = travel.LengthSquared() < 1 ? new Vector2(0, -1) : Vector2.Normalize(travel);
-            aside = along * ((route.Places.Count - 1) * 0.5f - DriveRank(route, u)) * Data.Rules.ConvoySpacing;
-        }
+        // On the way they do, one behind the other.
+        var ahead = convoy.Phase == ConvoyPhase.Out ? CompanyCentre(route.Company, route.Owner) ?? from.Center : from.Center;
+        if (together && Vector2.Distance(u.Pos, ahead) > 80) aside = Vector2.Zero;
         float yard = StatsOf(from).HubRadius * 0.6f;
         switch (convoy.Phase)
         {

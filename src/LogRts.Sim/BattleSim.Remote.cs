@@ -77,6 +77,8 @@ public sealed partial class BattleSim
         u.Serving = false;
         u.Retreating = false;
         u.Pace = 0;
+        u.March = 0;
+        u.Depth = 0;
         u.Order = UnitOrder.None;
         u.Job = TruckJob.None;
         u.Path = null;

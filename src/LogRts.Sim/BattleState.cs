@@ -436,7 +436,6 @@ public sealed class LaidRoad
     public int Owner { get; set; }
 }
 
-/// <summary>Everything that changes during a battle. Saving a battle is saving this.</summary>
 /// <summary>Something the player must act on, kept until it is resolved. Kind "upgrade-no-room": an upgrade waits for
 /// space on its footprint's south side.</summary>
 public sealed class BuildingAlert
@@ -447,6 +446,7 @@ public sealed class BuildingAlert
     public long Tick { get; set; }
 }
 
+/// <summary>Everything that changes during a battle. Saving a battle is saving this.</summary>
 public sealed class BattleState
 {
     public BattleSetup Setup { get; set; } = new();

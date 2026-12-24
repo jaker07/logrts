@@ -519,13 +519,22 @@ public sealed partial class InputTest
     List<int> Offered() => _main.Hud.FindChildren("Good*", "Button", true, false).OfType<Button>().Where(b => b.IsVisibleInTree())
         .Select(b => int.TryParse(b.Name.ToString()[4..], out int good) ? good : -1).Where(good => good >= 0).ToList();
 
-    /// <summary>The headquarters' rally point, by right click, with its button and on the minimap.</summary>
     /// <summary>A factory is upgraded from its panel. Without room to grow, it waits, and the bar says where.</summary>
     async Task FactoryUpgrade(Building hq)
     {
+        bool PanelSays(string text) => _main.Hud.FindChildren("*", "Label", true, false).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text == text);
         var map = Sim.Map;
         int shop = Sim.Data.Building("machine_shop"), steel = Sim.Data.Good("steel"), parts = Sim.Data.Good("parts");
         int spot = map.Nearest(map.Index(map.StartX - 14, map.StartZ + 6), 40, i => Sim.CheckPlacement(shop, i % map.Size, i / map.Size, Owners.Player) == null);
+        if (Looking)
+        {
+            // Placing it shows how far it can grow.
+            _main.Input.SetTool(Tool.Build, shop);
+            _main.Rig.LookAtPoint(new Vector2(map.Center(spot).X, map.Center(spot).Y));
+            await Move(OnScreen(map.Center(spot)));
+            await Snap("factory_placing");
+            _main.Input.SetTool(Tool.None);
+        }
         Sim.PlaceBuilding(shop, spot % map.Size, spot / map.Size, Owners.Player);
         var factory = Sim.State.Buildings[^1];
         factory.Complete = true;
@@ -551,9 +560,11 @@ public sealed partial class InputTest
         await Until(() => Sim.FindBuilding(factory.Id)?.Level == 2);
         await Frames(10);
         Check(Named("RoomAlert") is not { Visible: true }, "the alert clears once the upgrade is done");
+        Check(PanelSays("6s") && PanelSays("−6"), "the panel gives the new level's speed and power");
         await Snap("factory_upgraded");
     }
 
+    /// <summary>The headquarters' rally point, by right click, with its button and on the minimap.</summary>
     async Task RallyPoints(Building hq)
     {
         bool paused = _main.Paused;

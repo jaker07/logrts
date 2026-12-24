@@ -610,11 +610,12 @@ public sealed partial class BattleSim
     /// <summary>
     /// Whether a convoy's vehicle still waits because one ahead of it in driving order is still there: at the same dock on
     /// the same job, or, on the way back, still unloading at the far end or not yet arrived. The front one never waits,
-    /// so the rest always get away in turn, and in the order of the line both ways.
+    /// so the rest always get away in turn, and in the order of the line both ways. Without escorts there is no order to
+    /// keep: plain trucks don't wait for each other here.
     /// </summary>
     bool AheadAtDock(in Unit u, ConvoyRoute route)
     {
-        if (route.Company > 0 || u.Place < 0) return false;
+        if (route.Company > 0 || u.Place < 0 || !route.Places.Exists(p => IsEscort(route, p.Type))) return false;
         int rank = DriveRank(route, u);
         if (rank == 0) return false;
         for (int i = 0; i < State.UnitCount; i++)

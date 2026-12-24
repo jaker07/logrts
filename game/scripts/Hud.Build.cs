@@ -84,8 +84,10 @@ public partial class Hud
         return picture;
     }
 
-    void RecipeRow(Container into, BuildingDef def)
+    /// <summary>What a building makes, how fast and for how much power, at a level: a higher one is so many times as fast.</summary>
+    void RecipeRow(Container into, BuildingDef def, int level = 1)
     {
+        float scale = level > 1 ? def.Levels[level - 2].Scale : 1;
         var row = Ui.Spaced(new HBoxContainer(), 5);
         into.AddChild(row);
         void Goods(Dictionary<string, float> goods)
@@ -109,7 +111,7 @@ public partial class Hud
             row.AddChild(Ui.Picture("arrow", 16, Ui.Dim));
             Goods(r.Outputs);
             row.AddChild(Ui.Picture("clock", 16, Ui.Dim));
-            row.AddChild(Ui.Text($"{r.Seconds:0}s", 15));
+            row.AddChild(Ui.Text($"{r.Seconds / scale:0.#}s", 15));
         }
         if (def.Power.Fuel != null)
         {
@@ -117,7 +119,7 @@ public partial class Hud
             row.AddChild(Ui.Picture("arrow", 16, Ui.Dim));
         }
         if (def.Power.Output > 0) Power($"+{def.Power.Output:0.#}");
-        if (def.Power.Use > 0) Power($"−{def.Power.Use:0.#}");
+        if (def.Power.Use > 0) Power($"−{def.Power.Use * scale:0.#}");
         if (def.Power.Storage > 0)
         {
             row.AddChild(Ui.Picture("charge", 18, PowerColor));
@@ -377,7 +379,7 @@ public partial class Hud
             work.Visible = !b.Complete || b.Working && def.Repair == null; // a depot has its bays instead
             work.Set(b.Complete ? b.RecipeProgress : b.Progress);
         });
-        if (def.Recipe != null || def.Power.Use > 0 || def.Power.Output > 0 && def.Hub == null) RecipeRow(main, def);
+        if (def.Recipe != null || def.Power.Use > 0 || def.Power.Output > 0 && def.Hub == null) RecipeRow(main, def, b.Level);
         if (def.Repair != null) updates.Add(RepairStock(main, b));
 
         var tools = Ui.Spaced(new HBoxContainer(), 6);

@@ -100,7 +100,7 @@ public partial class Hud
             else if (b is { Owner: Owners.Player })
             {
                 var routes = _sim.State.Routes.Where(r => r.Company == 0 && (r.From == b.Id || r.To == b.Id)).ToList();
-                _buildPane.Show($"b{b.Id} {b.Complete} {b.Hub == null} {b.NoLine} {string.Join(",", routes.Select(r => $"{r.Id}:{r.To}:{r.Escorted}:{string.Join(".", r.Goods)}"))}",
+                _buildPane.Show($"b{b.Id} {b.Complete} {b.Level} {b.Hub == null} {b.NoLine} {string.Join(",", routes.Select(r => $"{r.Id}:{r.To}:{r.Escorted}:{string.Join(".", r.Goods)}"))}",
                     into => ShowBuilding(into, b, routes));
                 _sidePane.Show($"q{b.Id} {string.Join(",", b.Queue)}", into => ShowQueue(into, b));
             }
