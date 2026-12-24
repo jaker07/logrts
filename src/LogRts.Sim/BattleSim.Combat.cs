@@ -202,7 +202,7 @@ public sealed partial class BattleSim
             u.LastFight = State.Tick;
             if (UsesAmmo(u)) u.Ammo = MathF.Max(0, u.Ammo - s.AmmoPerShot);
             Events.Add(new BattleEvent(BattleEventKind.Shot, u.Type, u.Owner, u.Pos, aim));
-            Damage(u.Target, cutOff ? s.Damage * network.UncoveredAccuracy : s.Damage, s.Piercing);
+            Damage(u.Target, cutOff ? s.Damage * network.UncoveredAccuracy : s.Damage, s.Piercing, u.Pos);
         }
         TickDrones();
         RemoveDestroyed();
@@ -234,7 +234,7 @@ public sealed partial class BattleSim
         return half / (half + MathF.Max(0, armor - piercing));
     }
 
-    void Damage(int targetId, float damage, float piercing)
+    void Damage(int targetId, float damage, float piercing, Vector2? from = null)
     {
         float floor = NoDeaths ? 0.05f : float.MinValue;
         if (UnitIndex(targetId) is >= 0 and var i)
@@ -242,6 +242,7 @@ public sealed partial class BattleSim
             ref var o = ref State.Units[i];
             o.LastFight = State.Tick;
             o.RepairDeclined = false;
+            if (from is { } shooter) (o.HitAt, o.HitFrom) = (State.Tick, shooter);
             o.Health = MathF.Max(floor, o.Health - damage * ShelterAt(o.Pos, o.Owner) * ArmorFactor(StatsOf(o).Armor, piercing) / StatsOf(o).MaxHealth);
             // Only the player's losses are news.
             if (o.Owner == Owners.Player) Events.Add(new BattleEvent(BattleEventKind.UnitHit, o.Type, o.Owner, o.Pos));

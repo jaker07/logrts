@@ -535,7 +535,9 @@ public partial class PlayerInput : Node3D
             movers = movers.Except(damagedOnes).ToList();
             if (movers.Count == 0) return;
         }
+        bool cut = _sim.NoWayTo(movers, p);
         if (!ReportOrder(_sim.MoveUnits(movers, p, Owners.Player))) return;
+        if (cut) _main.Hud.Message("No way there: they go as near as they can");
         // They may have been meant to shoot it down, so say how; a bridge is there to be crossed as well.
         if (_sim.BridgeAt(cell) is { SeenDown: false } && movers.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsArmed(_sim.State.Units[i])))
             _main.Hud.Message("Moving onto the bridge. To destroy it, press F and click it");

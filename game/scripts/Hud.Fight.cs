@@ -127,6 +127,8 @@ public partial class Hud
 
     /// <summary>What a vehicle isn't in its place in the company for, as an icon, its color and a text for the tooltip; null if it hasn't.</summary>
     (string Icon, Color Color, string Text)? FetchNote(Unit u) => u.Joining != JoinPhase.None && u.Company != 0 ? ("arrow", Ui.Accent, ": on its way to join")
+        : u.Evading ? ("fort", Ui.Warn, ": keeping out of fire")
+        : u.ComingBack ? ("overlay_network", Ui.Warn, ": out of network, going back to a base")
         : u.SupplyNeed == SupplyNeed.None ? null
         : _sim.ReturnsFromSupply(u) ? ("overlay_supply", Ui.Dim, ": going back to its place")
         : u.SupplyNeed == SupplyNeed.Fuel ? ("good_fuel", Ui.Accent, ": at a tanker for fuel")
@@ -198,6 +200,8 @@ public partial class Hud
         Note("charge", Ui.Accent, "for charge", u => u.SupplyNeed == SupplyNeed.Charge && !_sim.ReturnsFromSupply(u));
         Note("good_ammunition", Ui.Accent, "for ammunition", u => u.SupplyNeed == SupplyNeed.Ammunition && !_sim.ReturnsFromSupply(u));
         Note("overlay_supply", Ui.Dim, "going back", u => _sim.ReturnsFromSupply(u));
+        Note("fort", Ui.Warn, "keeping out of fire", u => u.Evading);
+        Note("overlay_network", Ui.Warn, "going back to a base", u => u.ComingBack);
         Note("good_fuel", Ui.Alarm, "empty", u => _sim.IsOutOfFuel(u));
         Note("good_fuel", Ui.Health, "refueling", u => _sim.BurnsFuel(u) && _sim.FuelShare(u) < 0.98f && _sim.CanRefuel(u));
         Note("charge", Ui.Alarm, "empty", u => _sim.IsOutOfCharge(u));

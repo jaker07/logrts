@@ -104,6 +104,22 @@ public struct Unit
 
     /// <summary>The tick it was last hit or last fired; 0 for never.</summary>
     public long LastFight;
+    /// <summary>When it was last shot at by a vehicle, and from where.</summary>
+    public long HitAt;
+    public Vector2 HitFrom;
+
+    // A support vehicle keeping out of fire: when an enemy was last too close, and what it goes back to afterwards (its place, or
+    // with a goal cell the attack it was part of). It counts as an order of its own; any other order ends it.
+    public bool Evading;
+    public long EvadeSince;
+    public Vector2 BackTo;
+    public int BackGoal, BackMarch;
+    public float BackPace;
+    public UnitOrder BackOrder;
+
+    // A robot out of the network: since when it has stood there (0 if it doesn't), and whether it is on its way to a base for that.
+    public long CutOffSince;
+    public bool ComingBack;
 
     // Repairs: the Vehicle Repair Depot it is going to or standing at (0 for none), the tick it got there (0 while on the way),
     // whether it goes back to <see cref="Home"/> afterwards, and whether the player has ordered it out, so that it isn't fetched back.

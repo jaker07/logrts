@@ -163,6 +163,12 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
     it. In no company, or in one with its full number of that type, they go there on their own.
   - When that vehicle is lost the nearest of its company takes its place. With nobody left the rally point is gone, and the player is told: new
     vehicles aren't sent one by one to where the others died.
+- **A company on the move** keeps together, but always sets off at once: whoever is ahead drives at 40% of its speed while the others close up, and nobody waits for one that is
+  wedged, out of fuel or charge, or more than 150 m behind the average. Only while some of it have stopped to fight do the others wait. Where there is no way to the place
+  ordered, it goes as near as it can, and the player is told.
+- **Support vehicles keep out of fire,** on both sides. With an enemy in sight that has them in reach or nearly (40 m), or once hit, those standing, at work or in an attack-move
+  drive behind the armed vehicles of their company as seen from the attacker (without a company, behind those nearby), 70 m out of every enemy's reach and no farther than that takes. After
+  8 quiet seconds, and with no enemy seen near their place in the last minute, they go back to it, or on with the attack. An order comes first, and on a plain move they carry on.
 - **Joining a company.** A vehicle put in a company by any means drives to it by itself, unless it is within 50 m of one of its vehicles already.
   - It heads for where most of the company is or is going, and is sent after it again when that moves. Those of a new company who stand apart go to
     where most of them are (each within 100 m of the next).

@@ -3033,7 +3033,10 @@ public static partial class Tests
         Check(shop.LastHit > 0 || sim.UnitIndex(ids[0]) >= 0 && Get(sim, ids[0]).LastFight > 0, "a hit isn't noted");
         sim.State.Units[sim.UnitIndex(enemy)].Health = 0;
         sim.Tick();
-        if (sim.UnitIndex(ids[0]) < 0) ids[0] = Add(sim, "engineering_vehicle", Owners.Player, Beside(sim, shop));
+        // The first one has got out of the way, if it wasn't destroyed.
+        if (sim.UnitIndex(ids[0]) is >= 0 and var first) sim.State.Units[first].Health = 0;
+        sim.Tick();
+        ids[0] = Add(sim, "engineering_vehicle", Owners.Player, Beside(sim, shop));
 
         shop.Health = 0.5f;
         shop.LastHit = sim.State.Tick;

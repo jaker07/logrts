@@ -400,6 +400,8 @@ public sealed class NetworkRules
     public float UncoveredAccuracy { get; set; } = 0.6f;
     /// <summary>How long it takes to open fire on a new target.</summary>
     public float UncoveredReactionSeconds { get; set; } = 1.5f;
+    /// <summary>How long a robot outside coverage stands, out of a fight, before it drives back to a base.</summary>
+    public float ReturnSeconds { get; set; } = 30;
 }
 
 public sealed class RulesDef

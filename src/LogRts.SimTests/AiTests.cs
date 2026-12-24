@@ -391,7 +391,7 @@ public static partial class Tests
         sim.NoDeaths = true;
         var home = FarAfield(sim);
         int tank = Add(sim, "main_battle_tank", Owners.Enemy, home);
-        Add(sim, "engineering_vehicle", Owners.Player, Open(sim, home + new Vector2(0, 100)));
+        Add(sim, "main_battle_tank", Owners.Player, Open(sim, home + new Vector2(0, 100))); // a target that stays where it is
         float driven = 0;
         int shots = 0;
         var away = Open(sim, home + new Vector2(150, 0));

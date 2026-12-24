@@ -171,7 +171,8 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   and "Free" when empty; pressing one selects the vehicle), and how many are waiting or on the way. The line under its name says what it is doing or
   waits for. A selected vehicle that is going to one or standing at it says "for repair" with the wrench.
 - **A company vehicle that has gone to a support vehicle** says what for, with that good's icon or the wrench: "for fuel", "for ammunition", "for repair",
-  and "going back" once it has it. On its company card that is the same icon in the corner, amber, or dim on the way back.
+  and "going back" once it has it. A support vehicle that has left its place because of an enemy says "keeping out of fire" with the bunker icon, and a robot on
+  its way home for want of network "going back to a base", both amber. On its company card that is the same icon in the corner, amber, or dim on the way back.
 - **A Field Maintenance Vehicle** shows the steel and parts aboard as two bars in their goods' colors ("29/30", "24/25"), in the selection
   and on its company card, and a line saying what it is repairing or waiting for ("Repairing main battle tank", "Waits: no base has both
   steel and parts"). In a supply line's convoy: "Empty: refills from the line's next end", "Off to refill", "Going back to its convoy", or "Empty: no

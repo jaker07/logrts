@@ -101,6 +101,7 @@ public sealed partial class BattleSim
         TickEconomy();
         TickConvoys();
         foreach (var commander in Commanders) commander.Think();
+        TickSafety();
         TickJoining();
         TickMovement();
         TickFuel();
