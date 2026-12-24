@@ -1673,6 +1673,7 @@ public static partial class Tests
         }
         Each("region", data.Theater.Regions.Select(r => r.Def.Id), texts.Regions);
         Each("facility", Data.Buildings.Where((_, b) => data.IsFacility(b)).Select(b => b.Id), texts.Facilities);
+        Each("infrastructure", new[] { "road", "rail", "port", "fortification" }, texts.Infrastructure);
         var orders = typeof(CampaignOrder).GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonDerivedTypeAttribute), false)
             .Cast<System.Text.Json.Serialization.JsonDerivedTypeAttribute>().Select(a => (string)a.TypeDiscriminator!);
         Each("order", orders, texts.Orders);

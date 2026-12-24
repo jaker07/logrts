@@ -76,11 +76,11 @@ public partial class Hud
         foreach (var (id, amount, share, min) in _storeRows)
         {
             var b = _sim.FindBuilding(id)!;
-            amount.Text = $"{b.Stock[good]:0}";
+            amount.Text = $"{StockMath.Shown(b.Stock[good]):0}";
             if (b.Capacity > 0) share.Set(b.Stock[good] / b.Capacity);
             if (!min.HasFocus()) min.Text = $"{BattleSim.Minimum(b, good):0}";
         }
-        _stores.Title.Text = _sim.Data.Goods[good].Name + (rows.Count == 0 ? ": none in any building" : $"   {rows.Sum(b => b.Stock[good]):0}");
+        _stores.Title.Text = _sim.Data.Goods[good].Name + (rows.Count == 0 ? ": none in any building" : $"   {StockMath.Shown(rows.Sum(b => b.Stock[good])):0}");
         _stores.PlaceUnder(_stock[good].Cell);
     }
 

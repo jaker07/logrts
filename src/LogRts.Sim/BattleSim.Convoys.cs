@@ -330,7 +330,8 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (OnHaul(u) && FullSide(u.Owner)) TickTruck(ref u, i);
+            // A vehicle with nothing to do but drive home is ticked too, tankers included.
+            if ((OnHaul(u) || u.Job == TruckJob.ToHub) && FullSide(u.Owner)) TickTruck(ref u, i);
         }
     }
 
