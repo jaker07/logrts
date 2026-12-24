@@ -88,6 +88,23 @@ public sealed class BuildingDef
     public RepairDepotDef? Repair { get; set; }
     /// <summary>For a building that shelters vehicles near it.</summary>
     public ShelterDef? Shelter { get; set; }
+    /// <summary>For a factory that can be upgraded: its levels after the first, in order. Empty for none.</summary>
+    public List<BuildingLevelDef> Levels { get; set; } = new();
+    /// <summary>The highest level, counting the first.</summary>
+    public int MaxLevel => 1 + Levels.Count;
+    /// <summary>The footprint in cells at a level. A level grows the depth (Z) and keeps the width.</summary>
+    public int[] SizeAt(int level) => level <= 1 ? Size : new[] { Size[0], Levels[level - 2].Depth };
+}
+
+/// <summary>One level above the first of a factory. Production speed, throughput, power use, health and repair cost are the
+/// first level's, multiplied by <see cref="Scale"/>; a recipe's inputs and outputs are then handled that much faster.</summary>
+public sealed class BuildingLevelDef
+{
+    public float Scale { get; set; } = 1;
+    /// <summary>The footprint's depth in cells at this level.</summary>
+    public int Depth { get; set; }
+    /// <summary>The share of the building's price that this upgrade costs.</summary>
+    public float CostShare { get; set; } = 0.9f;
 }
 
 /// <summary>Cover for its side's vehicles. Several don't add up. Nobody fires at such a building without an order: it is no threat.</summary>
@@ -414,6 +431,8 @@ public sealed class RulesDef
     public float ConvoyMaxWaitSeconds { get; set; } = 45;
     /// <summary>A truck that has loaded nothing in this long leaves its route and goes back to a base.</summary>
     public float ConvoyGiveUpSeconds { get; set; } = 90;
+    /// <summary>How far apart, in metres, a company's convoy drives one behind the other.</summary>
+    public float ConvoySpacing { get; set; } = 16;
 }
 
 /// <summary>All definitions, validated, with string ids resolved to indices for use in the simulation.</summary>
@@ -603,6 +622,19 @@ public sealed class GameData
             if (b.Charging is { } c && (c.PerSecond <= 0 || c.PerVehicle <= 0 || b.Power.Use <= 0)) throw new InvalidDataException($"Building '{b.Id}': a charging station needs a rate and power");
             foreach (var u in b.Produces) Unit(u);
             if (b.Shelter is { } s && (s.Radius <= 0 || s.Damage is <= 0 or > 1)) throw new InvalidDataException($"Building '{b.Id}': its shelter needs a radius above 0 and damage from 0 to 1");
+            if (b.Levels.Count > 0)
+            {
+                bool makes = b.Recipe != null && Recipe(b.Recipe).Deposit == null || b.Produces.Count > 0;
+                if (!makes || b.Category is not ("materials" or "arms")) throw new InvalidDataException($"Building '{b.Id}': only a factory can be upgraded");
+                float scale = 1;
+                int depth = b.Size[1];
+                foreach (var l in b.Levels)
+                {
+                    if (l.Scale <= scale || l.Depth <= depth || l.CostShare is <= 0 or > 1)
+                        throw new InvalidDataException($"Building '{b.Id}': each level needs a larger scale and a deeper footprint than the one before, and a cost share from 0 to 1");
+                    scale = l.Scale; depth = l.Depth;
+                }
+            }
         }
         foreach (var u in Units)
         {
@@ -645,7 +677,7 @@ public sealed class ResolvedStats
 
     public struct BuildingStats
     {
-        public float Sight, Network, MaxHealth, ProductionSpeed, Throughput, PowerOutput, PowerUse, PowerStorage, FuelPerSecond, Storage, HubRadius, HubThroughput;
+        public float Sight, Network, MaxHealth, ProductionSpeed, Throughput, PowerOutput, PowerUse, PowerStorage, FuelPerSecond, Storage, HubRadius, HubThroughput, RepairSteel;
         public int PowerFuel; // good index or -1
         public RecipeDef? Recipe;
         public float[] Inputs, Outputs, Cost;
@@ -671,6 +703,8 @@ public sealed class ResolvedStats
     public readonly CampaignStats Campaign;
     public readonly UnitStats[] Units;
     public readonly BuildingStats[] Buildings;
+    /// <summary>By type, then by level minus one: the figures of each level of a building. Level one is <see cref="Buildings"/>.</summary>
+    public readonly BuildingStats[][] Levels;
     public readonly float[][] UnitCosts;
     /// <summary>By type: the technology that would unlock it, or null for what these technologies may already make.</summary>
     public readonly TechDef?[] UnitNeeds, BuildingNeeds;
@@ -760,11 +794,27 @@ public sealed class ResolvedStats
                 Storage = Apply("building", d.Id, "storage", d.Hub?.StoragePerGood ?? d.ExtraStoragePerGood),
                 HubRadius = d.Hub?.Radius ?? 0,
                 HubThroughput = d.Hub?.Throughput ?? 0,
+                RepairSteel = d.RepairSteel,
                 Recipe = recipe,
                 Inputs = data.Amounts(recipe?.Inputs ?? new()),
                 Outputs = data.Amounts(recipe?.Outputs ?? new()),
                 Cost = data.Amounts(d.Cost),
             };
+        }
+
+        Levels = new BuildingStats[data.Buildings.Count][];
+        for (int i = 0; i < Levels.Length; i++)
+        {
+            var d = data.Buildings[i];
+            Levels[i] = new BuildingStats[d.MaxLevel];
+            Levels[i][0] = Buildings[i];
+            for (int level = 2; level <= d.MaxLevel; level++)
+            {
+                float k = d.Levels[level - 2].Scale;
+                var s = Buildings[i];
+                s.MaxHealth *= k; s.ProductionSpeed *= k; s.Throughput *= k; s.PowerUse *= k; s.RepairSteel *= k;
+                Levels[i][level - 1] = s;
+            }
         }
     }
 }

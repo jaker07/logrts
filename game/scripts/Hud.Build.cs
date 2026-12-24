@@ -351,6 +351,8 @@ public partial class Hud
         words.AddChild(Ui.Text(b.Owner == Owners.Player ? PlaceName(b.Id) : "Enemy " + def.Name.ToLowerInvariant(), 19));
         var status = Ui.Text("", 13, Ui.Dim);
         words.AddChild(status);
+        Label? level = null;
+        if (def.Levels.Count > 0) { level = Ui.Text("", 13, Ui.Dim); words.AddChild(level); }
         if (_sim.NoRaidTarget(b)) words.AddChild(Ui.Text(_sim.Restored(b.Id) ? "From an earlier battle, not a raid target" : "Serves the industry, not a raid target", 13, Ui.Dim));
         bool own = b.Owner == Owners.Player;
         var health = Ui.Spaced(new HBoxContainer(), 8);
@@ -414,6 +416,21 @@ public partial class Hud
                 + "\nOn this building: no rally point. Cargo trucks always stay in the base"
                 + (b.Rally is not { } set ? "\n\nNone set" : set.Company > 0 ? $"\n\nNow: company {set.Company}" : set.Unit != 0 ? "\n\nNow: with a vehicle in no company" : "\n\nNow: a place on the map"));
             tools.AddChild(rally);
+        }
+        if (own && def.Levels.Count > 0)
+        {
+            // A factory grows one level at a time; the button says what it costs, or why it can't be done now.
+            var upgrade = Ui.Glyph("Upgrade", "plus", 24, () => Order(_sim.StartUpgrade(b.Id, Owners.Player)), "");
+            updates.Add(() =>
+            {
+                string? refusal = _sim.UpgradeRefusal(b.Id, Owners.Player);
+                upgrade.Disabled = refusal != null;
+                upgrade.TooltipText = b.UpgradeTo > 0 ? $"Upgrading to level {b.UpgradeTo} of {def.MaxLevel}: {b.UpgradeProgress * 100:0}%"
+                    : refusal != null ? $"Can't upgrade: {refusal}"
+                    : $"Upgrade to level {b.Level + 1} of {def.MaxLevel}: {CostText(_sim.UpgradeCost(b))} and engineers' time\nThe {def.Name.ToLowerInvariant()} keeps working until it is done";
+                if (level != null) level.Text = b.UpgradeTo > 0 ? $"Level {b.Level}, upgrading to {b.UpgradeTo}" : $"Level {b.Level} of {def.MaxLevel}";
+            });
+            tools.AddChild(upgrade);
         }
         if (def.Buildable)
             tools.AddChild(Ui.Glyph("Demolish", "bulldozer", 24, () => _input.AskDemolish(b.Id), "Demolish (Delete)"));

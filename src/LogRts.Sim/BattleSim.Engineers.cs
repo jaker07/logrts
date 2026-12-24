@@ -17,7 +17,7 @@ public sealed partial class BattleSim
     public bool UnderFire(Building b) => b.LastHit > 0 && State.Tick - b.LastHit < Data.Rules.Construction.QuietSeconds / TickSeconds;
 
     /// <summary>The steel for repairing a building from 0 to 100%; 0 if it can't be repaired.</summary>
-    public float RepairSteel(Building b) => Data.Buildings[b.Type].RepairSteel;
+    public float RepairSteel(Building b) => StatsOf(b).RepairSteel;
 
     /// <summary>The steel it takes to make a building whole.</summary>
     public float RepairCost(Building b) => (1 - b.Health) * RepairSteel(b);
@@ -76,6 +76,7 @@ public sealed partial class BattleSim
             return road.Owner == owner ? Assign(unitIds, road.Id, owner) : "That isn't a road of yours";
         if (FindBuilding(buildingId) is not { } b || b.Owner != owner) return "That isn't a construction site of yours";
         if (!b.Complete) return Assign(unitIds, buildingId, owner);
+        if (b.UpgradeTo > 0) return Assign(unitIds, buildingId, owner);
         if (RepairRefusal(b, owner) is { } refusal) return refusal;
         var engineers = unitIds.Select(UnitIndex).Where(i => i >= 0 && State.Units[i].Owner == owner && IsEngineer(State.Units[i])).ToList();
         int steel = Data.Good("steel");
@@ -142,7 +143,7 @@ public sealed partial class BattleSim
         }
         if (FindBuilding(u.BuildJob) is not { } b) return false;
         // A construction job ends when the building stands; a repair when it is whole again.
-        if (u.Repairing ? b.Owner != u.Owner || !b.Complete || b.Health >= 1 || RepairSteel(b) <= 0 : b.Complete) return false;
+        if (u.Repairing ? b.Owner != u.Owner || !b.Complete || b.Health >= 1 || RepairSteel(b) <= 0 : b.Complete && b.UpgradeTo == 0) return false;
         // The nearest point of the footprint.
         var low = new Vector2(b.X, b.Z) * MapState.CellSize;
         at = Vector2.Clamp(u.Pos, low, low + new Vector2(b.W, b.H) * MapState.CellSize);
@@ -182,7 +183,7 @@ public sealed partial class BattleSim
         }
         if (State.Tick % AssignTicks != 0) return;
         foreach (var b in State.Buildings)
-            if (!b.Complete && FullSide(b.Owner)) SendFreeEngineer(b.Owner, b.Id, b.Center);
+            if ((!b.Complete || b.UpgradeTo > 0) && FullSide(b.Owner)) SendFreeEngineer(b.Owner, b.Id, b.Center);
         foreach (var road in State.RoadWorks)
             if (road.Queue.Count > 0 && FullSide(road.Owner)) SendFreeEngineer(road.Owner, road.Id, Map.Center(road.Queue[0]), road);
     }

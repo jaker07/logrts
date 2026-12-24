@@ -139,6 +139,14 @@ public sealed partial class BattleSim
         var members = ConvoyMembers(route, convoy);
         int place = members.IndexOf(u.Id);
         var aside = Direction(MathF.Tau * place / Math.Max(1, members.Count)) * (members.Count > 1 ? 16 : 0);
+        // Going out or back they drive one behind the other in the line's driving order: the front one ahead, along the way.
+        if (members.Count > 1 && convoy.Phase is ConvoyPhase.Out or ConvoyPhase.Delivering or ConvoyPhase.Back)
+        {
+            var centre = CompanyCentre(route.Company, route.Owner) ?? from.Center;
+            var travel = convoy.Phase == ConvoyPhase.Back ? from.Center - centre : centre - from.Center;
+            var along = travel.LengthSquared() < 1 ? new Vector2(0, -1) : Vector2.Normalize(travel);
+            aside = along * ((route.Places.Count - 1) * 0.5f - DriveRank(route, u)) * Data.Rules.ConvoySpacing;
+        }
         float yard = StatsOf(from).HubRadius * 0.6f;
         switch (convoy.Phase)
         {

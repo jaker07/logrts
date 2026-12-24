@@ -65,6 +65,12 @@ public sealed class Quartermaster
     }
 
     /// <summary>
+    /// Asks for a building that is being rebuilt, and puts it at the head of the list: a rebuilding is finished before
+    /// anything that is waiting for the money, vehicles included, so that a lost mine isn't held up behind them.
+    /// </summary>
+    public void AskForRebuilding(Want want) => Ask(want, first: true);
+
+    /// <summary>
     /// Wants whatever it takes to get more of a good that is made: another maker, or if those there are stand idle for
     /// want of something, a maker of that. At most so many makers, and so many mines of a kind that aren't running out.
     /// Nothing that waits to be rebuilt: that is put back where it stood, once it is safe.

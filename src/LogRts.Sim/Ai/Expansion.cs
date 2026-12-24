@@ -71,7 +71,7 @@ public sealed class Expansion
             if (_view.SecondsSince(lost.LostAt) < Rules.RebuildSeconds || EnemyNear(lost.At)) continue;
             bool placed = Digs(lost.Type) >= 0 || Def(lost.Type).Hub != null, waits = placed && _view.SecondsSince(lost.LostAt) < Rules.RebuildWaitSeconds;
             if (waits && _sites.Site(lost.Type, lost.At) == null) continue;
-            _quartermaster.Ask(new Want
+            _quartermaster.AskForRebuilding(new Want
             {
                 Kind = WantKind.Building, Type = lost.Type, Count = Have(lost.Type) + 1, Near = placed ? lost.At : null,
                 Reason = "rebuilding what was destroyed",

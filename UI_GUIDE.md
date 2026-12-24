@@ -197,6 +197,10 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   At most four, one for all that happens within 250 m, hidden while the fight is on screen and gone 20 s
   after it ends. Rows keep their places. The sound plays once for a new fight, not for each hit.
 - **Refused orders** give their reason above the bar for 4 s, with the error sound.
+- **A factory with no room to grow** (its upgrade waits) shows a warning line under the alerts, with the icon, in
+  the warning color; pressing it goes to the factory. It goes when the room is clear.
+- **Placing a factory** that can grow shows, in faint blue, the footprint of its highest level at the same corner as
+  the building; it never stops the first level being placed.
 - **Sounds:** `ui_click` on every press (built in), `ui_confirm` when an order is accepted, `ui_error`
   when refused, `ui_alert` when a warning gets worse. Don't add others for single buttons.
 - Nothing blinks, bounces or slides; panels appear and go at once. The one exception is the ring that

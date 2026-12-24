@@ -292,7 +292,8 @@ something, what makes that, down to the mine or well (at most five working oil w
 waiting to be rebuilt is left to the rebuilding rule.
 
 **Rebuilding.** A destroyed building that was part of the opening becomes a want again after 60 seconds,
-and only if no enemy is near its site. A lost mine or base stays on the list until its
+and only if no enemy is near its site. It goes to the head of the list, ahead of vehicles and other
+buildings that wait for their goods. A lost mine or base stays on the list until its
 replacement is begun, for at most ten minutes (`rebuildWaitSeconds`): an enemy that drives by drops the want, but not the plan.
 
 **Rescue.** If nothing has been paid for or finished in 180 seconds, and the first want can't be paid, it
