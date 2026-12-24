@@ -77,6 +77,18 @@ public enum ReportKind
     StockBurned,
     /// <summary>Amount is the money paid for the goods bought for a battle that arrived.</summary>
     SuppliesPaid,
+    /// <summary>A gift arrived. Item is who got it, Note their name, Good the good or -1, Amount what it was worth.</summary>
+    GiftSent,
+    /// <summary>A treaty was signed. Item is its level, Note the nation.</summary>
+    TreatySigned,
+    /// <summary>Relations are too low for a treaty: it lapses next turn unless they recover. Item is its level.</summary>
+    TreatyWarned,
+    /// <summary>A treaty ended. Item is its level, Note the nation and why.</summary>
+    TreatyEnded,
+    /// <summary>An ally's vehicles reached the pool. Item is the unit, Amount how many, Note the ally.</summary>
+    AllyVehicles,
+    /// <summary>A force marched home from land it may no longer be in. Amount is its vehicles.</summary>
+    SentHome,
 }
 
 /// <summary>One thing that happened in a turn, for the interface and the logs.</summary>

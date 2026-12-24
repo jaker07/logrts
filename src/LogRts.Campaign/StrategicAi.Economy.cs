@@ -32,6 +32,7 @@ public sealed partial class StrategicAi
         BuyArms();
         SellToNations();
         SellSurplus();
+        Diplomacy();
     }
 
     /// <summary>

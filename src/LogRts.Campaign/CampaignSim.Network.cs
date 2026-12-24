@@ -5,11 +5,12 @@ public sealed partial class CampaignSim
     /// <summary>Whether a nation may move goods through what another holds.</summary>
     /// <param name="seller">A nation whose goods are being fetched: its own regions are open to them.</param>
     public bool CanUse(int holder, int user) =>
-        Friendly(holder, user) || !State.Nations[holder].Embargoes[user] && State.Nations[holder].Transit[user] switch
-        {
-            0 => State.Nations[user].Relations[holder] >= Data.Rules.Relations.Transit,
-            var said => said > 0,
-        };
+        Friendly(holder, user) || !State.Nations[holder].Embargoes[user] && (TreatyLevelWith(user, holder) >= TreatyLevel.Passage
+            || State.Nations[holder].Transit[user] switch
+            {
+                0 => State.Nations[user].Relations[holder] >= Data.Rules.Relations.Transit,
+                var said => said > 0,
+            });
 
     /// <summary>
     /// How much can go between two places in a turn for a nation: neighbors by road and rail, ports on one sea by ship, and

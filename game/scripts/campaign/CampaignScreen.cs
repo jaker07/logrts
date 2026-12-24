@@ -144,7 +144,8 @@ public partial class CampaignScreen : CanvasLayer
     void Command(int region)
     {
         if (Sim.State.Over || region < 0) return;
-        if (!V.IsFriendly(region)) AskAttack(region);
+        // Where a treaty lets it pass, a right click moves; attacking there is asked for with the Attack button.
+        if (!V.IsFriendly(region) && !(V.MayEnter(region) && Chosen != null)) AskAttack(region);
         else if (Chosen is { } force && force.Region != region)
         {
             Withdraw<MoveForce>(o => o.Force == force.Id);

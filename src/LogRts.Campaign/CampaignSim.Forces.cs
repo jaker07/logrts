@@ -90,12 +90,12 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>
-    /// The way a force can go in one turn through land its side holds, without the region it is in: one step over any
+    /// The way a force can go in one turn through land its side holds or may pass through, without the region it is in: one step over any
     /// border, or more along rail that isn't wrecked. Null when it can't get there.
     /// </summary>
     public int[]? MarchRoute(int nation, int from, int to)
     {
-        bool Open(int r) => Friendly(State.Regions[r].Controller, nation);
+        bool Open(int r) => MayEnter(nation, r);
         if (from == to || !Open(to)) return null;
         var regions = Data.Theater.Regions;
         if (regions[from].Neighbors.Contains(to)) return new[] { to };

@@ -64,6 +64,7 @@ public sealed partial class InputTest
         await Snap("campaign_map");
         await CrewPayTooltip(screen);
         await MarketSales(screen);
+        await DiplomacyScreen(screen);
 
         int valdoro = theater.Region("valdoro");
         await Move(view.OnScreen(valdoro));

@@ -73,7 +73,13 @@ public partial class CampaignScreen
             }, "Join the other forces here into this one", others.Count == 0 ? "There is no other force here" : null));
         }
 
-        if (!home && !V.IsFriendly(Place)) into.AddChild(AgainstPlace());
+        // Guests with passage show their forces here as anywhere.
+        if (!home && !V.IsFriendly(Place) && forces.Count == 0)
+        {
+            into.AddChild(AgainstPlace());
+            int holder = V.Controller(Place);
+            into.AddChild(Act("RegionDiplomacy", "Diplomacy", "flag", () => ShowDiplomacy(holder), $"Relations with {NationName(holder)}: gifts and treaties"));
+        }
         else if (forces.Count == 0) into.AddChild(Line("", home ? $"No forces yet. The pool holds {pooled} vehicles." : "None of your forces is here.", Ui.Dim));
         else
         {
@@ -248,14 +254,17 @@ public partial class CampaignScreen
     // ---- The operation ----
 
     /// <summary>The region to attack another from: the neighbor with the most of its strength; -1 for none.</summary>
-    int StartFor(int target) => V.Map(target).Neighbors.Where(n => V.IsFriendly(n) && V.StrengthIn(n) > 0)
+    int StartFor(int target) => V.Map(target).Neighbors.Where(n => V.MayStartFrom(n) && V.StrengthIn(n) > 0)
         .OrderByDescending(V.StrengthIn).DefaultIfEmpty(-1).First();
 
     /// <summary>The regions that aren't on the player's side and have one of its forces next to them.</summary>
     IEnumerable<int> InReach() => Enumerable.Range(0, V.Count).Where(r => !V.IsFriendly(r) && StartFor(r) >= 0);
 
+    /// <summary>An ally's land with a force of the player's in it, which an attack starts from.</summary>
+    bool AttacksFrom(int place) => !V.IsFriendly(place) && V.MayStartFrom(place) && V.StrengthIn(place) > 0;
+
     /// <summary>Why nothing can be attacked with a place chosen, or null.</summary>
-    string? CanAttack(int place) => place != CampaignSim.Home && !V.IsFriendly(place)
+    string? CanAttack(int place) => place != CampaignSim.Home && !V.IsFriendly(place) && !AttacksFrom(place)
         ? StartFor(place) < 0 ? "None of your forces stands next to it" : null
         : InReach().Any() ? null : "None of your forces stands next to land that isn't yours";
 
@@ -263,7 +272,7 @@ public partial class CampaignScreen
     void AskAttack(int region)
     {
         CancelPick();
-        if (region != CampaignSim.Home && !V.IsFriendly(region))
+        if (region != CampaignSim.Home && !V.IsFriendly(region) && !AttacksFrom(region))
         {
             if (CanAttack(region) is { } no) { Message($"You can't attack {NameOf(region)}: {char.ToLowerInvariant(no[0])}{no[1..]}"); return; }
             OpenOperation(region);

@@ -105,7 +105,7 @@ public sealed partial class NationView
         var list = new List<AttackOption>();
         for (int from = 0; from < Count; from++)
         {
-            if (!IsFriendly(from) || StrengthIn(from) <= 0 || TurnsToLaunch(from) > 0 || !Map(from).Neighbors.Any(IsEnemy)) continue;
+            if (!_sim.MayStartFrom(Nation, from) || StrengthIn(from) <= 0 || TurnsToLaunch(from) > 0 || !Map(from).Neighbors.Any(IsEnemy)) continue;
             var forces = ForcesIn(from).ToList();
             float supply = SupplyExpected(OperationKind.Offensive, from, forces);
             foreach (int target in Map(from).Neighbors.Where(IsEnemy))

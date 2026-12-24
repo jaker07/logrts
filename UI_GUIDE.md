@@ -270,7 +270,7 @@ Where things are (the places in section 2 stay):
 | Bottom center | The bar: the three mode buttons with their names, what the chosen place is, then what the mode has there |
 | Right, above the bar | **This turn**: the attack ordered (or that there is none), what else is ordered, and **End turn**, the largest button on the screen |
 | Bottom right | Overlay switches, one above the other: supply, resources, industry, intelligence; front lines is a switch of its own |
-| Center | One window at a time: turn report, battle, send, build, market, shortages, technology tree, forces, operation, fights, menu, end of the war |
+| Center | One window at a time: turn report, battle, send, build, market, diplomacy, shortages, technology tree, forces, operation, fights, menu, end of the war |
 
 - **Show options, don't give advice.** The player rejected a list of suggested orders. The screen shows what can be done where it
   can be done: regions that can be attacked carry an "Attack" chip with the odds until an attack is ordered.
@@ -283,7 +283,7 @@ Where things are (the places in section 2 stay):
 - **In a campaign's battle** a panel at the top left holds the goal, the time left (yellow under 15 minutes, red under 5) and
   Retreat, which asks first. The battle's menu offers nothing that would leave the campaign, and the result leads back to it.
 - **How the war is played** opens from the menu only.
-- **The bar by mode.** The campaign starts in *Military*. *Economy:* Send, Build, Market and Shortages; the place's stock; its facilities as slots in two rows
+- **The bar by mode.** The campaign starts in *Military*. *Economy:* Send, Build, Market with Diplomacy beside it, and Shortages; the place's stock; its facilities as slots in two rows
   (press to change who is served first); its plants' vehicles as slots with a share. *Research:* the two projects. *Military:*
   Attack, New force and Build up, the chosen force's orders, the forces as cards. For a region that
   isn't on the player's side it says in words whether it can be attacked, from where, and with what chance.
@@ -308,6 +308,7 @@ Where things are (the places in section 2 stay):
 - Code: `game/scripts/campaign/`, built on `Widgets.cs`, which battles use too. The screen reads `NationView` and changes the
   campaign only by orders, and builds what it shows again after any change.
 - Not done: the tree has no illustrations of its own, and the top bar doesn't carry over into a battle.
+- **Diplomacy** (the button beside Market, or *Diplomacy* on another nation's region): the other countries listed at the left with relations and standing; at the right the relations meter with the treaty levels marked, what moved relations (by cause, by turn), the three treaties with what each gives and needs, gift buttons, deals and gifts past, and embargo. An order that waits shows *Take back*; a refusal is written under its control in one sentence.
 
 ## 12. Adding something: checklist
 

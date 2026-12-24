@@ -5,7 +5,7 @@ using LogRts.Sim;
 namespace LogRts.Campaign;
 
 /// <summary>game/data/campaign/rules.json. Later subjects each get a section of their own.</summary>
-public sealed class CampaignRules
+public sealed partial class CampaignRules
 {
     /// <summary>One level of a facility makes in a turn what its building makes in this many minutes of battle.</summary>
     public int TurnMinutes { get; set; }
@@ -214,6 +214,8 @@ public sealed class NationDef
     public Dictionary<string, float> Lines { get; set; } = new();
     /// <summary>What is to be kept in stock at home, by good id.</summary>
     public Dictionary<string, float> Keep { get; set; } = new();
+    /// <summary>What a local nation sends an ally every few turns: vehicles by unit id.</summary>
+    public Dictionary<string, int> Aid { get; set; } = new();
     /// <summary>What stands in its regions at the start: vehicles by unit id, by region id.</summary>
     public Dictionary<string, Dictionary<string, int>> Forces { get; set; } = new();
 }
@@ -328,6 +330,17 @@ public sealed partial class CampaignData
         foreach (var recipe in game.Recipes) SetDepth(recipe, 0);
         MarkFuelChain(FuelGood);
         LoadWar(events, ai);
+        if (!(rules.Gifts.PerPoint > 0 && rules.Gifts.Falloff is > 0 and <= 1 && rules.Gifts.Turns >= 1 && rules.Gifts.Cap >= 1))
+            throw Wrong(RulesFile, "gifts need perPoint, falloff, turns and cap above zero");
+        var treaties = rules.Treaties;
+        if (!(treaties.Trade <= treaties.Passage && treaties.Passage <= treaties.Alliance && treaties.Slack >= 0 && treaties.Better is >= 0 and < 1
+            && treaties.Longer >= 1 && treaties.AidTurns >= 1)) throw Wrong(RulesFile, "treaties are out of order or out of range");
+        foreach (var nation in nations)
+            foreach (var (id, count) in nation.Aid)
+            {
+                Known(game.Unit, id, what => Wrong(NationsFile, what));
+                if (count < 1) throw Wrong(NationsFile, $"'{nation.Id}' sends no '{id}'");
+            }
         for (int n = 0; n < Nations.Count; n++) _ = StartingForces(n).ToList(); // refuses what is written wrong
     }
 
@@ -389,7 +402,7 @@ public sealed partial class CampaignData
 
         if (string.IsNullOrWhiteSpace(n.Name)) throw Bad("needs a name");
         if (n.Color is not ['#', _, _, _, _, _, _] || !n.Color.Skip(1).All(char.IsAsciiHexDigit)) throw Bad($"color '{n.Color}' is not #RRGGBB");
-        if (n.Goods == null || n.Deposits == null || n.Facilities == null || n.Relations == null || n.Traits == null || n.Lines == null || n.Forces == null || n.Wants == null) throw Bad("a list is null");
+        if (n.Goods == null || n.Deposits == null || n.Facilities == null || n.Relations == null || n.Traits == null || n.Lines == null || n.Forces == null || n.Wants == null || n.Aid == null) throw Bad("a list is null");
 
         var goods = new float[Game.Goods.Count];
         foreach (var (id, amount) in n.Goods)

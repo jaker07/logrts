@@ -67,6 +67,8 @@
     "move": "Moves a force to a region next to it, or farther along rail.",
     "operation": "Plans the one attack, raid or buildup of the turn.",
     "cancelOperation": "Gives up the operation planned for this turn.",
-    "choose": "Answers an event."
+    "choose": "Answers an event.",
+    "gift": "Sends money or goods to a local nation, which warms its relations with you. Less for each further gift.",
+    "treaty": "Signs the next treaty with a local nation: trade, then right of passage, then an alliance."
   }
 }

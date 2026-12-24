@@ -72,7 +72,7 @@ Politics exists mainly to give the economy outside options.
   score with the player. Local nations may fight using equipment bought from the major powers.
 - **War structure: simple shifts.** The campaign sets who is at war at the start. During the
   campaign, neutrals can **join a side, stop or start trading, or allow and deny transit**,
-  driven by events, war progress, and relations. No full diplomacy system.
+  driven by events, war progress, and relations.
 - **Trade is the main political activity:**
   - **Buy and sell goods** (steel, fuel, ammunition, etc.) on a market.
   - **Trade agreements:** a recurring delivery of goods each turn in exchange for money or
@@ -100,7 +100,27 @@ Politics exists mainly to give the economy outside options.
   their own. The money's tooltip shows income, pay and what is left next turn, warns two turns
   ahead, and the turn report says when crews went unpaid. The computer keeps money for pay and
   stops building vehicles before it can't pay.
-- **Deliberately left out:** elections, ideologies, complex diplomacy, puppet states.
+- **Diplomacy:** each major nation courts the local ones with gifts and stepped treaties (the
+  figures are in `campaign/rules.json`). Relations record what moved them, by cause and turn.
+  - **Gifts:** money, or goods from what is spare (they travel to the nation's land as sales
+    do), by order. 100 of market value warms relations by one, 0.7 times as much for each gift to
+    the same nation in the last 4 turns, and no more than 10 a turn.
+  - **Treaties,** signed by order, resolved at the end of the turn, one step at a time:
+    **trade treaty** at 25 relations (its offers are 15 % better for you, agreements last half as
+    long again); **right of passage** at 50 (goods and forces may cross its land and stand there,
+    supplied, but take no part in its fights and start no attacks); **alliance** at 75 (attacks may
+    start from its land; every 4 turns it sends vehicles to the pool, more from a larger nation,
+    crewed from your people; it stays out of the war). A nation allied to one major nation signs and
+    takes nothing from the other, whose treaties with it end.
+  - **An ally the enemy attacks** joins your side at once, as an event would make it.
+  - **Ends:** 15 below its level a treaty is warned, and a turn later its highest part lapses. An
+    embargo, stopping trade, an attack or losing all its land ends all at once. Forces passing
+    through march home to the nearest region of their side (with none, into the pool).
+  - **Nations already in the war** (joined by an event) sign treaties with their own side only.
+  - The computer signs what it can (an alliance only when it can pay the crews) and gives 1,000 to
+    the friendliest nation when it has 3,000 to spare beyond what pay and reserves take.
+- **Deliberately left out:** elections, ideologies, puppet states, treaties between the major
+  nations or between local ones.
 
 ## 4. Economy: home and theater
 
@@ -406,7 +426,7 @@ When the player returns to a region:
 | Battle-map persistence | Hybrid: seeded terrain, player-built structures saved exactly, the rest regenerated |
 | Battle AI | One AI commander with a real but simplified economy ([AI_OPPONENT.md](AI_OPPONENT.md)); replaces the earlier plan of an abstracted economy first |
 | Air and naval scope | Cargo helicopters, fighters, ground-attack jets, drones, and air superiority in battles; navies on the campaign map only |
-| War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit |
+| War structure | Simple shifts: fixed starting sides; neutrals can join, change trade, or deny transit; major nations court them with gifts and treaties |
 | Turn length | Two weeks |
 | Victory and defeat | Hold most key regions for several turns, or drive the enemy's war support to zero |
 | Pace of a war | After a capture, three turns before an offensive can start from that region. Key regions are to be held for 8 turns. A short war (4 turns, armistice after 30) is an option at the start |

@@ -9,6 +9,7 @@ public sealed partial class CampaignSim
         foreach (var pending in State.Events.ToList()) Choose(pending, 0);
         for (int n = 0; n < State.Nations.Count; n++)
             if (Data.Nations[n].Def.Major && State.Rng.Chance(Data.Rules.Events.Chance)) DrawEvent(n);
+        Treaties();
         Look();
         CheckVictory();
         Report(ReportKind.NewTurn);
@@ -103,14 +104,16 @@ public sealed partial class CampaignSim
                 state.WarSupport = Math.Clamp(state.WarSupport + effect.Amount, 0, 100);
                 break;
             case EventEffectKind.Relation:
-                ChangeRelations(nation, local, (int)effect.Amount);
+                ChangeRelations(nation, local, (int)effect.Amount, RelationCause.Event);
                 break;
             case EventEffectKind.Transit:
                 State.Nations[local].Transit[nation] = (int)effect.Amount;
                 break;
             case EventEffectKind.Trade:
                 State.Nations[local].Embargoes[nation] = effect.Amount < 0;
-                if (effect.Amount < 0) State.Agreements.RemoveAll(a => a.Buyer == nation && a.Seller == local || a.Buyer == local && a.Seller == nation);
+                if (effect.Amount >= 0) break;
+                EndAgreements(a => Between(a, nation, local), "they stopped trading");
+                EndTreaties(nation, local, "they stopped trading with you");
                 break;
             case EventEffectKind.Join:
                 Join(local, effect.Amount > 0 ? nation : EnemyOf(nation));
@@ -130,11 +133,12 @@ public sealed partial class CampaignSim
         int enemy = EnemyOf(major);
         var state = State.Nations[local];
         state.Side = major;
-        ChangeRelations(local, major, 200);
-        ChangeRelations(local, enemy, -200);
+        ChangeRelations(local, major, 200, RelationCause.Joined);
+        ChangeRelations(local, enemy, -200, RelationCause.Joined);
         Array.Clear(state.Transit);
         state.Embargoes[major] = false;
-        State.Agreements.RemoveAll(a => a.Seller == local && a.Buyer == enemy || a.Seller == enemy && a.Buyer == local);
+        EndAgreements(a => Between(a, local, enemy), "they joined the other side");
+        EndTreaties(enemy, local, "they joined the other side");
         Report(ReportKind.Joined, local, note: Data.Nations[major].Def.Name);
     }
 }

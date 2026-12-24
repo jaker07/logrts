@@ -917,7 +917,7 @@ public static partial class Tests
         sim.Trade();
         Near(Home(sim, "fuel"), 0, 0.01f, "it came through");
 
-        sim.ChangeRelations(West, leon, 30);
+        sim.ChangeRelations(West, leon, 30, RelationCause.Event);
         sim.Trade();
         Near(Home(sim, "fuel"), 500, 0.5f, "on good terms it lets them through");
 

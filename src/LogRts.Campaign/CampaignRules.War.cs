@@ -254,6 +254,12 @@ public sealed class StrategicAiRules
         public float DriveShort { get; set; }
         /// <summary>A solar field is built where it saves at least this much fuel a turn.</summary>
         public float SolarSaves { get; set; }
+        /// <summary>A gift of this much goes to a local nation when at least <see cref="GiftSpare"/> is free to spend, to one with
+        /// relations of at least <see cref="GiftFrom"/>, and not again for <see cref="GiftEvery"/> turns.</summary>
+        public float Gift { get; set; }
+        public float GiftSpare { get; set; }
+        public int GiftFrom { get; set; }
+        public int GiftEvery { get; set; }
     }
 
     public sealed class ArmySection

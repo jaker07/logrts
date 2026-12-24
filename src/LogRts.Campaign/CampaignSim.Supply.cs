@@ -51,7 +51,7 @@ public sealed partial class CampaignSim
 
     void BringToOperation(Network network, int nation)
     {
-        if (State.Nations[nation].Operation is { } next && next.Region >= 0 && Friendly(State.Regions[next.Region].Controller, nation))
+        if (State.Nations[nation].Operation is { } next && next.Region >= 0 && MayStartFrom(nation, next.Region))
             Fill(network, nation, next.Region, place => network.Operation(nation, place), next.Goods);
     }
 
@@ -64,7 +64,7 @@ public sealed partial class CampaignSim
     IEnumerable<int> Held(int nation) => Enumerable.Range(0, State.Regions.Count).Where(r => State.Regions[r].Controller == nation);
     /// <summary>What it holds, and where else its forces stand: in an ally's land its goods are brought to them.</summary>
     IEnumerable<int> Posts(int nation) => Enumerable.Range(0, State.Regions.Count).Where(r => State.Regions[r].Controller == nation
-        || Friendly(State.Regions[r].Controller, nation) && State.Forces.Any(f => f.Nation == nation && f.Region == r)).ToList();
+        || MayEnter(nation, r) && State.Forces.Any(f => f.Nation == nation && f.Region == r)).ToList();
     bool Holds(int nation, int region) => region >= 0 && region < State.Regions.Count && State.Regions[region].Controller == nation;
 
     /// <summary>Brings a place up to what it wants of every good.</summary>

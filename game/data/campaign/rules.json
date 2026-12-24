@@ -15,6 +15,13 @@
   },
   // Relations run from -100 to 100. Each delivery warms them; breaking an agreement and embargoes cool them.
   "relations": { "transit": 25, "trade": 0, "forDelivery": 1, "forCancel": -5, "forEmbargo": -20 },
+  // Gifts to a local nation: one point of relations for each "perPoint" money they are worth, times "falloff" for each gift to it
+  // in the last "turns" turns, and no more than "cap" points in a turn.
+  "gifts": { "perPoint": 100, "falloff": 0.7, "turns": 4, "cap": 10 },
+  // Treaties with a local nation and the relations each needs, one step at a time. A treaty is in danger "slack" below that.
+  // A trade treaty's agreements are "better" for you by this share and last "longer" times as long. An ally sends its "aid"
+  // (nations.json) every "aidTurns" turns.
+  "treaties": { "trade": 25, "passage": 50, "alliance": 75, "slack": 15, "better": 0.15, "longer": 1.5, "aidTurns": 4 },
   // Each vehicle of a major nation, in a force or in the pool, costs "crewPay" a turn, after trade. What can't be paid costs
   // war support, up to "unpaidSupport" a turn, and stops the vehicle plants.
   "money": { "start": 5000, "home": 500, "perPopulation": 0.25, "crewPay": 2, "unpaidSupport": 2 },

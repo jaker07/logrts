@@ -102,7 +102,7 @@ public sealed class MoveForce : CampaignOrder
         if (To == force.Region) return "It is there already";
         if (force.Moved) return "It has moved already";
         if (sim.State.Nations[nation].Operation is { } next && next.Forces.Contains(Force)) return "It is taking part in the operation";
-        if (!sim.Friendly(sim.State.Regions[To].Controller, nation)) return $"{sim.Data.Theater.Regions[To].Def.Name} isn't held by your side";
+        if (!sim.MayEnter(nation, To)) return $"{sim.Data.Theater.Regions[To].Def.Name} isn't held by your side and gives you no passage";
         return sim.MarchRoute(nation, force.Region, To) == null ? "That is too far for one turn" : null;
     }
 
@@ -133,7 +133,7 @@ public sealed class PlanOperation : CampaignOrder
         if (sim.State.Nations[nation].Operation != null || sim.PlannedBefore(nation, this)) return "There is an operation planned already";
         if (From == CampaignSim.Home || From < 0 || From >= sim.State.Regions.Count) return "There is no such region";
         if (Kind == OperationKind.Buildup) return NotYours(sim, nation, From);
-        if (!sim.Friendly(sim.State.Regions[From].Controller, nation)) return $"{sim.Data.Theater.Regions[From].Def.Name} isn't held by your side";
+        if (!sim.MayStartFrom(nation, From)) return $"{sim.Data.Theater.Regions[From].Def.Name} isn't held by your side or an ally";
         if (!sim.Data.Theater.Regions[From].Neighbors.Contains(Target)) return "It has to go into a region next to it";
         if (sim.Friendly(sim.State.Regions[Target].Controller, nation)) return $"{sim.Data.Theater.Regions[Target].Def.Name} is held by your side";
         if (Kind == OperationKind.Offensive && sim.TurnsToLaunch(From) is > 0 and var wait)
