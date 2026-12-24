@@ -76,4 +76,30 @@ public static partial class Tests
         }
         Check(home, "freed tankers did not drive home to a base");
     }
+
+    public static void AFreedVehicleObeysAndStandsOutsideWithItsLoadDelivered()
+    {
+        var sim = Sandbox();
+        sim.FullCoverage = true;
+        var entry = sim.Hubs.First(h => h.EntryPoint == "west_road");
+        int fuel = Data.Good("fuel"), tanker = Data.Unit("fuel_tanker");
+        entry.Stock[fuel] = 400;
+        for (int i = 0; i < 2; i++) sim.AddUnit(tanker, Owners.Player, Hq(sim).Center, 0);
+        sim.CreateRoute(entry.Id, Hq(sim).Id, fuel, 0, Owners.Player);
+        var line = sim.State.Routes[0];
+        Check(sim.SetDesign(line.Id, tanker, 2, Owners.Player) == null && sim.AddConvoy(line.Id, Owners.Player) == null, "no convoy");
+        for (int t = 0; t < 4000 && Members(sim, line).Count(u => u.Cargo > 5) < 2; t++) sim.Tick();
+        var ids = Members(sim, line).Where(u => u.Cargo > 5).Select(u => u.Id).Take(2).ToList();
+        Check(ids.Count == 2, "they didn't load");
+        sim.DeleteRoute(line.Id, Owners.Player);
+        Run(sim, 3);
+        // One is ordered elsewhere on its way home, and stays there.
+        var to = Open(sim, entry.Center + new Vector2(120, 60));
+        Check(ids.All(id => Get(sim, id).Job == TruckJob.ToHub) && sim.MoveUnits(new[] { ids[0] }, to, Owners.Player) == null, "not on their way home, or an order is refused");
+        for (int t = 0; t < 6000 && Get(sim, ids[1]).Job == TruckJob.ToHub; t++) sim.Tick();
+        Run(sim, 5);
+        Check(Vector2.Distance(Get(sim, ids[0]).Pos, to) < 20 && Get(sim, ids[0]).Job == TruckJob.None, "it drove home against its order");
+        var home = Get(sim, ids[1]);
+        Check(AtBase(sim, home) && home.Mode != UnitMode.Docked && home.Cargo <= 0, $"home it is {home.Mode} with {home.Cargo:0} aboard");
+    }
 }

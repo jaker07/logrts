@@ -477,10 +477,14 @@ public sealed partial class BattleSim
                 break;
 
             case TruckJob.ToHub:
+                bool vehicle = HeadsHome(u);
+                if (vehicle && u.Company != 0) { StayOut(ref u); break; }
                 var pos = u.Pos;
                 int side = u.Owner;
                 var nearest = _hubs.Where(h => h.Complete && h.Owner == side && h.EntryPoint == null).MinBy(h => Vector2.DistanceSquared(h.Center, pos));
                 if (nearest == null || Drive(ref u, index, nearest, null)) u.Job = TruckJob.None;
+                // Only cargo trucks wait inside; the others stand beside the base, their load in its stock.
+                if (vehicle && u.Job == TruckJob.None && u.Mode == UnitMode.Docked) Unassign(ref u);
                 break;
 
             case TruckJob.ToOrigin:

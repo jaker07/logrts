@@ -134,6 +134,7 @@ public sealed partial class BattleSim
         LeaveTrip(ref u);
         EndJoining(ref u);
         u.Evading = u.ComingBack = false;
+        if (HeadsHome(u)) StayOut(ref u);
         if (u.RepairAt == 0) return;
         u.RepairAt = 0;
         u.ArrivedAt = 0;
