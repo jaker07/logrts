@@ -871,6 +871,9 @@ assault is met, and 2 of 16; check 6 is at 2 and 3 of 16. Check 3 holds.
 **2026-12-23, with tankers for liquids, ordered convoys and factory levels** (same seeds): check 4 is at 5 of 8; check 5 meets the first
 assault and has a headquarters destroyed in 5 of 16; check 6 is at 2 and 3 of 16. Check 3 holds.
 
+**2026-12-24, after the playtest fixes** (`PLAYTEST_FIXES.md`; same 16 seeds): check 4 is at 5 of 8; check 5 meets its first assault and has a headquarters destroyed in
+2 of 16; check 6 is at 2 and 2 of 16. Check 3 holds.
+
 - Why the first assault was late: of 47 assaults planned in six battles of 70 minutes, 18 set out and 18 never got ready, mostly because
   a forward depot couldn't be begun or stocked in time. Vehicle plants stood idle in about 80% of the looks for want of steel and parts,
   while fuel, electronics and ammunition piled up.

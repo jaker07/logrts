@@ -82,3 +82,11 @@ its own side of the map first. An unknown deposit looks like the ground round it
 - An order to a place without a way there was dropped without a word. Now they go as near as they can, and the player is told.
 - Vehicles serving a company's own supply line still don't take its orders, by design.
 - Support vehicles come back after 8 quiet seconds, if no enemy was seen near their place in the last minute.
+
+## Tested together (2026-12-24)
+- 453 of 453 headless tests; all seven in-game sections, with pictures of the new screens looked at.
+- `bench`: 1.78 and 2.17 ms on average (1.74 and 2.27 before). `duel --check=3` holds.
+- `campaigns --check`: all limits hold, for the first time also "Hard beats Easy" (305 of 400; 275 before).
+- Open duel checks: 4 at 5 of 8, 5 at 2 of 16 headquarters (5 before; the first assault is on time), 6 at 2 and 2 of 16.
+- Finding its deposits hardly costs the computer: 131 vehicles built a battle, 136 with all of them known.
+- Saves of older versions don't load (battle 31, campaign 7).
