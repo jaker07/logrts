@@ -66,8 +66,20 @@ public sealed partial class BattleSim
         }
     }
 
-    /// <summary>Stands a vehicle down from its route. Trucks wait inside a base; anything else stays in the open.</summary>
+    /// <summary>
+    /// Stands a vehicle down from its route. One at a base is free for any line. One anywhere else, with nothing to do,
+    /// drives home to the nearest base, where a line can take it: a tanker waiting at an entry point would otherwise be
+    /// stuck there for ever. Loaded ones keep their load until they get there.
+    /// </summary>
     void Release(ref Unit u)
+    {
+        // One away to fill up has its trip still, and then stands free at that base.
+        bool filling = u.Resupplying;
+        Unassign(ref u);
+        if (!filling && u.Mode != UnitMode.Docked && HubCovering(u.Pos, u.Owner) == null) { u.Job = TruckJob.ToHub; u.Timer = 0; }
+    }
+
+    void Unassign(ref Unit u)
     {
         // Away from its convoy to fill up: it still does, and then stands free at that base.
         if (u.Route != 0 && u.Resupplying) u.Home = SupplyPoint(u, Data.Units[u.Type].Tender!)?.Center ?? u.Pos;

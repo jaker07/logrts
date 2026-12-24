@@ -128,6 +128,8 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 
 ### 8.1 Logistics model: mixed
 
+- **Stocks and prices:** a stock is shown rounded down, so "8" means 8 can be paid, and a price is payable as soon as the stock reaches it (`StockMath`, a tiny tolerance for float error). A stock never goes below zero.
+- **A line that loses vehicles** (deleted, a place removed, its base gone) frees them. Those with nothing to do drive home to the nearest base, where any line can take them; loaded ones keep their load until then.
 - **Inside a base:** Abstract flow. Buildings connected to a base network exchange goods automatically, limited by throughput and storage.
 - **Between bases and to the front:** Visible convoys (trucks first; trains or other transport later) travel along player-built roads. Convoys can be raided, escorted, and rerouted.
 - **Forward operating bases** store goods near the front and act as resupply points.

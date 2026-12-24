@@ -241,6 +241,8 @@ public sealed class Descriptions
     public Dictionary<string, string> Facilities { get; set; } = new();
     /// <summary>By the name an order is saved under.</summary>
     public Dictionary<string, string> Orders { get; set; } = new();
+    /// <summary>Roads, rail, ports and fortifications, by the build order's kind.</summary>
+    public Dictionary<string, string> Infrastructure { get; set; } = new();
 }
 
 /// <summary>The shared definitions plus the campaign's own, validated, with string ids resolved to indices.</summary>

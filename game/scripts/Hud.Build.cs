@@ -9,7 +9,7 @@ namespace LogRts.Game;
 // Build mode: the palette of buildings, one group at a time, and the panel for a selected building.
 public partial class Hud
 {
-    static readonly (string Id, string Name)[] Categories =
+    internal static readonly (string Id, string Name)[] Categories =
         { ("base", "Base: storage and power"), ("extraction", "Mines and wells"), ("materials", "Materials"), ("arms", "Arms and vehicles") };
 
     string _category = Categories[0].Id;
@@ -455,7 +455,7 @@ public partial class Hud
             list.AddChild(note);
             string carrier = _sim.Data.Goods[good].Carrier == null ? "cargo trucks" : "fuel tankers";
             bool none = b.Complete && b.NoLine && routes.Count == 0;
-            updates.Add(() => note.Text = none ? $"No supply line: {b.Stock[good]:0} waiting" : $"Away from every base: {b.Stock[good]:0} waiting for {carrier}");
+            updates.Add(() => note.Text = none ? $"No supply line: {StockMath.Shown(b.Stock[good]):0} waiting" : $"Away from every base: {StockMath.Shown(b.Stock[good]):0} waiting for {carrier}");
             if (none)
             {
                 var make = Ui.Button("Make supply line", () => _input.SetTool(Tool.RouteFrom), "Then click the base it is to deliver to (C)");
@@ -552,7 +552,7 @@ public partial class Hud
             row.AddChild(amount);
             updates.Add(() =>
             {
-                amount.Text = $"{b.Stock[good]:0}/{keep:0}";
+                amount.Text = $"{StockMath.Shown(b.Stock[good]):0}/{keep:0}";
                 amount.Modulate = b.Stock[good] < 0.1f ? Ui.Warn : Colors.White;
             });
         }

@@ -81,14 +81,14 @@ public sealed partial class BattleSim
     static bool CanPay(Building hub, float[] cost, float factor)
     {
         for (int g = 0; g < cost.Length; g++)
-            if (cost[g] > 0 && hub.Stock[g] < cost[g] * factor) return false;
+            if (cost[g] > 0 && !StockMath.Covers(hub.Stock[g], cost[g] * factor)) return false;
         return true;
     }
 
     static bool Pay(Building hub, float[] cost, float factor = 1)
     {
         if (!CanPay(hub, cost, factor)) return false;
-        for (int g = 0; g < cost.Length; g++) hub.Stock[g] -= cost[g] * factor;
+        for (int g = 0; g < cost.Length; g++) hub.Stock[g] = StockMath.Left(hub.Stock[g], cost[g] * factor);
         return true;
     }
 

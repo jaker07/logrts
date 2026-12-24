@@ -326,11 +326,11 @@ public partial class Hud : CanvasLayer
                 _supplyRows.Add(() =>
                 {
                     bool hauled = _sim.State.Routes.Any(r => r.From == hub.Id && r.Goods.Contains(good));
-                    waiting.Text = $"{hub.Stock[good]:0}";
+                    waiting.Text = $"{StockMath.Shown(hub.Stock[good]):0}";
                     waiting.Modulate = hub.Stock[good] >= hub.Capacity - 0.5f ? Ui.Warn : Colors.White;
                     meter.Set(hub.Stock[good] / hub.Capacity);
                     truck.Modulate = hauled ? Ui.Health : Ui.Faint;
-                    row.TooltipText = $"{_sim.Data.Goods[good].Name}: {rate:0} a minute from home, {hub.Stock[good]:0} of {hub.Capacity:0} waiting\n"
+                    row.TooltipText = $"{_sim.Data.Goods[good].Name}: {rate:0} a minute from home, {StockMath.Shown(hub.Stock[good]):0} of {hub.Capacity:0} waiting\n"
                         + (hauled ? "A convoy route collects it" : "No convoy route collects it yet");
                 });
             }
@@ -564,17 +564,17 @@ public partial class Hud : CanvasLayer
             var (cell, amount, share) = _stock[g];
             float held = bases.Sum(b => b.Stock[g]), room = bases.Sum(b => b.Capacity);
             bool full = room > 0 && held >= room - 0.5f;
-            amount.Text = $"{held:0}";
+            amount.Text = $"{StockMath.Shown(held):0}";
             amount.Modulate = full ? Ui.Warn : Colors.White;
             share.Set(room > 0 ? held / room : 0);
             cell.Modulate = held < 0.5f ? new Color(1, 1, 1, 0.4f) : Colors.White;
-            var lines = new List<string> { $"{_sim.Data.Goods[g].Name}: {held:0} of {room:0}" + (full ? " (full)" : "") };
+            var lines = new List<string> { $"{_sim.Data.Goods[g].Name}: {StockMath.Shown(held):0} of {room:0}" + (full ? " (full)" : "") };
             if (picked == null)
             {
-                lines.AddRange(bases.Select(b => $"{PlaceName(b.Id)}: {b.Stock[g]:0}"));
+                lines.AddRange(bases.Select(b => $"{PlaceName(b.Id)}: {StockMath.Shown(b.Stock[g]):0}"));
                 var waiting = entries.Where(e => e.Stock[g] >= 0.5f).ToList();
                 if (waiting.Count > 0) lines.Add("Not in the total, waiting at entry points:");
-                lines.AddRange(waiting.Select(e => $"{PlaceName(e.Id)}: {e.Stock[g]:0}"));
+                lines.AddRange(waiting.Select(e => $"{PlaceName(e.Id)}: {StockMath.Shown(e.Stock[g]):0}"));
             }
             lines.Add("Click to see where it is stored");
             cell.TooltipText = string.Join("\n", lines);
