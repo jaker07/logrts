@@ -265,7 +265,7 @@ public partial class CampaignScreen
             {
                 float y = size.Y - (size.Y - 14) * share;
                 chart.DrawLine(new Vector2(0, y), new Vector2(size.X, y), new Color(1, 1, 1, 0.15f), 1);
-                chart.DrawString(font, new Vector2(4, y + 12), $"{top * share:N0}", HorizontalAlignment.Left, -1, 11, Ui.Dim);
+                chart.DrawString(font, new Vector2(4, y + 12), (top * share).ToString(top < 20 ? "0.#" : "N0"), HorizontalAlignment.Left, -1, 11, Ui.Dim);
             }
             foreach (var (n, values) in lines)
                 if (values.Length > 1)
