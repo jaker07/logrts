@@ -115,6 +115,8 @@ public partial class PlayerInput : Node3D
 
     /// <summary>A cell of the selected deposit, or -1.</summary>
     public int DepositCell { get; private set; } = -1;
+    /// <summary>Quarter turns the next building is placed at (Building.Turn); it stays until changed.</summary>
+    public int BuildTurn { get; private set; }
 
     public void SelectRoute(int id)
     {
@@ -275,6 +277,7 @@ public partial class PlayerInput : Node3D
                 else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0) Select(0);
                 else _main.Hud.ToggleMenu();
                 break;
+            case Key.R when Tool == Tool.Build: BuildTurn = (BuildTurn + 1) % 4; Sound("ui_click"); break;
             case Key.R: SetTool(Tool.Road); break;
             case Key.C: SetTool(Tool.RouteFrom); break;
             case Key.X: StopSelected(); break;
@@ -343,7 +346,7 @@ public partial class PlayerInput : Node3D
                 break;
             case Tool.Build:
                 var (x, z) = Footprint(p);
-                if (Report(_sim.PlaceBuilding(BuildType, x, z, Owners.Player)) && !shift) SetTool(Tool.None);
+                if (Report(_sim.PlaceBuilding(BuildType, x, z, Owners.Player, BuildTurn)) && !shift) SetTool(Tool.None);
                 break;
             case Tool.Road:
                 if (_roadFrom < 0) _roadFrom = cell;
@@ -699,9 +702,12 @@ public partial class PlayerInput : Node3D
     /// <summary>The footprint corner that centers the current building on a point.</summary>
     (int X, int Z) Footprint(Vec2 p)
     {
-        var size = _sim.Data.Buildings[BuildType].Size;
-        return (Mathf.RoundToInt(p.X / MapState.CellSize - size[0] * 0.5f), Mathf.RoundToInt(p.Y / MapState.CellSize - size[1] * 0.5f));
+        var (w, h) = _sim.Data.Buildings[BuildType].Footprint(1, BuildTurn);
+        return (Mathf.RoundToInt(p.X / MapState.CellSize - w * 0.5f), Mathf.RoundToInt(p.Y / MapState.CellSize - h * 0.5f));
     }
+
+    /// <summary>The middle of a rectangle of cells.</summary>
+    static Vec2 Middle(int x, int z, int w, int h) => new Vec2(x + w * 0.5f, z + h * 0.5f) * MapState.CellSize;
 
     public override void _Process(double delta)
     {
@@ -723,14 +729,16 @@ public partial class PlayerInput : Node3D
             case Tool.Build:
                 var (x, z) = Footprint(p);
                 var def = _sim.Data.Buildings[BuildType];
-                string? error = _sim.CheckPlacement(BuildType, x, z, Owners.Player);
-                _ghost.Position = UnitsView.Ground(_sim.Map, new Vec2(x + def.Size[0] * 0.5f, z + def.Size[1] * 0.5f) * MapState.CellSize);
+                var (w, h) = def.Footprint(1, BuildTurn);
+                string? error = _sim.CheckPlacement(BuildType, x, z, Owners.Player, turn: BuildTurn);
+                _ghost.Position = UnitsView.Ground(_sim.Map, Middle(x, z, w, h));
+                _ghost.Rotation = Models.TurnedBy(BuildTurn);
                 _ghostMaterial.AlbedoColor = error == null ? new Color(0.45f, 0.95f, 0.55f, 0.6f) : new Color(0.95f, 0.5f, 0.3f, 0.5f);
-                var top = def.SizeAt(def.MaxLevel);
+                var (topX, topZ, topW, topH) = BattleSim.Grown(x, z, w, h, BuildTurn, def.SizeAt(def.MaxLevel)[1]);
                 _maxOutline.Visible = def.MaxLevel > 1;
-                _maxOutline.Mesh = new BoxMesh { Size = new Vector3(top[0] * MapState.CellSize, 0.3f, top[1] * MapState.CellSize) };
-                _maxOutline.Position = UnitsView.Ground(_sim.Map, new Vec2(x + top[0] * 0.5f, z + top[1] * 0.5f) * MapState.CellSize) + Vector3.Up * 0.2f;
-                Hint = error ?? $"Place {def.Name} (hold Shift to place several)";
+                _maxOutline.Mesh = new BoxMesh { Size = new Vector3(topW * MapState.CellSize, 0.3f, topH * MapState.CellSize) };
+                _maxOutline.Position = UnitsView.Ground(_sim.Map, Middle(topX, topZ, topW, topH)) + Vector3.Up * 0.2f;
+                Hint = error ?? $"Place {def.Name} (R to turn; hold Shift to place several)";
                 break;
             case Tool.Road: PreviewRoad(_sim.Map.CellAt(p)); break;
             case Tool.RouteFrom: Hint = "Convoy route: click where the goods are loaded"; break;
@@ -796,8 +804,8 @@ public partial class PlayerInput : Node3D
         if (Tool == Tool.Build && _sim.Data.Buildings[BuildType].Hub != null && _rig.MapPoint(mouse) is { } p)
         {
             var (x, z) = Footprint(p);
-            var size = _sim.Data.Buildings[BuildType].Size;
-            wanted = (new Vec2(x + size[0] * 0.5f, z + size[1] * 0.5f) * MapState.CellSize, _sim.StatsFor(Owners.Player).Buildings[BuildType].HubRadius);
+            var (w, h) = _sim.Data.Buildings[BuildType].Footprint(1, BuildTurn);
+            wanted = (Middle(x, z, w, h), _sim.StatsFor(Owners.Player).Buildings[BuildType].HubRadius);
         }
         else if (SelectedBuilding is { Owner: Owners.Player } b && _sim.Def(b).Hub != null) wanted = (b.Center, _sim.StatsOf(b).HubRadius);
 

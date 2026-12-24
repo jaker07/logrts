@@ -174,12 +174,12 @@ public sealed partial class BattleSim
 
     /// <summary>Why a building can't go here, or null if it can. X and Z are the footprint's lowest corner.</summary>
     /// <param name="paid">Leave out whether the side can pay for it.</param>
-    public string? CheckPlacement(int type, int x0, int z0, int owner, bool paid = false)
+    public string? CheckPlacement(int type, int x0, int z0, int owner, bool paid = false, int turn = 0)
     {
         var def = Data.Buildings[type];
         if (!def.Buildable) return $"{def.Name} can't be built";
         if (BuildingLocked(type, owner) is { } locked) return locked;
-        int w = def.Size[0], h = def.Size[1];
+        var (w, h) = def.Footprint(1, turn);
         if (x0 < 1 || z0 < 1 || x0 + w >= Map.Size || z0 + h >= Map.Size) return "Outside the map";
 
         string? depositId = def.Recipe == null ? null : Data.Recipe(def.Recipe).Deposit;
@@ -243,13 +243,14 @@ public sealed partial class BattleSim
         return false;
     }
 
-    public string? PlaceBuilding(int type, int x0, int z0, int owner)
+    public string? PlaceBuilding(int type, int x0, int z0, int owner, int turn = 0)
     {
-        if (CheckPlacement(type, x0, z0, owner) is { } error) return error;
+        if (CheckPlacement(type, x0, z0, owner, turn: turn) is { } error) return error;
         var def = Data.Buildings[type];
+        var (w, h) = def.Footprint(1, turn);
         var b = new Building
         {
-            Id = State.NextId++, Type = type, Owner = owner, X = x0, Z = z0, W = def.Size[0], H = def.Size[1],
+            Id = State.NextId++, Type = type, Owner = owner, X = x0, Z = z0, W = w, H = h, Turn = turn & 3,
             Stock = new float[Data.Goods.Count], Status = BuildingStatus.WaitingForEngineer, Paid = true,
         };
         // The goods are set aside the moment the site is marked out.

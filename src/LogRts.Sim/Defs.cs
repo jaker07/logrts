@@ -94,6 +94,12 @@ public sealed class BuildingDef
     public int MaxLevel => 1 + Levels.Count;
     /// <summary>The footprint in cells at a level. A level grows the depth (Z) and keeps the width.</summary>
     public int[] SizeAt(int level) => level <= 1 ? Size : new[] { Size[0], Levels[level - 2].Depth };
+    /// <summary>The cells it covers on the map at a level and turn: a quarter or three quarter turn swaps width and depth.</summary>
+    public (int W, int H) Footprint(int level, int turn)
+    {
+        var size = SizeAt(level);
+        return (turn & 1) == 0 ? (size[0], size[1]) : (size[1], size[0]);
+    }
 }
 
 /// <summary>One level above the first of a factory. Production speed, throughput, power use, health and repair cost are the

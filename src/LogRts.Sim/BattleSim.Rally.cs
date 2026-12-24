@@ -58,7 +58,7 @@ public sealed partial class BattleSim
     }
 
     /// <summary>The open cell where a building's new vehicles appear, or -1.</summary>
-    int Exit(Building b) => Map.Nearest(Map.Index(b.X + b.W / 2, b.Z + b.H / 2), 20, Map.Passable);
+    int Exit(Building b) => Map.Nearest(ExitFrom(b), 20, Map.Passable);
 
     /// <summary>
     /// Keeps a rally point with its vehicle, and with the company that is in. If the vehicle is lost the nearest of its company takes its

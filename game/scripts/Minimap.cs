@@ -140,7 +140,7 @@ public partial class Minimap : Control
         }
         void Block(Building b, Color color)
         {
-            var size = Vector2.One * Mathf.Max(6, b.W * MapState.CellSize * PerMeter);
+            var size = Vector2.One * Mathf.Max(6, (b.Turn % 2 == 0 ? b.W : b.H) * MapState.CellSize * PerMeter);
             DrawRect(new Rect2(At(b.Center) - size / 2 - Vector2.One, size + Vector2.One * 2), Colors.Black with { A = 0.6f });
             DrawRect(new Rect2(At(b.Center) - size / 2, size), color);
         }

@@ -24,7 +24,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Space, `[` and `]` | Pause (orders still work), slower and faster |
 | Tab, or click Build or Fight | Switch the bar between build mode and fight mode; selecting something switches it too |
 | Click or drag on the minimap | Move the camera; right-click there to send the selected units, or to set the selected building's rally point |
-| R, C | Build a road, create a convoy route |
+| R, C | Build a road (while placing a building: turn it), create a convoy route |
 | Delete | Demolish the selected building, after a question that shows what you get back; delete the selected supply line or cancel the selected planned road |
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
 | L | Supply view: base ranges, convoy routes and shortages |

@@ -58,7 +58,7 @@ public partial class Hud
         if (room.Count > 0 && _sim.FindBuilding(room[0].Building) is { } waiting)
         {
             _roomAt = new Vector2(waiting.Center.X, waiting.Center.Y);
-            _room.Text = room.Count == 1 ? $"The {_sim.Def(waiting).Name.ToLowerInvariant()} has no room to grow: clear the ground to the south"
+            _room.Text = room.Count == 1 ? $"The {_sim.Def(waiting).Name.ToLowerInvariant()} has no room to grow: clear the ground to the {new[] { "south", "west", "north", "east" }[waiting.Turn & 3]}"
                 : $"{room.Count} factories have no room to grow";
         }
 

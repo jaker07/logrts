@@ -211,6 +211,12 @@ public sealed partial class InputTest
         await ClickNamed("Build_warehouse");
         await Move(OnScreen(hq.Center + new System.Numerics.Vector2(70, 50)));
         await Snap("placement");
+        await Press(Key.R);
+        Check(_main.Input.BuildTurn == 1 && _main.Input.Tool == Tool.Build, "R turns the building being placed");
+        await Frames(3);
+        await Snap("placement_turned");
+        for (int k = 0; k < 3; k++) await Press(Key.R);
+        Check(_main.Input.BuildTurn == 0, "four presses of R bring it back");
         await Press(Key.Escape);
         Check(depot.Type == depotType, "the depot is placed");
         await Press(Key.R);

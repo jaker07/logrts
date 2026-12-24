@@ -163,7 +163,7 @@ public sealed partial class BattleSim
             b.Seen = true;
             var copy = new Building
             {
-                Id = b.Id, Type = b.Type, Owner = b.Owner, X = b.X, Z = b.Z, W = b.W, H = b.H, SeenAt = State.Tick,
+                Id = b.Id, Type = b.Type, Owner = b.Owner, X = b.X, Z = b.Z, W = b.W, H = b.H, Turn = b.Turn, SeenAt = State.Tick,
                 Health = b.Health, Progress = b.Progress, Complete = b.Complete, Status = b.Status, EntryPoint = b.EntryPoint, Seen = true,
             };
             int at = memory.Memories.FindIndex(m => m.Id == b.Id);

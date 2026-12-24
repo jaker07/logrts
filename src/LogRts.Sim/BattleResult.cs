@@ -68,6 +68,7 @@ public sealed class BuiltResult
     public string Type { get; set; } = "";
     public int X { get; set; }
     public int Z { get; set; }
+    public int Turn { get; set; }
     public float Health { get; set; } = 1;
     public int Level { get; set; } = 1;
 }
@@ -103,6 +104,7 @@ public sealed class StructureResult
     public int Owner { get; set; }
     public int X { get; set; }
     public int Z { get; set; }
+    public int Turn { get; set; }
     public float StartHealth { get; set; }
     /// <summary>0 when destroyed.</summary>
     public float Health { get; set; }
@@ -207,7 +209,7 @@ public sealed partial class BattleSim
         {
             if (b.Stock != null)
                 for (int g = 0; g < goods.Length; g++) goods[g] += b.Stock[g];
-            if (b.Id >= State.FirstBuiltId && b.Complete) result.BuildingsBuilt.Add(new BuiltResult { Type = Data.Buildings[b.Type].Id, X = b.X, Z = b.Z, Health = MathF.Round(b.Health, 2), Level = b.Level });
+            if (b.Id >= State.FirstBuiltId && b.Complete) result.BuildingsBuilt.Add(new BuiltResult { Type = Data.Buildings[b.Type].Id, X = b.X, Z = b.Z, Turn = b.Turn, Health = MathF.Round(b.Health, 2), Level = b.Level });
         }
         for (int g = 0; g < goods.Length; g++)
             if (goods[g] >= 1) result.LeftoverGoods[Data.Goods[g].Id] = (int)goods[g];

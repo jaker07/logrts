@@ -87,7 +87,7 @@ public sealed partial class BattleSim
             var b = FindBuilding(placed.Id);
             result.Structures.Add(new StructureResult
             {
-                Tag = spec.Tag, Type = spec.Type, Owner = spec.Owner, X = placed.X, Z = placed.Z, StartHealth = Math.Clamp(spec.Health, 0.05f, 1),
+                Tag = spec.Tag, Type = spec.Type, Owner = spec.Owner, X = b?.X ?? placed.X, Z = b?.Z ?? placed.Z, Turn = spec.Turn, StartHealth = Math.Clamp(spec.Health, 0.05f, 1),
                 Level = b?.Level ?? spec.Level,
                 // One there was no room for is as it was. One that still stands is never rounded to destroyed.
                 Health = placed.Id == 0 ? Math.Clamp(spec.Health, 0.05f, 1) : b == null ? 0 : MathF.Max(0.01f, MathF.Round(b.Health, 2)),

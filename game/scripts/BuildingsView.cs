@@ -49,7 +49,7 @@ public partial class BuildingsView : Node3D
             if (!_nodes.TryGetValue(b.Id, out var node))
             {
                 var at = UnitsView.Ground(_sim.Map, b.Center);
-                node.Model = Models.BuildingNode(def, _sim.Data, b.Owner, b.Level);
+                node.Model = Models.BuildingNode(def, _sim.Data, b.Owner, b.Level, b.Turn);
                 node.Model.Position = at;
                 _levels[b.Id] = b.Level;
                 node.Label = new Label3D
@@ -63,10 +63,11 @@ public partial class BuildingsView : Node3D
             }
             else if (_levels.GetValueOrDefault(b.Id) != b.Level)
             {
-                // An upgrade is done: the building is a bigger box now, on a footprint that reaches further south.
+                // An upgrade is done: the building is a bigger box now, on a footprint that reaches further toward its front.
                 node.Model.QueueFree();
-                node.Model = Models.BuildingNode(def, _sim.Data, b.Owner, b.Level);
+                node.Model = Models.BuildingNode(def, _sim.Data, b.Owner, b.Level, b.Turn);
                 node.Model.Position = UnitsView.Ground(_sim.Map, b.Center);
+                node.Label.Position = node.Model.Position + Vector3.Up * (def.Height + 8);
                 AddChild(node.Model);
                 _levels[b.Id] = b.Level;
                 _nodes[b.Id] = node;
