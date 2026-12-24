@@ -113,6 +113,7 @@ public partial class Hud : CanvasLayer
 
         BuildStores(root);
         BuildCompanyPanel(root);
+        BuildSuggestWindow(root);
         BuildGoal(root);
         BuildDemolishDialog(root);
         BuildMenu(root);
@@ -543,6 +544,7 @@ public partial class Hud : CanvasLayer
         UpdateDemolish();
         foreach (var (b, active) in _toolButtons) b.SetPressedNoSignal(active());
         if (_company != 0) UpdateRoster();
+        if (SuggestOpen) UpdateSuggest();
     }
 
     /// <summary>

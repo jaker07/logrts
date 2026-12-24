@@ -35,6 +35,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Ctrl+1 to Ctrl+0 | Make the selection a company |
 | Shift+1 to Shift+0, or the + on its card | Add the selection to a company, which it drives to by itself; the list with a minus beside the orders takes the selection out |
 | 1 to 0, or click its card | Select a company; the list button beside the cards opens its details |
+| The card with a plus, nothing selected | A suggested company from the free vehicles; after **Form company**, click where they gather (Esc or right-click: beside the closest base) |
 | Right-click with a building selected that makes vehicles | Set its rally point, also on the minimap: new vehicles drive there. On one of your vehicles they follow it and join its company; on the building itself the rally point is removed. The flag beside the building's name does the same |
 | Right-click a site or planned road | With engineering vehicles selected: work on it |
 | Right-click a damaged building | With engineering vehicles selected: repair it (costs steel; not the headquarters) |

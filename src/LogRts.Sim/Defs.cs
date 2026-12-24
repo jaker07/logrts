@@ -404,8 +404,18 @@ public sealed class NetworkRules
     public float ReturnSeconds { get; set; } = 30;
 }
 
+/// <summary>One line of the standard company: how many of a vehicle, and for support, how many armed vehicles it takes before it is suggested.</summary>
+public sealed class SuggestedPlace
+{
+    public string Unit { get; set; } = "";
+    public int Count { get; set; }
+    public int From { get; set; }
+}
+
 public sealed class RulesDef
 {
+    /// <summary>What a company is made of when the game suggests one.</summary>
+    public List<SuggestedPlace> SuggestedCompany { get; set; } = new();
     public NetworkRules Network { get; set; } = new();
     /// <summary>By type of drive: how far away a vehicle is noticed, as a share of the usual.</summary>
     public Dictionary<string, float> Signature { get; set; } = new() { ["diesel"] = 1 };
@@ -647,6 +657,8 @@ public sealed class GameData
             if (u.Jammer is { } j && (j.Radius <= 0 || j.SpeedFactor is <= 0 or > 1) || u.Detector is { Range: <= 0 })
                 throw new InvalidDataException($"Unit '{u.Id}': its jammer or detector has a figure out of range");
         }
+        if (Rules.SuggestedCompany.Any(s => !_unit.ContainsKey(s.Unit) || Units[_unit[s.Unit]].VariantOf != null || s.Count < 1 || s.From < 0))
+            throw new InvalidDataException("rules.json: suggestedCompany names a vehicle that isn't there or is a variant, or a figure is out of range");
         if (Rules.Signature.Values.Any(s => s is <= 0 or > 1)) throw new InvalidDataException("rules.json: a figure under signature is out of range");
         if (Rules.Signals is var sig && (sig.ErrorShare < 0 || sig.LeastError <= 0 || sig.MoveOn <= 0 || sig.ForgetSeconds <= 0))
             throw new InvalidDataException("rules.json: a figure under signals is out of range");
