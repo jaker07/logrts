@@ -19,6 +19,8 @@ public sealed partial class CampaignSim
         var buildings = Data.Game.Buildings;
         // Whoever leaves the field to raiders leaves them the time to do what they came for: at least the set figures.
         var least = LeftToRaiders(result, played) ? (result.Damage, result.TransportDamage, result.StockLost) : (new float[buildings.Count], 0, 0);
+        float labLeast = LeftToRaiders(result, played) ? result.LabDamage : 0;
+        result.LabDamage = 0;
         result.Damage = new float[buildings.Count];
         result.BuildingsDestroyed = new int[buildings.Count];
 
@@ -35,6 +37,11 @@ public sealed partial class CampaignSim
             result.BuildingsDestroyed[b] = group.Count(s => s.Health <= 0);
             industry |= group.Any(s => s.Health < s.StartHealth - Untouched);
         }
+
+        // The laboratory has no building on the map: it suffers as the facilities there did on the whole.
+        var works = played.Structures.Where(s => s.Tag.StartsWith(FacilityTag)).Select(s => Data.Game.Building(s.Tag[FacilityTag.Length..])).Distinct().ToList();
+        if (region.Lab > 0)
+            result.LabDamage = Math.Max(labLeast, works.Count == 0 ? 0 : Math.Clamp(works.Average(b => Math.Max(0, result.Damage[b])), 0, 1 - region.LabDamage));
 
         // Neither entry roads nor road cells can be destroyed, so what shows the damage to the roads is the map's own bridges.
         var bridges = played.Bridges.Where(b => !b.Built).ToList();
@@ -70,6 +77,7 @@ public sealed partial class CampaignSim
                 if (result.Damage[b] >= 0.005f || result.BuildingsDestroyed[b] > 0)
                     Report(ReportKind.FacilityWrecked, nation, at, amount: result.Damage[b], item: b, note: result.BuildingsDestroyed[b].ToString());
             if (result.TransportDamage >= 0.005f) Report(ReportKind.BridgesWrecked, nation, at, amount: result.TransportDamage, note: result.BridgesDestroyed.ToString());
+            if (result.LabDamage >= 0.005f) Report(ReportKind.LabWrecked, nation, at, amount: result.LabDamage);
             if (result.BunkersDestroyed > 0) Report(ReportKind.BunkersWrecked, nation, at, amount: result.BunkersDestroyed, note: result.FortificationLost.ToString());
             if (result.Kind == OperationKind.Raid && result.StockLost > 0) Report(ReportKind.StockBurned, nation, at, amount: result.StockLost);
         }

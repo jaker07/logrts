@@ -45,6 +45,9 @@
     "vehicle_plant": "Builds vehicles, which wait in the pool until they are sent to the front.",
     "solar_field": "Gives this region's industry power and charges electric vehicles here, without any fuel."
   },
+  "infrastructure": {
+    "lab": "Adds a tenth of your home research points. One a region; damage lowers it, and it goes with the region."
+  },
   "orders": {
     "priority": "Says which facility gets its inputs first when there are not enough for all.",
     "send": "Sends goods from one place to another, once or every turn.",

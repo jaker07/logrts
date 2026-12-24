@@ -73,12 +73,12 @@ public sealed partial class CampaignSim
             if (!Data.Nations[n].Def.Major) continue;
             var nation = State.Nations[n];
             float due = CrewPayOf(n), paid = Math.Clamp(nation.Money, 0, due);
-            nation.Money -= paid;
+            ChangeMoney(n, -paid, LedgerCause.CrewPay);
             // A fraction of a coin is nobody's grievance.
             nation.CrewsUnpaid = due - paid < 0.5f ? 0 : (due - paid) / due;
             if (nation.CrewsUnpaid == 0) continue;
             float lost = Data.Rules.Money.UnpaidSupport * nation.CrewsUnpaid;
-            nation.WarSupport = Math.Max(0, nation.WarSupport - lost);
+            ChangeWarSupport(n, -lost, LedgerCause.UnpaidCrews);
             Report(ReportKind.CrewsUnpaid, n, amount: nation.CrewsUnpaid);
         }
     }

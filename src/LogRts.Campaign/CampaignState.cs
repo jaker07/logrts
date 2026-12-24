@@ -40,6 +40,8 @@ public sealed class CampaignState
     public List<OperationResult> Results { get; set; } = new();
     /// <summary>How the war stood at the start of each turn, and now.</summary>
     public List<TurnRecord> History { get; set; } = new();
+    /// <summary>What changed each major nation's figures, for the last <see cref="CampaignSim.LedgerTurns"/> turns.</summary>
+    public List<LedgerTurn> Ledger { get; set; } = new();
     /// <summary>The main moves of every turn so far.</summary>
     public List<TurnReport> Moves { get; set; } = new();
     /// <summary>Events waiting for a choice.</summary>
@@ -94,6 +96,8 @@ public sealed class NationState
     public float WarSupport { get; set; }
     /// <summary>What this turn's fights have done to it so far.</summary>
     public float SupportChange { get; set; }
+    /// <summary>That change by cause, to go into the ledger when it is applied.</summary>
+    public List<LedgerEntry> SupportCauses { get; set; } = new();
     /// <summary>People lost, in this turn and in all.</summary>
     public float TurnCasualties { get; set; }
     public float Casualties { get; set; }
@@ -125,6 +129,12 @@ public sealed class RegionState
     public int Rail { get; set; }
     public int Port { get; set; }
     public int Fortification { get; set; }
+    /// <summary>1 when there is a research laboratory here.</summary>
+    public int Lab { get; set; }
+    /// <summary>0 to 1: how badly the laboratory is wrecked.</summary>
+    public float LabDamage { get; set; }
+    /// <summary>The turn whoever holds it now took it; 0 when it has not changed hands.</summary>
+    public int Since { get; set; }
     /// <summary>Turns until it gives a new controller all it can.</summary>
     public int Unsettled { get; set; }
     /// <summary>What the player built here in battles and has not lost: it stands there again in the next one.</summary>
@@ -278,7 +288,7 @@ public sealed class Offer
     public int Expires { get; set; }
 }
 
-public enum ProjectKind { Facility, Road, Rail, Port, Fortification }
+public enum ProjectKind { Facility, Road, Rail, Port, Fortification, Lab }
 
 /// <summary>A level of something being built. Places are regions, or -1 for home.</summary>
 public sealed class Project

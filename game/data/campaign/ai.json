@@ -23,7 +23,9 @@
     // Missing this much fuel, and more than electronics, it works toward hybrid and electric vehicles; the other way round it stops.
     "driveShort": 0.3,
     // While it is short of fuel, a solar field goes where it saves at least this much a turn.
-    "solarSaves": 40
+    "solarSaves": 40,
+    // A research laboratory goes in a safe region while at least this many turns of war are left.
+    "labTurns": 20
   },
   "army": {
     // Strength in every entry and key region, front or not, and the share of the strongest enemy next door it answers with.

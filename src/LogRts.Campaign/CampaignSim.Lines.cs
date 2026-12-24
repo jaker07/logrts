@@ -100,7 +100,7 @@ public sealed partial class CampaignSim
                 if (crew > 0) done = Math.Min(done, (int)(owner.Manpower / crew));
                 if (done == 0) continue;
                 line.Progress = Math.Max(0, line.Progress - done);
-                owner.Manpower -= done * crew;
+                ChangeManpower(nation, -done * crew, LedgerCause.Crews);
                 owner.Pool[line.Unit] += done;
                 Report(ReportKind.Built, nation, place, amount: done, item: line.Unit);
             }
