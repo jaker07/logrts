@@ -129,34 +129,76 @@ public partial class Hud
             heads.AddChild(RulesHead(r, true));
         }
 
-        for (int i = 0; i < r.Places.Count; i++) VehicleColumn(Column(VehicleWidth), r, i);
+        // The support vehicle has a slot of its own at the end.
+        int support = company ? -1 : r.Places.FindIndex(_sim.IsSupportPlace);
+        for (int i = 0; i < r.Places.Count; i++) if (i != support) VehicleColumn(Column(VehicleWidth), r, i);
 
         var add = Column(VehicleWidth - 8);
         var gap = new Control { CustomMinimumSize = new Vector2(0, VehicleHeight), MouseFilter = Control.MouseFilterEnum.Ignore };
         add.AddChild(gap);
         Button? button = null;
         var (slot, column) = Ui.Slot("AddVehicle", new Vector2(VehicleWidth - 8, company ? LoadHeight : LoadHeight * 2 + 2),
-            () => ToggleVehicleList(r.Id, button!), "Add a vehicle to each convoy");
+            () => ToggleVehicleList(r.Id, button!), company ? "Add a vehicle to each convoy" : "Add a vehicle that hauls, or an escort, to each convoy");
         button = slot;
         column.AddChild(Ui.Picture("plus", 18, Ui.Dim));
         if (r.Places.Count >= BattleSim.ConvoyLimit)
         {
             slot.Disabled = true;
-            slot.TooltipText = "The convoy is full";
+            slot.TooltipText = "The convoy is full. Take a vehicle out to add another";
         }
         add.AddChild(slot);
+        // A full convoy has no room for one, and the bar none for its slot.
+        if (!company && (support >= 0 || r.Places.Count < BattleSim.ConvoyLimit)) SupportColumn(Column(SupportWidth), r, support);
+    }
+
+    const float SupportWidth = 52;
+
+    /// <summary>The slot for the one vehicle that looks after a convoy. Pressing it lists what could.</summary>
+    void SupportColumn(VBoxContainer column, ConvoyRoute r, int at)
+    {
+        var def = at < 0 ? null : _sim.Data.Units[r.Places[at].Type];
+        var top = def == null ? new Control { MouseFilter = Control.MouseFilterEnum.Ignore } : (Control)Ui.Picture(Ui.UnitIcon(def), VehicleHeight);
+        top.CustomMinimumSize = new Vector2(0, VehicleHeight);
+        column.AddChild(top);
+        Button? button = null;
+        var (slot, inside) = Ui.Slot("Support", new Vector2(SupportWidth, LoadHeight * 2 + 2), () => ToggleSupportList(r.Id, button!),
+            def == null ? "Add a support vehicle: it carries nothing for the bases, but looks after the convoy on the way"
+                : $"{def.Name}\nSupport: {SupportText(r.Places[at].Type)} on the way. Press to change it");
+        button = slot;
+        if (def == null)
+        {
+            inside.AddChild(Ui.Picture("plus", 18, Ui.Dim));
+        }
+        else
+        {
+            var goods = Ui.Spaced(new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center }, 6);
+            goods.AddChild(GoodPicture(_sim.Data.Good(def.Tender!.Good), 18));
+            if (_sim.IsRepairer(r.Places[at].Type)) goods.AddChild(GoodPicture(_sim.Data.Good(def.Tender!.Good2!), 18));
+            inside.AddChild(goods);
+        }
+        var label = Ui.Text("support", 12, Ui.Dim);
+        label.HorizontalAlignment = HorizontalAlignment.Center;
+        inside.AddChild(label);
+        column.AddChild(slot);
+        if (def != null) column.AddChild(DropGlyph(r, at, def));
+    }
+
+    string SupportText(int type) => _sim.IsRepairer(type) ? "repairs" : $"tops up {GoodName(_sim.Data.Good(_sim.Data.Units[type].Tender!.Good))}";
+
+    Control DropGlyph(ConvoyRoute r, int at, UnitDef def)
+    {
+        var drop = Ui.Glyph($"Drop{at}", "close", 11, () => Order(_sim.RemovePlace(r.Id, at, Owners.Player)), $"Take the {def.Name.ToLowerInvariant()} out of each convoy");
+        drop.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
+        return drop;
     }
 
     void VehicleColumn(VBoxContainer column, ConvoyRoute r, int at)
     {
         var place = r.Places[at];
         var def = _sim.Data.Units[place.Type];
-        bool company = r.Company > 0, support = !place.Hauls && def.Tender != null, escort = !place.Hauls && def.Tender == null;
-        bool repairer = _sim.IsRepairer(place.Type);
+        bool company = r.Company > 0, escort = !place.Hauls && def.Tender == null;
         string role = escort ? "escort"
-            : repairer ? "support: repairs vehicles where the convoy stands"
             : company ? $"brings {GoodName(_sim.Data.Good(def.Tender!.Good))}"
-            : support ? $"support: tops up {GoodName(_sim.Data.Good(def.Tender!.Good))} on the way"
             : string.Join(", ", new[] { place.Out >= 0 ? $"takes {GoodName(place.Out)} there" : "", place.Back >= 0 ? $"brings {GoodName(place.Back)} back" : "" }.Where(t => t != ""));
         var icon = Ui.Picture(Ui.UnitIcon(def), VehicleHeight);
         icon.CustomMinimumSize = new Vector2(0, VehicleHeight);
@@ -168,14 +210,6 @@ public partial class Hud
         {
             // Nothing to choose: a gun to guard the loads, or what it has for the others.
             Control mark = escort ? Ui.Picture("mode_fight", 18, Ui.Dim) : GoodPicture(_sim.Data.Good(def.Tender!.Good), 18);
-            if (repairer)
-            {
-                // Two goods aboard, side by side.
-                var both = Ui.Spaced(new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center }, 6);
-                both.AddChild(mark);
-                both.AddChild(GoodPicture(_sim.Data.Good(def.Tender!.Good2!), 18));
-                mark = both;
-            }
             mark.CustomMinimumSize = new Vector2(0, company ? LoadHeight : LoadHeight * 2 + 2);
             mark.MouseFilter = Control.MouseFilterEnum.Stop;
             mark.TooltipText = icon.TooltipText;
@@ -187,9 +221,7 @@ public partial class Hud
             column.AddChild(LoadSlot(r, at, true));
         }
 
-        var drop = Ui.Glyph($"Drop{at}", "close", 11, () => Order(_sim.RemovePlace(r.Id, at, Owners.Player)), $"Take the {def.Name.ToLowerInvariant()} out of each convoy");
-        drop.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
-        column.AddChild(drop);
+        column.AddChild(DropGlyph(r, at, def));
     }
 
     /// <summary>What one vehicle carries one way. Pressing it lists what it could.</summary>
@@ -493,64 +525,83 @@ public partial class Hud
             });
     }
 
-    /// <summary>The vehicles that can join a line's convoys.</summary>
+    /// <summary>The vehicles that can haul on a line or guard it: each type once. What it hauls is chosen in its own slots.</summary>
     void ToggleVehicleList(int route, Button anchor)
     {
         if (_sim.State.Routes.Find(x => x.Id == route) is not { } r) return;
-        OpenList($"vehicles {route}", anchor.GetGlobalRect(),
-            () => _mode == HudMode.Build && _input.RouteId == route && _sim.State.Routes.Contains(r) && r.Places.Count < BattleSim.ConvoyLimit,
+        bool company = r.Company > 0;
+        OpenVehicleList(r, $"vehicles {route}", anchor, "Add to each convoy", row =>
+        {
+            bool Hauls(int type) => company ? _sim.Carries(r, type) : _sim.IsHauler(type);
+            var types = Enumerable.Range(0, _sim.Data.Units.Count).Where(Offered).ToList();
+            foreach (int t in types.Where(Hauls))
+            {
+                int type = t;
+                var hauls = _sim.Data.Units[type].Hauls;
+                string about = company ? "carries" : _sim.IsTruck(type) ? "hauls solid goods"
+                    : hauls.All(g => _sim.Data.Goods[_sim.Data.Good(g)].Carrier != null) ? "hauls liquids" : $"hauls {GoodName(_sim.Data.Good(hauls[0]))}";
+                row($"More{_sim.Data.Units[type].Id}", type, about,
+                    company || _sim.LoadFor(r, type) != null ? null : "Nothing on this line that it can carry",
+                    () => company ? _sim.SetDesign(route, type, r.Places.Count(p => p.Type == type) + 1, Owners.Player) : _sim.AddHauler(route, type, Owners.Player));
+            }
+            foreach (int t in types.Where(t => !Hauls(t) && _sim.IsEscort(r, t)))
+            {
+                int type = t;
+                row($"More{_sim.Data.Units[type].Id}", type, "escort", NeedsHauler(r),
+                    () => _sim.SetDesign(route, type, r.Places.Count(p => p.Type == type) + 1, Owners.Player));
+            }
+        });
+    }
+
+    /// <summary>The vehicles that can look after a line's convoys, one a convoy.</summary>
+    void ToggleSupportList(int route, Button anchor)
+    {
+        if (_sim.State.Routes.Find(x => x.Id == route) is not { } r) return;
+        OpenVehicleList(r, $"support {route}", anchor, "Support, one a convoy", row =>
+        {
+            for (int t = 0; t < _sim.Data.Units.Count; t++)
+            {
+                int type = t;
+                if (_sim.IsTender(type) && Offered(type))
+                    row($"Support{_sim.Data.Units[type].Id}", type, SupportText(type), NeedsHauler(r), () => _sim.SetSupport(route, type, Owners.Player));
+            }
+        });
+    }
+
+    string? NeedsHauler(ConvoyRoute r) =>
+        r.Places.Exists(p => r.Company > 0 ? _sim.IsTender(p.Type) : p.Hauls) ? null : "Add a vehicle that carries the load first";
+
+    /// <summary>A list of vehicle types for a line's convoys: icon, name, what it would do there, how many are free.</summary>
+    void OpenVehicleList(ConvoyRoute r, string id, Button anchor, string title, Action<Action<string, int, string, string?, Func<string?>>> fill)
+    {
+        OpenList(id, anchor.GetGlobalRect(),
+            () => _mode == HudMode.Build && _input.RouteId == r.Id && _sim.State.Routes.Contains(r)
+                && (r.Places.Count < BattleSim.ConvoyLimit || id.StartsWith("support") && r.Places.Exists(_sim.IsSupportPlace)),
             () => string.Join(",", r.Places.Select(p => $"{p.Type}:{p.Out}:{p.Back}")),
             into =>
             {
-                ListHeader("route", Colors.White, "Add to each convoy");
+                ListHeader("route", Colors.White, title);
                 _list.Head.Text = r.Company > 0 ? "to spare" : "free";
                 var updates = new List<Action>();
-                bool company = r.Company > 0, haulers = r.Places.Exists(p => company ? _sim.IsTender(p.Type) : p.Hauls);
-                void Row(string name, int type, string role, bool carries, Func<string?> add)
+                fill((name, type, about, refusal, add) =>
                 {
                     var def = _sim.Data.Units[type];
                     var row = ListRow(into, name, () =>
                     {
                         Order(add());
                         CloseList();
-                    }, "");
-                    var go = (Button)row.GetParent();
-                    go.Disabled = !carries && !haulers;
-                    row.Modulate = go.Disabled ? Ui.Faint : Colors.White;
-                    if (go.Disabled) go.TooltipText = "Add a vehicle that carries the load first";
+                    }, refusal ?? "");
+                    ((Button)row.GetParent()).Disabled = refusal != null;
+                    row.Modulate = refusal != null ? Ui.Faint : Colors.White;
                     var icon = Ui.Picture(Ui.UnitIcon(def), 20);
                     icon.CustomMinimumSize = new Vector2(44, 0);
                     row.AddChild(icon);
                     row.AddChild(Wide(def.Name));
-                    var about = Ui.Text(role, 13, Ui.Dim);
-                    row.AddChild(about);
+                    row.AddChild(Ui.Text(about, 13, Ui.Dim));
                     var free = Figure(28);
                     row.AddChild(free);
                     updates.Add(() => free.Text = $"{_sim.FreeCount(r, type)}");
-                }
-                foreach (int t in _sim.ConvoyTypes(r).Where(Offered))
-                {
-                    int type = t;
-                    bool carries = _sim.Carries(r, type);
-                    Row($"More{_sim.Data.Units[type].Id}", type, carries ? "carries" : "escort", carries,
-                        // A support vehicle of the same type has its own place, which the design leaves out.
-                        () => _sim.SetDesign(route, type, r.Places.Count(p => p.Type == type && (company || p.Hauls || !_sim.IsTender(type))) + 1, Owners.Player));
-                }
-                // A tanker that hauls a liquid can join any line, whatever the line carries: one row for each liquid.
-                if (!company)
-                    foreach (int good in _sim.Liquids())
-                    {
-                        int liquid = good;
-                        if (r.Places.Exists(p => p.Out == liquid || p.Back == liquid)) continue;
-                        Row($"Haul{_sim.Data.Goods[liquid].Id}", _sim.HaulerFor(liquid), $"hauls {_sim.Data.Goods[liquid].Name.ToLowerInvariant()}", true,
-                            () => _sim.AddGood(route, liquid, false, 1, Owners.Player));
-                    }
-                if (!company)
-                    for (int t = 0; t < _sim.Data.Units.Count; t++)
-                    {
-                        int type = t;
-                        if (_sim.IsTender(type) && Offered(type)) Row($"Support{_sim.Data.Units[type].Id}", type, "support, one a convoy", false, () => _sim.SetSupport(route, type, Owners.Player));
-                    }
+                });
                 return () => { foreach (var u in updates) u(); };
             });
     }

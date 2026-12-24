@@ -131,7 +131,7 @@ public sealed partial class InputTest
         var line = Sim.CompanyLine(1)!;
         Check(line != null && _main.Input.RouteId == line.Id && _main.Hud.OpenCompany == 0, "the panel's button opens the company's supply line");
         await ClickNamed("AddVehicle");
-        Check(Named("Morefield_maintenance_vehicle") == null && Named("Supportfield_maintenance_vehicle") == null, "it stays off the company's line");
+        Check(Named("Morefield_maintenance_vehicle") == null && Named("Support") == null, "it stays off the company's line");
         await ClickNamed("Morefuel_tanker");
         await ClickNamed("AddVehicle");
         await ClickNamed("Moresupply_truck");
@@ -239,7 +239,7 @@ public sealed partial class InputTest
         var line = Sim.State.Routes[^1];
         _main.Input.SelectRoute(line.Id);
         _main.Hud.Mode = HudMode.Build;
-        await ClickNamed("AddVehicle");
+        await ClickNamed("Support");
         await ClickNamed("Supportfield_maintenance_vehicle");
         await Frames(15);
         Check(line.Places.Count == 3 && line.Places[2].Type == kit, "a convoy takes one as its support vehicle");

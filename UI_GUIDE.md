@@ -149,8 +149,9 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **A supply line's panel:** name, from → to, status (which names what is waited for), and the word buttons
   **Change destination** (then click a base) and **Delete line** (red; also the Delete key). Beside them
   one column for each vehicle of a convoy: icon, what it takes there, what it brings back (each a slot that
-  opens the goods it could carry; a dim plus is nothing; an escort has the fight mark and a support vehicle its
-  good, two for a Field Maintenance Vehicle), and a cross that takes it out. A plus after the last adds a vehicle. In front of the two rows are
+  opens the goods it could carry; a dim plus is nothing; an escort has the fight mark), and a cross that takes it out.
+  A plus after the last lists what can haul or escort, each type once. The slot marked **support** after it takes the
+  one support vehicle and shows its good, two for a Field Maintenance Vehicle; a full convoy without one has no such slot. In front of the two rows are
   **→** and **←** with the goods that go each way; pressing one lists them with **Wait until full** and a
   **Maximum** each (0 means no limit), and the slot shows a clock and the figure when set. The convoys
   themselves are counted at the right end. A company's line has no rows to choose, buttons or rules.

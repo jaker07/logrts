@@ -44,9 +44,6 @@ public sealed partial class BattleSim
     /// <summary>The type that usually carries a good: the ordinary truck, or the tanker for what only that can take.</summary>
     public int HaulerFor(int good) => Enumerable.Range(0, Data.Units.Count).First(t => CanHaul(t, good));
 
-    /// <summary>The goods that only a tanker can take: the liquids.</summary>
-    public IEnumerable<int> Liquids() => Enumerable.Range(0, Data.Goods.Count).Where(g => Data.Goods[g].Carrier != null);
-
     /// <summary>Why a good can't be sent on from a place, or null.</summary>
     string? CantSend(Building from, int good)
     {
@@ -117,6 +114,32 @@ public sealed partial class BattleSim
             if (back) p.Back = good; else p.Out = good;
         StaffRoute(route);
         return null;
+    }
+
+    /// <summary>Whether a type can haul goods on supply lines at all.</summary>
+    public bool IsHauler(int type) => Enumerable.Range(0, Data.Goods.Count).Any(g => CanHaul(type, g));
+
+    /// <summary>
+    /// What one more vehicle of a type would carry on a line: the same as the last of its type there, or else what the
+    /// line was made for, or else what there is most of. Null when nothing at either end can go on it.
+    /// </summary>
+    public (int Out, int Back)? LoadFor(ConvoyRoute route, int type)
+    {
+        if (route.Places.LastOrDefault(p => p.Type == type && p.Hauls) is { } like) return (like.Out, like.Back);
+        IEnumerable<int> Goods(int end) => Enumerable.Range(0, Data.Goods.Count).Where(g => CanHaul(type, g))
+            .OrderByDescending(g => g == route.Good).ThenByDescending(g => _buildingById[end].Stock[g]);
+        foreach (int good in Goods(route.From)) if (CantCarry(route, type, -1, good, -1) == null) return (good, -1);
+        foreach (int good in Goods(route.To)) if (CantCarry(route, type, -1, -1, good) == null) return (-1, good);
+        return null;
+    }
+
+    /// <summary>Puts one more hauling vehicle in each of a line's convoys, whatever the others carry. Its load can be changed after.</summary>
+    public string? AddHauler(int routeId, int type, int owner)
+    {
+        if (FindRoute(routeId, owner) is not { Company: 0 } route) return "No such supply line";
+        if (type < 0 || type >= Data.Units.Count || !IsHauler(type)) return "That vehicle can't haul goods";
+        if (LoadFor(route, type) is not { } load) return $"Nothing on this line that a {Data.Units[type].Name.ToLowerInvariant()} can carry";
+        return SetPlaces(route, route.Places.Append(new Place { Type = type, Out = load.Out, Back = load.Back }).ToList());
     }
 
     /// <summary>Sets how many vehicles of each convoy carry what the line was made for. Those left over finish their trip.</summary>

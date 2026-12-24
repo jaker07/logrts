@@ -427,11 +427,10 @@ public sealed partial class InputTest
         await ClickNamed("AddVehicle");
         await ClickNamed("Morecargo_truck");
         await ClickNamed("AddVehicle");
-        // A line offers a hauling tanker for each liquid, and a support tanker in its own slot.
+        // Each vehicle that hauls is listed once; support vehicles have a slot and a list of their own.
         int fuelTanker = Sim.Data.Unit("fuel_tanker"), fuelGood = Sim.Data.Good("fuel"), crude = Sim.Data.Good("crude_oil");
-        Check(Named($"Haul{Sim.Data.Goods[fuelGood].Id}") != null && Named($"Haul{Sim.Data.Goods[crude].Id}") != null,
-            "the vehicle list offers a hauling tanker for fuel and one for crude oil");
-        Check(Named($"Support{Sim.Data.Units[fuelTanker].Id}") != null, "a support tanker has its own row, one a convoy");
+        Check(Named("Morefuel_tanker") is { Disabled: false } && Listed("Fuel tanker") == 1 && Named("Supportfuel_tanker") == null,
+            $"the vehicle list offers one fuel tanker, on a steel line too ({Listed("Fuel tanker")})");
         await Snap("vehicle_list");
         await ClickNamed("Moremain_battle_tank");
         int good = line.Good;
@@ -492,12 +491,34 @@ public sealed partial class InputTest
         Check(line.Places.Count == BattleSim.ConvoyLimit && Named("Drop6") != null && Named("AddVehicle") is { Disabled: true }, "seven vehicles fill the convoy");
         BarFits("a convoy of seven");
         await Snap("convoy_seven");
+        Check(Named("Support") == null, "a full convoy offers no support slot");
+        Sim.SetDesign(line.Id, Sim.Data.Unit("main_battle_tank"), 5, Owners.Player);
+        Sim.SetSupport(line.Id, fuelTanker, Owners.Player);
+        await Frames(15);
+        Check(line.Places.Count == BattleSim.ConvoyLimit && Named("Support") is { Disabled: false }, "with support among its seven the slot is there to change it");
+        BarFits("a convoy of seven with support");
+        await Snap("convoy_seven_support");
+        Sim.SetSupport(line.Id, -1, Owners.Player);
         Sim.SetDesign(line.Id, Sim.Data.Unit("main_battle_tank"), 1, Owners.Player);
         await Frames(15);
-        // A hauling tanker takes crude oil; a cargo truck's load list offers no liquid.
+        // A tanker is added, then told what to haul; a second one goes in the support slot. A cargo truck's load list offers no liquid.
         await ClickNamed("AddVehicle");
-        await ClickNamed($"Haul{Sim.Data.Goods[crude].Id}");
-        Check(line.Places.Exists(p => p.Type == fuelTanker && p.Out == crude), "a hauling tanker is added to the line carrying crude oil");
+        await ClickNamed("Morefuel_tanker");
+        int hauling = line.Places.FindIndex(p => p.Type == fuelTanker);
+        Check(hauling >= 0 && line.Places[hauling].Out == fuelGood, "a tanker added to a line hauls the liquid there is most of");
+        await Frames(15);
+        await ClickNamed($"Out{hauling}");
+        Check(Named($"Good{fuelGood}") != null && Named($"Good{line.Good}") == null, "its load list offers liquids only");
+        await ClickNamed($"Good{crude}");
+        Check(line.Places[hauling].Out == crude, "its slot sets it to crude oil");
+        await Frames(15);
+        await ClickNamed("Support");
+        Check(Listed("Fuel tanker") == 1, "the support slot lists the tanker once");
+        await Snap("support_list");
+        await ClickNamed("Supportfuel_tanker");
+        await Frames(15);
+        Check(line.Places.Count(p => p.Type == fuelTanker && !p.Hauls) == 1 && line.Places[hauling].Out == crude, "a tanker in the support slot leaves the hauling one alone");
+        BarFits("a line with a support vehicle");
         await ClickNamed("AddVehicle");
         await ClickNamed("Morecargo_truck");
         // The escort goes last in the design, so the truck is the last place that carries.
@@ -518,6 +539,9 @@ public sealed partial class InputTest
         await Frames(90);
         await Snap("convoy_short");
     }
+
+    /// <summary>How many rows of the open list have this text.</summary>
+    int Listed(string text) => _main.Hud.FindChild("Choices", true, false).FindChildren("*", "Label", true, false).OfType<Label>().Count(l => l.IsVisibleInTree() && l.Text == text);
 
     /// <summary>The goods an open list offers, as they stand in it.</summary>
     List<int> Offered() => _main.Hud.FindChildren("Good*", "Button", true, false).OfType<Button>().Where(b => b.IsVisibleInTree())

@@ -21,7 +21,7 @@ public sealed partial class BattleSim
     public bool IsEscort(ConvoyRoute route, int type) => !Carries(route, type) && Data.Units[type].Weapon != null;
 
     /// <summary>A tanker or the like that comes along to look after an ordinary line's convoy, rather than to carry.</summary>
-    bool IsSupportPlace(Place place) => !place.Hauls && IsTender(place.Type);
+    public bool IsSupportPlace(Place place) => !place.Hauls && IsTender(place.Type);
 
     /// <summary>
     /// The places of a line's convoy in the order they drive, front first: the first escort leads and the last one
