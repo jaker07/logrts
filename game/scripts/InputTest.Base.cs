@@ -531,6 +531,7 @@ public sealed partial class InputTest
             // Placing it shows how far it can grow.
             _main.Input.SetTool(Tool.Build, shop);
             _main.Rig.LookAtPoint(new Vector2(map.Center(spot).X, map.Center(spot).Y));
+            await Frames(10); // the camera has to be there before the pointer is
             await Move(OnScreen(map.Center(spot)));
             await Snap("factory_placing");
             _main.Input.SetTool(Tool.None);
