@@ -1523,7 +1523,7 @@ public static partial class Tests
         var op = AssaultOn(sim, depot, 4);
         Until(sim, 300, () => op.Phase == OperationPhase.Approach, $"never set out: {OpText(sim, op)}");
         // While it is on its way, the depot gets a guard twice its strength, in sight of where it will look from.
-        Several(sim, "main_battle_tank", 8, Toward(sim, depot.Center, home, 120), Owners.Player);
+        Several(sim, "main_battle_tank", 8, Toward(sim, depot.Center, op.Waypoints[^1], 85), Owners.Player);
         Until(sim, 300, () => op.Phase >= OperationPhase.Strike, $"never got there: {OpText(sim, op)}");
         Check(op.Phase == OperationPhase.Withdraw && CommanderOf(sim).Assaults[^1].Outcome == AssaultOutcome.CalledOff, $"went in: {OpText(sim, op)}");
         Check(LogText(sim).Contains("called off"), "the reason wasn't written down");

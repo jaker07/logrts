@@ -57,7 +57,7 @@ public sealed class Scouts : IOperationHandler
     /// <summary>Asks for a place to be looked at before anything else.</summary>
     public void Request(Vector2 at, string why)
     {
-        if (_state.Places.Exists(p => p.Why != null && Vector2.Distance(p.At, at) < Rules.SamePlace)) return;
+        if (_state.Places.Exists(p => p.Why is not (null or Prospecting) && Vector2.Distance(p.At, at) < Rules.SamePlace)) return;
         _state.Places.Add(new PlaceSeen { At = _squads.Inside(at), Tier = 1, Why = why });
     }
 
@@ -74,7 +74,7 @@ public sealed class Scouts : IOperationHandler
     }
 
     /// <summary>Whether a place it was asked to look at has been seen since.</summary>
-    public bool HasLooked(Vector2 at) => !_state.Places.Exists(p => p.Why != null && Vector2.Distance(p.At, at) < Rules.SamePlace);
+    public bool HasLooked(Vector2 at) => !_state.Places.Exists(p => p.Why is not (null or Prospecting) && Vector2.Distance(p.At, at) < Rules.SamePlace);
 
     public void Think()
     {
