@@ -149,6 +149,7 @@ public sealed partial class InputTest
         await Frames(20);
         Check(Members(1).Count == 0 && _main.Hud.OpenCompany == 0, "Disband removes the company");
         await Maintenance(kit, kits[0], tanks[1]);
+        await Suggestion();
 
         if (!Looking) return;
 

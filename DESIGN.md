@@ -170,6 +170,12 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
   - **An order given to it afterwards ends it.** An order to the whole company doesn't: one more than 250 m behind goes on, to where the others are
     headed now, and they don't wait for it. One closer goes along with them.
   - It moves plainly, shooting as it passes, and isn't sent to fetch supplies until it is there. The company's supply line may take it into a convoy on the way.
+- **A suggested company.** With nothing selected, the free company card suggests one: 4 tanks, 3 armed robots, 2 recon vehicles, a command post, a tanker,
+  a supply truck and a Field Maintenance Vehicle (figures in `rules.json`), as far as the free vehicles go, and to be adjusted within a company's limits.
+  - Free: in no company, not hauling, building, repairing, being repaired or away to refill, and not out of the network. Variants count as their type.
+  - Tanks that are short are made up from other armed vehicles. Tanker and supply truck need 3 armed vehicles, the command post 5, maintenance 6.
+  - **Form company**, then a click says where they gather; Esc or a right click takes open ground beside the closest base. The free vehicles nearest
+    that place are taken at that moment and march there as one.
 - Cutting enemy supply lines, and protecting your own, is a core part of play.
 
 ### 8.3 Production chains: medium depth (3–4 steps, ~8–12 goods)

@@ -15,6 +15,10 @@
     { "good": "steel", "perMinute": 30, "entry": 0 }, { "good": "fuel", "perMinute": 20, "entry": 0 }, { "good": "parts", "perMinute": 25, "entry": 1 },
     { "good": "electronics", "perMinute": 4, "chance": 0.6 }, { "good": "ammunition", "perMinute": 8, "chance": 0.6 },
     { "good": "copper", "perMinute": 6, "chance": 0.3 }, { "good": "chemicals", "perMinute": 5, "chance": 0.3 }, { "good": "explosives", "perMinute": 4, "chance": 0.3 } ] },
+  "suggestedCompany": [
+    { "unit": "main_battle_tank", "count": 4 }, { "unit": "armed_robot", "count": 3 }, { "unit": "recon_vehicle", "count": 2 },
+    { "unit": "mobile_command_post", "count": 1, "from": 5 }, { "unit": "fuel_tanker", "count": 1, "from": 3 }, { "unit": "supply_truck", "count": 1, "from": 3 },
+    { "unit": "field_maintenance_vehicle", "count": 1, "from": 6 } ],
   "remoteStorage": 80,
   "demolishReturn": 0.5,
   "vehicleScale": 1.5,

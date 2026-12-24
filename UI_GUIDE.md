@@ -160,6 +160,9 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **The top bar** shows the total of headquarters and Forward Operating Bases, labeled "All bases", with
   each place (and entry points apart) in the tooltip. With a base, or a building in its reach, selected
   it shows that base's stock under its name.
+- **The new company card** (a slot with a plus) makes the selection a company. With nothing selected it opens a window listing the suggested
+  company: a row per type with icon, name, "5 free", minus, figure and plus, then Cancel and **Form company** (accent). After that the next click on
+  the ground or minimap is where they gather (a hint line says so); Esc or a right click means beside the closest base.
 - **A rally point** is a flag among the tools of a building that makes vehicles. A right click on the map with the building selected does the same, and one on
   the building itself removes it. While the building is selected a white flag in a ring marks the place, with a line from the building and, on a
   company's vehicle, "Company 3" over it; the minimap has a small flag. In a battle the flag icon means nothing else.
