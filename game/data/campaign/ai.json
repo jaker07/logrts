@@ -24,7 +24,9 @@
     "driveShort": 0.3,
     // While it is short of fuel, a solar field goes where it saves at least this much a turn.
     "solarSaves": 40,
-    "gift": 1000, "giftSpare": 3000, "giftFrom": -20, "giftEvery": 3
+    "gift": 1000, "giftSpare": 3000, "giftFrom": -20, "giftEvery": 3,
+    // A research laboratory goes in a safe region while at least this many turns of war are left.
+    "labTurns": 20
   },
   "army": {
     // Strength in every entry and key region, front or not, and the share of the strongest enemy next door it answers with.

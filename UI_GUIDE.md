@@ -160,6 +160,9 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **The top bar** shows the total of headquarters and Forward Operating Bases, labeled "All bases", with
   each place (and entry points apart) in the tooltip. With a base, or a building in its reach, selected
   it shows that base's stock under its name.
+- **The new company card** (a slot with a plus) makes the selection a company. With nothing selected it opens a window listing the suggested
+  company: a row per type with icon, name, "5 free", minus, figure and plus, then Cancel and **Form company** (accent). After that the next click on
+  the ground or minimap is where they gather (a hint line says so); Esc or a right click means beside the closest base.
 - **A rally point** is a flag among the tools of a building that makes vehicles. A right click on the map with the building selected does the same, and one on
   the building itself removes it. While the building is selected a white flag in a ring marks the place, with a line from the building and, on a
   company's vehicle, "Company 3" over it; the minimap has a small flag. In a battle the flag icon means nothing else.
@@ -172,6 +175,7 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   waits for. A selected vehicle that is going to one or standing at it says "for repair" with the wrench.
 - **A company vehicle that has gone to a support vehicle** says what for, with that good's icon or the wrench: "for fuel", "for ammunition", "for repair",
   and "going back" once it has it. On its company card that is the same icon in the corner, amber, or dim on the way back.
+  A support vehicle that has left its place because of an enemy says "keeping out of fire" with the bunker icon, and a robot on its way home for want of network "going back to a base", both amber.
 - **A Field Maintenance Vehicle** shows the steel and parts aboard as two bars in their goods' colors ("29/30", "24/25"), in the selection
   and on its company card, and a line saying what it is repairing or waiting for ("Repairing main battle tank", "Waits: no base has both
   steel and parts"). In a supply line's convoy: "Empty: refills from the line's next end", "Off to refill", "Going back to its convoy", or "Empty: no
@@ -298,6 +302,9 @@ Where things are (the places in section 2 stay):
 - **Forces on the map** show strength on both sides (≈ for the enemy's), so that they can be compared.
 - **Moving a force** lights the regions it can reach; a left click sends it, right click or Esc leaves it.
 - **Clicking a stockpile** in the top bar lists the places that hold the good, and choosing one goes there.
+- **Clicking a figure** (money, manpower, war support, power fuel, key regions) opens one window with a tab for each: bars
+  for what adds (green, "+") and what takes (red, "–"), the balance, next turn where it is known, and a line of past turns.
+  Key regions are a list with holder and time held. Never color alone: every bar has its group's heading and a signed figure.
 - **The turn report** opens after each turn: events with their choices first, then fights, then one row for each thing that
   happened, leading to its place or window.
 - **Shortages** name the good, the place, how much was met and why: kept back, no facility, no input, no way there, or too

@@ -16,7 +16,7 @@ public partial class CampaignScreen
 
     void BuildResearchWindow() => _tree = new Sheet(this, "TreeWindow", 1120, TreeContent);
 
-    float Points => Data.Rules.Research.Points * V.Stats.Campaign.Research;
+    float Points => V.ResearchPoints;
 
     void ResearchBar(Container into)
     {

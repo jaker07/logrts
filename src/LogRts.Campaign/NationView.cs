@@ -92,6 +92,20 @@ public sealed partial class NationView
     /// <summary>Held by the other side of the war, which may attack from there.</summary>
     public bool IsEnemy(int region) => _sim.AtWar(Controller(region), Nation);
     public int KeyRegions => _sim.KeyRegions(Nation);
+    /// <summary>Turns before the war ends in an armistice.</summary>
+    public int LastTurn => _sim.Victory.LastTurn;
+    /// <summary>Its research points in a turn, and the laboratories that count toward them.</summary>
+    public float ResearchPoints => _sim.ResearchPointsOf(Nation);
+    public float Labs => _sim.LabsOf(Nation);
+
+    /// <summary>What changed one of its figures in the last turn, by cause; empty before the first turn ends.</summary>
+    public IReadOnlyList<LedgerEntry> Ledger(LedgerFigure figure) =>
+        _sim.State.Ledger.Find(t => t.Turn == Turn - 1)?.Entries.Where(e => e.Nation == Nation && e.Figure == figure).ToList()
+        ?? new List<LedgerEntry>();
+
+    /// <summary>One of its own figures at the start of each of the last turns, and now.</summary>
+    public float[] Past(Func<TurnRecord, int, float> figure) =>
+        _sim.State.History.TakeLast(CampaignSim.LedgerTurns + 1).Where(h => h.Money.Length > Nation).Select(h => figure(h, Nation)).ToArray();
     public float PriceOf(int good) => _sim.PriceOf(good);
     public float Cost(int good, float amount) => _sim.Cost(good, amount);
     /// <summary>The most of each good it can buy for an operation's battle, and what an amount of each would cost.</summary>

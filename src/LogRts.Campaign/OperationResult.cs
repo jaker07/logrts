@@ -32,6 +32,8 @@ public sealed class OperationResult
     public int BridgesDestroyed { get; set; }
     public int BunkersDestroyed { get; set; }
     public int FortificationLost { get; set; }
+    /// <summary>The damage done to the region's research laboratory, 0 to 1.</summary>
+    public float LabDamage { get; set; }
     /// <summary>The share of the goods in the region that was destroyed.</summary>
     public float StockLost { get; set; }
     /// <summary>The enemy's vehicles the victor can use again, by unit.</summary>

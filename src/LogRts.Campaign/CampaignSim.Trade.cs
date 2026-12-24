@@ -19,14 +19,14 @@ public sealed partial class CampaignSim
 
     internal void Buy(int nation, int good, float amount)
     {
-        State.Nations[nation].Money -= Cost(good, amount);
+        ChangeMoney(nation, -Cost(good, amount), LedgerCause.MarketPurchases);
         State.Nations[nation].Goods[good] += amount;
         State.Prices[good] = Moved(good, amount);
     }
 
     internal void Sell(int nation, int good, float amount)
     {
-        State.Nations[nation].Money += Proceeds(good, amount);
+        ChangeMoney(nation, Proceeds(good, amount), LedgerCause.MarketSales);
         State.Nations[nation].Goods[good] -= amount;
         State.Prices[good] = Moved(good, -amount);
     }
@@ -66,8 +66,8 @@ public sealed partial class CampaignSim
             a.Delivered += arrived;
             if (arrived < want - 0.5f)
                 why = Held(a.Seller).Sum(r => State.Regions[r].Stock[a.Good]) > Trifle ? "there is no way through" : "they have none to send";
-            buyer.Money = Math.Max(0, buyer.Money - arrived * a.Price);
-            State.Nations[a.Seller].Money += arrived * a.Price;
+            ChangeMoney(a.Buyer, Math.Max(0, buyer.Money - arrived * a.Price) - buyer.Money, LedgerCause.Imports);
+            ChangeMoney(a.Seller, arrived * a.Price, LedgerCause.Deliveries);
         }
         if (arrived > Trifle)
         {
@@ -97,7 +97,7 @@ public sealed partial class CampaignSim
             arrived = Export(network, a.Seller, a.Buyer, a.Good, a.Amount);
             a.Delivered += arrived;
             if (arrived < a.Amount - 0.5f) why = SpareToSell(network, a.Seller, a.Good) > Trifle ? "there is no way through" : "you have none to send";
-            State.Nations[a.Seller].Money += arrived * a.Price;
+            ChangeMoney(a.Seller, arrived * a.Price, LedgerCause.Deliveries);
         }
         if (arrived > Trifle)
         {
@@ -262,10 +262,10 @@ public sealed partial class CampaignSim
         if (offer.Unit >= 0)
         {
             var buyer = State.Nations[offer.Buyer];
-            buyer.Money -= offer.Amount * offer.Price;
-            State.Nations[offer.Seller].Money += offer.Amount * offer.Price;
+            ChangeMoney(offer.Buyer, -offer.Amount * offer.Price, LedgerCause.Arms);
+            ChangeMoney(offer.Seller, offer.Amount * offer.Price, LedgerCause.Arms);
             buyer.Pool[offer.Unit] += (int)offer.Amount;
-            buyer.Manpower -= offer.Amount * Data.Game.Units[offer.Unit].Crew;
+            ChangeManpower(offer.Buyer, -offer.Amount * Data.Game.Units[offer.Unit].Crew, LedgerCause.ArmsCrews);
             Report(ReportKind.ArmsBought, offer.Buyer, amount: offer.Amount, item: offer.Unit);
         }
         else

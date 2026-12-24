@@ -330,7 +330,8 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (OnHaul(u) && FullSide(u.Owner)) TickTruck(ref u, i);
+            // A vehicle with nothing to do but drive home is ticked too, tankers included.
+            if ((OnHaul(u) || u.Job == TruckJob.ToHub) && FullSide(u.Owner)) TickTruck(ref u, i);
         }
     }
 
@@ -476,10 +477,14 @@ public sealed partial class BattleSim
                 break;
 
             case TruckJob.ToHub:
+                bool vehicle = HeadsHome(u);
+                if (vehicle && u.Company != 0) { StayOut(ref u); break; }
                 var pos = u.Pos;
                 int side = u.Owner;
                 var nearest = _hubs.Where(h => h.Complete && h.Owner == side && h.EntryPoint == null).MinBy(h => Vector2.DistanceSquared(h.Center, pos));
                 if (nearest == null || Drive(ref u, index, nearest, null)) u.Job = TruckJob.None;
+                // Only cargo trucks wait inside; the others stand beside the base, their load in its stock.
+                if (vehicle && u.Job == TruckJob.None && u.Mode == UnitMode.Docked) Unassign(ref u);
                 break;
 
             case TruckJob.ToOrigin:

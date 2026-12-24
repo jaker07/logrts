@@ -17,6 +17,7 @@ public partial class Hud
     {
         _menu.Visible = false;
         CloseCompany();
+        CloseSuggest();
         _result?.QueueFree();
         _result = new PanelContainer();
         // As opaque as a window: the names in the world would read through it.

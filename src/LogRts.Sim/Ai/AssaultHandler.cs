@@ -738,7 +738,7 @@ public sealed class AssaultHandler : IOperationHandler
         var behind = Behind(op, centre);
         _electronic.Follow(going, Behind(op, centre, _view.Rules.Electronic.BehindMeters));
         var support = going.Where(u => !Front(u) && !_electronic.Jammer(u) && u.Salvo == 0 && Vector2.Distance(u.Pos, behind) > Rules.Reached && u.Mode != UnitMode.Moving
-            && !Squads.Away(u) && !u.Resupplying && !_repairs.AtWork(u)).ToList();
+            && !u.Evading && !Squads.Away(u) && !u.Resupplying && !_repairs.AtWork(u)).ToList();
         if (support.Count > 0) _orders.Move(Ids(support), behind);
         var launchers = going.Where(u => Launcher(u.Type) && u.Drones >= 1 && u.Salvo == 0).ToList();
         if (launchers.Count == 0 || foes.Count == 0 || _view.SecondsSince(op.SeenAt) < 6) return;

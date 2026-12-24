@@ -51,7 +51,8 @@ Company vehicles that run short go to the support vehicles standing with their c
 - **Losing coverage (out of range or jammed):**
   - **Drones and robots** fall back to **autonomous behavior**: they keep their last orders
     but fight less effectively (slower reactions, worse targeting, no new orders). The
-    Autonomy tech branch makes autonomous behavior better.
+    Autonomy tech branch makes autonomous behavior better. Robots that have stood cut off for 30 seconds,
+    out of a fight, drive back to the nearest base; a move they were given before is finished first.
   - **Crewed units** keep fighting normally but lose shared targeting (they only see what
     they see themselves) and can't call artillery or receive drone spotting.
 - **Network nodes are targets.** Command posts, relays, and ground stations are high-value

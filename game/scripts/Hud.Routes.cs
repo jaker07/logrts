@@ -446,7 +446,7 @@ public partial class Hud
         row.AddChild(amount);
         return () =>
         {
-            amount.Text = $"{at.Stock[good]:0}";
+            amount.Text = $"{StockMath.Shown(at.Stock[good]):0}";
             if (at.Capacity > 0) share.Set(at.Stock[good] / at.Capacity);
         };
     }

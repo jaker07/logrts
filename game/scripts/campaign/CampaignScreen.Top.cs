@@ -66,9 +66,7 @@ public partial class CampaignScreen
         if (outlook.ShortIn > 0) lines.Add($"{(outlook.ShortIn == 1 ? "At the end of this turn" : "In two turns")} the crews can't all be paid: war support falls and the vehicle plants stop");
 
         Color? color = own.CrewsUnpaid > 0 || outlook.ShortIn == 1 ? Ui.Alarm : outlook.ShortIn == 2 ? Ui.Warn : null;
-        var box = Figure(_figures, "money", $"{own.Money:N0}", string.Join("\n", lines), color);
-        box.Name = "CampaignMoney";
-        if (color is { } warned) box.GetChild<Label>(1).AddThemeColorOverride("font_color", warned);
+        FigureButton(_figures, "CampaignMoney", Figures.Money, $"{own.Money:N0}", string.Join("\n", lines), color);
     }
 
     void RefreshTop()
@@ -77,13 +75,16 @@ public partial class CampaignScreen
         Ui.Clear(_figures);
         _figures.AddChild(Ui.Glyph("CampaignMenu", "menu", 18, () => _menu.Show(), "Menu (Esc)"));
         MoneyFigure(own);
-        Figure(_figures, "manpower", $"{own.Manpower:N0}", "Manpower: people free to crew vehicles");
-        var support = Figure(_figures, "war_support", $"{own.WarSupport:0}", $"War support of 100: at 0 the war is lost. The enemy's is its own affair.");
+        FigureButton(_figures, "CampaignManpower", Figures.Manpower, $"{own.Manpower:N0}", "Manpower: people free to crew vehicles");
+        var support = Ui.Spaced(new HBoxContainer(), 6);
+        _figures.AddChild(support);
+        FigureButton(support, "CampaignSupport", Figures.WarSupport, $"{own.WarSupport:0}", "War support of 100: at 0 the war is lost. The enemy's is its own affair.");
         var meter = new Meter(Ui.Health, 90, 7);
         meter.Set(own.WarSupport / 100);
+        meter.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         support.AddChild(meter);
-        Figure(_figures, "power", $"{V.PowerFuel():0}", "Fuel your working facilities burn for power each turn");
-        Figure(_figures, "map_key", $"{V.KeyRegions} / {Sim.Victory.Keys}", $"Key regions your side holds. Hold {Sim.Victory.Keys} for {Sim.Victory.Turns} turns to win.");
+        FigureButton(_figures, "CampaignFuel", Figures.Fuel, $"{V.PowerFuel():0}", "Fuel your working facilities burn for power each turn");
+        FigureButton(_figures, "CampaignKeys", Figures.Keys, $"{V.KeyRegions} / {Sim.Victory.Keys}", $"Key regions your side holds. Hold {Sim.Victory.Keys} for {Sim.Victory.Turns} turns to win.");
         _figures.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0) });
         var turn = Ui.Text($"Turn {Sim.State.Turn + 1}  ·  {Sim.DateText}", 18);
         turn.Name = "CampaignTurn";

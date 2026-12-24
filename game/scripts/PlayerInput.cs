@@ -6,7 +6,7 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
-public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike, LineTo, Rally }
+public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike, LineTo, Rally, Gather }
 
 /// <summary>Turns mouse and keyboard input into selection and orders, and draws the placement previews.</summary>
 public partial class PlayerInput : Node3D
@@ -29,6 +29,9 @@ public partial class PlayerInput : Node3D
     int _roadFrom = -1, _hoverCell = -1, _routeFrom;
     /// <summary>The line whose destination is being picked.</summary>
     int _retarget;
+    /// <summary>The company waiting for its gathering place to be picked: how many of each type.</summary>
+    Dictionary<int, int>? _gathering;
+    const string GatherHint = "Click where the company gathers (Esc or right-click: beside your closest base)";
 
     readonly MeshInstance3D _ghost = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D _ghostMaterial = new() { Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
@@ -94,9 +97,10 @@ public partial class PlayerInput : Node3D
         _maxOutline.Visible = false;
         if (tool == Tool.Build) _ghost.Mesh = Models.Building(_sim.Data.Buildings[buildType], _sim.Data, Owners.Player);
         _roadPreview.Mesh = null;
-        Hint = "";
+        Hint = tool == Tool.Gather ? GatherHint : "";
+        if (tool != Tool.Gather) _gathering = null; // another tool calls it off
         _main.Terrain.ShowGrid = tool is Tool.Build or Tool.Road;
-        if (tool is Tool.AttackMove or Tool.Strike) _main.Hud.Mode = HudMode.Fight;
+        if (tool is Tool.AttackMove or Tool.Strike or Tool.Gather) _main.Hud.Mode = HudMode.Fight;
         else if (tool != Tool.None) _main.Hud.Mode = HudMode.Build;
     }
 
@@ -184,6 +188,28 @@ public partial class PlayerInput : Node3D
         if (_sim.FormCompany(number, Units.ToList(), Owners.Player)) Sound("ui_confirm");
     }
 
+    /// <summary>Has the player pick where a company of so many of each type is to gather; it is formed then.</summary>
+    public void GatherCompany(Dictionary<int, int> counts)
+    {
+        Select(0);
+        SetTool(Tool.Gather);
+        _gathering = counts;
+    }
+
+    /// <summary>Forms the waiting company at a point, or beside the closest base for none, and selects it.</summary>
+    void FormGathering(Vec2? at)
+    {
+        if (_gathering is not { } counts) return;
+        var (number, error) = _sim.FormCompanyAt(counts, at ?? _sim.GatheringBesideBase(counts, Owners.Player), Owners.Player);
+        // With nowhere to stand at the click, it waits for another; anything else ends it.
+        if (number == 0 && error == "Units can't go there") { Report(error); return; }
+        SetTool(Tool.None);
+        if (!Report(error) || number == 0) return;
+        Sound("ui_confirm");
+        SelectCompany(number);
+        Sound("move_order");
+    }
+
     /// <summary>Puts the selected vehicles in a company with those that are in it already.</summary>
     public void AddToCompany(int number)
     {
@@ -257,6 +283,11 @@ public partial class PlayerInput : Node3D
             if (key.Keycode == Key.Escape) _main.Hud.CloseCompany();
             return;
         }
+        if (_main.Hud.SuggestOpen)
+        {
+            if (key.Keycode == Key.Escape) _main.Hud.CloseSuggest();
+            return;
+        }
         if (key.Keycode is >= Key.Key0 and <= Key.Key9)
         {
             // 1 to 9, then 0 for the tenth.
@@ -271,6 +302,7 @@ public partial class PlayerInput : Node3D
             case Key.Escape:
                 if (_main.Hud.OpenGood >= 0) _main.Hud.CloseStores();
                 else if (_main.Hud.ListOpen) _main.Hud.CloseList();
+                else if (Tool == Tool.Gather) FormGathering(null);
                 else if (Tool != Tool.None) SetTool(Tool.None);
                 else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0) Select(0);
                 else _main.Hud.ToggleMenu();
@@ -377,6 +409,9 @@ public partial class PlayerInput : Node3D
             case Tool.Rally:
                 SetRally(at, p);
                 SetTool(Tool.None);
+                break;
+            case Tool.Gather:
+                FormGathering(p);
                 break;
             case Tool.Demolish:
                 if (_sim.Map.Occupant[cell] != 0) AskDemolish(_sim.Map.Occupant[cell]);
@@ -488,6 +523,7 @@ public partial class PlayerInput : Node3D
     void RightClick(Vector2 at)
     {
         if (Tool == Tool.Road && _roadFrom >= 0) { _roadFrom = -1; _hoverCell = -1; return; }
+        if (Tool == Tool.Gather) { FormGathering(null); return; }
         if (Tool != Tool.None) { SetTool(Tool.None); return; }
         if (_rig.MapPoint(at) is not { } p) return;
         if (Units.Count == 0) { if (MakesVehicles) SetRally(at, p); return; }
@@ -535,7 +571,9 @@ public partial class PlayerInput : Node3D
             movers = movers.Except(damagedOnes).ToList();
             if (movers.Count == 0) return;
         }
+        bool cut = _sim.NoWayTo(movers, p);
         if (!ReportOrder(_sim.MoveUnits(movers, p, Owners.Player))) return;
+        if (cut) _main.Hud.Message("No way there: they go as near as they can");
         // They may have been meant to shoot it down, so say how; a bridge is there to be crossed as well.
         if (_sim.BridgeAt(cell) is { SeenDown: false } && movers.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsArmed(_sim.State.Units[i])))
             _main.Hud.Message("Moving onto the bridge. To destroy it, press F and click it");
@@ -615,6 +653,7 @@ public partial class PlayerInput : Node3D
     /// <summary>A click on the minimap, if it is an order: a right click to move, or the place for an order being aimed.</summary>
     public bool MapOrder(Vec2 p, bool right)
     {
+        if (Tool == Tool.Gather) { FormGathering(right ? null : p); return true; }
         if (right && Tool != Tool.None) { SetTool(Tool.None); return true; }
         if (MakesVehicles && Units.Count == 0 && (right || Tool == Tool.Rally)) { SetRally(null, p); SetTool(Tool.None); return true; }
         if (Units.Count == 0 || !right && Tool is not (Tool.AttackMove or Tool.Strike)) return false;
@@ -738,6 +777,7 @@ public partial class PlayerInput : Node3D
             case Tool.Demolish: Hint = "Click a building to demolish it"; break;
             case Tool.LineTo: Hint = "Change destination: click a headquarters or forward operating base"; break;
             case Tool.Rally: Hint = RallyHint(mouse, p); break;
+            case Tool.Gather: Hint = GatherHint; break;
             case Tool.Strike:
                 Hint = "Drone strike: click the area to hunt (hold Shift for more salvos)";
                 break;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using LogRts.Campaign;
+using LogRts.Sim;
 
 namespace LogRts.Game;
 
@@ -209,7 +210,7 @@ public partial class CampaignScreen
             name.AddChild(Widgets.GoodPicture(def, 16));
             name.AddChild(Ui.Text(def.Name, 15));
             row.AddChild(name);
-            Cell(row, $"{stock[g]:N0}", 80, null, 15, true);
+            Cell(row, $"{StockMath.Shown(stock[g]):N0}", 80, null, 15, true);
             var keep = Ui.Spaced(new HBoxContainer(), 2);
             keep.CustomMinimumSize = new Vector2(140, 0);
             row.AddChild(keep);
@@ -303,19 +304,26 @@ public partial class CampaignScreen
             options.Add((ProjectKind.Rail, -1));
             if (V.Map(Place).Coastal) options.Add((ProjectKind.Port, -1));
             options.Add((ProjectKind.Fortification, -1));
+            options.Add((ProjectKind.Lab, -1));
         }
         var have = V.Total();
-        foreach (var (kind, b) in options)
+        string group = null;
+        foreach (var (kind, b) in Grouped(options))
         {
             bool facility = kind == ProjectKind.Facility;
+            if (GroupOf(kind, b) != group)
+            {
+                group = GroupOf(kind, b);
+                list.AddChild(GroupHeading(group));
+            }
             var def = facility ? Data.Game.Buildings[b] : null;
             string id = def?.Id ?? kind.ToString().ToLowerInvariant();
-            string name = def?.Name ?? kind.ToString();
-            string icon = def != null ? Ui.BuildingIcon(def, Data.Game) : kind switch { ProjectKind.Road => "road", ProjectKind.Rail => "rail", ProjectKind.Port => "map_port", _ => "fort" };
+            string name = def?.Name ?? WorkName(kind, b);
+            string icon = def != null ? Ui.BuildingIcon(def, Data.Game) : kind switch { ProjectKind.Road => "road", ProjectKind.Rail => "rail", ProjectKind.Port => "map_port", ProjectKind.Lab => "lab", _ => "fort" };
             int level = V.LevelOf(Place, kind, b);
             var row = Ui.Spaced(new HBoxContainer(), 10);
             row.MouseFilter = Control.MouseFilterEnum.Stop;
-            row.TooltipText = def == null ? "" : Data.Descriptions.Facilities.GetValueOrDefault(def.Id, "");
+            row.TooltipText = def != null ? Data.Descriptions.Facilities.GetValueOrDefault(def.Id, "") : Data.Descriptions.Infrastructure.GetValueOrDefault(id, "");
             list.AddChild(row);
             row.AddChild(Ui.Picture(icon, 22));
             Cell(row, name, 170);
@@ -328,7 +336,8 @@ public partial class CampaignScreen
             var order = new Build { Region = Place, Kind = kind, Building = b };
             row.AddChild(Act($"Build_{id}", "Build", "plus", () => Give(order), $"Raise the {name.ToLowerInvariant()} to the next level", V.Refusal(order)));
         }
-        into.AddChild(Scroll(list, Math.Min(10, options.Count) * 34));
+        int groups = options.Select(o => GroupOf(o.Kind, o.Building)).Distinct().Count();
+        into.AddChild(Scroll(list, Math.Min(380, options.Count * 34 + groups * 24)));
 
         var queued = Ui.Spaced(new VBoxContainer(), 0);
         foreach (var order in V.WaitingFor<Build>().Where(o => o.Region == Place).ToList())
@@ -342,7 +351,31 @@ public partial class CampaignScreen
         into.AddChild(Scroll(queued, Math.Min(4, queued.GetChildCount()) * 30));
     }
 
-    string WorkName(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Name : kind.ToString();
+    /// <summary>The build window's group of an option: a facility's category, as in the battle palette; roads, rail, ports, fortifications and laboratories share Infrastructure.</summary>
+    string GroupOf(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Category : Infrastructure;
+
+    /// <summary>The options in the palette's group order, a new category from the data after them, and Infrastructure last.</summary>
+    IEnumerable<(ProjectKind Kind, int Building)> Grouped(List<(ProjectKind Kind, int Building)> options)
+    {
+        var order = Hud.Categories.Select(c => c.Id).Concat(options.Select(o => GroupOf(o.Kind, o.Building))).Distinct()
+            .Where(g => g != Infrastructure).Append(Infrastructure).ToList();
+        return options.OrderBy(o => order.IndexOf(GroupOf(o.Kind, o.Building)));
+    }
+
+    /// <summary>A heading over one group of rows, with the palette's picture for it when there is one.</summary>
+    static Control GroupHeading(string group)
+    {
+        var heading = Ui.Spaced(new HBoxContainer(), 6);
+        string icon = group == Infrastructure ? "road" : $"cat_{group}";
+        if (Godot.FileAccess.FileExists($"res://assets/ui/{icon}.svg")) heading.AddChild(Ui.Picture(icon, 18, Ui.Dim));
+        string name = group == Infrastructure ? "Infrastructure" : Hud.Categories.FirstOrDefault(c => c.Id == group).Name ?? group;
+        heading.AddChild(Ui.Text(name, 14, Ui.Dim));
+        return heading;
+    }
+
+    const string Infrastructure = "infrastructure";
+
+    string WorkName(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Name : kind == ProjectKind.Lab ? "Research lab" : kind.ToString();
 
     void MarketContent(VBoxContainer into)
     {
@@ -362,7 +395,7 @@ public partial class CampaignScreen
             row.AddChild(Widgets.GoodPicture(def, 16));
             Cell(row, def.Name, 110);
             Cell(row, $"{V.PriceOf(g):0.##}", 46, Ui.Dim, 14, true).TooltipText = "Price of one";
-            Cell(row, $"{home[g]:N0}", 64, null, 14, true).TooltipText = "At home";
+            Cell(row, $"{StockMath.Shown(home[g]):N0}", 64, null, 14, true).TooltipText = "At home";
             float amount = _tradeAmounts.GetValueOrDefault(g, 500);
             var trade = Widgets.AmountControls(row, "Trade{0}_" + def.Id, "How much to buy or sell", () => _tradeAmounts.GetValueOrDefault(good, 500),
                 a => { _tradeAmounts[good] = Math.Max(0, a); Changed(); }, 100);

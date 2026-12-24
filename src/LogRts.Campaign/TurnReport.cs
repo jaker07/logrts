@@ -77,6 +77,8 @@ public enum ReportKind
     StockBurned,
     /// <summary>Amount is the money paid for the goods bought for a battle that arrived.</summary>
     SuppliesPaid,
+    /// <summary>The region's research laboratory was wrecked by this share.</summary>
+    LabWrecked,
     /// <summary>A gift arrived. Item is who got it, Note their name, Good the good or -1, Amount what it was worth.</summary>
     GiftSent,
     /// <summary>A treaty was signed. Item is its level, Note the nation.</summary>

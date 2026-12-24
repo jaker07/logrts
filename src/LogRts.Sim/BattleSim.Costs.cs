@@ -20,8 +20,8 @@ public sealed partial class BattleSim
     /// <summary>What a base lacks of a cost, in words, or null if it can pay.</summary>
     string? Shortfall(Building? hub, float[] cost)
     {
-        var short_ = cost.Select((need, g) => (need, g)).Where(x => x.need > 0 && (hub == null || hub.Stock[x.g] < x.need))
-            .Select(x => $"{Data.Goods[x.g].Name.ToLowerInvariant()} (need {x.need:0.#}, have {(hub == null ? 0 : MathF.Floor(hub.Stock[x.g])):0})").ToList();
+        var short_ = cost.Select((need, g) => (need, g)).Where(x => x.need > 0 && (hub == null || !StockMath.Covers(hub.Stock[x.g], x.need)))
+            .Select(x => $"{Data.Goods[x.g].Name.ToLowerInvariant()} (need {x.need:0.#}, have {(hub == null ? 0 : StockMath.Shown(hub.Stock[x.g])):0})").ToList();
         return short_.Count == 0 ? null : "Not enough " + string.Join(", ", short_);
     }
 
@@ -38,7 +38,7 @@ public sealed partial class BattleSim
     {
         if (Shortfall(hub, cost) is not { } lack || hub == null) return Shortfall(hub, cost);
         var bases = _hubs.Where(h => IsBase(h, owner)).ToList();
-        bool together = cost.Select((need, g) => need <= 0 || bases.Sum(h => h.Stock[g]) >= need).All(enough => enough);
+        bool together = cost.Select((need, g) => need <= 0 || StockMath.Covers(bases.Sum(h => h.Stock[g]), need)).All(enough => enough);
         return together ? $"{lack} at the {Def(hub).Name.ToLowerInvariant()}" : lack;
     }
 
@@ -49,7 +49,7 @@ public sealed partial class BattleSim
         var bases = _hubs.Where(h => IsBase(h, owner)).ToList();
         if (bases.Any(h => CanPay(h, cost, 1))) return new();
         var closest = bases.MinBy(h => cost.Select((need, g) => MathF.Max(0, need - h.Stock[g])).Sum());
-        return cost.Select((need, g) => (need, g)).Where(x => x.need > 0 && (closest == null || closest.Stock[x.g] < x.need))
+        return cost.Select((need, g) => (need, g)).Where(x => x.need > 0 && (closest == null || !StockMath.Covers(closest.Stock[x.g], x.need)))
             .Select(x => Data.Goods[x.g].Name.ToLowerInvariant()).ToList();
     }
 

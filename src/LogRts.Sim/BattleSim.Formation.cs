@@ -2,16 +2,21 @@ using System.Numerics;
 
 namespace LogRts.Sim;
 
-// A company on the move keeps together: whoever gets ahead of the formation slows or waits for the rest, and
-// stragglers drive flat out. It halts with the heaviest armor in front and support vehicles at the back.
+// A company on the move keeps together: whoever gets ahead of the formation eases off for the rest, and stragglers
+// drive flat out. It never stands still over it: an order has to be seen to be obeyed at once. It halts with the heaviest armor in front and support vehicles at the back.
 public sealed partial class BattleSim
 {
-    /// <summary>Meters a vehicle may be ahead of the hindmost before it eases off, and over which it slows to a stop.</summary>
+    /// <summary>Meters a vehicle may be ahead of the hindmost before it eases off, and over which it slows to its slowest.</summary>
     const float MarchSlack = 10, MarchBrake = 20;
+    /// <summary>The share of its speed that whoever is ahead keeps up while the others close up. While some of it have stopped to
+    /// fight, the others do wait.</summary>
+    const float MarchLeast = 0.4f;
+    /// <summary>Meters behind the average of the company beyond which nobody waits: it catches up when they halt.</summary>
+    const float LeftBehind = 150;
     /// <summary>How long a straggler can make no headway before the rest stop waiting for it.</summary>
     const float GiveUpOn = 4;
 
-    readonly Dictionary<int, (float Most, float Least)> _marches = new();
+    readonly Dictionary<int, (float Sum, int Count, float Most, float Least, bool Fighting)> _marches = new();
 
     public bool IsSupport(int type) => Data.Units[type].Role is "engineer" or "command" or "tanker" or "ammo" or "battery" or "maintenance" or "jammer" or "signals";
 
@@ -37,12 +42,21 @@ public sealed partial class BattleSim
             ref var u = ref State.Units[i];
             if (u.March == 0 || u.Mode != UnitMode.Moving) continue;
             u.ToGo = DistanceToGo(u);
-            if (u.ToGo < 0 || u.Stuck > GiveUpOn) continue;
+            if (!WaitedFor(u)) continue;
             _marches[u.March] = _marches.TryGetValue(u.March, out var m)
-                ? (MathF.Max(m.Most, u.ToGo), MathF.Min(m.Least, u.ToGo))
-                : (u.ToGo, u.ToGo);
+                ? (m.Sum + u.ToGo, m.Count + 1, 0, MathF.Min(m.Least, u.ToGo), m.Fighting || u.Engaged)
+                : (u.ToGo, 1, 0, u.ToGo, u.Engaged);
+        }
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var u = ref State.Units[i];
+            if (u.March == 0 || u.Mode != UnitMode.Moving || !WaitedFor(u) || !_marches.TryGetValue(u.March, out var m)) continue;
+            if (u.ToGo > m.Most && u.ToGo <= m.Sum / m.Count + LeftBehind) _marches[u.March] = m with { Most = u.ToGo };
         }
     }
+
+    /// <summary>Whether the others hold back for it: not if its way isn't known, it is wedged, or it crawls along empty.</summary>
+    bool WaitedFor(in Unit u) => u.ToGo >= 0 && u.Stuck <= GiveUpOn && SpeedFactor(u) >= 1;
 
     /// <summary>A point on the last stretch of the route from a place to a goal cell.</summary>
     Vector2 ApproachFrom(Vector2 from, int goal)
@@ -72,7 +86,7 @@ public sealed partial class BattleSim
         if (u.March == 0 || u.ToGo < 0 || !_marches.TryGetValue(u.March, out var march)) return paced;
         float ahead = march.Most - u.ToGo;
         float speed = u.ToGo - march.Least > MarchSlack ? own : paced;
-        return speed * Math.Clamp(1 - (ahead - MarchSlack) / MarchBrake, 0, 1);
+        return speed * Math.Clamp(1 - (ahead - MarchSlack) / MarchBrake, march.Fighting ? 0 : MarchLeast, 1);
     }
 
     /// <summary>Halts a company where it is, drawn up facing the way it was going.</summary>

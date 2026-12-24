@@ -60,11 +60,38 @@ public sealed partial class BattleSim
         // A tender off to refill carries on when its company is ordered about; ordered on its own, it obeys.
         if (units.Any(i => !State.Units[i].Resupplying)) units.RemoveAll(i => State.Units[i].Resupplying);
         LeaveJoiners(units);
+        // Where there is no way to it, as over water without a bridge, they go as near as they can.
+        if (NearestWithWay(units, goal) is var near && near != goal) target = Map.Center(goal = near);
         center = units.Aggregate(Vector2.Zero, (sum, i) => sum + State.Units[i].Pos) / units.Count;
         // A company faces the way it will arrive, which round water or a town isn't the way it sets off.
         var forward = target - (Pace(units) > 0 && units.Count > 1 ? ApproachFrom(center, goal) : center);
         March(units, target, forward.LengthSquared() < 1 ? new Vector2(0, -1) : Vector2.Normalize(forward));
         return null;
+    }
+
+    /// <summary>The goal itself, or if most of some vehicles can't get there, the place nearest to it that they can.</summary>
+    int NearestWithWay(List<int> units, int goal)
+    {
+        var way = Fields.Get(Map, goal, force: true)!;
+        int from = -1, cut = 0;
+        foreach (int i in units)
+        {
+            int cell = Map.Nearest(Map.CellAt(State.Units[i].Pos), 20, Map.Passable);
+            if (cell < 0 || way.Reaches(cell)) continue;
+            cut++;
+            if (from < 0) from = cell;
+        }
+        if (cut * 2 <= units.Count) return goal;
+        var around = Fields.Get(Map, from, force: true)!;
+        return Map.Nearest(goal, Map.Size, around.Reaches) is >= 0 and var near ? near : goal;
+    }
+
+    /// <summary>Whether there is no way for most of some vehicles to a point, so that an order there ends somewhere else.</summary>
+    public bool NoWayTo(IReadOnlyList<int> unitIds, Vector2 target)
+    {
+        var units = unitIds.Select(UnitIndex).Where(i => i >= 0 && !OnHaul(State.Units[i])).ToList();
+        int goal = Map.Nearest(Map.CellAt(target), 12, Map.Passable);
+        return units.Count > 0 && goal >= 0 && NearestWithWay(units, goal) != goal;
     }
 
     /// <summary>

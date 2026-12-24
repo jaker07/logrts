@@ -46,6 +46,7 @@ public sealed class ConstructionRules
     public WorksDef Rail { get; set; } = new();
     public WorksDef Port { get; set; } = new();
     public WorksDef Fortification { get; set; } = new();
+    public WorksDef Lab { get; set; } = new();
 
     public WorksDef Works(ProjectKind kind) => kind switch
     {
@@ -53,6 +54,7 @@ public sealed class ConstructionRules
         ProjectKind.Rail => Rail,
         ProjectKind.Port => Port,
         ProjectKind.Fortification => Fortification,
+        ProjectKind.Lab => Lab,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 }
@@ -76,6 +78,8 @@ public sealed class ResearchRules
 {
     /// <summary>What home gives a major nation each turn.</summary>
     public float Points { get; set; }
+    /// <summary>The share of the home points that each research laboratory adds.</summary>
+    public float LabShare { get; set; }
 }
 
 /// <summary>What a force uses in a turn.</summary>
@@ -243,6 +247,8 @@ public sealed class Descriptions
     public Dictionary<string, string> Facilities { get; set; } = new();
     /// <summary>By the name an order is saved under.</summary>
     public Dictionary<string, string> Orders { get; set; } = new();
+    /// <summary>Roads, rail, ports, fortifications and research laboratories, by the build order's kind.</summary>
+    public Dictionary<string, string> Infrastructure { get; set; } = new();
 }
 
 /// <summary>The shared definitions plus the campaign's own, validated, with string ids resolved to indices.</summary>
@@ -302,14 +308,14 @@ public sealed partial class CampaignData
         }
         var construction = rules.Construction;
         if (!(construction.Factor > 0 && construction.Turns >= 1 && construction.MaxLevel >= 1)) throw Wrong(RulesFile, "construction needs a factor, turns and maxLevel above zero");
-        foreach (var works in new[] { construction.Road, construction.Rail, construction.Port, construction.Fortification })
+        foreach (var works in new[] { construction.Road, construction.Rail, construction.Port, construction.Fortification, construction.Lab })
         {
             if (works.Turns < 1) throw Wrong(RulesFile, "every work takes at least one turn");
             foreach (var id in works.Cost.Keys) Known(game.Good, id, what => Wrong(RulesFile, what));
         }
         if (!(rules.Repair.PerTurn is > 0 and <= 1)) throw Wrong(RulesFile, "repair.perTurn must be above 0 and at most 1");
         foreach (var id in rules.Repair.Transport.Keys) Known(game.Good, id, what => Wrong(RulesFile, what));
-        if (!(rules.Research.Points >= 0)) throw Wrong(RulesFile, "research points can't be below zero");
+        if (!(rules.Research.Points >= 0 && rules.Research.LabShare >= 0)) throw Wrong(RulesFile, "research points and labShare can't be below zero");
         if (!(rules.StartingStockTurns >= 0)) throw Wrong(RulesFile, "startingStockTurns can't be below zero");
         foreach (var (what, levels) in new[] { ("road", rules.Links.Road), ("rail", rules.Links.Rail), ("sea", rules.Links.Sea),
             ("entryPort", rules.Links.EntryPort), ("entryRail", rules.Links.EntryRail) })

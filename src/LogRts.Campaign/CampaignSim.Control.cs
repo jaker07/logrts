@@ -18,10 +18,16 @@ public sealed partial class CampaignSim
                 float shortage = rules.Goods.Count(g => nation.Goods[Data.Game.Good(g)] < 1) * rules.Shortage;
                 float drift = Math.Clamp(rules.Middle - before, -rules.Drift, rules.Drift);
                 nation.WarSupport = Math.Clamp(before + nation.SupportChange + losses + shortage + drift, 0, 100);
+                foreach (var cause in nation.SupportCauses) Note(n, LedgerFigure.WarSupport, cause.Cause, -1, cause.Amount);
+                Note(n, LedgerFigure.WarSupport, LedgerCause.Casualties, -1, losses);
+                Note(n, LedgerFigure.WarSupport, LedgerCause.Shortages, -1, shortage);
+                Note(n, LedgerFigure.WarSupport, LedgerCause.Drift, -1, drift);
+                Note(n, LedgerFigure.WarSupport, LedgerCause.Limit, -1, nation.WarSupport - before - (nation.SupportChange + losses + shortage + drift));
                 Report(ReportKind.WarSupport, n, amount: nation.WarSupport,
                     note: FormattableString.Invariant($"fighting {nation.SupportChange:+0.0;-0.0;0}, casualties {losses:+0.0;-0.0;0} ({nation.TurnCasualties:0}), shortages {shortage:+0.0;-0.0;0}"));
             }
             nation.SupportChange = 0;
+            nation.SupportCauses.Clear();
             nation.TurnCasualties = 0;
         }
     }
@@ -40,8 +46,8 @@ public sealed partial class CampaignSim
         };
         // Walking into a region nobody defends is no victory.
         if (result.Defenders.Count == 0) return;
-        State.Nations[result.Attacker.Nation].SupportChange += For(result.Outcome);
-        foreach (var side in result.Defenders) State.Nations[side.Nation].SupportChange += For(FightOutcome.DecisiveLoss - (int)result.Outcome);
+        PendWarSupport(result.Attacker.Nation, For(result.Outcome), LedgerCause.Fighting);
+        foreach (var side in result.Defenders) PendWarSupport(side.Nation, For(FightOutcome.DecisiveLoss - (int)result.Outcome), LedgerCause.Fighting);
     }
 
     /// <summary>A region that changes hands counts for the major nation on each side.</summary>
@@ -49,8 +55,8 @@ public sealed partial class CampaignSim
     {
         var rules = Data.Rules.WarSupport;
         bool key = Data.Theater.Regions[region].Def.Key;
-        if (SideOf(before) >= 0) State.Nations[SideOf(before)].SupportChange += key ? rules.KeyLost : rules.RegionLost;
-        if (SideOf(now) >= 0) State.Nations[SideOf(now)].SupportChange += key ? rules.KeyTaken : rules.RegionTaken;
+        if (SideOf(before) >= 0) PendWarSupport(SideOf(before), key ? rules.KeyLost : rules.RegionLost, LedgerCause.Territory);
+        if (SideOf(now) >= 0) PendWarSupport(SideOf(now), key ? rules.KeyTaken : rules.RegionTaken, LedgerCause.Territory);
     }
 
     /// <summary>Key regions held by a major nation and its allies.</summary>

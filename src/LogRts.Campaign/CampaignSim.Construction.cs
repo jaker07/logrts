@@ -21,6 +21,7 @@ public sealed partial class CampaignSim
         ProjectKind.Road => State.Regions[place].Road,
         ProjectKind.Rail => State.Regions[place].Rail,
         ProjectKind.Port => State.Regions[place].Port,
+        ProjectKind.Lab => State.Regions[place].Lab,
         _ => State.Regions[place].Fortification,
     };
 
@@ -63,6 +64,12 @@ public sealed partial class CampaignSim
             var cost = Stats(nation).Buildings[b].Cost;
             for (int g = 0; g < needs.Length; g++) needs[g] += cost[g] * Data.Rules.Construction.Factor * region.Facilities[b] * part;
         }
+        float lab = Math.Min(region.LabDamage, rules.PerTurn);
+        if (lab > 0 && region.Lab > 0)
+        {
+            var cost = Data.Game.Amounts(Data.Rules.Construction.Lab.Cost);
+            for (int g = 0; g < needs.Length; g++) needs[g] += cost[g] * lab;
+        }
         float transport = Math.Min(region.TransportDamage, rules.PerTurn);
         if (transport > 0)
         {
@@ -78,7 +85,7 @@ public sealed partial class CampaignSim
         for (int r = 0; r < State.Regions.Count; r++)
         {
             var region = State.Regions[r];
-            if (region.TransportDamage <= 0 && region.Damage.All(d => d <= 0)) continue;
+            if (region.TransportDamage <= 0 && region.LabDamage <= 0 && region.Damage.All(d => d <= 0)) continue;
             var needs = RepairNeeds(region.Controller, r);
             float part = 1;
             for (int g = 0; g < needs.Length; g++)
@@ -88,6 +95,7 @@ public sealed partial class CampaignSim
             float step = Data.Rules.Repair.PerTurn;
             for (int b = 0; b < region.Damage.Length; b++) region.Damage[b] = Math.Max(0, region.Damage[b] - Math.Min(region.Damage[b], step) * part);
             region.TransportDamage = Math.Max(0, region.TransportDamage - Math.Min(region.TransportDamage, step) * part);
+            region.LabDamage = Math.Max(0, region.LabDamage - Math.Min(region.LabDamage, step) * part);
         }
     }
 
@@ -122,6 +130,7 @@ public sealed partial class CampaignSim
                 if (project.Kind == ProjectKind.Road) region.Road++;
                 else if (project.Kind == ProjectKind.Rail) region.Rail++;
                 else if (project.Kind == ProjectKind.Port) region.Port++;
+                else if (project.Kind == ProjectKind.Lab) (region.Lab, region.LabDamage) = (1, 0);
                 else region.Fortification++;
             }
             Report(ReportKind.Completed, project.Nation, project.Place, item: project.Building, note: project.Kind.ToString());

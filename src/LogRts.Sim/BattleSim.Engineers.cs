@@ -173,7 +173,7 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.BuildJob == 0) continue;
+            if (u.BuildJob == 0 || u.Evading) continue;
             if (!JobSite(u, out var at, out float range)) { u.BuildJob = 0; u.Repairing = u.Fetching = false; u.Mode = UnitMode.Idle; continue; }
             if (u.Repairing && FetchSteel(ref u)) continue;
             float away = Vector2.Distance(u.Pos, at);
@@ -260,7 +260,7 @@ public sealed partial class BattleSim
             ref var u = ref State.Units[i];
             if (u.Owner != owner) continue;
             if (u.BuildJob == job || road != null && u.BuildJob == RoadJob && RoadOf(u) == road) return;
-            if (u.BuildJob != 0 || u.RepairAt != 0 || u.Company != 0 || u.Mode != UnitMode.Idle || job < u.HeldBefore || !IsEngineer(u)) continue;
+            if (u.BuildJob != 0 || u.Evading || u.RepairAt != 0 || u.Company != 0 || u.Mode != UnitMode.Idle || job < u.HeldBefore || !IsEngineer(u)) continue;
             float d = Vector2.DistanceSquared(u.Pos, at);
             if (d < bestD) { best = i; bestD = d; }
         }

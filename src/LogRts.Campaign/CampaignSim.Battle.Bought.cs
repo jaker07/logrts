@@ -44,7 +44,7 @@ public sealed partial class CampaignSim
         float cost = BoughtCost(wanted), money = Math.Max(0, State.Nations[nation].Money);
         if (cost > money) wanted = wanted.Select(a => MathF.Floor(a * money / cost)).ToArray();
         if (wanted.Sum() <= 0) return null;
-        State.Nations[nation].Money -= BoughtCost(wanted);
+        ChangeMoney(nation, -BoughtCost(wanted), LedgerCause.BattleSupplies);
         return new BoughtGoods { Amounts = wanted, Prices = wanted.Select((_, g) => BoughtPrice(g)).ToArray() };
     }
 
@@ -59,7 +59,7 @@ public sealed partial class CampaignSim
         {
             float came = arrived == null ? 0 : Math.Clamp(arrived[g], 0, bought.Amounts[g]);
             paid += came * bought.Prices[g];
-            State.Nations[nation].Money += (bought.Amounts[g] - came) * bought.Prices[g];
+            ChangeMoney(nation, (bought.Amounts[g] - came) * bought.Prices[g], LedgerCause.BattleSupplies);
         }
         return paid;
     }

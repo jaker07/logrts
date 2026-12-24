@@ -26,6 +26,7 @@ public sealed partial class StrategicAi
 
         FixWorst();
         Solar();
+        Laboratory();
         BuyMissing();
         SetLines();
         Research();
@@ -200,7 +201,8 @@ public sealed partial class StrategicAi
             : Data.Game.Amounts(construction.Works(order.Kind).Cost).Select(c => c / construction.Works(order.Kind).Turns).ToArray();
         for (int g = 0; g < Goods; g++)
             if (cost[g] > _view.Own.Goods[g]) return false;
-        string what = order.Kind == ProjectKind.Facility ? Data.Game.Buildings[order.Building].Name : order.Kind.ToString();
+        string what = order.Kind == ProjectKind.Facility ? Data.Game.Buildings[order.Building].Name
+            : order.Kind == ProjectKind.Lab ? "research lab" : order.Kind.ToString();
         return Order(order, $"{why}: builds {what.ToLowerInvariant()} at {Name(order.Region)}");
     }
 
@@ -311,6 +313,22 @@ public sealed partial class StrategicAi
         var places = _view.Regions.Where(r => _view.Region(r)!.Unsettled == 0 && _view.LevelOf(r, ProjectKind.Facility, solar) == 0).Select(r => (Place: r, Saves: Saves(r)))
             .Where(p => p.Saves >= _rules.Economy.SolarSaves).OrderByDescending(p => p.Saves).ThenBy(p => p.Place).ToList();
         if (places.Count > 0) Start(new Build { Region = places[0].Place, Kind = ProjectKind.Facility, Building = solar }, Text($"Saves {places[0].Saves:0} fuel a turn"));
+    }
+
+    /// <summary>
+    /// A laboratory in a region away from the enemy, when home has all it costs and the war is likely to last long enough
+    /// for it to pay.
+    /// </summary>
+    void Laboratory()
+    {
+        if (_view.Projects.Any(p => p.Kind == ProjectKind.Lab) || _view.Turn + _rules.Economy.LabTurns > _view.LastTurn) return;
+        var techs = Data.Game.Techs;
+        if (Enumerable.Range(0, techs.Count).All(t => techs[t].Tier == 0 || _view.Own.Techs.Contains(t))) return;
+        var cost = Data.Game.Amounts(Data.Rules.Construction.Lab.Cost);
+        for (int g = 0; g < Goods; g++)
+            if (cost[g] > _view.Own.Goods[g]) return;
+        foreach (int place in _view.Regions.Where(r => _view.Region(r)!.Lab == 0 && _view.Region(r)!.Unsettled == 0 && !_view.Map(r).Neighbors.Any(_view.IsEnemy)))
+            if (Start(new Build { Region = place, Kind = ProjectKind.Lab }, "More research")) return;
     }
 
     /// <summary>What it has to know before it can make vehicles that burn less: the technologies that unlock them, and all before those.</summary>

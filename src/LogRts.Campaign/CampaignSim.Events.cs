@@ -98,10 +98,10 @@ public sealed partial class CampaignSim
                 state.Goods[good] = Math.Clamp(state.Goods[good] + effect.Amount, 0, Storage(Home));
                 break;
             case EventEffectKind.Money:
-                state.Money = Math.Max(0, state.Money + effect.Amount);
+                ChangeMoney(nation, Math.Max(0, state.Money + effect.Amount) - state.Money, LedgerCause.Events);
                 break;
             case EventEffectKind.WarSupport:
-                state.WarSupport = Math.Clamp(state.WarSupport + effect.Amount, 0, 100);
+                ChangeWarSupport(nation, effect.Amount, LedgerCause.Events);
                 break;
             case EventEffectKind.Relation:
                 ChangeRelations(nation, local, (int)effect.Amount, RelationCause.Event);

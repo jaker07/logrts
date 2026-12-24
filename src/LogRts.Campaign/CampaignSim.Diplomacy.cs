@@ -82,7 +82,7 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>The one place money leaves a nation as a gift.</summary>
-    void PayGift(int nation, float money) => State.Nations[nation].Money -= money;
+    void PayGift(int nation, float money) => ChangeMoney(nation, -money, LedgerCause.Gifts);
 
     internal void Deliver(int nation, GiveGift order)
     {
@@ -259,7 +259,7 @@ public sealed partial class CampaignSim
             int take = crew == 0 ? count : Math.Min(count, (int)(nation.Manpower / crew));
             if (take <= 0) continue;
             nation.Pool[unit] += take;
-            nation.Manpower -= take * crew;
+            ChangeManpower(major, -take * crew, LedgerCause.AllyCrews);
             Report(ReportKind.AllyVehicles, major, amount: take, item: unit, note: Data.Nations[local].Def.Name);
         }
     }

@@ -260,6 +260,8 @@ public sealed class StrategicAiRules
         public float GiftSpare { get; set; }
         public int GiftFrom { get; set; }
         public int GiftEvery { get; set; }
+        /// <summary>No research laboratory is begun with fewer turns of war than this left.</summary>
+        public int LabTurns { get; set; }
     }
 
     public sealed class ArmySection

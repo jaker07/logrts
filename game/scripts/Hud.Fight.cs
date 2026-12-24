@@ -127,6 +127,8 @@ public partial class Hud
 
     /// <summary>What a vehicle isn't in its place in the company for, as an icon, its color and a text for the tooltip; null if it hasn't.</summary>
     (string Icon, Color Color, string Text)? FetchNote(Unit u) => u.Joining != JoinPhase.None && u.Company != 0 ? ("arrow", Ui.Accent, ": on its way to join")
+        : u.Evading ? ("fort", Ui.Warn, ": keeping out of fire")
+        : u.ComingBack ? ("overlay_network", Ui.Warn, ": out of network, going back to a base")
         : u.SupplyNeed == SupplyNeed.None ? null
         : _sim.ReturnsFromSupply(u) ? ("overlay_supply", Ui.Dim, ": going back to its place")
         : u.SupplyNeed == SupplyNeed.Fuel ? ("good_fuel", Ui.Accent, ": at a tanker for fuel")
@@ -198,6 +200,8 @@ public partial class Hud
         Note("charge", Ui.Accent, "for charge", u => u.SupplyNeed == SupplyNeed.Charge && !_sim.ReturnsFromSupply(u));
         Note("good_ammunition", Ui.Accent, "for ammunition", u => u.SupplyNeed == SupplyNeed.Ammunition && !_sim.ReturnsFromSupply(u));
         Note("overlay_supply", Ui.Dim, "going back", u => _sim.ReturnsFromSupply(u));
+        Note("fort", Ui.Warn, "keeping out of fire", u => u.Evading);
+        Note("overlay_network", Ui.Warn, "going back to a base", u => u.ComingBack);
         Note("good_fuel", Ui.Alarm, "empty", u => _sim.IsOutOfFuel(u));
         Note("good_fuel", Ui.Health, "refueling", u => _sim.BurnsFuel(u) && _sim.FuelShare(u) < 0.98f && _sim.CanRefuel(u));
         Note("charge", Ui.Alarm, "empty", u => _sim.IsOutOfCharge(u));
@@ -332,8 +336,9 @@ public partial class Hud
         for (int i = 0; i < _sim.State.UnitCount; i++)
             if (_sim.State.Units[i] is { Owner: Owners.Player, Company: > 0 and var n }) numbers.Add(n);
         int free = Enumerable.Range(1, BattleSim.MaxCompanies).FirstOrDefault(n => !numbers.Contains(n));
-        // A place for a new company, once there is something to put in it.
-        bool room = free > 0 && (numbers.Count == 0 || _chosen && SelectedCompany() == 0);
+        // A place for a new company, once there is something to put in it: the selection, or with none, free vehicles to suggest.
+        bool suggest = !_chosen && _sim.CanSuggestCompany(Owners.Player);
+        bool room = free > 0 && (numbers.Count == 0 || suggest || _chosen && SelectedCompany() == 0);
         string key = $"{string.Join(" ", numbers)} + {(room ? free : 0)}";
         if (key != _cardKey)
         {
@@ -348,16 +353,23 @@ public partial class Hud
 
     Action NewCompanyCard(int number)
     {
-        var (card, column) = Ui.Slot("NewCompany", CardSize, () => { _input.FormCompany(number); _nextUpdate = 0; });
+        var (card, column) = Ui.Slot("NewCompany", CardSize, () =>
+        {
+            if (_input.Units.Count > 0) _input.FormCompany(number);
+            else ShowSuggest();
+            _nextUpdate = 0;
+        });
         _cards.AddChild(card);
         var plus = Ui.Picture("plus", 26);
         column.AddChild(plus);
         Corner(card, KeyName(number), 17, left: true).Modulate = Ui.Dim;
         return () =>
         {
-            card.Disabled = !_chosen;
+            bool suggest = !_chosen && _sim.CanSuggestCompany(Owners.Player);
+            card.Disabled = !_chosen && !suggest;
             plus.Modulate = card.Disabled ? Ui.Faint : Colors.White;
-            card.TooltipText = (card.Disabled ? "Select vehicles to make them a company" : "Make the selected vehicles a company") + $" (Ctrl+{KeyName(number)})";
+            card.TooltipText = suggest ? "Suggest a company from your free vehicles\nWith vehicles selected: make them a company (Ctrl+" + KeyName(number) + ")"
+                : (card.Disabled ? "Select vehicles to make them a company" : "Make the selected vehicles a company") + $" (Ctrl+{KeyName(number)})";
         };
     }
 

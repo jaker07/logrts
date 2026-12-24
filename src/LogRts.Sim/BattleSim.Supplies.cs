@@ -46,7 +46,7 @@ public sealed partial class BattleSim
     /// <summary>Whether a vehicle may leave its place at all: nothing it was told to do is still going on.</summary>
     bool MayFetch(in Unit u) =>
         u.Company != 0 && u.Mode == UnitMode.Idle && u.Order == UnitOrder.None && u.Salvo == 0 && u.Route == 0 && u.Job == TruckJob.None && u.BuildJob == 0
-        && u.RepairAt == 0 && !u.Resupplying && u.SupplyNeed == SupplyNeed.None && u.Joining == JoinPhase.None && !u.SupplyDeclined && u.Health > 0 && FullSide(u.Owner) && !IsOutOfNetwork(u);
+        && u.RepairAt == 0 && !u.Resupplying && u.SupplyNeed == SupplyNeed.None && u.Joining == JoinPhase.None && !u.SupplyDeclined && !u.Evading && u.Health > 0 && FullSide(u.Owner) && !IsOutOfNetwork(u);
 
     /// <summary>The support vehicle to go to for something: for repairs, done one at a time, the one fewest wait at.</summary>
     int ReadySupplier(in Unit u, SupplyNeed need)
