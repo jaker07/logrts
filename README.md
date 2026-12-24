@@ -27,6 +27,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | R, C | Build a road, create a convoy route |
 | Delete | Demolish the selected building, after a question that shows what you get back; delete the selected supply line or cancel the selected planned road |
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
+| Campaign: click a figure in the top bar | What adds to it and takes from it, and past turns |
 | L | Supply view: base ranges, convoy routes and shortages |
 | J, or click a fight's row | Go to the next fight that is off screen; J also goes to the latest notice |
 | N | Network view: control network coverage, and where it is jammed (hatched) |
