@@ -4,7 +4,7 @@ namespace LogRts.Sim;
 
 // Factories can be upgraded one level at a time (BuildingDef.Levels). The goods are paid when the upgrade starts, and engineers
 // do the work as they do construction. The building works as it did until the upgrade is done. The upgrade adds rows to the
-// south of the footprint: it waits, with an alert, while those cells are not free.
+// footprint's front, south unless it was placed turned: it waits, with an alert, while those cells are not free.
 public sealed partial class BattleSim
 {
     /// <summary>The goods an upgrade of a building to its next level costs: a share of its price.</summary>
@@ -46,15 +46,14 @@ public sealed partial class BattleSim
     /// <summary>Whether the cells an upgrade adds are free: nothing built or planned there, no road, water or rock.</summary>
     public bool HasRoomToUpgrade(Building b)
     {
-        int depth = UpgradeSize(b)[1];
-        if (b.X < 1 || b.Z < 1 || b.X + b.W >= Map.Size || b.Z + depth >= Map.Size) return false;
-        for (int z = b.Z + b.H; z < b.Z + depth; z++)
-            for (int x = b.X; x < b.X + b.W; x++)
-            {
-                int i = Map.Index(x, z);
-                if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0 || Map.RoadCells[i] != 0 || Planned(i, b.Owner) || IsRoadCorner(x, z, b.Owner)) return false;
-                if (Map.GroundAt(i) is Ground.Water or Ground.Rock) return false;
-            }
+        var (x0, z0, w, h) = Grown(b, UpgradeSize(b)[1]);
+        if (x0 < 1 || z0 < 1 || x0 + w >= Map.Size || z0 + h >= Map.Size) return false;
+        foreach (var (x, z) in Added(b, UpgradeSize(b)[1]))
+        {
+            int i = Map.Index(x, z);
+            if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0 || Map.RoadCells[i] != 0 || Planned(i, b.Owner) || IsRoadCorner(x, z, b.Owner)) return false;
+            if (Map.GroundAt(i) is Ground.Water or Ground.Rock) return false;
+        }
         return true;
     }
 
@@ -80,14 +79,15 @@ public sealed partial class BattleSim
     void FinishUpgrade(Building b)
     {
         int depth = UpgradeSize(b)[1];
-        Map.Level(b.X, b.Z + b.H, b.W, depth - b.H);
-        for (int z = b.Z + b.H; z < b.Z + depth; z++)
-            for (int x = b.X; x < b.X + b.W; x++)
-            {
-                Map.Occupant[Map.Index(x, z)] = b.Id;
-                Map.RefreshCost(Map.Index(x, z));
-            }
-        b.H = depth;
+        var added = Added(b, depth).ToList();
+        if (added.Count > 0)
+            Map.Level(added[0].X, added[0].Z, added[^1].X - added[0].X + 1, added[^1].Z - added[0].Z + 1);
+        foreach (var (x, z) in added)
+        {
+            Map.Occupant[Map.Index(x, z)] = b.Id;
+            Map.RefreshCost(Map.Index(x, z));
+        }
+        (b.X, b.Z, b.W, b.H) = Grown(b, depth);
         b.Level = b.UpgradeTo;
         b.UpgradeTo = 0;
         b.UpgradeProgress = 0;

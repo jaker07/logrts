@@ -156,8 +156,10 @@ public sealed class SideView
     public int Nearest(int cell, int reach, Func<int, bool> test) => Map.Nearest(cell, reach, test);
     public Ground GroundAt(int cell) => Map.GroundAt(cell);
     public float HeightAt(Vector2 p) => Map.HeightAt(p);
-    /// <summary>The good in the ground, or -1.</summary>
-    public int Deposit(int cell) => Map.DepositGood[cell] - 1;
+    /// <summary>The good it knows of in the ground, or -1: deposits are found by exploring them, as a player finds them.</summary>
+    public int Deposit(int cell) => _sim.DepositKnown(cell, Owner) ? Map.DepositGood[cell] - 1 : -1;
+    /// <summary>Goes up when it finds more.</summary>
+    public int KnownDepositCells => _sim.KnownDepositCells(Owner);
     public IReadOnlyList<EntryPointState> EntryPoints => Map.EntryPoints;
     /// <summary>Ground a vehicle could cross as the battle began, leaving buildings out: what a map tells anyone. An old road
     /// may be cut through ground too steep to drive on elsewhere.</summary>

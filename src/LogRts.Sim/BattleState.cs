@@ -263,6 +263,8 @@ public sealed class Building
     public int Z { get; set; }
     public int W { get; set; }
     public int H { get; set; }
+    /// <summary>Quarter turns clockwise, seen from above, 0 to 3. At 0 its front faces south, and a factory grows that way.</summary>
+    public int Turn { get; set; }
     /// <summary>The level it is at; its footprint and figures are this level's. A building that was never upgraded is 1.</summary>
     public int Level { get; set; } = 1;
     /// <summary>The level an upgrade under way takes it to, or 0 for none. Until it is done the building works as before.</summary>
@@ -453,7 +455,7 @@ public sealed class LaidRoad
 }
 
 /// <summary>Something the player must act on, kept until it is resolved. Kind "upgrade-no-room": an upgrade waits for
-/// space on its footprint's south side.</summary>
+/// space on the side its footprint grows to.</summary>
 public sealed class BuildingAlert
 {
     public string Kind { get; set; } = "";

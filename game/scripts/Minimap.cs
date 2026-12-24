@@ -38,20 +38,24 @@ public partial class Minimap : Control
         ClipContents = true;
         var map = sim.Map;
         _pixels = new byte[map.Size * map.Size * 3];
-        var colors = GroundColors.Select(c => Color.FromHtml(c)).ToArray();
         _land = new Color[map.Size * map.Size];
-        int w = map.Size + 1;
-        for (int i = 0; i < _land.Length; i++)
-        {
-            int corner = i / map.Size * w + i % map.Size;
-            // Lit from the northwest, so that hills show.
-            float slope = map.Heights[corner + w + 1] - map.Heights[corner];
-            _land[i] = map.Blocked[i] != 0 ? TownColor : colors[map.GroundCells[i]] * (map.GroundAt(i) == Ground.Water ? 1 : Mathf.Clamp(1 - slope * 0.12f, 0.7f, 1.35f));
-        }
+        for (int i = 0; i < _land.Length; i++) _land[i] = Land(i);
         _ground = ImageTexture.CreateFromImage(Picture());
         AddChild(_view);
         _view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _view.Draw += DrawView;
+    }
+
+    /// <summary>A cell's color without roads and deposits, on the ground as the player sees it.</summary>
+    Color Land(int i)
+    {
+        var map = _sim.Map;
+        if (map.Blocked[i] != 0) return TownColor;
+        int w = map.Size + 1, corner = i / map.Size * w + i % map.Size;
+        var ground = _sim.SeenGround(i);
+        // Lit from the northwest, so that hills show.
+        float slope = map.Heights[corner + w + 1] - map.Heights[corner];
+        return Color.FromHtml(GroundColors[(int)ground]) * (ground == Ground.Water ? 1 : Mathf.Clamp(1 - slope * 0.12f, 0.7f, 1.35f));
     }
 
     float PerMeter => Size.X / _sim.Map.WorldSize;
@@ -67,9 +71,9 @@ public partial class Minimap : Control
         var goods = _sim.Data.Goods.Select(Ui.GoodColor).ToArray();
         for (int i = 0; i < _land.Length; i++)
         {
-            var c = _land[i];
+            var c = map.DepositGood[i] != 0 ? Land(i) : _land[i];
             if (_sim.KnownRoad(i) && map.Deck[i] != MapState.FallenDeck) c = RoadColor;
-            else if (Deposits && map.DepositGood[i] != 0) c = c.Lerp(goods[map.DepositGood[i] - 1], 0.75f);
+            else if (Deposits && _sim.DepositKnown(i)) c = c.Lerp(goods[map.DepositGood[i] - 1], 0.75f);
             // The same three steps as the fog on the ground: in sight, seen before, never seen.
             if (!_sim.CellInSight(i)) c *= _sim.CellExplored(i) ? 0.6f : 0.3f;
             _pixels[i * 3] = (byte)c.R8;
@@ -140,7 +144,7 @@ public partial class Minimap : Control
         }
         void Block(Building b, Color color)
         {
-            var size = Vector2.One * Mathf.Max(6, b.W * MapState.CellSize * PerMeter);
+            var size = Vector2.One * Mathf.Max(6, (b.Turn % 2 == 0 ? b.W : b.H) * MapState.CellSize * PerMeter);
             DrawRect(new Rect2(At(b.Center) - size / 2 - Vector2.One, size + Vector2.One * 2), Colors.Black with { A = 0.6f });
             DrawRect(new Rect2(At(b.Center) - size / 2, size), color);
         }

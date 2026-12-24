@@ -68,7 +68,7 @@ public sealed class Scouts : IOperationHandler
         Request(at, why);
         var scouting = _state.Operations.Where(o => o.Kind == OperationKind.Scout && o.Phase < OperationPhase.Done).ToList();
         if (scouting.Exists(o => o.Phase < OperationPhase.Withdraw && Vector2.Distance(o.Target, at) < Rules.SamePlace)) return;
-        var nearest = scouting.Where(o => o.Why == "on its rounds" && o.Phase < OperationPhase.Withdraw && _view.Own.Any(u => u.Id == o.Unit))
+        var nearest = scouting.Where(o => o.Why is "on its rounds" or Prospecting && o.Phase < OperationPhase.Withdraw && _view.Own.Any(u => u.Id == o.Unit))
             .MinBy(o => Vector2.DistanceSquared(_view.Own.First(u => u.Id == o.Unit).Pos, at));
         if (nearest != null) _runner.Advance(nearest, OperationPhase.Done, $"called away {why}");
     }
@@ -79,6 +79,8 @@ public sealed class Scouts : IOperationHandler
     public void Think()
     {
         if (_state.Places.Count == 0) FindPlaces();
+        AddFound();
+        Prospect();
         Recruit();
         Mark();
         if (_view.Contacts.Any(c => c.Live) || _view.EnemyBuildings.Any(b => b.Live)) _state.LastSightAt = _view.Tick;
@@ -110,6 +112,62 @@ public sealed class Scouts : IOperationHandler
         foreach (var offset in new[] { new Vector2(1, 1), new Vector2(-1, 1), new Vector2(1, -1), new Vector2(-1, -1) })
             _state.Places.Add(new PlaceSeen { At = _squads.Inside(_view.EnemyHome + offset * Rules.RoundBase), Tier = 2 });
         _state.Places.Add(new PlaceSeen { At = _view.EnemyHome, Tier = 2 });
+    }
+
+    const string Prospecting = "looking for deposits";
+    const int ProspectCells = 24;
+
+    /// <summary>A deposit found since its rounds were drawn up joins them.</summary>
+    void AddFound()
+    {
+        foreach (var site in _map().Sites)
+        {
+            if (!site.IsDeposit || site.FromHome == float.MaxValue || _state.Places.Exists(p => p.Why == null && Vector2.Distance(p.At, site.Center) < Rules.SamePlace)) continue;
+            _state.Places.Add(new PlaceSeen { At = site.Center, Tier = site.FromHome <= site.FromEnemy * 1.15f ? 0 : 1, SeenAt = Math.Max(1, _view.Tick) });
+        }
+    }
+
+    /// <summary>Whether some good it digs for has no working mine, or too little coming in, and no deposit it knows of
+    /// to put another on.</summary>
+    bool Lacking()
+    {
+        var expansion = _view.Rules.Expansion;
+        for (int type = 0; type < _view.Data.Buildings.Count; type++)
+        {
+            if (!_view.CanBuild(type) || _view.OwnStats.Buildings[type].Recipe?.Deposit is not { } id) continue;
+            int good = _view.Data.Good(id);
+            var mines = _view.OwnBuildings.Where(b => b.Type == type).ToList();
+            int working = mines.Count(b => !b.Complete || _view.DepositShare(b) >= expansion.EmptyShare);
+            if (working >= expansion.MinesPerGood || working > 0 && _view.Stock(good) >= expansion.Plenty) continue;
+            if (!_map().Sites.Any(s => s.Good == good && s.FromHome < float.MaxValue && s.FromHome <= s.FromEnemy * 1.25f
+                    && !mines.Exists(b => s.Cells.Any(c => Vector2.Distance(_view.Center(c), b.Center) < 2 * _view.CellSize)))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>While it lacks a good with no known deposit for it, sends a scout over ground it has never seen: its own
+    /// side of the map first, the nearest first. One place at a time.</summary>
+    void Prospect()
+    {
+        _state.Places.RemoveAll(p => p.Why == Prospecting && _view.Explored(_view.CellAt(p.At)));
+        if (!Lacking()) { _state.Places.RemoveAll(p => p.Why == Prospecting); return; }
+        if (_state.Places.Exists(p => p.Why == Prospecting && p.AvoidUntil <= _view.Tick)) return;
+        var map = _map();
+        int n = _view.MapSize;
+        Vector2? best = null;
+        float least = float.MaxValue;
+        for (int z = ProspectCells / 2; z < n; z += ProspectCells)
+            for (int x = ProspectCells / 2; x < n; x += ProspectCells)
+            {
+                int cell = _view.Nearest(z * n + x, 6, _view.Crossable);
+                if (cell < 0 || _view.Explored(cell)) continue;
+                var at = _view.Center(cell);
+                float home = map.FromHome(at), enemy = map.FromEnemy(at);
+                if (home == float.MaxValue || _state.Places.Exists(p => p.Why == Prospecting && Vector2.Distance(p.At, at) < Rules.SamePlace)) continue;
+                float score = home <= enemy * 1.15f ? home : home + 100_000;
+                if (score < least) (best, least) = (at, score);
+            }
+        if (best is { } found) _state.Places.Add(new PlaceSeen { At = found, Tier = 0, Why = Prospecting });
     }
 
     void Mark()

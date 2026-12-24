@@ -242,7 +242,17 @@ public static class Models
     }
 
     /// <summary>The building's generated model if it has one, otherwise its gray box, with its loading bays.</summary>
-    public static Node3D BuildingNode(BuildingDef def, GameData data, int owner, int level = 1)
+    public static Node3D BuildingNode(BuildingDef def, GameData data, int owner, int level = 1, int turn = 0)
+    {
+        var node = Upright(def, data, owner, level);
+        node.Rotation = TurnedBy(turn);
+        return node;
+    }
+
+    /// <summary>The rotation that shows a building, built facing south, at a number of quarter turns (Building.Turn).</summary>
+    public static Vector3 TurnedBy(int turn) => new(0, -turn * Mathf.Pi / 2, 0);
+
+    static Node3D Upright(BuildingDef def, GameData data, int owner, int level)
     {
         // A higher level is a gray box of its own: the generated model is drawn for the building as first built only.
         if (level > 1 || ModelLibrary.Building(def.Id, owner) is not { } asset) return new MeshInstance3D { Mesh = Building(def, data, owner, level) };

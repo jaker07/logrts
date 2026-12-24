@@ -15,14 +15,14 @@ public sealed partial class BattleSim
         if (setup.Commanders.Select(c => c.Owner).Distinct().Count(Sides.Contains) != setup.Commanders.Count) throw new InvalidDataException("Each commander needs a side of its own");
         state.Commanders = setup.Commanders.Select(c => CommanderState.New(c, data, setup.Region.Seed)).ToList();
 
-        int AddStarting(string type, int cx, int cz, string? entry, int owner = Owners.Player, int level = 1)
+        int AddStarting(string type, int cx, int cz, string? entry, int owner = Owners.Player, int level = 1, int turn = 0)
         {
             var def = data.Buildings[data.Building(type)];
-            var size = def.SizeAt(level);
+            var (w, h) = def.Footprint(level, turn);
             var b = new Building
             {
                 Id = state.NextId++, Type = data.Building(type), Owner = owner, Level = level,
-                X = cx - size[0] / 2, Z = cz - size[1] / 2, W = size[0], H = size[1],
+                X = cx - w / 2, Z = cz - h / 2, W = w, H = h, Turn = turn,
                 Paid = true, Complete = true, Progress = 1, Stock = new float[data.Goods.Count], EntryPoint = entry,
             };
             map.Level(b.X, b.Z, b.W, b.H);
@@ -48,8 +48,8 @@ public sealed partial class BattleSim
         {
             var spec = setup.Structures[k];
             var def = data.Buildings[data.Building(spec.Type)];
-            var size = def.SizeAt(spec.Level);
-            int id = AddStarting(spec.Type, x0 + size[0] / 2, z0 + size[1] / 2, null, spec.Owner, spec.Level);
+            var (w, h) = def.Footprint(spec.Level, spec.Turn);
+            int id = AddStarting(spec.Type, x0 + w / 2, z0 + h / 2, null, spec.Owner, spec.Level, spec.Turn & 3);
             state.Buildings[^1].Health = Math.Clamp(spec.Health, 0.05f, 1);
             state.Structures[k] = new PlacedStructure { Id = id, X = x0, Z = z0 };
         }
@@ -57,10 +57,10 @@ public sealed partial class BattleSim
         {
             if (setup.Structures[k] is not { X: { } x0, Z: { } z0 } spec) continue;
             var def = data.Buildings[data.Building(spec.Type)];
-            var size = def.SizeAt(spec.Level);
+            var (w, h) = def.Footprint(spec.Level, spec.Turn);
             bool free = true;
-            for (int z = z0; z < z0 + size[1]; z++)
-                for (int x = x0; x < x0 + size[0]; x++)
+            for (int z = z0; z < z0 + h; z++)
+                for (int x = x0; x < x0 + w; x++)
                     free &= map.InBounds(x, z) && map.Occupant[map.Index(x, z)] == 0 && map.Blocked[map.Index(x, z)] == 0;
             if (free) Place(k, x0, z0);
             // An entry point that was closed when it was built may be open now.

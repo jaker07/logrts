@@ -175,12 +175,12 @@ public sealed partial class BattleSim
 
     /// <summary>Why a building can't go here, or null if it can. X and Z are the footprint's lowest corner.</summary>
     /// <param name="paid">Leave out whether the side can pay for it.</param>
-    public string? CheckPlacement(int type, int x0, int z0, int owner, bool paid = false)
+    public string? CheckPlacement(int type, int x0, int z0, int owner, bool paid = false, int turn = 0)
     {
         var def = Data.Buildings[type];
         if (!def.Buildable) return $"{def.Name} can't be built";
         if (BuildingLocked(type, owner) is { } locked) return locked;
-        int w = def.Size[0], h = def.Size[1];
+        var (w, h) = def.Footprint(1, turn);
         if (x0 < 1 || z0 < 1 || x0 + w >= Map.Size || z0 + h >= Map.Size) return "Outside the map";
 
         string? depositId = def.Recipe == null ? null : Data.Recipe(def.Recipe).Deposit;
@@ -194,8 +194,12 @@ public sealed partial class BattleSim
                 if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0) return "Something is in the way";
                 if (Map.RoadCells[i] != 0 || Planned(i, owner) || IsRoadCorner(x, z, owner)) return "A road is in the way";
                 if (Map.GroundAt(i) is Ground.Water or Ground.Rock) return "Can't build on water or steep ground";
-                if (Map.DepositGood[i] != 0 && Map.DepositGood[i] != wanted) return $"This would cover a {Data.Goods[Map.DepositGood[i] - 1].Name.ToLowerInvariant()} deposit";
-                if (wanted != 0 && Map.DepositGood[i] == wanted && Map.DepositAmount[i] > 0) onDeposit = true;
+                // A deposit this side hasn't found doesn't count: the answer must not give it away.
+                if (DepositKnown(i, owner))
+                {
+                    if (Map.DepositGood[i] != wanted) return $"This would cover a {Data.Goods[Map.DepositGood[i] - 1].Name.ToLowerInvariant()} deposit";
+                    if (Map.DepositAmount[i] > 0) onDeposit = true;
+                }
                 float height = Map.HeightAt(Map.Center(i));
                 low = MathF.Min(low, height); high = MathF.Max(high, height);
             }
@@ -244,13 +248,14 @@ public sealed partial class BattleSim
         return false;
     }
 
-    public string? PlaceBuilding(int type, int x0, int z0, int owner)
+    public string? PlaceBuilding(int type, int x0, int z0, int owner, int turn = 0)
     {
-        if (CheckPlacement(type, x0, z0, owner) is { } error) return error;
+        if (CheckPlacement(type, x0, z0, owner, turn: turn) is { } error) return error;
         var def = Data.Buildings[type];
+        var (w, h) = def.Footprint(1, turn);
         var b = new Building
         {
-            Id = State.NextId++, Type = type, Owner = owner, X = x0, Z = z0, W = def.Size[0], H = def.Size[1],
+            Id = State.NextId++, Type = type, Owner = owner, X = x0, Z = z0, W = w, H = h, Turn = turn & 3,
             Stock = new float[Data.Goods.Count], Status = BuildingStatus.WaitingForEngineer, Paid = true,
         };
         // The goods are set aside the moment the site is marked out.
@@ -375,7 +380,7 @@ public sealed partial class BattleSim
         if (KnownRoad(i, owner)) return 0.4f;
         int x = i % Map.Size, z = i / Map.Size;
         if (x < 1 || z < 1 || x >= Map.Size - 1 || z >= Map.Size - 1) return -1;
-        if (Map.DepositGood[i] != 0) return 4;
+        if (DepositKnown(i, owner)) return 4;
         return Map.GroundAt(i) switch { Ground.Rock => -1, Ground.Water => 4, Ground.Forest => 1.4f, _ => 1 };
     }
 

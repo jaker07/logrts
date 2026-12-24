@@ -183,6 +183,8 @@ public sealed class StructureSpec
     /// nearest free spot to <see cref="At"/> and <see cref="Side"/>.</summary>
     public int? X { get; set; }
     public int? Z { get; set; }
+    /// <summary>Quarter turns it stands at (see <see cref="Building.Turn"/>); for one with a place of its own.</summary>
+    public int Turn { get; set; }
     public float At { get; set; } = 1;
     public float Side { get; set; }
     public float Health { get; set; } = 1;
