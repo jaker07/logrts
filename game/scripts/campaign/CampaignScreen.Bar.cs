@@ -146,6 +146,8 @@ public partial class CampaignScreen
             var more = Ui.Spaced(new HBoxContainer(), 12);
             _info.AddChild(more);
             Figure(more, "fort", $"{friendly.Fortification}", "Fortification: cover for whoever defends it");
+            if (friendly.Lab > 0) Figure(more, "lab", friendly.LabDamage > 0.01f ? $"{1 - friendly.LabDamage:P0}" : "1", "Research lab: adds research points; damage lowers what it gives",
+                friendly.LabDamage > 0.01f ? Ui.Warn : null);
             if (friendly.TransportDamage > 0.01f) Figure(more, "alert", $"{friendly.TransportDamage:P0}", "Damage to its roads, rail and port", Ui.Warn);
             if (friendly.Unsettled > 0) Figure(more, "clock", $"{friendly.Unsettled}", "Turns until it gives you all it can" + (V.TurnsToLaunch(Place) is > 0 and var wait ? $". An offensive can start from it in {wait}." : ""), Ui.Warn);
         }

@@ -233,6 +233,7 @@ public sealed partial class InputTest
         }
         Check(screen.Sim.State.Turn == 5, $"five turns are played ({screen.Sim.State.Turn})");
         Check(agreed, "an agreement is taken up in the market");
+        await FigureScreens(screen);
         await ClickNamed("ModeEconomy");
         await ClickNamed("CampaignShortages");
         await Snap("campaign_shortages");

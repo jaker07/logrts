@@ -299,6 +299,7 @@ public partial class CampaignScreen
             options.Add((ProjectKind.Rail, -1));
             if (V.Map(Place).Coastal) options.Add((ProjectKind.Port, -1));
             options.Add((ProjectKind.Fortification, -1));
+            options.Add((ProjectKind.Lab, -1));
         }
         var have = V.Total();
         foreach (var (kind, b) in options)
@@ -306,12 +307,12 @@ public partial class CampaignScreen
             bool facility = kind == ProjectKind.Facility;
             var def = facility ? Data.Game.Buildings[b] : null;
             string id = def?.Id ?? kind.ToString().ToLowerInvariant();
-            string name = def?.Name ?? kind.ToString();
-            string icon = def != null ? Ui.BuildingIcon(def, Data.Game) : kind switch { ProjectKind.Road => "road", ProjectKind.Rail => "rail", ProjectKind.Port => "map_port", _ => "fort" };
+            string name = def?.Name ?? WorkName(kind, b);
+            string icon = def != null ? Ui.BuildingIcon(def, Data.Game) : kind switch { ProjectKind.Road => "road", ProjectKind.Rail => "rail", ProjectKind.Port => "map_port", ProjectKind.Lab => "lab", _ => "fort" };
             int level = V.LevelOf(Place, kind, b);
             var row = Ui.Spaced(new HBoxContainer(), 10);
             row.MouseFilter = Control.MouseFilterEnum.Stop;
-            row.TooltipText = def == null ? "" : Data.Descriptions.Facilities.GetValueOrDefault(def.Id, "");
+            row.TooltipText = def != null ? Data.Descriptions.Facilities.GetValueOrDefault(def.Id, "") : Data.Descriptions.Infrastructure.GetValueOrDefault(id, "");
             list.AddChild(row);
             row.AddChild(Ui.Picture(icon, 22));
             Cell(row, name, 170);
@@ -338,7 +339,7 @@ public partial class CampaignScreen
         into.AddChild(Scroll(queued, Math.Min(4, queued.GetChildCount()) * 30));
     }
 
-    string WorkName(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Name : kind.ToString();
+    string WorkName(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Name : kind == ProjectKind.Lab ? "Research lab" : kind.ToString();
 
     void MarketContent(VBoxContainer into)
     {
