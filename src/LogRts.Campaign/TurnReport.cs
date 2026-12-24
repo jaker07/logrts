@@ -77,6 +77,8 @@ public enum ReportKind
     StockBurned,
     /// <summary>Amount is the money paid for the goods bought for a battle that arrived.</summary>
     SuppliesPaid,
+    /// <summary>The region's research laboratory was wrecked by this share.</summary>
+    LabWrecked,
 }
 
 /// <summary>One thing that happened in a turn, for the interface and the logs.</summary>

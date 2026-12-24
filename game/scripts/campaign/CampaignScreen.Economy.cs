@@ -300,6 +300,7 @@ public partial class CampaignScreen
             options.Add((ProjectKind.Rail, -1));
             if (V.Map(Place).Coastal) options.Add((ProjectKind.Port, -1));
             options.Add((ProjectKind.Fortification, -1));
+            options.Add((ProjectKind.Lab, -1));
         }
         var have = V.Total();
         string group = null;
@@ -313,8 +314,8 @@ public partial class CampaignScreen
             }
             var def = facility ? Data.Game.Buildings[b] : null;
             string id = def?.Id ?? kind.ToString().ToLowerInvariant();
-            string name = def?.Name ?? kind.ToString();
-            string icon = def != null ? Ui.BuildingIcon(def, Data.Game) : kind switch { ProjectKind.Road => "road", ProjectKind.Rail => "rail", ProjectKind.Port => "map_port", _ => "fort" };
+            string name = def?.Name ?? WorkName(kind, b);
+            string icon = def != null ? Ui.BuildingIcon(def, Data.Game) : kind switch { ProjectKind.Road => "road", ProjectKind.Rail => "rail", ProjectKind.Port => "map_port", ProjectKind.Lab => "lab", _ => "fort" };
             int level = V.LevelOf(Place, kind, b);
             var row = Ui.Spaced(new HBoxContainer(), 10);
             row.MouseFilter = Control.MouseFilterEnum.Stop;
@@ -346,7 +347,7 @@ public partial class CampaignScreen
         into.AddChild(Scroll(queued, Math.Min(4, queued.GetChildCount()) * 30));
     }
 
-    /// <summary>The build window's group of an option: a facility's category, as in the battle palette; roads, rail, ports and fortifications share Infrastructure.</summary>
+    /// <summary>The build window's group of an option: a facility's category, as in the battle palette; roads, rail, ports, fortifications and laboratories share Infrastructure.</summary>
     string GroupOf(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Category : Infrastructure;
 
     /// <summary>The options in the palette's group order, a new category from the data after them, and Infrastructure last.</summary>
@@ -370,7 +371,7 @@ public partial class CampaignScreen
 
     const string Infrastructure = "infrastructure";
 
-    string WorkName(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Name : kind.ToString();
+    string WorkName(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Name : kind == ProjectKind.Lab ? "Research lab" : kind.ToString();
 
     void MarketContent(VBoxContainer into)
     {

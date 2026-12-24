@@ -302,6 +302,9 @@ Where things are (the places in section 2 stay):
 - **Forces on the map** show strength on both sides (≈ for the enemy's), so that they can be compared.
 - **Moving a force** lights the regions it can reach; a left click sends it, right click or Esc leaves it.
 - **Clicking a stockpile** in the top bar lists the places that hold the good, and choosing one goes there.
+- **Clicking a figure** (money, manpower, war support, power fuel, key regions) opens one window with a tab for each: bars
+  for what adds (green, "+") and what takes (red, "–"), the balance, next turn where it is known, and a line of past turns.
+  Key regions are a list with holder and time held. Never color alone: every bar has its group's heading and a signed figure.
 - **The turn report** opens after each turn: events with their choices first, then fights, then one row for each thing that
   happened, leading to its place or window.
 - **Shortages** name the good, the place, how much was met and why: kept back, no facility, no input, no way there, or too

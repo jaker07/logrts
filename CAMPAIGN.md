@@ -142,6 +142,8 @@ parts.
   turn's own supply leaves of the links' room, for goods that are really in stock (section 8).
 - **Hurting the enemy economy:** Capturing resource regions and entry regions, destroying
   theater industry in raids, and cutting supply links weaken the enemy's future battles.
+- **The account:** every change of money, manpower and war support is recorded by cause (and by region
+  for taxes and recruits), for the last 30 turns, and saved. The causes of a turn add up to its change.
 
 ### 4.4 The energy transition
 
@@ -171,6 +173,10 @@ the Energy tech branch ([DESIGN.md](DESIGN.md), section 8.5). On the strategic l
   [UNITS.md](UNITS.md), section 8.
 - **Research points** come mainly from the home economy, plus some from trade and events, and
   are spent on technologies over several turns.
+- **Research labs** (strategic layer only): one in each region held, none at home, no levels. Each adds a
+  tenth of the home points. Damage (raids, captures, played battles) lowers it, it is mended like a
+  facility, and it goes with the region. 800 steel, 400 parts, 200 electronics over 4 turns. The computer
+  builds them in safe regions while 20 turns of war are left.
 - **What technology does:**
   - Unlocks unit types and upgrades in battles, including aircraft.
   - Unlocks battle buildings and production recipes, or makes recipes more efficient.

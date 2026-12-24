@@ -254,6 +254,8 @@ public sealed class StrategicAiRules
         public float DriveShort { get; set; }
         /// <summary>A solar field is built where it saves at least this much fuel a turn.</summary>
         public float SolarSaves { get; set; }
+        /// <summary>No research laboratory is begun with fewer turns of war than this left.</summary>
+        public int LabTurns { get; set; }
     }
 
     public sealed class ArmySection

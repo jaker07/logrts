@@ -24,14 +24,16 @@
   // People to crew vehicles. Each region's population is in thousands.
   "manpower": { "start": 600, "home": 100, "perPopulation": 0.05 },
   // What home gives each turn, split between what is being researched. Tier 1 costs about 400.
-  "research": { "points": 100 },
+  "research": { "points": 100, "labShare": 0.1 },
   // A facility level costs its building's battle cost times the factor, paid over its turns. The works are per level.
   "construction": {
     "factor": 10, "turns": 4, "maxLevel": 4,
     "road": { "cost": { "steel": 300, "parts": 50 }, "turns": 2 },
     "rail": { "cost": { "steel": 800, "parts": 200 }, "turns": 4 },
     "port": { "cost": { "steel": 1000, "parts": 300 }, "turns": 4 },
-    "fortification": { "cost": { "steel": 600, "parts": 100 }, "turns": 2 }
+    "fortification": { "cost": { "steel": 600, "parts": 100 }, "turns": 2 },
+    // A research laboratory: one a region, never at home; each adds "labShare" of the home research points.
+    "lab": { "cost": { "steel": 800, "parts": 400, "electronics": 200 }, "turns": 4 }
   },
   "repair": { "perTurn": 0.25, "transport": { "steel": 400, "parts": 100 } },
   // Vehicles are mended a part at a time, for a share of what they cost to make. Forces go this many regions by rail.

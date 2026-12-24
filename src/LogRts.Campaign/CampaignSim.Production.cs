@@ -20,8 +20,15 @@ public sealed partial class CampaignSim
         for (int n = 0; n < State.Nations.Count; n++)
             if (Data.Nations[n].Def.Major)
             {
-                State.Nations[n].Manpower += rules.Home + rules.PerPopulation * PeopleOf(n);
-                State.Nations[n].Money += IncomeOf(n);
+                var money = Data.Rules.Money;
+                ChangeManpower(n, rules.Home, LedgerCause.HomeRecruits);
+                ChangeMoney(n, money.Home, LedgerCause.HomeEconomy);
+                foreach (int r in Held(n))
+                {
+                    float people = Data.Theater.Regions[r].Def.Population * Yield(State.Regions[r]);
+                    ChangeManpower(n, rules.PerPopulation * people, LedgerCause.Recruits, r);
+                    ChangeMoney(n, money.PerPopulation * people, LedgerCause.Taxes, r);
+                }
             }
     }
 

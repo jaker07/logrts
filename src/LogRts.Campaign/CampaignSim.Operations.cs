@@ -186,9 +186,12 @@ public sealed partial class CampaignSim
         if (raid && won)
         {
             // The largest facilities are what a raid is for.
-            foreach (int b in Enumerable.Range(0, region.Facilities.Length).Where(b => region.Facilities[b] > 0 && region.Damage[b] < 0.95f)
-                .OrderByDescending(b => region.Facilities[b] * (1 - region.Damage[b])).ThenBy(b => b).Take(rules.Operations.Raid.Facilities))
-                result.Damage[b] = rules.Operations.Raid.Damage;
+            // The laboratory counts as a facility of one level, after the others.
+            int lab = region.Facilities.Length;
+            foreach (int b in Enumerable.Range(0, lab + 1).Where(b => b == lab ? region.Lab > 0 && region.LabDamage < 0.95f : region.Facilities[b] > 0 && region.Damage[b] < 0.95f)
+                .OrderByDescending(b => b == lab ? 1 - region.LabDamage : region.Facilities[b] * (1 - region.Damage[b])).ThenBy(b => b).Take(rules.Operations.Raid.Facilities))
+                if (b == lab) result.LabDamage = rules.Operations.Raid.Damage;
+                else result.Damage[b] = rules.Operations.Raid.Damage;
             result.TransportDamage = rules.Operations.Raid.Transport;
             result.StockLost = rules.Operations.Raid.Stock;
         }
@@ -197,6 +200,7 @@ public sealed partial class CampaignSim
             var capture = rules.Operations.Capture;
             for (int b = 0; b < region.Facilities.Length; b++)
                 if (region.Facilities[b] > 0) result.Damage[b] = State.Rng.Range(capture.Damage[0], capture.Damage[1]);
+            if (region.Lab > 0) result.LabDamage = State.Rng.Range(capture.Damage[0], capture.Damage[1]);
             result.TransportDamage = capture.Transport;
             result.StockLost = 1 - capture.Stock;
             foreach (var side in result.Defenders)
@@ -280,6 +284,7 @@ public sealed partial class CampaignSim
         // A building repaired in a battle takes damage off.
         for (int b = 0; b < result.Damage.Length; b++) region.Damage[b] = Math.Clamp(region.Damage[b] + result.Damage[b], 0, 1);
         region.TransportDamage = Math.Min(1, region.TransportDamage + result.TransportDamage);
+        if (region.Lab > 0) region.LabDamage = Math.Clamp(region.LabDamage + result.LabDamage, 0, 1);
         for (int g = 0; g < region.Stock.Length; g++) region.Stock[g] *= 1 - result.StockLost;
 
         // A region that is taken loses a level anyway (Take), so wrecked bunkers only count beyond that one.
@@ -292,7 +297,7 @@ public sealed partial class CampaignSim
             int crew = Data.Game.Units[u].Crew;
             int take = crew == 0 ? result.VehiclesCaptured[u] : Math.Min(result.VehiclesCaptured[u], (int)(State.Nations[attacker].Manpower / crew));
             State.Nations[attacker].Pool[u] += take;
-            State.Nations[attacker].Manpower -= take * crew;
+            ChangeManpower(attacker, -take * crew, LedgerCause.CapturedVehicles);
         }
         Take(result.Target, attacker);
     }
@@ -328,17 +333,19 @@ public sealed partial class CampaignSim
         var state = State.Nations[nation];
         state.TurnCasualties += casualties;
         state.Casualties += casualties;
-        if (Data.Nations[nation].Def.Major) state.Manpower += Math.Max(0, lost.Select((c, u) => c * Data.Game.Units[u].Crew).Sum() - casualties);
+        if (Data.Nations[nation].Def.Major)
+            ChangeManpower(nation, Math.Max(0, lost.Select((c, u) => c * Data.Game.Units[u].Crew).Sum() - casualties), LedgerCause.CrewsBack);
     }
 
     /// <summary>A region changes hands. The forces that lost it fall back; those with nowhere to go are lost.</summary>
-    void Take(int target, int by)
+    internal void Take(int target, int by)
     {
         var region = State.Regions[target];
         int before = region.Controller;
         // Land taken back for an ally is his again.
         int now = Friendly(region.Owner, by) ? region.Owner : by;
         region.Controller = now;
+        if (now != before) region.Since = State.Turn;
         region.Unsettled = now == region.Owner ? 0 : Data.Rules.Operations.Capture.Turns;
         region.Fortification = Math.Max(0, region.Fortification - 1);
         Array.Clear(region.Keep);
@@ -377,7 +384,7 @@ public sealed partial class CampaignSim
         ChangeRelations(nation, local, -200);
         State.Nations[local].Transit[nation] = 0;
         State.Agreements.RemoveAll(a => a.Buyer == nation && a.Seller == local);
-        State.Nations[nation].SupportChange += Data.Rules.Operations.Aggression.WarSupport;
+        PendWarSupport(nation, Data.Rules.Operations.Aggression.WarSupport, LedgerCause.Aggression);
         for (int n = 0; n < State.Nations.Count; n++)
             if (n != local && !Data.Nations[n].Def.Major) ChangeRelations(nation, n, Data.Rules.Operations.Aggression.Relations);
     }

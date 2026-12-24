@@ -11,7 +11,7 @@ public sealed partial class CampaignSim
         {
             var nation = State.Nations[n];
             if (nation.Researching.Count == 0) continue;
-            float points = Data.Rules.Research.Points * Stats(n).Campaign.Research;
+            float points = ResearchPointsOf(n);
             var active = nation.Researching.ToList();
             float share = points / active.Count, over = 0;
             foreach (int tech in active)
@@ -36,6 +36,13 @@ public sealed partial class CampaignSim
             }
         }
     }
+
+    /// <summary>The laboratories a nation has at work: each one it holds, less for damage and a region just taken.</summary>
+    public float LabsOf(int nation) => Held(nation).Sum(r => State.Regions[r].Lab * (1 - State.Regions[r].LabDamage) * Yield(State.Regions[r]));
+
+    /// <summary>The research points a nation has in a turn: its home's, and a share of them again for each laboratory.</summary>
+    public float ResearchPointsOf(int nation) =>
+        Data.Rules.Research.Points * Stats(nation).Campaign.Research * (1 + Data.Rules.Research.LabShare * LabsOf(nation));
 
     /// <summary>What a nation will be researching when an order is carried out: now, and as the orders before it change that.</summary>
     internal HashSet<int> ResearchingBefore(int nation, CampaignOrder order)
