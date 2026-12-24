@@ -18,9 +18,9 @@ public sealed record Approach(IReadOnlyList<Vector2> Points, float Length, IRead
 }
 
 /// <summary>
-/// The ground as anyone with a map knows it (AI_OPPONENT.md, section 10): the ways between the two headquarters,
+/// The ground as anyone with a map knows it, and the deposits this side has found (AI_OPPONENT.md, section 10): the ways between the two headquarters,
 /// the bridges on them, places to gather, and where the deposits and entry points are. Worked out from what doesn't
-/// change in a battle, so it isn't saved: a loaded battle arrives at the same.
+/// change in a battle and what the side has explored, so it isn't saved: a loaded battle arrives at the same.
 /// </summary>
 public sealed class MapAnalysis
 {
@@ -32,7 +32,17 @@ public sealed class MapAnalysis
     readonly float[] _fromHome, _fromEnemy;
 
     public IReadOnlyList<Approach> Routes { get; }
-    public IReadOnlyList<Site> Sites { get; }
+    /// <summary>The entry points and the deposits it knows of, worked out again when it has found more.</summary>
+    public IReadOnlyList<Site> Sites
+    {
+        get
+        {
+            if (_view.KnownDepositCells is var known && known != _sitesFor) (_sites, _sitesFor) = (FindSites(), known);
+            return _sites!;
+        }
+    }
+    List<Site>? _sites;
+    int _sitesFor = -1;
     /// <summary>The old roads from each of the enemy's entry points to its headquarters: what home sends it comes that way.</summary>
     public IReadOnlyList<IReadOnlyList<Vector2>> SupplyRoads { get; }
 
@@ -42,7 +52,6 @@ public sealed class MapAnalysis
         int home = Open(view.Home), enemy = Open(view.EnemyHome);
         _fromHome = Distances(home);
         _fromEnemy = Distances(enemy);
-        Sites = FindSites();
         Routes = FindRoutes(home, enemy);
         SupplyRoads = FindSupplyRoads();
     }

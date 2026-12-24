@@ -132,7 +132,8 @@ public sealed class SideView
     float Stock(int good);                                // in all its bases together
     Building? BaseNear(Vector2 at);
     string? CheckPlacement(int type, int x, int z);
-    // Ground, deposits, entry points and towns: everyone knows the geography.
+    // Ground, entry points and towns: everyone knows the geography.
+    int Deposit(int cell);                                // only where it has explored
     // Roads as this side knows them.
 }
 
@@ -343,6 +344,9 @@ their own, does none of it.
 
 - It remembers vehicles and buildings as last seen, as the player does. A remembered vehicle counts for
   less as time passes: full strength for 30 seconds, down to nothing at five minutes.
+- It knows a deposit only once it has explored the ground it is in, as the player does. While some good has no working mine
+  (or too little of it) and no deposit it knows of to put one on, one scout place at a time is a spot it has never seen,
+  its own side of the map first. A deposit found joins the scouting rounds.
 - Two recon vehicles scout from the start: first its own deposits and the middle, then the enemy's likely
   forward operating base sites, then around the enemy base. They turn back when they see armed enemies.
 - Before an operation, a scout looks at the target. Without a look in the last three minutes it adds 30%
@@ -473,7 +477,7 @@ Worked out once, at the start, from geography both sides know:
 - **crossings**: the bridges on those routes (water can't be driven through)
 - **staging points**: open ground with trees or distance between it and the enemy, about a third and two
   thirds of the way
-- **sites**: each deposit and entry point, its distance to both sides, and whose side it is on
+- **sites**: each entry point and each deposit found so far (worked out again as more are), its distance to both sides, and whose side it is on
 
 ## 11. Strategist
 

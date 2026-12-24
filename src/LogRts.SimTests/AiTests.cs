@@ -23,6 +23,7 @@ public static partial class Tests
     /// <summary>A finished enemy depot near a cell. Put up before it could be asked to pay, and filled.</summary>
     static Building EnemyDepot(BattleSim sim, int nearCell, float stock = 200)
     {
+        Survey(sim);
         int type = Data.Building("depot"), n = sim.Map.Size;
         int spot = sim.Map.Nearest(nearCell, 40, i => sim.CheckPlacement(type, i % n, i / n, Owners.Player) == null);
         Check(spot >= 0, "no spot for an enemy depot");
@@ -774,7 +775,7 @@ public static partial class Tests
             var setup = Setup("base_vs_base");
             setup.Region.Seed = seed;
             setup.Commanders.Clear();
-            var sim = BattleSim.New(Data, setup);
+            var sim = Survey(BattleSim.New(Data, setup));
             var map = new MapAnalysis(new SideView(sim, Owners.Enemy));
             if (map.Routes.Count is < 1 or > 3) bad.Add($"{seed}: {map.Routes.Count} routes");
             if (map.Routes.Count > 1) Interlocked.Increment(ref two);
@@ -800,6 +801,7 @@ public static partial class Tests
         var commander = sim.Commanders[0];
         commander.State.Wants.Clear();
         sim.Tick();
+        Survey(sim);
         return (sim, commander);
     }
 

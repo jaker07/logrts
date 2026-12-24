@@ -193,8 +193,12 @@ public sealed partial class BattleSim
                 if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0) return "Something is in the way";
                 if (Map.RoadCells[i] != 0 || Planned(i, owner) || IsRoadCorner(x, z, owner)) return "A road is in the way";
                 if (Map.GroundAt(i) is Ground.Water or Ground.Rock) return "Can't build on water or steep ground";
-                if (Map.DepositGood[i] != 0 && Map.DepositGood[i] != wanted) return $"This would cover a {Data.Goods[Map.DepositGood[i] - 1].Name.ToLowerInvariant()} deposit";
-                if (wanted != 0 && Map.DepositGood[i] == wanted && Map.DepositAmount[i] > 0) onDeposit = true;
+                // A deposit this side hasn't found doesn't count: the answer must not give it away.
+                if (DepositKnown(i, owner))
+                {
+                    if (Map.DepositGood[i] != wanted) return $"This would cover a {Data.Goods[Map.DepositGood[i] - 1].Name.ToLowerInvariant()} deposit";
+                    if (Map.DepositAmount[i] > 0) onDeposit = true;
+                }
                 float height = Map.HeightAt(Map.Center(i));
                 low = MathF.Min(low, height); high = MathF.Max(high, height);
             }
@@ -375,7 +379,7 @@ public sealed partial class BattleSim
         if (KnownRoad(i, owner)) return 0.4f;
         int x = i % Map.Size, z = i / Map.Size;
         if (x < 1 || z < 1 || x >= Map.Size - 1 || z >= Map.Size - 1) return -1;
-        if (Map.DepositGood[i] != 0) return 4;
+        if (DepositKnown(i, owner)) return 4;
         return Map.GroundAt(i) switch { Ground.Rock => -1, Ground.Water => 4, Ground.Forest => 1.4f, _ => 1 };
     }
 

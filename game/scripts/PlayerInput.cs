@@ -456,7 +456,7 @@ public partial class PlayerInput : Node3D
             Sound("ui_click");
             return;
         }
-        if (best < 0 && BuildingId == 0 && Units.Count == 0 && _sim.Map.DepositGood[cell] != 0)
+        if (best < 0 && BuildingId == 0 && Units.Count == 0 && _sim.DepositKnown(cell))
         {
             DepositCell = cell;
             Sound("ui_click");

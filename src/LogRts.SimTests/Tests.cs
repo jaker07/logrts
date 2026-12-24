@@ -17,6 +17,13 @@ public static partial class Tests
 
     internal static BattleSetup Setup(string id) => BattleSetup.Parse(File.ReadAllText(Path.Combine(DataDir, "setups", id + ".json")));
     static BattleSim Sandbox() => BattleSim.New(Data, Setup("sandbox"));
+    /// <summary>Both sides have explored the whole map, so that they know every deposit: for tests about something else.</summary>
+    static BattleSim Survey(BattleSim sim)
+    {
+        foreach (int owner in new[] { Owners.Player, Owners.Enemy })
+            if (sim.FullSide(owner)) sim.State.Memory(owner).Explored = Enumerable.Repeat((byte)1, sim.Map.Size * sim.Map.Size).ToArray();
+        return sim;
+    }
 
     // Adding a test (see Testing in CLAUDE.md):
     // - Any public static method here is a test. They run at the same time, so share nothing that changes.
@@ -171,7 +178,7 @@ public static partial class Tests
 
     public static void ADepositSaysWhatIsLeftAsLastSeen()
     {
-        var sim = BattleSim.New(Data, Setup("sandbox"));
+        var sim = Survey(BattleSim.New(Data, Setup("sandbox")));
         sim.Tick();
         var near = Patches(sim.Map, Data.Good("iron_ore")).OrderBy(p => Vector2.Distance(sim.Map.Center(p), Hq(sim).Center)).ToList();
         var first = sim.DepositAt(near[0])!;
@@ -260,6 +267,7 @@ public static partial class Tests
     static Building RemoteSite(BattleSim sim, string type, int owner = Owners.Player, Building? home = null)
     {
         home ??= Hq(sim);
+        Survey(sim);
         int t = Data.Building(type), n = sim.Map.Size;
         var def = Data.Buildings[t];
         int wanted = Data.Good(Data.Recipe(def.Recipe!).Deposit!) + 1;

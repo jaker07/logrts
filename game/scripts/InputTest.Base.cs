@@ -46,6 +46,7 @@ public sealed partial class InputTest
         var map = Sim.Map;
         int mine = Sim.Data.Building("iron_mine");
         _main.Paused = true;
+        ExploreAll();
         hq.Stock[Sim.Data.Good("steel")] = 400;
         hq.Stock[Sim.Data.Good("parts")] = 200;
         int spot = map.Nearest(map.Index(map.StartX, map.StartZ), map.Size, i => Sim.CheckPlacement(mine, i % map.Size, i / map.Size, Owners.Player) == null
@@ -149,10 +150,14 @@ public sealed partial class InputTest
     }
 
     /// <summary>Building, roads and convoy routes by mouse, then saving, loading and the menu.</summary>
+    /// <summary>The player has explored the whole map: for checks that need deposits far from the base to be known.</summary>
+    void ExploreAll() => Array.Fill(Sim.State.Memory(Owners.Player).Explored, (byte)1);
+
     /// <summary>Clicking a deposit says what it is and what is left in it.</summary>
     async Task Deposits(Building hq)
     {
         int iron = Sim.Data.Good("iron_ore");
+        ExploreAll();
         // The nearest iron out of the headquarters' reach, where nothing else is in the way of the click.
         var deposit = Enumerable.Range(0, Sim.Map.DepositGood.Length).Where(c => Sim.Map.DepositGood[c] == iron + 1).Select(c => Sim.DepositAt(c)!)
             .Where(d => d.Base == null).MinBy(d => System.Numerics.Vector2.Distance(d.Center, hq.Center))!;
@@ -698,6 +703,7 @@ public sealed partial class InputTest
         var map = Sim.Map;
         var hq = Sim.Hubs[0];
         int mine = Sim.Data.Building("iron_mine");
+        ExploreAll();
         hq.Stock[Sim.Data.Good("steel")] = 400;
         hq.Stock[Sim.Data.Good("parts")] = 200;
         int spot = map.Nearest(map.Index(map.StartX, map.StartZ), map.Size, i => Sim.CheckPlacement(mine, i % map.Size, i / map.Size, Owners.Player) == null

@@ -25,6 +25,8 @@ public partial class TerrainView : Node3D
     MeshInstance3D[] _chunks = null!;
     ShaderMaterial _material = null!;
     ImageTexture _groundTex = null!, _roadTex = null!;
+    // The deposits the player knows of, as the ground was last painted with them.
+    int _depositsKnown, _fogVersion = -1;
     InstanceBatch[] _trees = Array.Empty<InstanceBatch>();
     int _clearedForest = -1;
     /// <summary>Grass tufts, one batch per square of the map so that far ones can be left out.</summary>
@@ -52,6 +54,7 @@ public partial class TerrainView : Node3D
             _chunks[c] = new MeshInstance3D { Mesh = ChunkMesh(c) };
             AddChild(_chunks[c]);
         }
+        _depositsKnown = sim.KnownDepositCells();
         _groundTex = ImageTexture.CreateFromImage(GroundImage());
         _roadTex = ImageTexture.CreateFromImage(RoadImage());
         _material.SetShaderParameter("ground_tex", _groundTex);
@@ -83,6 +86,7 @@ public partial class TerrainView : Node3D
     public void Refresh()
     {
         _bridges.Refresh();
+        PaintFoundDeposits();
         if (_roadVersion != _sim.KnownVersion || _buildingsVersion != _sim.BuildingsVersion)
         {
             MarkBuilt();
@@ -186,16 +190,40 @@ public partial class TerrainView : Node3D
         _normal.CreateFromImages(normals);
     }
 
-    Image TypeImage() => Image.CreateFromData(_map.Size, _map.Size, false, Image.Format.R8, _map.GroundCells);
+    /// <summary>Deposits show once their ground has been explored: only the two ground textures are made again, when more are.</summary>
+    void PaintFoundDeposits()
+    {
+        if (_fogVersion == _sim.FogVersion) return;
+        _fogVersion = _sim.FogVersion;
+        int known = _sim.KnownDepositCells();
+        if (known == _depositsKnown) return;
+        _depositsKnown = known;
+        _groundTex.Update(GroundImage());
+        _typeTex.Update(TypeImage());
+        System.Array.Fill(_tuftsCleared, -1);
+        PlantGrass();
+    }
+
+    /// <summary>The ground as the player sees it: an unfound deposit looks like what is round it.</summary>
+    byte[] SeenCells()
+    {
+        var cells = (byte[])_map.GroundCells.Clone();
+        for (int i = 0; i < cells.Length; i++)
+            if (_map.DepositGood[i] != 0) cells[i] = (byte)_sim.SeenGround(i);
+        return cells;
+    }
+
+    Image TypeImage() => Image.CreateFromData(_map.Size, _map.Size, false, Image.Format.R8, SeenCells());
 
     Image GroundImage()
     {
         var palette = GroundColors.Select(c => Color.FromHtml(c)).ToArray();
         var bytes = new byte[_map.Size * _map.Size * 3];
-        for (int i = 0; i < _map.GroundCells.Length; i++)
+        var cells = SeenCells();
+        for (int i = 0; i < cells.Length; i++)
         {
-            var c = palette[_map.GroundCells[i]];
-            if (_map.DepositGood[i] != 0) c = c.Lerp(Color.FromHtml(_sim.Data.Goods[_map.DepositGood[i] - 1].Color), 0.55f);
+            var c = palette[cells[i]];
+            if (_sim.DepositKnown(i)) c = c.Lerp(Color.FromHtml(_sim.Data.Goods[_map.DepositGood[i] - 1].Color), 0.55f);
             bytes[i * 3] = (byte)c.R8; bytes[i * 3 + 1] = (byte)c.G8; bytes[i * 3 + 2] = (byte)c.B8;
         }
         return Image.CreateFromData(_map.Size, _map.Size, false, Image.Format.Rgb8, bytes);
@@ -348,7 +376,7 @@ public partial class TerrainView : Node3D
                     VisibilityRangeEnd = 750,
                 });
         }
-        bool Open(int i) => _map.GroundAt(i) is Ground.Grass or Ground.DryGrass;
+        bool Open(int i) => _sim.SeenGround(i) is Ground.Grass or Ground.DryGrass;
         for (int c = 0; c < _tufts.Length; c++)
         {
             int x0 = c % side * TuftCells, z0 = c / side * TuftCells;

@@ -13,11 +13,36 @@ public sealed partial class BattleSim
     int[]? _depositCells;
     int[] DepositCells => _depositCells ??= Enumerable.Range(0, Map.DepositGood.Length).Where(i => Map.DepositGood[i] != 0).ToArray();
 
-    /// <summary>The deposit a cell belongs to, or null.</summary>
+    /// <summary>Whether a side knows of a deposit in a cell. Deposits are found by exploring the ground they are in; a side
+    /// without fog knows them all. Everything a side is shown or told about deposits goes by this.</summary>
+    public bool DepositKnown(int cell, int owner = Owners.Player) => Map.DepositGood[cell] != 0 && (!FullSide(owner) || CellExplored(cell, owner));
+
+    /// <summary>How many deposit cells a side knows: it only goes up, and says when to look at them again.</summary>
+    public int KnownDepositCells(int owner = Owners.Player)
+    {
+        int known = 0;
+        foreach (int cell in DepositCells)
+            if (DepositKnown(cell, owner)) known++;
+        return known;
+    }
+
+    int[]? _plainGround;
+
+    /// <summary>The ground as a side sees it. A deposit lies on bare earth, which would give away one that isn't known yet:
+    /// such a cell looks like the nearest ground that has no deposit in it.</summary>
+    public Ground SeenGround(int cell, int owner = Owners.Player)
+    {
+        if (Map.DepositGood[cell] == 0 || DepositKnown(cell, owner)) return Map.GroundAt(cell);
+        if (_plainGround == null) { _plainGround = new int[Map.DepositGood.Length]; Array.Fill(_plainGround, -1); }
+        if (_plainGround[cell] < 0) _plainGround[cell] = Math.Max(0, Map.Nearest(cell, 20, c => Map.DepositGood[c] == 0));
+        return Map.GroundAt(_plainGround[cell]);
+    }
+
+    /// <summary>The deposit a cell belongs to, as far as the player knows it, or null.</summary>
     public DepositInfo? DepositAt(int cell)
     {
+        if (!DepositKnown(cell)) return null;
         byte good = Map.DepositGood[cell];
-        if (good == 0) return null;
         var cells = new List<int> { cell };
         var found = new HashSet<int> { cell };
         for (int k = 0; k < cells.Count; k++)
@@ -25,7 +50,7 @@ public sealed partial class BattleSim
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     int x = cells[k] % Map.Size + dx, z = cells[k] / Map.Size + dz;
-                    if (Map.InBounds(x, z) && Map.DepositGood[Map.Index(x, z)] == good && found.Add(Map.Index(x, z))) cells.Add(Map.Index(x, z));
+                    if (Map.InBounds(x, z) && Map.DepositGood[Map.Index(x, z)] == good && DepositKnown(Map.Index(x, z)) && found.Add(Map.Index(x, z))) cells.Add(Map.Index(x, z));
                 }
         cells.Sort(); // the same however it was come upon
         var known = State.Memory(Owners.Player).Deposits;
