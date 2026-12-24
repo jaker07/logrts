@@ -47,9 +47,9 @@ public sealed partial class StrategicAi
         return worth;
     }
 
-    /// <summary>Held by a local nation on neither side that it hasn't fallen out with.</summary>
+    /// <summary>Held by a local nation on neither side that it hasn't fallen out with and isn't allied to.</summary>
     bool IsUninvolved(int region) => !_view.IsEnemy(region) && !_view.IsFriendly(region) && _view.Own.Relations[_view.Controller(region)] > -100
-        && _view.TreatyWith(_view.Controller(region)) == TreatyLevel.None;
+        && _view.TreatyWith(_view.Controller(region)) != TreatyLevel.Alliance;
 
     /// <summary>Its regions and what could be attacked from each.</summary>
     IEnumerable<(int From, int Target)> Ways() =>
