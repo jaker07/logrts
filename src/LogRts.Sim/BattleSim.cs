@@ -279,8 +279,22 @@ public sealed partial class BattleSim
     float[] CostReturned(Building b)
     {
         var cost = StatsOf(b).Cost;
-        return b.Complete ? cost.Select(v => MathF.Floor(v * Data.Rules.DemolishReturn)).ToArray() : b.PaidFrom != 0 ? cost : new float[cost.Length];
+        if (!b.Complete) return b.PaidFrom != 0 ? cost : new float[cost.Length];
+        var back = StandingReturned(b, b.Level);
+        // An upgrade that isn't done yet is called off with it.
+        if (b.UpgradeTo > 0) { var paid = UpgradeCost(b); for (int g = 0; g < back.Length; g++) back[g] += paid[g]; }
+        return back;
     }
+
+    /// <summary>What comes back of a finished building at a level: a share of its price and of the upgrades up to that level.</summary>
+    float[] StandingReturned(Building b, int level)
+    {
+        float paid = 1 + Def(b).Levels.Take(level - 1).Sum(l => l.CostShare);
+        return StatsOf(b).Cost.Select(v => MathF.Floor(v * paid * Data.Rules.DemolishReturn)).ToArray();
+    }
+
+    /// <summary>The level a building had when the battle began: one put up in it began at the first.</summary>
+    int StartLevel(Building b) => State.Structures.FindIndex(s => s.Id == b.Id) is >= 0 and var k ? State.Setup.Structures[k].Level : 1;
 
     /// <summary>The goods that demolishing a building puts back in a base: its own share, and all of what it has on order.</summary>
     public float[] DemolitionReturns(Building b)
@@ -304,9 +318,12 @@ public sealed partial class BattleSim
         var paidFrom = FindBuilding(b.PaidFrom);
         RemoveBuilding(b);
         var back = CostReturned(b);
-        // Nothing was paid in this battle for what stood here when it began.
+        // Nothing was paid in this battle for what stood here when it began, at the level it had then.
         if (b.Id < State.FirstBuiltId && NearestBase(b.Center, owner) != null)
-            for (int g = 0; g < back.Length; g++) Account(owner).Granted[g] += back[g];
+        {
+            var before = StandingReturned(b, StartLevel(b));
+            for (int g = 0; g < before.Length; g++) Account(owner).Granted[g] += before[g];
+        }
         Refund(paidFrom, b.Center, owner, back);
         foreach (int type in queued) Refund(hub == b ? null : hub, b.Center, owner, StatsFor(owner).UnitCosts[type]);
         return null;

@@ -217,7 +217,8 @@ Open questions: storage limits per building; how much of the chain the player mi
 
 **Paying for things.** Placing a building or ordering a vehicle takes its goods from a base at once, and
 it can't be done without them. Demolishing an unfinished building or taking a vehicle off a queue
-gives them back, and a finished building returns half its cost (`rules.json`, `demolishReturn`). Goods
+gives them back, and a finished building returns half its cost (`rules.json`, `demolishReturn`). An upgrade
+counts the same way: all of it while under way, half once it is done. Goods
 stored in a demolished building, and what the enemy destroys, are lost.
 
 **Engineers and roads.** Nothing is built without an engineering vehicle beside it. Each road ordered is a job of its own, paid for cell by cell as it is

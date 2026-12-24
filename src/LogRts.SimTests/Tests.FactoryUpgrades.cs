@@ -53,6 +53,26 @@ public static partial class Tests
         Check(sim.StartUpgrade(shop.Id, Owners.Player) is { } again && again.Contains("already being upgraded"), "a second upgrade was taken");
     }
 
+    public static void DemolishingAFactoryGivesBackItsUpgradesToo()
+    {
+        var sim = Bare();
+        var shop = UpgFactory(sim);
+        var price = sim.StatsFor(Owners.Player).Buildings[shop.Type].Cost;
+        sim.StartUpgrade(shop.Id, Owners.Player);
+        UpgTo(sim, shop, 2);
+        Check(sim.StartUpgrade(shop.Id, Owners.Player) == null, "the second upgrade was refused");
+        var shown = sim.DemolitionReturns(shop);
+        var before = (float[])Hq(sim).Stock.Clone();
+        Check(sim.Demolish(shop.Id, Owners.Player) == null, "couldn't demolish");
+        for (int g = 0; g < price.Length; g++)
+        {
+            // Half of the building and its finished upgrade, and all of the one under way.
+            float expected = MathF.Floor(price[g] * 1.9f * Data.Rules.DemolishReturn) + price[g] * 0.9f;
+            Near(Hq(sim).Stock[g] - before[g], expected, 0.01f, $"{Data.Goods[g].Id} given back");
+            Near(shown[g], expected, 0.01f, $"{Data.Goods[g].Id} said to come back");
+        }
+    }
+
     public static void AFactoryUpgradedToLevelTwoMakesTwiceTheOutputFromTheSameInput()
     {
         var sim = Bare();
