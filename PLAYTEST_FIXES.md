@@ -1,0 +1,61 @@
+# Fixes and additions after the Phase 5 playtest
+
+Planned 2026-12-24 from the user's notes. Branch `phase-5`; `main` waits for the user. The user decided the points marked **(user)**;
+the rest are defaults to be judged in the next playtest. A task is ticked once it is checked and merged.
+
+| Task | What | Who |
+|---|---|---|
+| [ ] **P1** Small fixes | Campaign build window: tooltips, grouped by type. Goods shown rounded down. Vehicles of deleted lines freed | Haiku |
+| [ ] **P2** Research labs and charts | Research Lab facility; the top bar's figures open screens of sources and sinks | Sonnet |
+| [ ] **P3** Diplomacy | A screen for each country, gifts, treaties, alliances, for both sides | Sonnet |
+| [ ] **P4** Rotation and deposits | R turns a building being placed; deposits unknown until explored, for both sides | Sonnet |
+| [ ] **P5** Suggested company | The company button with nothing selected suggests one | Sonnet |
+| [ ] **P6** Movement | Companies that don't react; support vehicles keep out of fire; robots without command come back | Opus (the orchestrator) |
+
+All six run at the same time, each on its own branch. The save versions (battle 31, campaign 7) were raised once for all of them.
+
+## P1 Small fixes
+1. **Build window** (`CampaignScreen.Economy.cs`, `BuildContent`): every row has a tooltip that says what the facility does, in one or two plain
+   sentences (`descriptions.json`; roads, rail, ports and fortifications too). Rows stand under headings by type, with the same types, names, order
+   and icons as the battle's build palette; roads, rail, port and fortification under "Infrastructure".
+2. **Goods in battle** are shown rounded down, everywhere a stock is shown against a price, so that "8" means 8 can be paid. Seen as: 7.6 electronics
+   read "8", and a tank for 8 was refused. A price is payable the moment the stock reaches it, small rounding errors aside.
+3. **A deleted supply line frees its vehicles** wherever they are: standing at an entry point or a mine too, they count as free, a new line takes
+   them, loaded or not, and otherwise they come home to the nearest base.
+
+## P2 Research labs and charts
+1. **Research Lab:** a facility of the strategic layer only, never offered or placed in battles, like ports and fortifications. **(user)** One in each region
+   held, no levels; each adds 10 % of the home research points. Damage lowers it, and it is lost or taken with the region. The computer builds them too.
+2. **Charts:** pressing money, manpower, war support, power fuel or key regions in the top bar opens a screen for it: what adds to it and what takes from
+   it, as labelled bars with figures, the balance, and a line of how it stood in past turns. Figures come from the simulation, which records them each
+   turn; money, for instance: home economy, taxes by region, sales, crew pay, purchases, gifts. Key regions: who holds each, since when, what is missing to win.
+
+## P3 Diplomacy
+1. **A screen for each country,** from a button in the campaign and from a region of that country: relations and what moves them (each cause with its
+   figure: deliveries, gifts, broken agreements, embargoes, attacks, events), trade deals now and past, treaties, what each next step needs.
+2. **Gifts (user):** money or goods improve relations, less for each further gift within a few turns.
+3. **Treaties (user),** in this order, each with a level of relations it needs: trade treaty (better prices both ways), right of passage (forces and goods cross their
+   land), alliance. An ally sends vehicles for the pool every few turns; it stays out of the war unless the enemy attacks it. Falling well below the level, an
+   embargo or an attack ends them.
+4. **Both major nations (user)** use all of this. A country allied to one can't sign with the other.
+
+## P4 Rotation and deposits
+1. **R while placing a building** turns its footprint by 90°, any number of times; the outline, the largest size of a factory, the model, the entrance and
+   the direction it grows turn with it. Otherwise R stays the road tool. It holds for the next building until changed, and in saves and campaign regions.
+2. **Deposits** are known only once their ground has been explored: not on the terrain, the minimap, in tooltips or by the reason a mine can't be placed.
+   Known ones stay known. **(user)** The computer follows the same rule, and scouts for what it needs. If its economy suffers clearly
+   in the duels and can't be mended simply, it keeps knowing them, and this says so.
+
+## P5 Suggested company
+1. The **+** card with nothing selected opens a list of a standard company taken from vehicles that are free: by default 4 tanks, 3 armed robots, 2 recon
+   vehicles, a command post, a tanker, a supply truck, a Field Maintenance Vehicle, or fewer when there aren't as many, with the number free beside each.
+   Plus and minus change every type, within the limits of a company.
+2. **Form company**, then **(user)** a click on the ground or minimap where they gather. Esc or a right click takes open ground beside the closest base.
+   The nearest free vehicles are taken. With vehicles selected the card works as before.
+
+## P6 Movement
+1. **Companies that don't react** to a move order: find the cause with a test, then fix it.
+2. **Support vehicles under fire** (or with an attacker close) leave the line of fire by themselves: behind their company's armed vehicles as seen from the attacker, out
+   of its reach where possible, and no farther from the company than needed. They come back when it is quiet. A direct order goes first. Both sides.
+3. **Robots without command (user):** after standing for 30 seconds out of the network and out of a fight, they drive to the nearest base (headquarters or forward operating
+   base). They finish a move they were given first, and take orders again as soon as they are linked.
