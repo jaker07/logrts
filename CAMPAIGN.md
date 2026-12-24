@@ -118,7 +118,8 @@ Politics exists mainly to give the economy outside options.
     through march home to the nearest region of their side (with none, into the pool).
   - **Nations already in the war** (joined by an event) sign treaties with their own side only.
   - The computer signs what it can (an alliance only when it can pay the crews) and gives 1,000 to
-    the friendliest nation when it has 3,000 to spare beyond what pay and reserves take.
+    the friendliest nation when it has 3,000 to spare beyond what pay and reserves take. It will still
+    attack a nation it has a trade or passage treaty with, but not an ally.
 - **Deliberately left out:** elections, ideologies, puppet states, treaties between the major
   nations or between local ones.
 
