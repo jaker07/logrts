@@ -21,6 +21,9 @@ public enum UnitMode : byte
     Docked,
 }
 
+/// <summary>How a group draws up: the plain block of ranks, or one of the player's formations.</summary>
+public enum Formation : byte { Block, Column, Line, Wedge }
+
 public enum UnitOrder : byte { None, Attack, AttackMove }
 
 /// <summary>What a vehicle has gone to a support vehicle of its company for.</summary>
@@ -73,6 +76,9 @@ public struct Unit
     public int March;
     public float Depth, ToGo, Face;
     public bool Arrayed;
+    /// <summary>The formation it draws up in, how far apart (1 for normal, also when 0), and how far right of the middle its place is.</summary>
+    public Formation Shape;
+    public float Spread, Lane;
 
     // Support vehicles: what they carry, and the trip back to a base to refill. Engineers: the steel for repairs.
     // A field maintenance vehicle carries steel in Store and parts in Store2, and Patient is what it is repairing (0 for nothing).

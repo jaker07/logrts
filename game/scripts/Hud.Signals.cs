@@ -25,10 +25,10 @@ public partial class Hud
     }
 
     /// <summary>The switch for silent mode among the orders, for vehicles that have one.</summary>
-    System.Action? SilentSwitch(Container into)
+    System.Action? SilentSwitch(Container into, int size)
     {
         if (_input.Quietable().Count == 0) return null;
-        var b = Ui.Glyph("Silent", "silent", 42, _input.ToggleSilent, "", toggle: true, "M");
+        var b = Ui.Glyph("Silent", "silent", size, _input.ToggleSilent, "", toggle: true, "M");
         into.AddChild(b);
         return () =>
         {

@@ -19,6 +19,9 @@ public partial class CameraRig : Node3D
 
     public Camera3D Camera { get; } = new() { Fov = Fov, Near = 1, Far = 5000 };
 
+    /// <summary>Whether something else is using the wheel just now.</summary>
+    public System.Func<bool> WheelTaken { get; set; } = () => false;
+
     public CameraRig() { }
 
     public CameraRig(MapState map, Vector2 focus)
@@ -48,7 +51,7 @@ public partial class CameraRig : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventMouseButton { Pressed: true } b)
+        if (e is InputEventMouseButton { Pressed: true } b && !WheelTaken())
         {
             if (b.ButtonIndex == MouseButton.WheelUp) _targetDistance = Mathf.Max(MinDistance, _targetDistance / 1.15f);
             if (b.ButtonIndex == MouseButton.WheelDown) _targetDistance = Mathf.Min(MaxDistance, _targetDistance * 1.15f);

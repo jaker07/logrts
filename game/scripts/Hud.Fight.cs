@@ -303,28 +303,65 @@ public partial class Hud
     {
         if (!_chosen) return () => { };
         into.AddChild(Ui.Rule());
-        var grid = Ui.Spaced(new GridContainer { Columns = 2 }, 6);
-        grid.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        into.AddChild(grid);
+        var column = Ui.Spaced(new VBoxContainer(), 6);
+        column.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        into.AddChild(column);
+        // Orders in two rows, the formations in a third. A company that can be given five orders gets them smaller.
+        bool strike = _groups.Keys.Any(t => _sim.Data.Units[t].Drones != null);
+        bool many = strike && _input.Quietable().Count > 0 && (SelectedCompany() > 0 || InCompany());
+        int size = many ? 28 : 42;
+        var grid = Ui.Spaced(new GridContainer { Columns = many ? 3 : 2 }, 6);
+        column.AddChild(grid);
         var aims = new List<(Button Button, Tool Tool)>();
         void Aim(string name, string icon, Tool tool, string tip, string key)
         {
-            var b = Ui.Glyph(name, icon, 42, () => _input.SetTool(_input.Tool == tool ? Tool.None : tool), tip, toggle: true, key);
+            var b = Ui.Glyph(name, icon, size, () => _input.SetTool(_input.Tool == tool ? Tool.None : tool), tip, toggle: true, key);
             aims.Add((b, tool));
             grid.AddChild(b);
         }
         Aim("AttackMove", "attack_move", Tool.AttackMove, "Attack (F): click a place to drive there, fighting whatever is in the way, or click an enemy or a bridge to destroy it", "F");
-        grid.AddChild(Ui.Glyph("Stop", "stop", 42, _input.StopSelected, "Stop (X)", key: "X"));
-        if (_groups.Keys.Any(t => _sim.Data.Units[t].Drones != null)) Aim("Strike", "strike", Tool.Strike, "Drone strike (G): send a salvo to hunt an area", "G");
-        var silent = SilentSwitch(grid);
+        grid.AddChild(Ui.Glyph("Stop", "stop", size, _input.StopSelected, "Stop (X)", key: "X"));
+        if (strike) Aim("Strike", "strike", Tool.Strike, "Drone strike (G): send a salvo to hunt an area", "G");
+        var silent = SilentSwitch(grid, size);
         if (SelectedCompany() is > 0 and var number)
-            grid.AddChild(Ui.Glyph("Open", "roster", 42, () => ShowCompany(number), "Company details: add and remove vehicles, design its convoys"));
+            grid.AddChild(Ui.Glyph("Open", "roster", size, () => ShowCompany(number), "Company details: add and remove vehicles, design its convoys"));
         else if (InCompany())
-            grid.AddChild(Ui.Glyph("LeaveCompany", "company_leave", 42, () => { _input.LeaveCompany(); _nextUpdate = 0; }, "Take the selected vehicles out of their company"));
+            grid.AddChild(Ui.Glyph("LeaveCompany", "company_leave", size, () => { _input.LeaveCompany(); _nextUpdate = 0; }, "Take the selected vehicles out of their company"));
+        // The one without a key goes last in the first row, where there is least room.
+        if (many) grid.MoveChild(grid.GetChild(-1), 2);
+        var shapes = FormationButtons(column);
         return () =>
         {
             foreach (var (b, tool) in aims) b.SetPressedNoSignal(_input.Tool == tool);
             silent?.Invoke();
+            shapes();
+        };
+    }
+
+    /// <summary>The formations, one switched on; only for two vehicles or more.</summary>
+    Action FormationButtons(Container into)
+    {
+        var row = Ui.Spaced(new HBoxContainer(), 2);
+        into.AddChild(row);
+        var all = new List<(Button Button, Formation Shape)>();
+        foreach (var (shape, what) in new[]
+        {
+            (Formation.Block, "close ranks, the heaviest armor in front"),
+            (Formation.Column, "two abreast for roads and bridges, scouts leading and support guarded"),
+            (Formation.Line, "wide, using woods close by to hide in"),
+            (Formation.Wedge, "the heaviest armor at the tip, support well behind"),
+        })
+        {
+            var b = Ui.Glyph($"Formation{shape}", $"form_{shape.ToString().ToLowerInvariant()}", 20, () => _input.SetFormation(shape),
+                $"{PlayerInput.FormationName(shape)}: {what}\nV: next formation. Right-drag on the ground places it: the way you drag is the way they face, and farther is wider", toggle: true);
+            all.Add((b, shape));
+            row.AddChild(b);
+        }
+        return () =>
+        {
+            row.Visible = _input.Units.Count > 1;
+            var now = _input.Shape;
+            foreach (var (b, shape) in all) b.SetPressedNoSignal(shape == now);
         };
     }
 

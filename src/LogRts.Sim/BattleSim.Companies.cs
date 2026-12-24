@@ -39,6 +39,8 @@ public sealed partial class BattleSim
             State.Units[i].Company = number;
             added.Add(i);
         }
+        var all = CompanyMembers(number, owner).Select(UnitIndex).ToList();
+        foreach (int i in added) TakeShape(i, all);
         Gather(number, owner, added);
         return true;
     }
@@ -116,6 +118,7 @@ public sealed partial class BattleSim
     {
         if (!CanJoinCompany(State.Units[index], owner)) return "That can't join a company";
         if (!HasRoom(number, State.Units[index].Type, owner)) return "The company has its full number of those";
+        TakeShape(index, CompanyMembers(number, owner).Select(UnitIndex).ToList());
         State.Units[index].Company = number;
         return null;
     }

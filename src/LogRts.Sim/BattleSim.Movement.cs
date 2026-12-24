@@ -36,8 +36,8 @@ public sealed partial class BattleSim
 
     const string OutOfNetworkError = "Out of network: they take no new orders";
 
-    /// <summary>Sends units to a point in a loose rectangular formation.</summary>
-    public string? MoveUnits(IReadOnlyList<int> unitIds, Vector2 target, int owner)
+    /// <summary>Sends units to a point, to draw up there in their formation.</summary>
+    public string? MoveUnits(IReadOnlyList<int> unitIds, Vector2 target, int owner, Placement how = default)
     {
         var units = new List<int>();
         float radius = 0;
@@ -62,10 +62,14 @@ public sealed partial class BattleSim
         LeaveJoiners(units);
         // Where there is no way to it, as over water without a bridge, they go as near as they can.
         if (NearestWithWay(units, goal) is var near && near != goal) target = Map.Center(goal = near);
-        center = units.Aggregate(Vector2.Zero, (sum, i) => sum + State.Units[i].Pos) / units.Count;
-        // A company faces the way it will arrive, which round water or a town isn't the way it sets off.
-        var forward = target - (Pace(units) > 0 && units.Count > 1 ? ApproachFrom(center, goal) : center);
-        March(units, target, forward.LengthSquared() < 1 ? new Vector2(0, -1) : Vector2.Normalize(forward));
+        if (how.Nudge && how.Shape == null && how.Facing == default && Nudge(units, target)) return null;
+        foreach (int i in units)
+        {
+            if (how.Shape is { } shape) State.Units[i].Shape = shape;
+            if (how.Spread > 0) State.Units[i].Spread = how.Spread;
+        }
+        var forward = Facing(units, target, goal, how);
+        foreach (var (group, at) in SideBySide(units, target, forward, how)) March(group, at, forward, how.Facing != default);
         return null;
     }
 
@@ -95,21 +99,55 @@ public sealed partial class BattleSim
     }
 
     /// <summary>
-    /// Sends vehicles to places around a point, in rows facing a direction. A company goes together and halts in
+    /// Sends vehicles to places around a point, facing a direction. A company goes together; it halts in its formation, or in
     /// ranks: heaviest armor in front, support vehicles behind.
     /// </summary>
-    void March(List<int> units, Vector2 target, Vector2 forward)
+    void March(List<int> units, Vector2 target, Vector2 forward, bool turned = false)
     {
         int goal = Map.Nearest(Map.CellAt(target), 12, Map.Passable);
         if (goal < 0) return;
         if (goal != Map.CellAt(target)) target = Map.Center(goal);
-        float radius = units.Max(i => StatsOf(State.Units[i]).Radius);
         float pace = Pace(units);
         bool together = pace > 0 && units.Count > 1;
         int march = together ? State.NextId++ : 0;
+        var (shape, spread) = ShapeOf(units);
+        foreach (var (i, slot) in Arrange(units, target, forward, shape, spread, together))
+        {
+            State.Units[i].Shape = shape;
+            State.Units[i].Spread = spread;
+            SendTo(i, slot, target, forward, goal, pace, march, together || turned);
+        }
+    }
+
+    void SendTo(int i, Vector2 slot, Vector2 target, Vector2 forward, int goal, float pace, int march, bool arrayed)
+    {
+        ref var u = ref State.Units[i];
+        u.Mode = UnitMode.Moving;
+        u.Order = UnitOrder.None;
+        u.OrderTarget = 0;
+        u.Engaged = false;
+        u.Salvo = 0;
+        u.Resupplying = false;
+        LeaveJob(ref u);
+        if (march != 0) u.SupplyDeclined = false;
+        u.Slot = slot;
+        u.Pace = pace;
+        u.March = march;
+        u.Depth = Vector2.Dot(slot - target, forward);
+        u.Lane = Vector2.Dot(slot - target, RightOf(forward));
+        u.Arrayed = arrayed;
+        u.Face = HeadingOf(forward);
+        u.GoalCell = goal;
+        u.Stuck = 0;
+    }
+
+    /// <summary>The plain block: rows by rank, each filled from whoever is already farthest forward.</summary>
+    List<(int Index, Vector2 At)> Block(List<int> units, Vector2 target, Vector2 forward, float spread, bool together)
+    {
+        var places = new List<(int, Vector2)>();
         var right = RightOf(forward);
-        float spacing = radius * 2 + 2.5f;
-        int columns = (int)MathF.Ceiling(MathF.Sqrt(units.Count * 1.5f));
+        float spacing = Spacing(units) * spread;
+        int columns = BlockColumns(units.Count);
 
         // Front row first: by rank in a company, then whoever is already farthest forward.
         (int, float) RankOf(int i) => together ? Rank(State.Units[i].Type) : default;
@@ -132,31 +170,11 @@ public sealed partial class BattleSim
             }
             var inRow = units.GetRange(next, slots.Count);
             inRow.Sort((a, b) => Vector2.Dot(State.Units[a].Pos, right).CompareTo(Vector2.Dot(State.Units[b].Pos, right)));
-            for (int k = 0; k < slots.Count; k++) Order(inRow[k], slots[k]);
+            for (int k = 0; k < slots.Count; k++) places.Add((inRow[k], slots[k]));
             next += slots.Count;
         }
-        for (; next < units.Count; next++) Order(units[next], target);
-
-        void Order(int i, Vector2 slot)
-        {
-            ref var u = ref State.Units[i];
-            u.Mode = UnitMode.Moving;
-            u.Order = UnitOrder.None;
-            u.OrderTarget = 0;
-            u.Engaged = false;
-            u.Salvo = 0;
-            u.Resupplying = false;
-            LeaveJob(ref u);
-            if (together) u.SupplyDeclined = false;
-            u.Slot = slot;
-            u.Pace = pace;
-            u.March = march;
-            u.Depth = Vector2.Dot(slot - target, forward);
-            u.Arrayed = together;
-            u.Face = HeadingOf(forward);
-            u.GoalCell = goal;
-            u.Stuck = 0;
-        }
+        for (; next < units.Count; next++) places.Add((units[next], target));
+        return places;
     }
 
     public void StopUnits(IReadOnlyList<int> unitIds, int owner)
@@ -268,6 +286,7 @@ public sealed partial class BattleSim
             return true;
         }
         if (dist < DirectRange && Map.LineClear(u.Pos, u.Slot)) { dir = toSlot / dist; return true; }
+        if (HoldPlace(u, out dir)) return true;
 
         if (Fields.Get(Map, u.GoalCell) is not { } field) return false; // waiting for the field to be built
         if (!field.Reaches(cell)) { u.Mode = UnitMode.Idle; return false; }

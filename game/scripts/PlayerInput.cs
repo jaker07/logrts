@@ -33,6 +33,13 @@ public partial class PlayerInput : Node3D
     Dictionary<int, int>? _gathering;
     const string GatherHint = "Click where the company gathers (Esc or right-click: beside your closest base)";
 
+    // A formation being placed by dragging: the mouse went down at a point of the ground, its middle, and is held.
+    bool _placing;
+    Vec2 _placeAt;
+    /// <summary>The formation chosen during the drag, or null for the one they have.</summary>
+    Formation? _placeShape;
+    readonly FormationView _places = new();
+
     readonly MeshInstance3D _ghost = new() { Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
     readonly StandardMaterial3D _ghostMaterial = new() { Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
     // A factory that can be upgraded shows the footprint of its highest level as well; it never stops the first one being placed.
@@ -79,6 +86,8 @@ public partial class PlayerInput : Node3D
         AddChild(_strike);
         AddChild(_chosenRoad);
         AddChild(_roadPreview);
+        AddChild(_places);
+        _rig.WheelTaken = () => Placing;
     }
 
     /// <summary>For the in-game test, whose made-up mouse events don't move the real mouse.</summary>
@@ -88,6 +97,7 @@ public partial class PlayerInput : Node3D
 
     public void SetTool(Tool tool, int buildType = 0)
     {
+        StopPlacing();
         Tool = tool;
         BuildType = buildType;
         _roadFrom = -1;
@@ -166,10 +176,22 @@ public partial class PlayerInput : Node3D
     {
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } left)
         {
-            if (left.Pressed) { _pressed = true; _pressedAt = left.Position; }
+            if (left.Pressed)
+            {
+                StopPlacing();
+                _pressed = true;
+                _pressedAt = left.Position;
+                if (Tool == Tool.AttackMove) StartPlacing(left.Position);
+            }
             else if (_pressed) { _pressed = false; Release(left.Position, left.ShiftPressed); }
         }
-        else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right, Pressed: true } right) RightClick(right.Position);
+        else if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right } right)
+        {
+            // Over open ground the button's release decides: a click sends them there, a drag places their formation.
+            if (!right.Pressed) { if (_placing && Tool == Tool.None) ReleasePlacing(right.Position); }
+            else if (Tool != Tool.None || !StartPlacing(right.Position)) RightClick(right.Position);
+        }
+        else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel && Placing) CycleFormation(wheel.ButtonIndex == MouseButton.WheelUp ? -1 : 1);
         else if (e is InputEventKey { Pressed: true, Echo: false } key) HandleKey(key);
     }
 
@@ -302,7 +324,8 @@ public partial class PlayerInput : Node3D
         switch (key.Keycode)
         {
             case Key.Escape:
-                if (_main.Hud.OpenGood >= 0) _main.Hud.CloseStores();
+                if (Placing) { StopPlacing(); _pressed = false; }
+                else if (_main.Hud.OpenGood >= 0) _main.Hud.CloseStores();
                 else if (_main.Hud.ListOpen) _main.Hud.CloseList();
                 else if (Tool == Tool.Gather) FormGathering(null);
                 else if (Tool != Tool.None) SetTool(Tool.None);
@@ -313,6 +336,7 @@ public partial class PlayerInput : Node3D
             case Key.R: SetTool(Tool.Road); break;
             case Key.C: SetTool(Tool.RouteFrom); break;
             case Key.X: StopSelected(); break;
+            case Key.V when Units.Count > 0: CycleFormation(1); break;
             case Key.Tab: _main.Hud.SwitchMode(); break;
             case Key.F when Units.Count > 0: SetTool(Tool.AttackMove); break;
             case Key.M when Quietable().Count > 0: ToggleSilent(); break;
@@ -367,6 +391,13 @@ public partial class PlayerInput : Node3D
     void Release(Vector2 at, bool shift)
     {
         DragBox = null;
+        if (_placing && Tool == Tool.AttackMove && IsDrag(at))
+        {
+            ReleasePlacing(at);
+            if (!shift) SetTool(Tool.None);
+            return;
+        }
+        StopPlacing();
         // Judge by where the button went down and up; the box on screen can lag a frame behind a quick drag.
         if (Tool == Tool.None && IsDrag(at)) { SelectBox(BoxTo(at), shift); return; }
         if (_rig.MapPoint(at) is not { } p) return;
@@ -395,7 +426,7 @@ public partial class PlayerInput : Node3D
             case Tool.AttackMove:
                 if (AttackAt(at, cell)) { }
                 else if (BridgeUnder(p) is { } span) AttackBridge(span);
-                else if (ReportOrder(_sim.AttackMove(Units.ToList(), p, Owners.Player))) Ordered("attack");
+                else if (ReportOrder(_sim.AttackMove(Units.ToList(), p, Owners.Player, Click))) Ordered("attack");
                 if (!shift) SetTool(Tool.None);
                 break;
             case Tool.Strike:
@@ -575,7 +606,7 @@ public partial class PlayerInput : Node3D
             if (movers.Count == 0) return;
         }
         bool cut = _sim.NoWayTo(movers, p);
-        if (!ReportOrder(_sim.MoveUnits(movers, p, Owners.Player))) return;
+        if (!ReportOrder(_sim.MoveUnits(movers, p, Owners.Player, Click))) return;
         if (cut) _main.Hud.Message("No way there: they go as near as they can");
         // They may have been meant to shoot it down, so say how; a bridge is there to be crossed as well.
         if (_sim.BridgeAt(cell) is { SeenDown: false } && movers.Any(id => _sim.UnitIndex(id) is >= 0 and var i && _sim.IsArmed(_sim.State.Units[i])))
@@ -664,9 +695,9 @@ public partial class PlayerInput : Node3D
         if (Tool == Tool.AttackMove && BridgeUnder(p, 24) is { } span) { AttackBridge(span); SetTool(Tool.None); return true; }
         string? error = Tool switch
         {
-            Tool.AttackMove => _sim.AttackMove(Units.ToList(), p, Owners.Player),
+            Tool.AttackMove => _sim.AttackMove(Units.ToList(), p, Owners.Player, Click),
             Tool.Strike => _sim.LaunchStrike(Units.ToList(), p, Owners.Player),
-            _ => _sim.MoveUnits(Units.ToList(), p, Owners.Player),
+            _ => _sim.MoveUnits(Units.ToList(), p, Owners.Player, Click),
         };
         if (ReportOrder(error)) Ordered(Tool == Tool.AttackMove ? "attack" : "move");
         SetTool(Tool.None);
@@ -761,6 +792,7 @@ public partial class PlayerInput : Node3D
         UpdateStrikeRings(mouse);
         DragBox = _pressed && Tool == Tool.None && IsDrag(mouse) ? BoxTo(mouse) : null;
         UpdateRange(mouse);
+        if (UpdatePlacing(mouse)) return;
 
         if (Tool == Tool.None || _rig.MapPoint(mouse) is not { } p) return;
         switch (Tool)
@@ -790,7 +822,7 @@ public partial class PlayerInput : Node3D
                 Hint = "Drone strike: click the area to hunt (hold Shift for more salvos)";
                 break;
             case Tool.AttackMove:
-                Hint = BridgeUnder(p) != null && EnemyAt(mouse, _sim.Map.CellAt(p)) == 0 ? "Click to destroy this bridge" : "Attack-move: click where to fight toward, or a bridge to destroy it";
+                Hint = BridgeUnder(p) != null && EnemyAt(mouse, _sim.Map.CellAt(p)) == 0 ? "Click to destroy this bridge" : "Attack-move: click where to fight toward, or a bridge to destroy it. Drag to place a formation";
                 break;
         }
     }

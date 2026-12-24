@@ -81,9 +81,9 @@ public sealed partial class BattleSim
     }
 
     /// <summary>A move that stops to fight whatever comes into range.</summary>
-    public string? AttackMove(IReadOnlyList<int> unitIds, Vector2 target, int owner)
+    public string? AttackMove(IReadOnlyList<int> unitIds, Vector2 target, int owner, Placement how = default)
     {
-        if (MoveUnits(unitIds, target, owner) is { } error) return error;
+        if (MoveUnits(unitIds, target, owner, how) is { } error) return error;
         foreach (int id in unitIds)
             if (UnitIndex(id) is >= 0 and var i && State.Units[i].Owner == owner && State.Units[i].Mode == UnitMode.Moving && State.Units[i].Joining == JoinPhase.None
                 && !IsOutOfNetwork(State.Units[i]))

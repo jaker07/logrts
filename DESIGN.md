@@ -168,6 +168,16 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 - **A company on the move** keeps together, but always sets off at once: whoever is ahead drives at 40% of its speed while the others close up, and nobody waits for one that is
   wedged, out of fuel or charge, or more than 150 m behind the average. Only while some of it have stopped to fight do the others wait. Where there is no way to the place
   ordered, it goes as near as it can, and the player is told.
+- **Formations.** The player's groups draw up in a block of ranks (the default, and all the computer uses for now), a road column, a defensive line or an attack wedge. A company
+  keeps the one it was given, also in a save, and so do vehicles that join it.
+  - **Column:** two abreast, or one with six vehicles or fewer; scouts lead, a fighting vehicle comes last. **Line:** staggered, the ends forward; its fighting vehicles take a
+    wooded place within two cells, where they are harder to see. **Wedge:** the heaviest armor at the tip.
+  - In line and wedge scouts stand at the ends; drone launchers stand behind the front, then command post and jammer, then everything that carries or repairs, never as wide as the front.
+  - The player gives the middle, the facing and the spacing (1 to 3 times normal). A plain click keeps formation and spacing, and faces the way they arrive. A company that is drawn
+    up and sent no more than 50 m moves as it stands.
+  - A place on blocked ground, or across water from the others, is moved to the nearest free one. Vehicles of a kind share their places so that their ways don't cross.
+  - On the way, line and wedge hold their places beside each other where there is room, and take the common way at bridges and between houses.
+  - Several companies sent together draw up side by side, each in its own formation. A new formation is taken up at once by a company, and with the next order by vehicles in none.
 - **Support vehicles keep out of fire,** on both sides. With an enemy in sight that has them in reach or nearly (40 m), or once hit, those standing, at work or in an attack-move
   drive behind the armed vehicles of their company as seen from the attacker (without a company, behind those nearby), 70 m out of every enemy's reach and no farther than that takes. After
   8 quiet seconds, and with no enemy seen near their place in the last minute, they go back to it, or on with the attack. An order comes first, and on a plain move they carry on.

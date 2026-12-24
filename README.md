@@ -19,6 +19,8 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | WASD or arrows, Shift + middle mouse drag | Move the camera |
 | Middle mouse drag | Rotate and tilt the camera |
 | Q / E, mouse wheel | Rotate, zoom |
+| Right-drag, or F then left-drag | Place the selected vehicles in formation: the press is the middle, the direction is where they face, and farther is wider. The mouse wheel or V changes the formation meanwhile, Esc calls it off |
+| V, or the four buttons under the orders | Next formation: block, road column, defensive line, attack wedge |
 | Left click or drag, right click, X | Select; move, or attack an enemy; stop |
 | F (or the attack button), then left click | On the ground: drive there, stopping to fight whatever comes into range. On an enemy or a bridge: destroy it |
 | Space, `[` and `]` | Pause (orders still work), slower and faster |

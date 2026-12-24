@@ -11,6 +11,7 @@ the rest are defaults to be judged in the next playtest. A task is ticked once i
 | [x] **P4** Rotation and deposits | R turns a building being placed; deposits unknown until explored, for both sides | Sonnet |
 | [x] **P5** Suggested company | The company button with nothing selected suggests one | Sonnet |
 | [x] **P6** Movement | Companies that don't react; support vehicles keep out of fire; robots without command come back | Opus (the orchestrator) |
+| [x] **P7** Formations | Road column, defensive line and attack wedge, placed by dragging | Opus (the orchestrator) |
 
 All six run at the same time, each on its own branch. The save versions (battle 31, campaign 7) were raised once for all of them.
 
@@ -82,6 +83,22 @@ its own side of the map first. An unknown deposit looks like the ground round it
 - An order to a place without a way there was dropped without a word. Now they go as near as they can, and the player is told.
 - Vehicles serving a company's own supply line still don't take its orders, by design.
 - Support vehicles come back after 8 quiet seconds, if no enemy was seen near their place in the last minute.
+
+## P7 Formations
+Asked for 2026-12-24 with a prompt written for another game; the user approved this version of it.
+1. **Three formations** beside today's block, which stays the default and is all the computer uses for now:
+   - **Road column:** two abreast at most, scouts leading, support in the rear half, a combat vehicle last.
+   - **Defensive line:** wide, staggered, the ends a little forward, vehicles in woods where there are some close by.
+   - **Attack wedge:** heaviest armor at the tip, scouts at the ends.
+   In line and wedge the drone launchers stand behind the front, then command post and jammer, then tankers, supply, repair and the rest; never on the flanks.
+2. **Right-drag** (or **F**, then left-drag for an attack): the press is the middle, the direction is where they face, the length how far apart they stand. Markers show
+   every vehicle's place. **V**, the wheel while dragging, or the buttons beside the orders change the formation.
+3. **A company keeps its formation** until it is given another. On the way, line and wedge hold their shape where there is room and close up where there isn't.
+4. A short click moves a company that is drawn up without rearranging it. Several companies chosen together draw up side by side.
+5. Left out: scattering and spacing against area damage (every weapon hits one target), a separate way to turn a group (a drag does it).
+
+**As built:** as planned. The rules are in `BattleSim.Shapes.cs`, the drag in `PlayerInput.Formations.cs`. Vehicles in no company take up a new formation with their next
+order, so that a button can't call them together from all over the map. Battle saves of version 31 still load.
 
 ## Tested together (2026-12-24)
 - 453 of 453 headless tests; all seven in-game sections, with pictures of the new screens looked at.

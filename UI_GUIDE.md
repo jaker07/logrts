@@ -160,6 +160,9 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **The top bar** shows the total of headquarters and Forward Operating Bases, labeled "All bases", with
   each place (and entry points apart) in the tooltip. With a base, or a building in its reach, selected
   it shows that base's stock under its name.
+- **Formations** are four small glyphs in a row under the orders, the current one switched on; only with two vehicles or more. A company with five orders gets those at 28 px in
+  three columns, so that the bar keeps its size. While one is drawn on the ground every vehicle has a ring with an arrow the way it will face and a faint line from where it is: white
+  for those that fight, light blue for support, filled green where trees hide it. The hint line names formation and spacing.
 - **The new company card** (a slot with a plus) makes the selection a company. With nothing selected it opens a window listing the suggested
   company: a row per type with icon, name, "5 free", minus, figure and plus, then Cancel and **Form company** (accent). After that the next click on
   the ground or minimap is where they gather (a hint line says so); Esc or a right click means beside the closest base.
@@ -245,6 +248,7 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
 - **Esc** undoes one step: question or window, dropdown, tool, selection, then the menu.
 - Controls never take keyboard focus (`FocusMode.None`): the keys belong to the camera and orders.
 - Left click selects or presses, right click orders or cancels. The same holds on the minimap.
+- With vehicles selected, a right press on open ground waits for the release: a click sends them, a drag places their formation. On an enemy it orders at once.
 - A drag that began on the ground stays a drag on the ground, even over a panel. A panel only answers
   presses that began on it.
 - Panels stop the mouse; the space around them lets it through (`MouseFilter`).

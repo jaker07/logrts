@@ -53,6 +53,7 @@ public sealed partial class BattleSim
             if (u.March == 0 || u.Mode != UnitMode.Moving || !WaitedFor(u) || !_marches.TryGetValue(u.March, out var m)) continue;
             if (u.ToGo > m.Most && u.ToGo <= m.Sum / m.Count + LeftBehind) _marches[u.March] = m with { Most = u.ToGo };
         }
+        UpdateGuides();
     }
 
     /// <summary>Whether the others hold back for it: not if its way isn't known, it is wedged, or it crawls along empty.</summary>
