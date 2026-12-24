@@ -7,8 +7,8 @@ the rest are defaults to be judged in the next playtest. A task is ticked once i
 |---|---|---|
 | [x] **P1** Small fixes | Campaign build window: tooltips, grouped by type. Goods shown rounded down. Vehicles of deleted lines freed | Haiku |
 | [x] **P2** Research labs and charts | Research Lab facility; the top bar's figures open screens of sources and sinks | Sonnet |
-| [ ] **P3** Diplomacy | A screen for each country, gifts, treaties, alliances, for both sides | Sonnet |
-| [ ] **P4** Rotation and deposits | R turns a building being placed; deposits unknown until explored, for both sides | Sonnet |
+| [x] **P3** Diplomacy | A screen for each country, gifts, treaties, alliances, for both sides | Sonnet |
+| [x] **P4** Rotation and deposits | R turns a building being placed; deposits unknown until explored, for both sides | Sonnet |
 | [x] **P5** Suggested company | The company button with nothing selected suggests one | Sonnet |
 | [x] **P6** Movement | Companies that don't react; support vehicles keep out of fire; robots without command come back | Opus (the orchestrator) |
 
@@ -45,12 +45,19 @@ the region's facilities do on average. Every change of money, manpower and war s
    embargo or an attack ends them.
 4. **Both major nations (user)** use all of this. A country allied to one can't sign with the other.
 
+**As built:** the figures are in `campaign/rules.json` and described in `CAMPAIGN.md`: trade treaty at 25 relations, right of passage at 50, alliance at 75; a gift worth
+100 warms relations by one, at most 10 a turn. An ally sends vehicles every 4 turns, and its land can be attacked from. The computer spares only its allies: it may still
+attack a country it has a trade or passage treaty with. When it spared those too, too many wars ran past turn 60.
+
 ## P4 Rotation and deposits
 1. **R while placing a building** turns its footprint by 90°, any number of times; the outline, the largest size of a factory, the model, the entrance and
    the direction it grows turn with it. Otherwise R stays the road tool. It holds for the next building until changed, and in saves and campaign regions.
 2. **Deposits** are known only once their ground has been explored: not on the terrain, the minimap, in tooltips or by the reason a mine can't be placed.
    Known ones stay known. **(user)** The computer follows the same rule, and scouts for what it needs. If its economy suffers clearly
    in the duels and can't be mended simply, it keeps knowing them, and this says so.
+
+**As built:** as planned, and the computer explores too: while it lacks a good without a known deposit for it, it sends one scout at a time over ground it has never seen,
+its own side of the map first. An unknown deposit looks like the ground round it.
 
 ## P5 Suggested company
 1. The **+** card with nothing selected opens a list of a standard company taken from vehicles that are free: by default 4 tanks, 3 armed robots, 2 recon
