@@ -230,7 +230,7 @@ public sealed class RaidHandler : IOperationHandler
         if (op.Phase == OperationPhase.Withdraw)
         {
             if (seconds > Rules.HomeSeconds || _view.BaseCovering(centre) != null) _runner.Advance(op, OperationPhase.Done, "home again");
-            else if (present.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(again, _squads.NearestPost(centre)));
+            else if (present.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(again, _squads.NearestPost(centre), Formation.Column));
             return;
         }
         // A transmitter may drive on, and its place becomes surer as it is listened to.
@@ -245,7 +245,7 @@ public sealed class RaidHandler : IOperationHandler
             if (op.Phase == OperationPhase.Strike && op.TargetBuilding == 0 && op.SeenAt == 0)
                 _state.Trucks.RemoveAll(t => Vector2.Distance(t.At, op.Target) < Rules.Same * 2);
             _runner.Advance(op, OperationPhase.Withdraw, why);
-            Order(op, () => _orders.Move(ids, _squads.NearestPost(centre)));
+            Order(op, () => _orders.Move(ids, _squads.NearestPost(centre), Formation.Column));
             return;
         }
         bool idle = present.All(u => u.Mode != UnitMode.Moving && !u.Engaged);
@@ -261,7 +261,7 @@ public sealed class RaidHandler : IOperationHandler
             if (Vector2.Distance(centre, next) <= Rules.Reached || idle && _view.SecondsSince(op.OrderedAt) > 15)
             {
                 if (++op.NextWaypoint >= op.Waypoints.Count) _runner.Advance(op, OperationPhase.Strike, "in place");
-                else Order(op, () => _orders.AttackMove(ids, op.Waypoints[op.NextWaypoint]));
+                else Order(op, () => _orders.AttackMove(ids, op.Waypoints[op.NextWaypoint], Shape(op)));
             }
             else if (seconds > Rules.ApproachSeconds) _runner.Advance(op, OperationPhase.Strike, "close enough");
             return;
@@ -278,10 +278,13 @@ public sealed class RaidHandler : IOperationHandler
         else if (op.TargetBuilding != 0)
         {
             if (_view.ReactedBuildings.Any(b => b.Id == op.TargetBuilding && b.Live)) Order(op, () => _orders.Attack(again, op.TargetBuilding));
-            else if (idle) Order(op, () => _orders.AttackMove(again, op.Target));
+            else if (idle) Order(op, () => _orders.AttackMove(again, op.Target, Formation.Wedge));
         }
-        else if (idle && Vector2.Distance(centre, op.Waypoints[^1]) > Rules.Reached) Order(op, () => _orders.AttackMove(again, op.Waypoints[^1]));
+        else if (idle && Vector2.Distance(centre, op.Waypoints[^1]) > Rules.Reached) Order(op, () => _orders.AttackMove(again, op.Waypoints[^1], Formation.Wedge));
     }
+
+    /// <summary>It drives in a column, and goes in as a wedge.</summary>
+    static Formation Shape(Operation op) => op.NextWaypoint < op.Waypoints.Count - 1 ? Formation.Column : Formation.Wedge;
 
     void Order(Operation op, Func<string?> give)
     {
@@ -300,7 +303,7 @@ public sealed class RaidHandler : IOperationHandler
             op.StrengthAtStart = _strength.Of(going);
             op.NextWaypoint = 0;
             _runner.Advance(op, OperationPhase.Approach, $"{going.Count} set out");
-            Order(op, () => _orders.AttackMove(op.Units, op.Waypoints[0]));
+            Order(op, () => _orders.AttackMove(op.Units, op.Waypoints[0], Shape(op)));
         }
         else if (seconds >= Rules.GatherSeconds * 2) _runner.Advance(op, OperationPhase.Done, $"couldn't gather: {there:P0} of {units.Count} there");
         else if (units.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(units.Select(u => u.Id).ToList(), op.Staging));

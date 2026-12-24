@@ -159,9 +159,12 @@ public sealed class FeintHandler : IOperationHandler
         assault.Feinted = Words.Compass(_view.EnemyHome, feint.Target);
         _runner.Advance(feint, OperationPhase.Approach, $"{joined.Count} set out, {feint.Lead:0} s before assault {assault.Id}");
         feint.NextWaypoint = 0;
-        Order(feint, () => _orders.AttackMove(joined, feint.Waypoints[0]));
+        Order(feint, () => _orders.AttackMove(joined, feint.Waypoints[0], Shape(feint)));
         return true;
     }
+
+    /// <summary>It drives in a column, and shows itself in a line, as broad as it can.</summary>
+    static Formation Shape(Operation op) => op.NextWaypoint < op.Waypoints.Count - 1 ? Formation.Column : Formation.Line;
 
     void Order(Operation op, Func<string?> give)
     {
@@ -199,13 +202,13 @@ public sealed class FeintHandler : IOperationHandler
         if (op.Phase == OperationPhase.Withdraw)
         {
             if (seconds > Rules.HomeSeconds || _view.BaseCovering(centre) != null) Finish(op, units);
-            else if (units.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(ids, _squads.NearestPost(centre)));
+            else if (units.All(u => u.Mode != UnitMode.Moving) && _view.SecondsSince(op.OrderedAt) > 10) Order(op, () => _orders.Move(ids, _squads.NearestPost(centre), Formation.Column));
             return;
         }
         if (Reason(op, units, centre, assault) is { } why)
         {
             _runner.Advance(op, OperationPhase.Withdraw, why);
-            Order(op, () => _orders.Move(ids, _squads.NearestPost(centre)));
+            Order(op, () => _orders.Move(ids, _squads.NearestPost(centre), Formation.Column));
             return;
         }
         bool idle = units.All(u => u.Mode != UnitMode.Moving && !u.Engaged);
@@ -215,18 +218,18 @@ public sealed class FeintHandler : IOperationHandler
             if (Vector2.Distance(centre, next) <= Rules.Reached || idle && _view.SecondsSince(op.OrderedAt) > 15)
             {
                 if (++op.NextWaypoint >= op.Waypoints.Count) _runner.Advance(op, OperationPhase.Strike, "at the edge of their ground: it shows itself");
-                else Order(op, () => _orders.AttackMove(ids, op.Waypoints[op.NextWaypoint]));
+                else Order(op, () => _orders.AttackMove(ids, op.Waypoints[op.NextWaypoint], Shape(op)));
             }
             else if (seconds > Rules.ApproachSeconds) _runner.Advance(op, OperationPhase.Strike, "close enough");
             return;
         }
         // At the edge: it shoots at what comes, and stays its time.
         if (units.Any(u => u.Engaged) && op.SeenAt == 0) { op.SeenAt = _view.Tick; _log.Write($"Feint {op.Id} is in a fight at the edge of their ground", centre); }
-        if (idle && _view.SecondsSince(op.OrderedAt) > 8 && Vector2.Distance(centre, op.Target) > Rules.Reached) Order(op, () => _orders.AttackMove(ids, op.Target));
+        if (idle && _view.SecondsSince(op.OrderedAt) > 8 && Vector2.Distance(centre, op.Target) > Rules.Reached) Order(op, () => _orders.AttackMove(ids, op.Target, Formation.Line));
         if (seconds >= Rules.StaySeconds)
         {
             _runner.Advance(op, OperationPhase.Withdraw, op.SeenAt > 0 ? "it was fought, and goes home" : "it has been there its time, and goes home");
-            Order(op, () => _orders.Move(ids, _squads.NearestPost(centre)));
+            Order(op, () => _orders.Move(ids, _squads.NearestPost(centre), Formation.Column));
         }
     }
 

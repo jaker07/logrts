@@ -261,8 +261,11 @@ public sealed class Forces
             var free = Squads.Present(_squads.Free(company)).Where(u => u.Joining == JoinPhase.None && !_electronic.Detector(u)).ToList();
             if (free.Count == 0 || free.Any(u => u.Mode == UnitMode.Moving || u.Order != UnitOrder.None || u.Resupplying)) continue;
             var post = _squads.Post(i);
-            if (Vector2.Distance(Squads.Centre(free), post) <= Rules.Drift && free.All(u => Vector2.Distance(u.Pos, post) <= Rules.Drift * 2.5f)) continue;
-            _orders.Move(free.Select(u => u.Id).ToList(), post);
+            // The home guard in a line toward the enemy, the others, side by side, in blocks. A lone one can't be out of formation.
+            var shape = Groups[i].Purpose == "guard" ? Formation.Line : Formation.Block;
+            bool drawnUp = free.Count == 1 || free.Exists(u => u.Shape == shape);
+            if (drawnUp && Vector2.Distance(Squads.Centre(free), post) <= Rules.Drift && free.All(u => Vector2.Distance(u.Pos, post) <= Rules.Drift * 2.5f)) continue;
+            _orders.Move(free.Select(u => u.Id).ToList(), post, shape, _view.EnemyHome - post);
         }
     }
 }

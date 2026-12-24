@@ -98,16 +98,18 @@ public sealed class Orders
     /// <summary>Has a jammer or command post stop transmitting, or start again.</summary>
     public string? SetSilent(int unit, bool silent) => Try("silent mode", _sim.SetSilent(new[] { unit }, silent, Owner));
 
-    public string? Move(IReadOnlyList<int> units, Vector2 to) => Give(GroupOrderKind.Move, units, to, 0);
+    /// <summary>All of them go as one body, whatever groups they are from, in a formation that suits what they are sent for.</summary>
+    public string? Move(IReadOnlyList<int> units, Vector2 to, Formation shape = Formation.Block, Vector2 facing = default) => Give(GroupOrderKind.Move, units, to, 0, shape, facing);
     /// <summary>Moves, stopping to fight whatever is met on the way.</summary>
-    public string? AttackMove(IReadOnlyList<int> units, Vector2 to) => Give(GroupOrderKind.AttackMove, units, to, 0);
+    public string? AttackMove(IReadOnlyList<int> units, Vector2 to, Formation shape = Formation.Block, Vector2 facing = default) =>
+        Give(GroupOrderKind.AttackMove, units, to, 0, shape, facing);
     /// <summary>Goes after one enemy unit, building or bridge.</summary>
     public string? Attack(IReadOnlyList<int> units, int target) => Give(GroupOrderKind.Attack, units, default, target);
 
-    string? Give(GroupOrderKind kind, IReadOnlyList<int> units, Vector2 to, int target)
+    string? Give(GroupOrderKind kind, IReadOnlyList<int> units, Vector2 to, int target, Formation shape = Formation.Block, Vector2 facing = default)
     {
         if (units.Count == 0) return null; // everyone it was for is at repairs
-        var order = new GroupOrder { Kind = kind, Units = units.ToList(), To = to, Target = target, Part = _log.Part };
+        var order = new GroupOrder { Kind = kind, Units = units.ToList(), To = to, Target = target, Shape = shape, Facing = facing, Part = _log.Part };
         Forget(units);
         if (_state.Waiting.Count == 0 && MaySend()) return Send(order);
         _state.Waiting.Add(order);
@@ -133,10 +135,12 @@ public sealed class Orders
         _state.Sent.Add(_sim.State.Tick);
         string now = _log.Part;
         _log.Part = order.Part;
+        // One that is sent somewhere by itself stays in the formation of its group.
+        var how = order.Units.Count > 1 ? new Placement(order.Facing, 1, order.Shape, Whole: true) : default;
         var error = order.Kind switch
         {
-            GroupOrderKind.Move => Try("move", _sim.MoveUnits(order.Units, order.To, Owner), order.To),
-            GroupOrderKind.AttackMove => Try("advance", _sim.AttackMove(order.Units, order.To, Owner), order.To),
+            GroupOrderKind.Move => Try("move", _sim.MoveUnits(order.Units, order.To, Owner, how), order.To),
+            GroupOrderKind.AttackMove => Try("advance", _sim.AttackMove(order.Units, order.To, Owner, how), order.To),
             _ => Try("attack", _sim.Attack(order.Units, order.Target, Owner)),
         };
         _log.Part = now;

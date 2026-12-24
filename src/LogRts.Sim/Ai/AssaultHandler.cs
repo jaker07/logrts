@@ -249,7 +249,7 @@ public sealed class AssaultHandler : IOperationHandler
         var to = op.Waypoints[op.NextWaypoint];
         var front = going.Where(u => Front(u)).ToList();
         var support = going.Where(u => !Front(u)).ToList();
-        Order(op, () => _orders.AttackMove(Ids(front), to));
+        Order(op, () => _orders.AttackMove(Ids(front), to, Formation.Wedge));
         if (support.Count > 0) _orders.Move(Ids(support), Behind(op, to));
     }
 
@@ -463,7 +463,9 @@ public sealed class AssaultHandler : IOperationHandler
         op.Staging = GuardPoint(depot);
         op.Waiting = "on its way to guard the forward operating base";
         _log.Write($"Assault {op.Id} is filled up; it guards the forward operating base while that is stocked", op.Staging);
-        Order(op, () => _orders.Move(Ids(going), op.Staging));
+        // In a line toward where the enemy would come from.
+        var shape = going.Count <= _view.Rules.Orders.LongestLine ? Formation.Line : Formation.Block;
+        Order(op, () => _orders.Move(Ids(going), op.Staging, shape, op.Target - op.Staging));
     }
 
     /// <summary>
@@ -565,7 +567,7 @@ public sealed class AssaultHandler : IOperationHandler
                 if (own >= defense * Mission.Odds) break;
                 op.Companies.Add(company);
                 own += s;
-                Order(op, () => _orders.AttackMove(Ids(_squads.Free(company).Where(u => Goes(u))), op.Waypoints[^1]));
+                Order(op, () => _orders.AttackMove(Ids(_squads.Free(company).Where(u => Goes(u))), op.Waypoints[^1], Formation.Column));
             }
             op.WaitSince = _view.Tick;
             _log.Write($"Assault {op.Id} waits at the look-out: the defense is now {defense:0}, and more groups come up", op.Waypoints[^1]);
@@ -711,7 +713,7 @@ public sealed class AssaultHandler : IOperationHandler
             else if (idle && _view.SecondsSince(op.OrderedAt) >= 10)
             {
                 op.Unit = 0;
-                Order(op, () => _orders.AttackMove(Ids(fighting), op.Target));
+                Order(op, () => _orders.AttackMove(Ids(fighting), op.Target, Formation.Wedge));
             }
         }
         Support(op, going, centre, foes);

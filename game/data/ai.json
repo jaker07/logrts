@@ -1,7 +1,7 @@
 {
   // The AI opponent's figures. AI_OPPONENT.md says what they mean; the section is named where it isn't plain.
   "rhythm": { "strategist": 10, "quartermaster": 2, "scouts": 5, "operations": 1, "logistics": 2 },
-  "orders": { "groups": 2, "withinTicks": 10 },
+  "orders": { "groups": 2, "withinTicks": 10, "longestLine": 16 },
   "strength": { "loadedLauncher": 60, "contactFullSeconds": 30, "contactGoneSeconds": 300 },
   "economy": {
     "collectSeconds": 120, "chainSteps": 6, "powerShare": 0.9, "queueAhead": 2,

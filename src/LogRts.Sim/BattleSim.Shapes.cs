@@ -4,9 +4,9 @@ namespace LogRts.Sim;
 
 /// <summary>
 /// How a group is to draw up where it is sent. The default is as before: in the formation it has, facing the way it arrives.
-/// Nudge moves one that is drawn up already a short way without rearranging it.
+/// Nudge moves one that is drawn up already a short way without rearranging it. Whole draws several companies up as one body.
 /// </summary>
-public readonly record struct Placement(Vector2 Facing = default, float Spread = 0, Formation? Shape = null, bool Nudge = false);
+public readonly record struct Placement(Vector2 Facing = default, float Spread = 0, Formation? Shape = null, bool Nudge = false, bool Whole = false);
 
 /// <summary>Where a vehicle would stand if an order were given.</summary>
 public readonly record struct PlannedPlace(int Unit, Vector2 At, float Face, bool Support, bool Hidden);
@@ -140,9 +140,9 @@ public sealed partial class BattleSim
     {
         var right = RightOf(forward);
         var groups = units.GroupBy(i => State.Units[i].Company).Select(g => g.ToList()).ToList();
-        // An order without a word on placement, as the computer gives them, keeps everybody in one block.
+        // An order without a word on placement keeps everybody in one block.
         bool plain = groups.All(g => Wanted(g, how).Shape == Formation.Block) && (how == default || how.Facing == default && groups.Count(g => State.Units[g[0]].Company != 0) < 2);
-        if (groups.Count < 2 || plain) return new() { (units, target) };
+        if (groups.Count < 2 || plain || how.Whole) return new() { (units, target) };
         groups = groups.OrderBy(g => Vector2.Dot(Middle(g), right)).ToList();
         float gap = Spacing(units) * 2;
         var widths = groups.Select(g => WidthOf(g, how)).ToList();

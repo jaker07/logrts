@@ -46,6 +46,8 @@ public sealed class AiRules
         /// <summary>Most group orders that go out within so many ticks.</summary>
         public int Groups { get; set; } = 2;
         public int WithinTicks { get; set; } = 10;
+        /// <summary>A force larger than this doesn't draw up in a line where it waits: it would be too wide to count as gathered.</summary>
+        public int LongestLine { get; set; } = 16;
     }
 
     public sealed class StrengthRules

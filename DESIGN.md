@@ -168,7 +168,7 @@ The campaign requires an enemy that can fight in battles: an AI commander that b
 - **A company on the move** keeps together, but always sets off at once: whoever is ahead drives at 40% of its speed while the others close up, and nobody waits for one that is
   wedged, out of fuel or charge, or more than 150 m behind the average. Only while some of it have stopped to fight do the others wait. Where there is no way to the place
   ordered, it goes as near as it can, and the player is told.
-- **Formations.** The player's groups draw up in a block of ranks (the default, and all the computer uses for now), a road column, a defensive line or an attack wedge. A company
+- **Formations.** Groups draw up in a block of ranks (the default), a road column, a defensive line or an attack wedge. The computer uses all four (`AI_OPPONENT.md`, section 9). A company
   keeps the one it was given, also in a save, and so do vehicles that join it.
   - **Column:** two abreast, or one with six vehicles or fewer; scouts lead, a fighting vehicle comes last. **Line:** staggered, the ends forward; its fighting vehicles take a
     wooded place within two cells, where they are harder to see. **Wedge:** the heaviest armor at the tip.

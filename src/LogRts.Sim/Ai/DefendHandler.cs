@@ -159,7 +159,7 @@ public sealed class DefendHandler : IOperationHandler
                 if (units.All(u => u.Mode != UnitMode.Moving) && Vector2.Distance(Squads.Centre(units), post) > Rules.Reorder)
                 {
                     _log.Again("Not strong enough for them: gathers at the headquarters", post);
-                    _orders.AttackMove(ids, post);
+                    _orders.AttackMove(ids, post, Formation.Line, op.Target - post);
                 }
                 return;
             }
@@ -188,7 +188,7 @@ public sealed class DefendHandler : IOperationHandler
         {
             op.Staging = op.Target;
             op.OrderedAt = _view.Tick;
-            _orders.AttackMove(ids, op.Target);
+            _orders.AttackMove(ids, op.Target, Formation.Line);
         }
         if (op.Phase == OperationPhase.Approach && Vector2.Distance(Squads.Centre(units), op.Target) < Rules.Same)
             _runner.Advance(op, OperationPhase.Strike, "in among them");

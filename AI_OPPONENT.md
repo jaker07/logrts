@@ -370,6 +370,16 @@ It uses companies, with their formations and automatic supply lines:
 | 4, 5, 6 | Main force | Tanks and robots, 1 scout, a command post, a tanker, a supply truck and a Field Maintenance Vehicle |
 | 7 | Feint | Borrowed from the others when needed |
 
+Every order to more than one vehicle names a formation, the same four as the player's, and all who get it draw up as one body, whatever
+groups they are from. All levels of difficulty use them:
+
+| Formation | For |
+|---|---|
+| **Line** | The home guard where it waits, facing the enemy's headquarters; every defense; a force that guards a forward operating base, up to `orders.longestLine` vehicles; a feint where it shows itself |
+| **Wedge** | The fighting vehicles of an assault, from one waypoint to the next and into the target; a raid on its last stretch and at its target |
+| **Column** | Raids and feints on the way there and back; more groups coming up to the look-out |
+| **Block** | Where a force gathers, the groups that wait side by side at home, support vehicles, and going home from an assault |
+
 New vehicles join the group farthest below its planned size: the home guard first, then the raiders,
 then the main force. A group's tanker and supply truck are asked for once it has three fighting vehicles,
 and they run its supply line, so that a raid can go far.

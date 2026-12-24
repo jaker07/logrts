@@ -86,7 +86,7 @@ its own side of the map first. An unknown deposit looks like the ground round it
 
 ## P7 Formations
 Asked for 2026-12-24 with a prompt written for another game; the user approved this version of it.
-1. **Three formations** beside today's block, which stays the default and is all the computer uses for now:
+1. **Three formations** beside today's block, which stays the default:
    - **Road column:** two abreast at most, scouts leading, support in the rear half, a combat vehicle last.
    - **Defensive line:** wide, staggered, the ends a little forward, vehicles in woods where there are some close by.
    - **Attack wedge:** heaviest armor at the tip, scouts at the ends.
@@ -108,7 +108,16 @@ order, so that a button can't call them together from all over the map. Battle s
 - Finding its deposits hardly costs the computer: 131 vehicles built a battle, 136 with all of them known.
 - Saves of older versions don't load (battle 31, campaign 7).
 
-**With formations (P7):**
+**The computer's formations** (asked for on 2026-12-24, before the playtest): it uses all four, at every level; which for what is in
+`AI_OPPONENT.md`, section 9. Its groups draw up as one body instead of company by company.
+
+**With formations (P7), before the computer used them:**
 - 459 of 459 headless tests; all seven in-game sections, with pictures of the markers and the buttons looked at.
 - `bench`: 1.75 and 2.10 ms on average. Working out the places while dragging takes 0.04 to 0.15 ms for 30 vehicles, at most 9 ms for 200.
 - The computer plays exactly as before: `duel --check=3`, 4, 5 and 6 give the same figures line for line, so the open duel checks are unchanged. `campaigns --check` was not run again.
+
+**With the computer using them:**
+- 463 of 463 headless tests; the in-game sections combat, operation and companies.
+- `bench`: 1.73 and 2.12 ms on average. `duel --check=3` holds, and so do all limits of `campaigns --check` (campaigns work their battles out without playing them, so formations don't change them).
+- Open duel checks: 4 at 5 of 8 (5 before), 5 at 3 of 16 headquarters (2 before), 6 at 0 and 2 of 16 (2 and 2 before).
+- Raids over the same 16 battles: 315 (293 before), 195 of them got there (172), 104 trucks destroyed (96), 380 vehicles lost (366).
