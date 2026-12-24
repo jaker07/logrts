@@ -5,12 +5,12 @@ the rest are defaults to be judged in the next playtest. A task is ticked once i
 
 | Task | What | Who |
 |---|---|---|
-| [ ] **P1** Small fixes | Campaign build window: tooltips, grouped by type. Goods shown rounded down. Vehicles of deleted lines freed | Haiku |
-| [ ] **P2** Research labs and charts | Research Lab facility; the top bar's figures open screens of sources and sinks | Sonnet |
+| [x] **P1** Small fixes | Campaign build window: tooltips, grouped by type. Goods shown rounded down. Vehicles of deleted lines freed | Haiku |
+| [x] **P2** Research labs and charts | Research Lab facility; the top bar's figures open screens of sources and sinks | Sonnet |
 | [ ] **P3** Diplomacy | A screen for each country, gifts, treaties, alliances, for both sides | Sonnet |
 | [ ] **P4** Rotation and deposits | R turns a building being placed; deposits unknown until explored, for both sides | Sonnet |
-| [ ] **P5** Suggested company | The company button with nothing selected suggests one | Sonnet |
-| [ ] **P6** Movement | Companies that don't react; support vehicles keep out of fire; robots without command come back | Opus (the orchestrator) |
+| [x] **P5** Suggested company | The company button with nothing selected suggests one | Sonnet |
+| [x] **P6** Movement | Companies that don't react; support vehicles keep out of fire; robots without command come back | Opus (the orchestrator) |
 
 All six run at the same time, each on its own branch. The save versions (battle 31, campaign 7) were raised once for all of them.
 
@@ -23,12 +23,18 @@ All six run at the same time, each on its own branch. The save versions (battle 
 3. **A deleted supply line frees its vehicles** wherever they are: standing at an entry point or a mine too, they count as free, a new line takes
    them, loaded or not, and otherwise they come home to the nearest base.
 
+**As built:** as planned. A vehicle on its way home obeys any order and stops there; a company's vehicles stay with the company. Cargo trucks wait inside
+the base, all others stand beside it with their load in its stock.
+
 ## P2 Research labs and charts
 1. **Research Lab:** a facility of the strategic layer only, never offered or placed in battles, like ports and fortifications. **(user)** One in each region
    held, no levels; each adds 10 % of the home research points. Damage lowers it, and it is lost or taken with the region. The computer builds them too.
 2. **Charts:** pressing money, manpower, war support, power fuel or key regions in the top bar opens a screen for it: what adds to it and what takes from
    it, as labelled bars with figures, the balance, and a line of how it stood in past turns. Figures come from the simulation, which records them each
    turn; money, for instance: home economy, taxes by region, sales, crew pay, purchases, gifts. Key regions: who holds each, since when, what is missing to win.
+
+**As built:** a lab costs 800 steel, 400 parts and 200 electronics over 4 turns, and none is built at home. In battles it has no building: it suffers as
+the region's facilities do on average. Every change of money, manpower and war support goes through one method each with its cause (`CampaignSim.Ledger.cs`), kept for 30 turns.
 
 ## P3 Diplomacy
 1. **A screen for each country,** from a button in the campaign and from a region of that country: relations and what moves them (each cause with its
@@ -53,9 +59,19 @@ All six run at the same time, each on its own branch. The save versions (battle 
 2. **Form company**, then **(user)** a click on the ground or minimap where they gather. Esc or a right click takes open ground beside the closest base.
    The nearest free vehicles are taken. With vehicles selected the card works as before.
 
+**As built:** as planned. Missing tanks are made up from other armed vehicles; supports are only suggested with enough armed vehicles to go with (figures in
+`rules.json`).
+
 ## P6 Movement
 1. **Companies that don't react** to a move order: find the cause with a test, then fix it.
 2. **Support vehicles under fire** (or with an attacker close) leave the line of fire by themselves: behind their company's armed vehicles as seen from the attacker, out
    of its reach where possible, and no farther from the company than needed. They come back when it is quiet. A direct order goes first. Both sides.
 3. **Robots without command (user):** after standing for 30 seconds out of the network and out of a fight, they drive to the nearest base (headquarters or forward operating
    base). They finish a move they were given first, and take orders again as soon as they are linked.
+
+**As built:** companies stood still for two reasons.
+- Those ahead stopped dead until the last had closed up, so one vehicle with a longer way or stuck held all of them. Now they set off at once, at no less than
+  40% speed, and don't wait for one that is stuck, dry or far behind.
+- An order to a place without a way there was dropped without a word. Now they go as near as they can, and the player is told.
+- Vehicles serving a company's own supply line still don't take its orders, by design.
+- Support vehicles come back after 8 quiet seconds, if no enemy was seen near their place in the last minute.
