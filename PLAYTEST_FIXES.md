@@ -107,3 +107,8 @@ order, so that a button can't call them together from all over the map. Battle s
 - Open duel checks: 4 at 5 of 8, 5 at 2 of 16 headquarters (5 before; the first assault is on time), 6 at 2 and 2 of 16.
 - Finding its deposits hardly costs the computer: 131 vehicles built a battle, 136 with all of them known.
 - Saves of older versions don't load (battle 31, campaign 7).
+
+**With formations (P7):**
+- 459 of 459 headless tests; all seven in-game sections, with pictures of the markers and the buttons looked at.
+- `bench`: 1.75 and 2.10 ms on average. Working out the places while dragging takes 0.04 to 0.15 ms for 30 vehicles, at most 9 ms for 200.
+- The computer plays exactly as before: `duel --check=3`, 4, 5 and 6 give the same figures line for line, so the open duel checks are unchanged. `campaigns --check` was not run again.
