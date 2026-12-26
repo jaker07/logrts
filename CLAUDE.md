@@ -34,6 +34,10 @@ If code and docs disagree, raise it with the user; update the docs when a design
 
 - The user is the playtester and art director. Share screenshots and short summaries of what
   changed and what to look at.
+- Whenever you ask the user to playtest, or tell them something is ready to play, give them the exact command
+  that starts the right copy: one line in a `powershell` block, with the full path to that copy's `run.ps1`, so it
+  works from any folder. First check that the copy is at the commit to be tested and starts without errors. Say
+  which branch and commit it is, and whether old saves load. Put this rule in the brief of every session you start.
 - Work on a branch; the user approves merges to `main`.
 - Don't generate more 3D models until the user asks: gameplay comes first. Generated models exist for
   the headquarters, refinery, forward operating base and every vehicle; other buildings, and any new unit or
