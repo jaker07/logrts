@@ -282,11 +282,13 @@ Where things are (the places in section 2 stay):
 | Top right | Goods arriving under agreements |
 | Bottom center | The bar: the three mode buttons with their names, what the chosen place is, then what the mode has there |
 | Right, above the bar | **This turn**: a checklist of what is open, what else is ordered, and **End turn**, the largest button on the screen |
-| Bottom right | Overlay switches, one above the other: supply, resources, industry, intelligence; front lines is a switch of its own |
+| Bottom right | Overlay switches, one above the other: supply, industry, intelligence; front lines and deposits are switches of their own, both on from the start |
 | Center | One window at a time: news of the turn, battle, turn report, send, build, production, market, diplomacy, shortages, technology tree, forces, operation, fights, menu, end of the war. Never the details of a figure at the top: those open under it |
 
 - **Show facts and options, don't give advice.** The player rejected a list of suggested orders. The screen shows what can be done where it
   can be done: regions that can be attacked carry an "Attack" chip with the odds until an attack is ordered.
+- **Deposits** are marked under a region's name with the good's icon: `1/3` is a mine of level 1 on a deposit of size 3, only the size on land of other
+  sides, and a green plus where the player can build or raise a mine now. An overlay's own chips go below them.
 - **Every action explains itself.** A window opens with an `Intro` under its heading: what it does, what it costs, when it happens, what it
   rules out, with figures from the rules. A "?" beside its cross opens a few sentences more (`descriptions.json`, "windows"). What isn't available says why.
 - **The same words everywhere:** *reserves* (never "the pool"), *speed up construction*, *attack*, *raid*, *defense*, *key region*.

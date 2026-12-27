@@ -167,8 +167,7 @@ public partial class TheaterView : Control
             _sim.Data.Descriptions.Regions.GetValueOrDefault(region.Def.Id, ""),
             $"{_sim.Data.Nations[_sim.State.Regions[r].Controller].Def.Name}  ·  {region.Def.Terrain.Replace("industrial_mixed", "industrial")}",
         };
-        var deposits = Enumerable.Range(0, game.Goods.Count).Where(g => region.Deposits[g] > 0).Select(g => $"{game.Goods[g].Name} {region.Deposits[g]}").ToList();
-        if (deposits.Count > 0) lines.Add("Deposits: " + string.Join(", ", deposits));
+        lines.AddRange(View.Deposits(r).Select(DepositLine));
         var facilities = _sim.State.Regions[r].Facilities;
         var built = Enumerable.Range(0, game.Buildings.Count).Where(b => facilities[b] > 0).Select(b => $"{game.Buildings[b].Name} {facilities[b]}").ToList();
         if (built.Count > 0 && _sim.View(_sim.State.PlayerNation).IsFriendly(r)) lines.Add(string.Join(", ", built));

@@ -7,7 +7,7 @@ using LogRts.Campaign;
 namespace LogRts.Game;
 
 /// <summary>What the map shows besides the land itself; one at a time (UI_GUIDE.md, section 11).</summary>
-public enum Overlay { None, Supply, Resources, Industry, Intelligence }
+public enum Overlay { None, Supply, Industry, Intelligence }
 
 // The overlays, the forces and what has been ordered of them.
 public partial class TheaterView
@@ -27,6 +27,17 @@ public partial class TheaterView
         get => _fronts;
         set { _fronts = value; Redraw(); }
     }
+
+    bool _deposits = true;
+    /// <summary>Whether deposits are marked under the regions' names; a switch of their own, on from the start.</summary>
+    public bool Deposits
+    {
+        get => _deposits;
+        set { _deposits = value; Redraw(); }
+    }
+
+    /// <summary>Where the deposits' chips are on screen, as last drawn.</summary>
+    public Dictionary<int, Rect2> DepositBoxes { get; } = new();
 
     /// <summary>While set, a left click hands the region to this and doesn't select; a right click hands it -1.</summary>
     public Action<int>? Pick { get; set; }
@@ -60,16 +71,19 @@ public partial class TheaterView
     void DrawOverlays(Control on)
     {
         var view = View;
+        DepositBoxes.Clear();
         foreach (var region in _theater.Regions)
         {
             int r = region.Index;
             var center = OnScreen(r);
             var below = center + new Vector2(0, Mathf.Clamp(PerCell * 0.68f, 12, 22) + 18);
             var game = _sim.Data.Game;
-            if (_shown == Overlay.Resources)
-                Chips(on, below, Enumerable.Range(0, game.Goods.Count).Where(g => region.Deposits[g] > 0)
-                    .Select(g => ("good_" + game.Goods[g].Id, Ui.GoodColor(game.Goods[g]), $"{region.Deposits[g]}")));
-            else if (_shown == Overlay.Industry && view.Region(r) is { } state)
+            if (_deposits && view.Deposits(r) is { Count: > 0 } sites)
+            {
+                DepositBoxes[r] = Chips(on, below, sites.SelectMany(d => DepositChips(d)));
+                below.Y += 25; // an overlay's own chips go under them
+            }
+            if (_shown == Overlay.Industry && view.Region(r) is { } state)
                 Chips(on, below, Enumerable.Range(0, game.Buildings.Count).Where(b => state.Facilities[b] > 0)
                     .Select(b => (Ui.BuildingIcon(game.Buildings[b], game), Colors.White, $"{state.Facilities[b]}")));
             else if (_shown == Overlay.Intelligence && !view.IsFriendly(r))
@@ -83,6 +97,25 @@ public partial class TheaterView
         }
         DrawForces(on, view);
         DrawOrders(on, view);
+    }
+
+    /// <summary>A good with the size of its deposit; on the side's own land what is dug of it, and a green plus where a mine can be built or raised.</summary>
+    IEnumerable<(string Icon, Color Color, string Text)> DepositChips(DepositSite site)
+    {
+        var good = _sim.Data.Game.Goods[site.Good];
+        yield return ("good_" + good.Id, Ui.GoodColor(good), site.Level < 0 ? $"{site.Size}" : $"{site.Level}/{site.Size}");
+        if (site.Room) yield return ("plus", Ui.Health, "");
+    }
+
+    /// <summary>What a region's tooltip says of a deposit.</summary>
+    string DepositLine(DepositSite site)
+    {
+        string text = $"Deposit of {_sim.Data.Game.Goods[site.Good].Name.ToLowerInvariant()}, size {site.Size}";
+        if (site.Level < 0 || site.Building < 0) return text;
+        string mine = _sim.Data.Game.Buildings[site.Building].Name.ToLowerInvariant();
+        text += site.Level == 0 ? $": no {mine} yet" : $": {mine} of level {site.Level}";
+        if (site.Coming > 0) text += $", {site.Coming} more on the way";
+        return text + (site.Room ? $". You can {(site.Level + site.Coming == 0 ? "build one" : "raise it")}: Economy, Build" : "");
     }
 
     /// <summary>Every link between places its side holds, thicker the more it can carry and warmer the fuller it was.</summary>
@@ -117,24 +150,26 @@ public partial class TheaterView
         return left < right ? new Vector2(Mathf.Max(0, c.X - 4), c.Y) : new Vector2(Mathf.Min(_theater.Width, c.X + 4), c.Y);
     }
 
-    /// <summary>A row of small icons with a figure each, centered on a point.</summary>
-    void Chips(Control on, Vector2 center, IEnumerable<(string Icon, Color Color, string Text)> chips)
+    /// <summary>A row of small icons with a figure each, centered on a point. Returns the box round them.</summary>
+    Rect2 Chips(Control on, Vector2 center, IEnumerable<(string Icon, Color Color, string Text)> chips)
     {
         var font = GetThemeDefaultFont();
         const int Size = 14, Icon = 16;
         var list = chips.ToList();
-        if (list.Count == 0) return;
+        if (list.Count == 0) return default;
         // Vehicles are wider than other icons.
         float Wide(string icon) => Ui.Icon(icon, Icon).GetWidth() + 4;
         var widths = list.Select(c => Wide(c.Icon) + font.GetStringSize(c.Text, HorizontalAlignment.Left, -1, Size).X + 6).ToList();
         var at = center - new Vector2(widths.Sum() / 2, 9);
-        on.DrawRect(new Rect2(at - new Vector2(4, 2), new Vector2(widths.Sum() + 4, 22)), Ui.Back with { A = 0.85f });
+        var box = new Rect2(at - new Vector2(4, 2), new Vector2(widths.Sum() + 4, 22));
+        on.DrawRect(box, Ui.Back with { A = 0.85f });
         for (int i = 0; i < list.Count; i++)
         {
             on.DrawTexture(Ui.Icon(list[i].Icon, Icon), at + new Vector2(0, 1), list[i].Color);
             on.DrawString(font, at + new Vector2(Wide(list[i].Icon), 14), list[i].Text, HorizontalAlignment.Left, -1, Size, Colors.White);
             at.X += widths[i];
         }
+        return box;
     }
 
     /// <summary>Where the chips of its threatened regions are on screen, as last drawn.</summary>

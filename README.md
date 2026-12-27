@@ -29,6 +29,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | R, C | Build a road (while placing a building: turn it), create a convoy route |
 | Delete | Demolish the selected building, after a question that shows what you get back; delete the selected supply line or cancel the selected planned road |
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
+| Campaign: the marks under a region's name | Deposits: 1/3 is a mine of level 1 on a deposit of size 3, and a green plus is where you can build or raise a mine. The deposit button at the lower right hides them |
 | Campaign: click a figure in the top bar | What adds to it and takes from it, and past turns |
 | U, or the report button in the top bar | All your vehicles: how many of each type, on supply lines, in companies, free and being built; click a row to select them |
 | L | Supply view: base ranges, convoy routes and shortages |

@@ -59,7 +59,6 @@ public partial class CampaignScreen
         foreach (var (overlay, icon, tip) in new[]
         {
             (Overlay.Supply, "route", "Supply: what your links can carry and how full they were"),
-            (Overlay.Resources, "overlay_deposits", "Resources: deposits by region, larger figures give more"),
             (Overlay.Industry, "bld_factory", "Industry: the facilities of your side's regions"),
             (Overlay.Intelligence, "intel", "Intelligence: what is thought to be on the other side, how sure, and how old"),
         })
@@ -70,7 +69,7 @@ public partial class CampaignScreen
             {
                 View.Shown = button.ButtonPressed ? shown : Overlay.None;
                 foreach (var other in _switches.GetChildren().OfType<Button>())
-                    if (other != button && other.Name != "OverlayFronts") other.SetPressedNoSignal(false);
+                    if (other != button && other.Name != "OverlayFronts" && other.Name != "OverlayDeposits") other.SetPressedNoSignal(false);
             };
             _switches.AddChild(button);
         }
@@ -78,6 +77,11 @@ public partial class CampaignScreen
         fronts.ButtonPressed = true;
         fronts.Pressed += () => View.Fronts = fronts.ButtonPressed;
         _switches.AddChild(fronts);
+        var deposits = Ui.Glyph("OverlayDeposits", "overlay_deposits", 24, () => { },
+            "Deposits: what can be dug where. 1/3 is a mine of level 1 on a deposit of size 3; a green plus is where you can build or raise one", toggle: true);
+        deposits.ButtonPressed = true;
+        deposits.Pressed += () => View.Deposits = deposits.ButtonPressed;
+        _switches.AddChild(deposits);
     }
 
     void SetMode(Mode mode)

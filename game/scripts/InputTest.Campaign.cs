@@ -63,6 +63,20 @@ public sealed partial class InputTest
         Label Text(string name) => (Label)screen.FindChild(name, true, false);
         Check(view.Unfilled.Count == 0, $"every region's shape can be filled ({string.Join(", ", view.Unfilled)})");
         Check(Named("CampaignEndTurn")?.Text == "End turn" && view.Attacks.Count > 0, $"the map shows what can be attacked ({view.Attacks.Count})");
+        // Deposits are marked from the start, each clear of the others, with a plus where a mine can go.
+        var sites = Enumerable.Range(0, theater.Regions.Count).Where(r => Mine().Deposits(r).Count > 0).ToList();
+        var boxes = view.DepositBoxes;
+        Check(view.Deposits && sites.Count > 10 && sites.All(boxes.ContainsKey) && boxes.Count == sites.Count, $"the map marks every deposit ({boxes.Count} of {sites.Count})");
+        var clash = sites.SelectMany(a => sites.Where(b => b > a && boxes[a].Intersects(boxes[b])), (a, b) => $"{theater.Regions[a].Def.Name} and {theater.Regions[b].Def.Name}").ToList();
+        Check(clash.Count == 0, $"and no two marks overlap ({string.Join(", ", clash)})");
+        int room = sites.Find(r => Mine().Deposits(r).Any(d => d.Room));
+        Check(view._GetTooltip(view.OnScreen(room)).Contains("You can "), $"the tooltip says that a mine can be built in {theater.Regions[room].Def.Name}");
+        await ClickNamed("OverlayDeposits");
+        await Frames(3);
+        Check(!view.Deposits && view.DepositBoxes.Count == 0, "a switch takes the marks away");
+        await ClickNamed("OverlayDeposits");
+        await Frames(3);
+        Check(view.DepositBoxes.Count == sites.Count, "and brings them back");
         await Snap("campaign_map");
         await CrewPayTooltip(screen);
         await MarketSales(screen);
@@ -89,7 +103,7 @@ public sealed partial class InputTest
         Check(Named("Store0") != null, "a stock in the top bar lists the places that hold it");
         await Snap("campaign_stores");
         await Press(Key.Escape);
-        foreach (string overlay in new[] { "Supply", "Resources", "Industry", "Intelligence" })
+        foreach (string overlay in new[] { "Supply", "Industry", "Intelligence" })
         {
             await ClickNamed("Overlay" + overlay);
             Check(view.Shown.ToString() == overlay, $"the {overlay.ToLowerInvariant()} overlay is shown");
