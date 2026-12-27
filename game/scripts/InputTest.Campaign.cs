@@ -127,6 +127,8 @@ public sealed partial class InputTest
         await Snap("campaign_send");
         await Press(Key.Escape);
 
+        await WhatIsOrdered(screen);
+
         // A technology.
         await ClickNamed("ModeResearch");
         await ClickNamed("CampaignTree");
@@ -280,6 +282,7 @@ public sealed partial class InputTest
             await Snap("campaign_form");
             await ClickNamed("UnitsConfirm");
             Check(Mine().WaitingFor<FormForce>().Any(), "a force is formed from the reserves");
+            Check(screen.FindChildren("Coming*", "Button", true, false).Any() && Named("CampaignReserves")!.Text.Contains('–'), "and stands beside the forces here as on its way");
             if (Named("ForceMove") == null) await ClickNamed($"Force{marcher.Id}");
             // Splitting and merging show at once.
             int whole = marcher.Units.Sum(), here = Mine().ForcesIn(marcher.Region).Count(), kind = Array.FindIndex(marcher.Units, n => n > 0);

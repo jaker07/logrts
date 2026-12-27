@@ -41,10 +41,11 @@ public partial class CampaignScreen
             }
             int tech = active[i];
             var def = Data.Game.Techs[tech];
+            bool fresh = !V.Own.Researching.Contains(tech);
             float done = V.Own.Progress[tech];
             int turns = (int)Math.Ceiling(Math.Max(0, def.Cost - done) / (Points / active.Count));
             var (slot, inside) = Ui.Slot($"Research{i}", new Vector2(280, 92), () => SetResearch(tech), $"{Describe(tech)}\nPress to set it aside; what has been spent is kept.");
-            foreach (var (label, size, color) in new[] { (def.Name, 16, Colors.White), ($"{done:0} / {def.Cost:0}  ·  {turns} turns", 13, Ui.Dim) })
+            foreach (var (label, size, color) in new[] { (def.Name, 16, Colors.White), (($"{(fresh ? "new  ·  " : "")}{done:0} / {def.Cost:0}  ·  {turns} turns"), 13, fresh ? Ui.Accent : Ui.Dim) })
             {
                 var text = Ui.Text(label, size, color);
                 text.HorizontalAlignment = HorizontalAlignment.Center;
@@ -172,8 +173,8 @@ public partial class CampaignScreen
             var note = Ui.Text(state switch
             {
                 TechState.Done => "known",
-                TechState.Going => $"researching  {V.Own.Progress[t]:0} / {def.Cost:0}",
-                TechState.Possible => V.Own.Progress[t] > 0 ? $"{V.Own.Progress[t]:0} / {def.Cost:0}" : $"{def.Cost:0} points",
+                TechState.Going => $"{(V.Own.Researching.Contains(t) ? "researching" : "chosen now")}  {V.Own.Progress[t]:0} / {def.Cost:0}",
+                TechState.Possible => V.Own.Researching.Contains(t) ? "set aside when the turn ends" : V.Own.Progress[t] > 0 ? $"{V.Own.Progress[t]:0} / {def.Cost:0}" : $"{def.Cost:0} points",
                 _ => $"{def.Cost:0} points  ·  not yet",
             }, 12, state == TechState.Closed ? Ui.Faint : Ui.Dim);
             note.HorizontalAlignment = HorizontalAlignment.Center;

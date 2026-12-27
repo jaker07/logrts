@@ -81,8 +81,8 @@ public partial class CampaignScreen
         }
         var (icon, title, head, content) = _open switch
         {
-            "CampaignMoney" => ("money", "Money", $"{V.Own.Money:N0} in the treasury", (Action<VBoxContainer>)MoneyDrop),
-            "CampaignManpower" => ("manpower", "Manpower", $"{V.Own.Manpower:N0} free to crew vehicles", ManpowerDrop),
+            "CampaignMoney" => ("money", "Money", $"{V.Own.Money:N0} in the treasury" + (V.Own.Money - V.MoneyFree >= 0.5f ? $", {V.MoneyFree:N0} left to spend" : ""), (Action<VBoxContainer>)MoneyDrop),
+            "CampaignManpower" => ("manpower", "Manpower", $"{V.ManpowerFree:N0} free to crew vehicles", ManpowerDrop),
             "CampaignSupport" => ("war_support", "War support", $"{V.Own.WarSupport:0} of 100", SupportDrop),
             "CampaignFuel" => ("power", "Power fuel", $"{V.FuelBurned().Sum(b => b.Amount):N0} burned a turn", FuelDrop),
             "CampaignKeys" => ("map_key", "Key regions", $"{V.KeyRegions} of {Sim.Victory.Keys}", KeyDrop),
@@ -168,6 +168,7 @@ public partial class CampaignScreen
 
     void MoneyDrop(VBoxContainer into)
     {
+        OrderedRows(into, V.MoneyOrdered().Select(o => (o.Order, -o.Amount)).ToList());
         Account(into, LedgerFigure.Money, "N0");
         var outlook = V.MoneyOutlook();
         string trade = MathF.Abs(outlook.Trade) < 0.5f ? "" : $", agreements and orders {Signed(outlook.Trade, "N0")}";
@@ -256,7 +257,10 @@ public partial class CampaignScreen
     void GoodDrop(VBoxContainer into, int good)
     {
         var total = V.Total();
-        DropHead(GoodIcon(good), GoodColor(good), GoodName(good), $"{total[good]:N0} in stock", GoodWidth);
+        float left = V.TotalFree()[good];
+        DropHead(GoodIcon(good), GoodColor(good), GoodName(good), $"{total[good]:N0} in stock" + (total[good] - left >= 0.5f ? $", {left:N0} left" : ""), GoodWidth);
+        OrderedRows(into, V.GoodsOrdered().Where(o => o.Order is not Send && o.Goods[good] >= 0.5f).Select(o => (o.Order, -o.Goods[good]))
+            .Concat(V.WaitingFor<BuyGoods>().Where(o => o.Good == good).Select(o => ((CampaignOrder)o, o.Amount))).ToList());
         var (makes, takes) = V.Industry();
         var comes = new List<(string, float)>();
         var goes = new List<(string, float)>();
@@ -282,8 +286,9 @@ public partial class CampaignScreen
         foreach (int place in places)
         {
             int at = place;
+            float here = V.StockOf(place)[good], free = V.StockFree(place)[good];
             list.AddChild(Row($"Store{list.GetChildCount()}", place == CampaignSim.Home ? "bld_headquarters" : "bld_depot", Colors.White,
-                $"{NameOf(place)}    {V.StockOf(place)[good]:N0}", () => GoTo(at), "Show it"));
+                $"{NameOf(place)}    {here:N0}{(here - free >= 0.5f ? $", {free:N0} after your orders" : "")}", () => GoTo(at), "Show it"));
         }
 
         var shortages = V.Shortages().Where(s => s.Good == good).ToList();

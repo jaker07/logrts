@@ -116,7 +116,7 @@ public partial class CampaignScreen : CanvasLayer
 
     bool Give(CampaignOrder order)
     {
-        string? refusal = Sim.Give(Me, order);
+        string? refusal = No(order) ?? Sim.Give(Me, order);
         if (refusal != null) Message(refusal);
         Changed();
         return refusal == null;

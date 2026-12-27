@@ -99,7 +99,7 @@ public partial class CampaignScreen
             GoTo(CampaignSim.Home);
             _send.Show();
         }, "Opens Send with the vehicles in reserve", places.Count == 0 ? "You hold no region" : V.Reserves == 0 ? "Nothing is in reserve" : null));
-        foot.AddChild(Ui.Text($"Manpower {V.Own.Manpower:N0}", 14, Ui.Dim));
+        foot.AddChild(Ui.Text($"Manpower {Left(V.ManpowerFree, V.Own.Manpower - V.ManpowerFree)}", 14, Ui.Dim));
     }
 
     Control ProductionLineRow(int place, ProductionRow r)
@@ -107,6 +107,7 @@ public partial class CampaignScreen
         int unit = r.Unit;
         var def = Data.Game.Units[unit];
         float share = V.ShareOf(place, unit);
+        bool changed = V.WaitingFor<SetLine>().Any(o => o.Region == place && o.Unit == unit);
         var row = Ui.Spaced(new HBoxContainer(), 10);
 
         var name = Ui.Button(def.Name, () => SetShare(place, unit, share > 0 ? 0 : 1), $"Press to {(share > 0 ? "stop making it" : "start making it")}.", toggle: true);
@@ -123,7 +124,9 @@ public partial class CampaignScreen
         steps.CustomMinimumSize = new Vector2(120, 0);
         steps.Alignment = BoxContainer.AlignmentMode.Center;
         steps.AddChild(Ui.Glyph($"LineDown_{def.Id}", "minus", 16, () => SetShare(place, unit, Math.Max(0, share - 1)), "A smaller share"));
-        var part = Cell(steps, share > 0 ? $"{r.Share:P0}".Replace(" %", "%") : "off", 50, share > 0 ? null : Ui.Faint, 15);
+        var part = Cell(steps, share > 0 ? $"{r.Share:P0}".Replace(" %", "%") : "off", 50, changed ? Ui.Accent : share > 0 ? null : Ui.Faint, 15);
+        part.MouseFilter = Control.MouseFilterEnum.Stop;
+        part.TooltipText = changed ? "Changed this turn: counts when the turn ends" : "";
         part.HorizontalAlignment = HorizontalAlignment.Center;
         steps.AddChild(Ui.Glyph($"LineUp_{def.Id}", "plus", 16, () => SetShare(place, unit, share + 1), "A larger share"));
         row.AddChild(steps);

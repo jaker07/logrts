@@ -60,7 +60,7 @@ public partial class CampaignScreen
         }
         if (!mine) { into.AddChild(Line("", V.IsFriendly(Place) ? "An ally's land: its economy is its own." : "What is made there is not yours to run.", Ui.Dim)); return; }
 
-        var stock = V.StockOf(Place);
+        float[] stock = V.StockOf(Place), free = V.StockFree(Place);
         var grid = Ui.Spaced(new GridContainer { Columns = 3 }, 4);
         Group(into, "Stock").AddChild(grid);
         for (int g = 0; g < stock.Length; g++)
@@ -68,9 +68,11 @@ public partial class CampaignScreen
             var cell = Ui.Spaced(new HBoxContainer(), 4);
             cell.CustomMinimumSize = new Vector2(70, 0);
             cell.MouseFilter = Control.MouseFilterEnum.Stop;
-            cell.TooltipText = $"{GoodName(g)}: {stock[g]:N0} of {V.Storage(Place):N0}" + (V.KeepOf(Place, g) > 0 ? $", {V.KeepOf(Place, g):N0} kept back" : "");
+            float taken = stock[g] - free[g], bought = Place == CampaignSim.Home ? V.Incoming(g) : 0;
+            cell.TooltipText = $"{GoodName(g)}: {stock[g]:N0} of {V.Storage(Place):N0}" + (taken >= 0.5f ? $", {taken:N0} of it ordered away this turn" : "")
+                + (bought >= 0.5f ? $", {bought:N0} bought and on the way" : "") + (V.KeepOf(Place, g) > 0 ? $", {V.KeepOf(Place, g):N0} kept back" : "");
             cell.AddChild(Widgets.GoodPicture(Data.Game.Goods[g], 15));
-            cell.AddChild(Ui.Text($"{stock[g]:N0}", 14, stock[g] < 0.5f ? Ui.Faint : Colors.White));
+            cell.AddChild(Ui.Text(Left(free[g], taken, bought), 14, taken >= 0.5f || bought >= 0.5f ? Ui.Accent : stock[g] < 0.5f ? Ui.Faint : Colors.White));
             grid.AddChild(cell);
         }
 
@@ -108,9 +110,10 @@ public partial class CampaignScreen
             var recipe = def.Recipe == null ? null : Data.Game.Recipe(def.Recipe);
             string what = recipe == null ? "Makes vehicles from its lines" : string.Join(" + ", recipe.Inputs.Keys.Select(k => Data.Game.Goods[Data.Game.Good(k)].Name))
                 + (recipe.Inputs.Count > 0 ? " → " : "Extracts ") + string.Join(" + ", recipe.Outputs.Keys.Select(k => Data.Game.Goods[Data.Game.Good(k)].Name));
+            bool changed = V.WaitingFor<SetPriority>().Any(o => o.Region == Place && o.Building == building);
             string tip = $"{def.Name}, level {levels[b]}\n{Data.Descriptions.Facilities.GetValueOrDefault(def.Id, "")}\n{what}\n"
                 + $"Served {PriorityNames[Array.IndexOf(PriorityOrder, priority)]} when inputs are short. Press to change: "
-                + "first gets its inputs before the others, last after them, off doesn't work.";
+                + "first gets its inputs before the others, last after them, off doesn't work." + (changed ? "\nChanged this turn: counts when the turn ends." : "");
             if (short_.TryGetValue(b, out var lack)) tip += $"\nLast turn it ran at {lack.Amount:P0}, short of {GoodName(lack.Good).ToLowerInvariant()}.";
             var (slot, column) = Ui.Slot($"Facility_{def.Id}", new Vector2(width, 56), () =>
             {
@@ -125,8 +128,8 @@ public partial class CampaignScreen
             name.ClipText = true;
             name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             column.AddChild(name);
-            if (priority != Priority.Normal)
-                Widgets.Corner(slot, PriorityNames[Array.IndexOf(PriorityOrder, priority)], 11, left: true).Modulate = priority == Priority.High ? Ui.Accent : Ui.Dim;
+            if (priority != Priority.Normal || changed)
+                Widgets.Corner(slot, PriorityNames[Array.IndexOf(PriorityOrder, priority)], 11, left: true).Modulate = changed ? Ui.Accent : priority == Priority.High ? Colors.White : Ui.Dim;
             Widgets.Corner(slot, $"{levels[b]}", 12);
             if (Place != CampaignSim.Home && Sim.State.Regions[Place].Damage[b] > 0.01f)
             {
@@ -187,10 +190,10 @@ public partial class CampaignScreen
         var heading = Ui.Spaced(new HBoxContainer(), 10);
         table.AddChild(heading);
         Cell(heading, "", 160);
-        Cell(heading, "here", 80, Ui.Dim, 13, true);
+        Cell(heading, "here", 120, Ui.Dim, 13, true);
         Cell(heading, "keep here", 140, Ui.Dim, 13).HorizontalAlignment = HorizontalAlignment.Center;
         Cell(heading, "send", 140, Ui.Dim, 13).HorizontalAlignment = HorizontalAlignment.Center;
-        var stock = V.StockOf(Place);
+        float[] stock = V.StockOf(Place), left = V.StockFree(Place);
         for (int g = 0; g < stock.Length; g++)
         {
             int good = g;
@@ -202,7 +205,10 @@ public partial class CampaignScreen
             name.AddChild(Widgets.GoodPicture(def, 16));
             name.AddChild(Ui.Text(def.Name, 15));
             row.AddChild(name);
-            Cell(row, $"{StockMath.Shown(stock[g]):N0}", 80, null, 15, true);
+            var here = Cell(row, Left(StockMath.Shown(left[g]), stock[g] - left[g]), 120, stock[g] - left[g] >= 0.5f ? Ui.Accent : null, 15, true);
+            here.Name = $"SendHere_{def.Id}";
+            here.MouseFilter = Control.MouseFilterEnum.Stop;
+            here.TooltipText = $"{stock[g]:N0} here, {left[g]:N0} left after this turn's orders";
             var keep = Ui.Spaced(new HBoxContainer(), 2);
             keep.CustomMinimumSize = new Vector2(140, 0);
             row.AddChild(keep);
@@ -225,7 +231,9 @@ public partial class CampaignScreen
             Typed(edit, n => _sendAmounts[good] = n);
             row.AddChild(Act($"Send_{def.Id}", "Send", "arrow", () =>
             {
-                if (Give(new Send { From = Place, To = _to, Good = good, Amount = _sendAmounts.GetValueOrDefault(good), Repeat = _repeat })) _sendAmounts.Remove(good);
+                int from = Place, to = _to;
+                if (Replace(o => o.From == from && o.To == to && o.Good == good && o.Repeat == _repeat,
+                    new Send { From = from, To = to, Good = good, Amount = _sendAmounts.GetValueOrDefault(good), Repeat = _repeat })) _sendAmounts.Remove(good);
             }, $"Send to {NameOf(_to)}"));
         }
 
@@ -275,8 +283,16 @@ public partial class CampaignScreen
             list.AddChild(Row($"Waiting{list.GetChildCount()}", "close", Ui.Accent, $"{order.Count} {Data.Game.Units[order.Unit].Name} → {NameOf(order.Region)}  (at the end of the turn)",
                 () => { Sim.Withdraw(Me, order); Changed(); }, "Take this order back"));
         foreach (var s in V.Shipments.Where(s => s.Repeat).ToList())
-            list.AddChild(Row($"Standing{list.GetChildCount()}", "close", Colors.White, $"{s.Amount:N0} {GoodName(s.Good)}: {NameOf(s.From)} → {NameOf(s.To)}, every turn",
+        {
+            // One that is being changed is in the list already.
+            var change = V.WaitingFor<Send>().LastOrDefault(o => o.Repeat && o.From == s.From && o.To == s.To && o.Good == s.Good);
+            if (change is { Amount: > 0 }) continue;
+            if (change != null)
+                list.AddChild(Row($"Stopping{list.GetChildCount()}", "close", Ui.Accent, $"{GoodName(s.Good)}: {NameOf(s.From)} → {NameOf(s.To)} stops at the end of the turn",
+                    () => { Sim.Withdraw(Me, change); Changed(); }, "Let it go on"));
+            else list.AddChild(Row($"Standing{list.GetChildCount()}", "close", Colors.White, $"{s.Amount:N0} {GoodName(s.Good)}: {NameOf(s.From)} → {NameOf(s.To)}, every turn",
                 () => Give(new Send { From = s.From, To = s.To, Good = s.Good, Amount = 0, Repeat = true }), "Stop this at the end of the turn"));
+        }
         if (list.GetChildCount() == 0) return;
         into.AddChild(Ui.Text("Orders (press to take back)", 14, Ui.Dim));
         into.AddChild(Scroll(list, Math.Min(5, list.GetChildCount()) * 30));
@@ -300,7 +316,7 @@ public partial class CampaignScreen
             options.Add((ProjectKind.Fortification, -1));
             options.Add((ProjectKind.Lab, -1));
         }
-        var have = V.Total();
+        var have = V.TotalFree();
         string group = null;
         foreach (var (kind, b) in Grouped(options))
         {
@@ -321,10 +337,12 @@ public partial class CampaignScreen
             list.AddChild(row);
             row.AddChild(Ui.Picture(icon, 22));
             Cell(row, name, 170);
-            Cell(row, $"level {level}", 60, Ui.Dim, 14);
+            int coming = V.LevelsComing(Place, kind, b);
+            var at = Cell(row, coming > 0 ? $"level {level} → {level + coming}" : $"level {level}", 90, coming > 0 ? Ui.Accent : Ui.Dim, 14);
+            at.Name = $"Level_{id}";
             var cost = V.Instalment(new Project { Nation = Me, Place = Place, Kind = kind, Building = b }).Select(a => a * V.TurnsFor(kind)).ToArray();
             var goods = Goods(cost, g => have[g] < cost[g], 14);
-            goods.CustomMinimumSize = new Vector2(200, 0);
+            goods.CustomMinimumSize = new Vector2(170, 0);
             row.AddChild(goods);
             Cell(row, $"{V.TurnsFor(kind)} turns", 60, Ui.Dim, 14);
             var order = new Build { Region = Place, Kind = kind, Building = b };
@@ -338,7 +356,10 @@ public partial class CampaignScreen
             queued.AddChild(Row($"Queued{queued.GetChildCount()}", "close", Ui.Accent, $"{WorkName(order.Kind, order.Building)}: starts at the end of the turn",
                 () => { Sim.Withdraw(Me, order); Changed(); }, "Take this order back"));
         foreach (var project in V.Projects.Where(p => p.Place == Place).ToList())
-            queued.AddChild(Row($"Project{queued.GetChildCount()}", "close", Colors.White, $"{WorkName(project.Kind, project.Building)}: {project.TurnsLeft} turns of goods to go",
+            if (V.GivenUp(project.Id))
+                queued.AddChild(Row($"GivenUp{queued.GetChildCount()}", "close", Ui.Accent, $"{WorkName(project.Kind, project.Building)}: given up at the end of the turn",
+                    () => Withdraw<CancelProject>(o => o.Project == project.Id), "Go on with it"));
+            else queued.AddChild(Row($"Project{queued.GetChildCount()}", "close", Colors.White, $"{WorkName(project.Kind, project.Building)}: {project.TurnsLeft} turns of goods to go",
                 () => Give(new CancelProject { Project = project.Id }), "Give it up; what has gone into it is lost"));
         if (queued.GetChildCount() == 0) return;
         into.AddChild(Ui.Text("Under way (press to cancel)", 14, Ui.Dim));
@@ -373,7 +394,7 @@ public partial class CampaignScreen
 
     void MarketContent(VBoxContainer into)
     {
-        Title(into, "money", $"Market  ·  money {V.Own.Money:N0}", _market);
+        Title(into, "money", $"Market  ·  {MoneyLeft}", _market);
         Intro(into, "Buying and selling at home with money, when the turn ends; large trades move the price. Offers run for the turns shown, "
             + "delivering each turn, and breaking one off harms relations. Relations and embargoes are in Diplomacy.", 1150);
         var columns = Ui.Spaced(new HBoxContainer(), 24);
@@ -381,7 +402,7 @@ public partial class CampaignScreen
         var goods = Ui.Spaced(new VBoxContainer(), 2);
         columns.AddChild(goods);
         goods.AddChild(Ui.Text("World market: bought and sold at home, at the end of the turn", 14, Ui.Dim));
-        var home = V.StockOf(CampaignSim.Home);
+        float[] home = V.StockOf(CampaignSim.Home), left = V.StockFree(CampaignSim.Home);
         for (int g = 0; g < Data.Game.Goods.Count; g++)
         {
             int good = g;
@@ -391,14 +412,18 @@ public partial class CampaignScreen
             row.AddChild(Widgets.GoodPicture(def, 16));
             Cell(row, def.Name, 110);
             Cell(row, $"{V.PriceOf(g):0.##}", 46, Ui.Dim, 14, true).TooltipText = "Price of one";
-            Cell(row, $"{StockMath.Shown(home[g]):N0}", 64, null, 14, true).TooltipText = "At home";
+            float taken = home[g] - left[g], coming = V.Incoming(g);
+            var here = Cell(row, Left(StockMath.Shown(left[g]), taken, coming), 124, taken >= 0.5f || coming >= 0.5f ? Ui.Accent : null, 14, true);
+            here.Name = $"MarketHere_{def.Id}";
+            here.MouseFilter = Control.MouseFilterEnum.Stop;
+            here.TooltipText = "At home" + (taken >= 0.5f ? $", after {taken:N0} ordered away this turn" : "") + (coming >= 0.5f ? $"; {coming:N0} bought arrive when the turn ends" : "");
             float amount = _tradeAmounts.GetValueOrDefault(g, 500);
             var trade = Widgets.AmountControls(row, "Trade{0}_" + def.Id, "How much to buy or sell", () => _tradeAmounts.GetValueOrDefault(good, 500),
                 a => { _tradeAmounts[good] = Math.Max(0, a); Changed(); }, 100);
             Typed(trade, n => _tradeAmounts[good] = n);
-            row.AddChild(Act($"Buy_{def.Id}", "Buy", "", () => { Withdraw<BuyGoods>(o => o.Good == good); Give(new BuyGoods { Good = good, Amount = _tradeAmounts.GetValueOrDefault(good, 500) }); },
+            row.AddChild(Act($"Buy_{def.Id}", "Buy", "", () => Replace(o => o.Good == good, new BuyGoods { Good = good, Amount = _tradeAmounts.GetValueOrDefault(good, 500) }),
                 $"Buy at the end of the turn; {amount:N0} costs about {V.Cost(g, amount):N0} money"));
-            row.AddChild(Act($"Sell_{def.Id}", "Sell", "", () => { Withdraw<SellGoods>(o => o.Good == good); Give(new SellGoods { Good = good, Amount = _tradeAmounts.GetValueOrDefault(good, 500) }); },
+            row.AddChild(Act($"Sell_{def.Id}", "Sell", "", () => Replace(o => o.Good == good, new SellGoods { Good = good, Amount = _tradeAmounts.GetValueOrDefault(good, 500) }),
                 $"Sell at the end of the turn; {amount:N0} brings about {V.Proceeds(g, amount):N0} money"));
         }
 
@@ -421,10 +446,9 @@ public partial class CampaignScreen
         {
             string? text = order switch
             {
-                BuyGoods b when !selling => $"Buying {b.Amount:N0} {GoodName(b.Good)} on the world market",
-                SellGoods s when selling => $"Selling {s.Amount:N0} {GoodName(s.Good)} on the world market",
-                AcceptOffer a when V.Offers.FirstOrDefault(o => o.Id == a.Offer) is { } taken && Sale(taken) == selling =>
-                    selling ? $"Agreeing to sell {NationName(taken.Buyer)} {taken.Amount:N0} {GoodName(taken.Good)} a turn" : $"Taking up {NationName(taken.Seller)}'s offer",
+                BuyGoods b when !selling => $"{OrderText(b)} for about {V.Cost(b.Good, b.Amount):N0}",
+                SellGoods s when selling => $"{OrderText(s)} for about {V.Proceeds(s.Good, s.Amount):N0}",
+                AcceptOffer a when V.Offers.FirstOrDefault(o => o.Id == a.Offer) is { } taken && Sale(taken) == selling => $"{OrderText(a)} for {taken.Amount * taken.Price:N0}",
                 _ => null,
             };
             if (text == null) continue;
@@ -444,7 +468,7 @@ public partial class CampaignScreen
             string tip = selling ? $"Agrees to send {NationName(offer.Buyer)} {GoodName(offer.Good).ToLowerInvariant()} each turn from what you have to spare, "
                     + $"paid as it arrives: about {offer.Amount * offer.Price:N0} money a turn"
                 : Data.Descriptions.Orders.GetValueOrDefault("accept", "");
-            row.AddChild(Act($"Accept{offer.Id}", "Accept", "plus", () => Give(order), tip, V.Refusal(order)));
+            row.AddChild(Act($"Accept{offer.Id}", "Accept", "plus", () => Give(order), tip, No(order)));
             list.AddChild(row);
         }
         foreach (var a in V.Agreements.Where(a => (a.Seller == Me) == selling).ToList())
@@ -455,7 +479,8 @@ public partial class CampaignScreen
             row.AddChild(Ui.Picture(GoodIcon(a.Good), 18, GoodColor(a.Good)));
             var label = Cell(row, $"Agreed: {a.Amount:N0} a turn {(selling ? "to " + NationName(a.Buyer) : "from " + NationName(a.Seller))}, {a.TurnsLeft} turns left{(waiting ? " (ending)" : "")}", 410, null, 14);
             label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            row.AddChild(Act($"CancelAgreement{a.Id}", "Cancel", "close", () => Give(order), Data.Descriptions.Orders.GetValueOrDefault("cancel", ""), waiting ? "It is ending" : V.Refusal(order)));
+            row.AddChild(waiting ? Act($"CancelAgreement{a.Id}", "Take back", "close", () => Withdraw<CancelAgreement>(o => o.Agreement == a.Id), "Let the agreement go on")
+                : Act($"CancelAgreement{a.Id}", "Cancel", "close", () => Give(order), Data.Descriptions.Orders.GetValueOrDefault("cancel", ""), V.Refusal(order)));
             list.AddChild(row);
         }
         var heading = Ui.Text(selling ? "Selling" : "Buying", 14, Ui.Dim);

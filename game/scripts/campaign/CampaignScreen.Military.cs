@@ -79,6 +79,7 @@ public partial class CampaignScreen
             }, "Join the other forces here into this one, at once", beside.Count == 0 ? "There is no other force here" : null));
         }
 
+        bool coming = V.WaitingFor<FormForce>().Any(o => home || o.Region == Place) || V.WaitingFor<SendVehicles>().Any(o => home || o.Region == Place);
         // Guests with passage show their forces here as anywhere.
         if (!home && !V.IsFriendly(Place) && forces.Count == 0)
         {
@@ -86,13 +87,14 @@ public partial class CampaignScreen
             int holder = V.Controller(Place);
             into.AddChild(Act("RegionDiplomacy", "Diplomacy", "flag", () => ShowDiplomacy(holder), $"Relations with {NationName(holder)}: gifts and treaties"));
         }
-        else if (forces.Count == 0) into.AddChild(Line("", home ? $"No forces yet. Vehicles in reserve: {reserves}." : "None of your forces is here.", Ui.Dim));
+        else if (forces.Count == 0 && !coming) into.AddChild(Line("", home ? $"No forces yet. Vehicles in reserve: {reserves}." : "None of your forces is here.", Ui.Dim));
         else
         {
             var row = Ui.Spaced(new HBoxContainer(), 6);
             Group(into, home ? "All forces" : "Forces here", "Press a force to give it orders").AddChild(row);
             // Narrower cards where there are many, so that they stay on the screen.
             foreach (var force in forces) row.AddChild(ForceCard(force, home, forces.Count > 5 ? 92 : 130));
+            ComingCards(row, home, forces.Count > 5 ? 92 : 130);
         }
     }
 
@@ -131,6 +133,9 @@ public partial class CampaignScreen
     {
         int id = force.Id;
         var moving = V.Moving(id);
+        int more = V.ComingToForce(id);
+        var attack = Attacking is { } plan && plan.Forces.Contains(id) ? plan : null;
+        string? ordered = moving != null ? $"→ {NameOf(moving.To)}" : attack != null ? $"{(attack.Kind == OperationKind.Raid ? "raids" : "attacks")} {NameOf(attack.Target)}" : null;
         var (slot, column) = Ui.Slot($"Force{id}", new Vector2(width, 100), () =>
         {
             _force = _force == id ? 0 : id;
@@ -139,8 +144,10 @@ public partial class CampaignScreen
             + string.Join(", ", Enumerable.Range(0, force.Units.Length).Where(u => force.Units[u] > 0)
                 .Select(u => $"{force.Units[u]} {Data.Game.Units[u].Name.ToLowerInvariant()} ({force.HealthOf(u):P0})"))
             + $"\nStrength {V.StrengthOf(force):0}, fuel {force.Fuel:P0}, ammunition {force.Ammunition:P0}"
-            + (moving != null ? $"\nMoving to {NameOf(moving.To)}" : ""), toggle: true);
+            + (moving != null ? $"\nMoving to {NameOf(moving.To)}" : attack != null ? $"\nTakes part in {OrderText(attack).ToLowerInvariant()[..1]}{OrderText(attack)[1..]}" : "")
+            + (more > 0 ? $"\n{Forces(more)} more are ordered to it" : ""), toggle: true);
         slot.SetPressedNoSignal(_force == id);
+        if (more > 0) Widgets.Corner(slot, $"+{more}", 13).Modulate = Ui.Accent;
         var main = Enumerable.Range(0, force.Units.Length).Where(u => force.Units[u] > 0).OrderByDescending(u => force.Units[u]).Take(2).ToList();
         foreach (int u in main)
         {
@@ -150,7 +157,7 @@ public partial class CampaignScreen
             line.AddChild(Ui.Text($"{force.Units[u]}", 14));
             column.AddChild(line);
         }
-        var total = Ui.Text(moving != null ? $"→ {NameOf(moving.To)}" : named ? NameOf(force.Region) : $"{V.StrengthOf(force):0}", 13, moving != null ? Ui.Accent : Ui.Dim);
+        var total = Ui.Text(ordered ?? (named ? NameOf(force.Region) : $"{V.StrengthOf(force):0}"), 13, ordered != null ? Ui.Accent : Ui.Dim);
         total.HorizontalAlignment = HorizontalAlignment.Center;
         total.ClipText = true;
         column.AddChild(total);
@@ -444,7 +451,7 @@ public partial class CampaignScreen
             var goods = Ui.Spaced(new HBoxContainer(), 18);
             into.AddChild(goods);
             Cell(goods, "Goods it takes", 160, Ui.Dim);
-            var stock = V.StockOf(_from);
+            var stock = V.StockFree(_from, false);
             for (int g = 0; g < forecast.Goods.Length; g++)
             {
                 if (forecast.Goods[g] <= 0) continue;
@@ -467,7 +474,7 @@ public partial class CampaignScreen
                 line.Name = "OperationCharging";
                 into.AddChild(line);
             }
-            BuyRow(into, _kind, _bought, V.Own.Money, n => _bought = n);
+            BuyRow(into, _kind, _bought, V.MoneyFreeForOperation, n => _bought = n);
             order.Supplies = Within(_bought, V.BoughtLimit(_kind));
             if (_supplies.Count > 0)
                 order.Goods = forecast.Goods.Select((need, g) => _supplies.GetValueOrDefault(g, need)).ToArray();

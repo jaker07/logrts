@@ -320,6 +320,11 @@ Where things are (the places in section 2 stay):
   road. Yellow means a building under half health, or a bridge down. The tooltip lists everything.
 - **Orders wait for the end of the turn.** What is waiting is shown where it was ordered and can be taken back there; on the
   map, moves and the operation are arrows. A new order for the same thing replaces the old one.
+- **A figure is what is left, and what is ordered stands after it in amber:** `4,300  –700  +500` is 4,300 left, 700 ordered away, 500 coming when the turn ends. This holds for
+  money, manpower, reserves and goods at the top, the stock in the bar, and the Market and Send windows (`Left` in `CampaignScreen.Ordered.cs`). The dropdowns list the orders behind
+  it, each taken back by pressing it. What orders bring in isn't counted as left to spend. An order that the others leave too little for is refused, with what is left.
+- **Amber is the color of what is ordered** in rows and cards too: "level 1 → 2" in Build, "+3" on a force that is being reinforced, "attacks Ashfields" on one that takes part, a card for vehicles on
+  their way, a facility's new priority. What is being ended or given up says so and can be kept by pressing it. *Also ordered* in This turn counts every kind of order; its tooltip names each.
 - **Selecting a region** keeps the mode and shows that region, but one that isn't on the player's side switches to Military; home is the button in the region's heading.
 - **Attacking:** right-click the region, or press Attack and then one of the lit regions. The window says the odds in words and
   what would better them, warns before a neutral nation is attacked, and ends in two buttons: "Order it and keep planning" and "End turn and fight".

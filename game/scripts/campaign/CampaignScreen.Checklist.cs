@@ -41,7 +41,14 @@ public partial class CampaignScreen
         OffersRow(list);
         PayRow(list);
         var also = Also();
-        if (also.Count > 0) _turn.AddChild(Line("", $"Also ordered: {string.Join(", ", also)}", Ui.Dim, TurnWidth, 14));
+        if (also.Count > 0)
+        {
+            var line = Line("", $"Also ordered: {string.Join(", ", also)}", Ui.Accent, TurnWidth, 14);
+            line.Name = "TurnAlso";
+            line.MouseFilter = Control.MouseFilterEnum.Stop;
+            line.TooltipText = "When the turn ends:\n" + string.Join("\n", V.Waiting.Where(o => o is not PlanOperation).Select(OrderText));
+            _turn.AddChild(line);
+        }
 
         bool fight = Attacking != null;
         var end = Act("CampaignEndTurn", EndText, fight ? "attack_move" : "clock", EndTurn,
@@ -209,7 +216,17 @@ public partial class CampaignScreen
         Part(V.WaitingFor<MoveForce>().Count(), "move", "moves");
         Part(V.WaitingFor<FormForce>().Sum(o => o.Units.Sum()) + V.WaitingFor<ReinforceForce>().Sum(o => o.Count) + V.WaitingFor<SendVehicles>().Sum(o => o.Count), "vehicle sent", "vehicles sent");
         Part(V.WaitingFor<Build>().Count(), "building", "buildings");
-        Part(V.WaitingFor<BuyGoods>().Count() + V.WaitingFor<SellGoods>().Count() + V.WaitingFor<AcceptOffer>().Count(), "trade", "trades");
+        Part(V.WaitingFor<CancelProject>().Count(), "work given up", "works given up");
+        Part(V.WaitingFor<Send>().Count(), "shipment", "shipments");
+        Part(V.WaitingFor<BuyGoods>().Count() + V.WaitingFor<SellGoods>().Count() + V.WaitingFor<AcceptOffer>().Count() + V.WaitingFor<CancelAgreement>().Count(), "trade", "trades");
+        Part(V.WaitingFor<GiveGift>().Count(), "gift", "gifts");
+        Part(V.WaitingFor<SignTreaty>().Count(), "treaty", "treaties");
+        Part(V.WaitingFor<Embargo>().Count(), "change of embargo", "changes of embargo");
+        Part(V.WaitingFor<StartResearch>().Count() + V.WaitingFor<StopResearch>().Count(), "change in research", "changes in research");
+        Part(V.WaitingFor<SetLine>().Count(), "production share", "production shares");
+        Part(V.WaitingFor<SetPriority>().Count(), "facility priority", "facility priorities");
+        Part(V.WaitingFor<Keep>().Count(), "amount kept back", "amounts kept back");
+        Part(V.WaitingFor<ChooseEvent>().Count(), "decision", "decisions");
         return parts;
     }
 

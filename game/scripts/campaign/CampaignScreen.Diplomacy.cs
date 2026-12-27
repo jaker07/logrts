@@ -33,7 +33,7 @@ public partial class CampaignScreen
 
     void DiplomacyContent(VBoxContainer into)
     {
-        Title(into, "flag", $"Diplomacy  ·  money {V.Own.Money:N0}", _diplomacy);
+        Title(into, "flag", $"Diplomacy  ·  {MoneyLeft}", _diplomacy);
         Intro(into, "Relations decide who trades and signs treaties with you. Gifts cost money or goods and treaties need relations; both count when the turn ends. "
             + "An embargo stops all trade with that nation.", 1100);
         // Local nations first: there is most to be done with them.
@@ -86,15 +86,16 @@ public partial class CampaignScreen
         if (local) Gifts(into, n);
         DealsWith(into, n);
 
-        bool embargo = V.Embargoes(n);
+        bool embargo = V.Embargoes(n), changing = V.WaitingFor<Embargo>().Any(o => o.Nation == n);
         var row = Ui.Spaced(new HBoxContainer(), 10);
         into.AddChild(row);
-        row.AddChild(Act("DiplomacyEmbargo", embargo ? "Lift embargo" : "Embargo", "stop", () =>
+        row.AddChild(Act("DiplomacyEmbargo", changing ? "Take back" : embargo ? "Lift embargo" : "Embargo", changing ? "close" : "stop", () =>
         {
-            if (V.WaitingFor<Embargo>().Any(o => o.Nation == n)) Withdraw<Embargo>(o => o.Nation == n);
+            if (changing) Withdraw<Embargo>(o => o.Nation == n);
             else Give(new Embargo { Nation = n, Lift = embargo });
         }, Data.Descriptions.Orders.GetValueOrDefault("embargo", "")));
-        row.AddChild(Ui.Text(embargo ? "There is an embargo." : local ? "An embargo ends every agreement and treaty." : "An embargo ends every agreement.", 14, Ui.Faint));
+        row.AddChild(changing ? Ui.Text(embargo ? "The embargo starts when the turn ends." : "The embargo is lifted when the turn ends.", 14, Ui.Accent)
+            : Ui.Text(embargo ? "There is an embargo." : local ? "An embargo ends every agreement and treaty." : "An embargo ends every agreement.", 14, Ui.Faint));
     }
 
     /// <summary>From -100 to 100, with where each treaty begins.</summary>
@@ -177,7 +178,8 @@ public partial class CampaignScreen
             row.AddChild(box);
             box.CustomMinimumSize = new Vector2(300, 0);
             box.AddChild(Ui.Text(TreatyNames[(int)level], 15, level <= signed ? Ui.Health : Colors.White));
-            box.AddChild(Ui.Text(gives, 12, Ui.Dim));
+            bool signing = waiting && level == signed + 1;
+            box.AddChild(Ui.Text(signing ? "Signed when the turn ends" : gives, 12, signing ? Ui.Accent : Ui.Dim));
             if (level <= signed)
                 row.AddChild(Ui.Text(level == signed && V.Treaty(n)!.Warned ? "lapses next turn" : "signed", 14, level == signed && V.Treaty(n)!.Warned ? Ui.Warn : Ui.Health));
             else if (level == signed + 1)
@@ -205,14 +207,13 @@ public partial class CampaignScreen
     void Gifts(VBoxContainer into, int n)
     {
         var group = Group(into, "Gifts", Data.Descriptions.Orders.GetValueOrDefault("gift", ""));
-        float promised = V.WaitingFor<GiveGift>().Where(g => g.Good < 0).Sum(g => g.Money);
         var money = Ui.Spaced(new HBoxContainer(), 8);
         group.AddChild(money);
         Cell(money, "Money", 60, null, 14);
         foreach (float sum in new[] { 500f, 1000, 2000 })
         {
             var order = new GiveGift { To = n, Money = sum };
-            string? refusal = V.Refusal(order) ?? (V.Own.Money - promised < sum ? "There isn't money enough" : null);
+            string? refusal = No(order);
             money.AddChild(Act($"Gift{sum:0}", $"{sum:N0}", "money", () => Give(order), $"Gives {sum:N0} money: relations {V.GiftGain(n, sum):+0;-0;0}", refusal));
         }
         money.AddChild(Ui.Text("Each further gift counts for less.", 13, Ui.Faint));
@@ -220,7 +221,7 @@ public partial class CampaignScreen
         var goods = Ui.Spaced(new HBoxContainer(), 4);
         group.AddChild(goods);
         Cell(goods, "Goods", 64, null, 14);
-        var home = V.StockOf(CampaignSim.Home);
+        var home = V.StockFree(CampaignSim.Home);
         if (_giftGood < 0) _giftGood = Data.Game.Good("steel");
         for (int g = 0; g < Data.Game.Goods.Count; g++)
         {
@@ -238,7 +239,7 @@ public partial class CampaignScreen
         var edit = Widgets.AmountControls(give, "GiftGoods{0}", "How much to give", () => _giftAmount, a => { _giftAmount = Math.Max(0, a); Changed(); }, 100);
         Typed(edit, a => _giftAmount = a);
         var gift = new GiveGift { To = n, Good = _giftGood, Amount = _giftAmount };
-        string? no = V.Refusal(gift);
+        string? no = No(gift);
         float worth = _giftAmount * V.PriceOf(_giftGood);
         give.AddChild(Act("GiftGoodsGive", $"Give {GoodName(_giftGood).ToLowerInvariant()}", "plus", () => Give(gift),
             $"From what you have to spare: worth about {worth:N0} money, relations {V.GiftGain(n, worth):+0;-0;0}", no));

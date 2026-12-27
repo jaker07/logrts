@@ -85,6 +85,10 @@ Production, deliveries and the like are one line each kind, in *Other news*.
 ## U8 The first turn
 A few steps, each pointing at the part of the screen it is about: the goal, threats, reserves, ordering an attack, the checklist, End turn. It can be skipped, is shown once, and can be opened again from the menu. Every window has a "?" that explains it in a few sentences.
 
+## After the third playtest (2026-12-27)
+Nothing showed that an order waits for the end of the turn, or what it leaves to spend. Now every figure and list about something that can be ordered shows both, in the places that were
+there already (`NationView.Ordered.cs`, `CampaignScreen.Ordered.cs`; the rule is in `UI_GUIDE.md`, section 11). Splitting and merging forces happen at once.
+
 ## As built (2026-12-26)
 - **U1:** `CampaignSim.Answer.cs`. Help can come from regions next door and from the reserves if home can be reached. In a fight that is worked out it counts half,
   in a raid nothing, because most raids are over after 7 to 9 minutes. An attacker counts on half of the strength seen next door and an allowance for reserves. Versions of saves are unchanged.

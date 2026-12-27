@@ -181,7 +181,7 @@ public partial class CampaignScreen
             {
                 Withdraw<ChooseEvent>(o => o.Event == id);
                 Give(new ChooseEvent { Event = id, Choice = choice });
-            }, i == 0 ? "This happens if you say nothing" : "", V.Refusal(order));
+            }, i == 0 ? "This happens if you say nothing" : "", No(order));
             button.ToggleMode = true;
             button.SetPressedNoSignal(chosen == i);
             button.CustomMinimumSize = new Vector2(300, 0);

@@ -53,9 +53,11 @@ public partial class CampaignScreen
     void MoneyFigure(NationState own)
     {
         var outlook = V.MoneyOutlook();
+        float spent = own.Money - V.MoneyFree;
         var lines = new List<string>
         {
             "Money: pays the crews, and buys goods, agreements and arms",
+            spent >= 0.5f ? $"{V.MoneyFree:N0} left to spend: {own.Money:N0} in the treasury, {spent:N0} ordered this turn" : $"{own.Money:N0} to spend",
             $"Income next turn: +{outlook.Income:N0}",
         };
         if (System.MathF.Abs(outlook.Trade) >= 0.5f) lines.Add($"Agreements and orders: {(outlook.Trade > 0 ? "+" : "–")}{System.MathF.Abs(outlook.Trade):N0}");
@@ -64,8 +66,8 @@ public partial class CampaignScreen
         if (own.CrewsUnpaid > 0) lines.Add($"Last turn {own.CrewsUnpaid:P0} of the pay was missing: the vehicle plants stand until all are paid");
         if (outlook.ShortIn > 0) lines.Add($"{(outlook.ShortIn == 1 ? "At the end of this turn" : "In two turns")} the crews can't all be paid: war support falls and the vehicle plants stop");
 
-        Color? color = own.CrewsUnpaid > 0 || outlook.ShortIn == 1 ? Ui.Alarm : outlook.ShortIn == 2 ? Ui.Warn : null;
-        FigureButton(_figures, "CampaignMoney", "money", $"Money  {own.Money:N0}", string.Join("\n", lines), color);
+        Color? color = own.CrewsUnpaid > 0 || outlook.ShortIn == 1 ? Ui.Alarm : outlook.ShortIn == 2 ? Ui.Warn : spent >= 0.5f ? Ui.Accent : null;
+        FigureButton(_figures, "CampaignMoney", "money", $"Money  {Left(V.MoneyFree, spent)}", string.Join("\n", lines), color);
     }
 
     void RefreshTop()
@@ -74,7 +76,9 @@ public partial class CampaignScreen
         Ui.Clear(_figures);
         _figures.AddChild(Ui.Glyph("CampaignMenu", "menu", 18, () => _menu.Show(), "Menu (Esc)"));
         MoneyFigure(own);
-        FigureButton(_figures, "CampaignManpower", "manpower", $"Manpower  {own.Manpower:N0}", "Manpower: people free to crew vehicles");
+        float crews = own.Manpower - V.ManpowerFree;
+        FigureButton(_figures, "CampaignManpower", "manpower", $"Manpower  {Left(V.ManpowerFree, crews)}",
+            "Manpower: people free to crew vehicles" + (crews > 0 ? $"\n{crews:N0} of {own.Manpower:N0} are to crew the vehicles you are buying" : ""), crews > 0 ? Ui.Accent : null);
         var support = Ui.Spaced(new HBoxContainer(), 6);
         _figures.AddChild(support);
         FigureButton(support, "CampaignSupport", "war_support", $"War support  {own.WarSupport:0}", "War support of 100: at 0 the war is lost. The enemy's is its own affair.");
@@ -84,7 +88,9 @@ public partial class CampaignScreen
         support.AddChild(meter);
         FigureButton(_figures, "CampaignFuel", "power", $"Power fuel  {V.PowerFuel():N0}", "Fuel your working facilities burn for power each turn");
         FigureButton(_figures, "CampaignKeys", "map_key", $"Key regions  {V.KeyRegions} / {Sim.Victory.Keys}", $"Key regions your side holds. Hold {Sim.Victory.Keys} for {Sim.Victory.Turns} turns to win.");
-        FigureButton(_figures, "CampaignReserves", "reserves", $"Reserves  {V.Reserves:N0}", "Reserves: vehicles at home without a force");
+        int sent = own.Pool.Sum() - V.Reserves;
+        FigureButton(_figures, "CampaignReserves", "reserves", $"Reserves  {Left(V.Reserves, sent)}",
+            "Reserves: vehicles at home without a force" + (sent > 0 ? $"\n{sent:N0} more are ordered out this turn" : ""), sent > 0 ? Ui.Accent : null);
         _figures.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0) });
         var turn = Ui.Text($"Turn {Sim.State.Turn + 1}  ·  {Sim.DateText}", 18);
         turn.Name = "CampaignTurn";
@@ -93,13 +99,16 @@ public partial class CampaignScreen
         _figures.AddChild(Ui.Glyph("CampaignReports", "report", 18, () => _reports.Show(), "Turn report: what happened and what needs a decision"));
 
         Ui.Clear(_stocks);
-        var total = V.Total();
+        float[] total = V.Total(), free = V.TotalFree();
         var (makes, takes) = V.Industry();
         var short_ = V.Shortages().Select(s => s.Good).ToHashSet();
         for (int g = 0; g < total.Length; g++)
         {
             var def = Data.Game.Goods[g];
-            var button = Ui.Button($"{def.Name}\n{total[g]:N0}", () => Drop($"Stock_{def.Id}"), $"{def.Name}: {total[g]:N0} in all your places.\n"
+            float taken = total[g] - free[g], coming = V.Incoming(g);
+            bool ordered = taken >= 0.5f || coming >= 0.5f;
+            var button = Ui.Button($"{def.Name}\n{Left(free[g], taken, coming)}", () => Drop($"Stock_{def.Id}"), $"{def.Name}: {total[g]:N0} in all your places.\n"
+                + (taken >= 0.5f ? $"{taken:N0} of it is ordered away this turn, {free[g]:N0} is left.\n" : "") + (coming >= 0.5f ? $"{coming:N0} are bought and arrive when the turn ends.\n" : "")
                 + $"Made {makes[g]:0} and used {takes[g]:0} a turn by your facilities.", true);
             button.Name = $"Stock_{def.Id}";
             button.ThemeTypeVariation = "Glyph";
@@ -107,8 +116,8 @@ public partial class CampaignScreen
             button.AddThemeFontSizeOverride("font_size", 14);
             button.CustomMinimumSize = new Vector2(80, 0);
             foreach (string state in new[] { "normal", "hover", "pressed" }) button.AddThemeColorOverride($"icon_{state}_color", Ui.GoodColor(def));
-            if (short_.Contains(g))
-                foreach (string state in new[] { "", "_hover", "_pressed" }) button.AddThemeColorOverride($"font{state}_color", Ui.Alarm);
+            if (short_.Contains(g) || ordered)
+                foreach (string state in new[] { "", "_hover", "_pressed" }) button.AddThemeColorOverride($"font{state}_color", short_.Contains(g) ? Ui.Alarm : Ui.Accent);
             _stocks.AddChild(button);
         }
         RefreshWarnings();
@@ -145,7 +154,7 @@ public partial class CampaignScreen
         var agreements = V.Agreements.Where(a => a.Buyer == Me).ToList();
         _duePanel.Visible = agreements.Count > 0;
         foreach (var a in agreements.Take(6))
-            _due.AddChild(Row($"Due{_due.GetChildCount()}", GoodIcon(a.Good), GoodColor(a.Good), $"{a.Amount:0}  from {NationName(a.Seller)}  ·  {a.TurnsLeft} turns",
+            _due.AddChild(Row($"Due{_due.GetChildCount()}", GoodIcon(a.Good), GoodColor(a.Good), $"{a.Amount:0}  from {NationName(a.Seller)}  ·  {(V.WaitingFor<CancelAgreement>().Any(o => o.Agreement == a.Id) ? "ending" : $"{a.TurnsLeft} turns")}",
                 () => _market.Show(), "Agreements are in the market"));
     }
 }
