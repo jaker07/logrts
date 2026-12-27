@@ -33,7 +33,7 @@ public sealed partial class InputTest
         Check(Said().Contains("headquarters") && Said().Contains("end the turn"), "an attack says what it is and when it happens");
         await ClickNamed("KindRaid");
         Check(Said().Contains($"{rules.Raid.Vehicles} armed vehicles") && Said().Contains("no ground") && Found("RaidGoing") != null, "a raid says how many go and that no ground is taken");
-        await Snap("campaign_raid");
+        await Snap("campaign_raid_window");
         await Press(Key.Escape);
         screen.Sim.Withdraw(me, build);
 

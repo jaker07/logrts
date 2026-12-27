@@ -62,11 +62,11 @@ public partial class CampaignScreen
         {
             var project = speedup.Project;
             int with = project.TurnsLeft - speedup.Turns, without = project.TurnsLeft - 1;
-            string after = with == 0 ? "finished this turn" : $"{Turns(with)} left after this turn";
+            static string After(int left) => left == 0 ? "finished this turn" : $"{Turns(left)} left";
             var box = Ui.Spaced(new VBoxContainer(), 2);
             list.AddChild(box);
-            box.AddChild(Line("wrench", $"{WorkName(project.Kind, project.Building)}: {Turns(project.TurnsLeft)} left now, {after}"
-                + (without == with ? "" : $" instead of {without}")));
+            box.AddChild(Line("wrench", $"{WorkName(project.Kind, project.Building)}: {Turns(project.TurnsLeft)} left now. With this: {After(with)}."
+                + (without == with ? "" : $" Without: {After(without)}.")));
             var row = Ui.Spaced(new HBoxContainer(), 8);
             box.AddChild(row);
             Cell(row, "takes now", 80, Ui.Dim, 14);
