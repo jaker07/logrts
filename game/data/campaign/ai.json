@@ -62,8 +62,8 @@
   },
   "answer": {
     // Attacked, it sends help when that makes the region this much more likely to hold, and no more than makes it "enough".
-    "gain": 0.2, "enough": 0.75,
+    "gain": 0.3, "enough": 0.6,
     // Before it attacks: how far it reckons with the help its forecast allows for, from 0 to 1.
-    "expect": 0.35
+    "expect": 0.2
   }
 }

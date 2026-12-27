@@ -383,7 +383,7 @@ The turn report names what was destroyed, to both sides, and the region's panel 
   beaten when it has lost 70% of its strength, and loses 40% of the rest as it is driven off, because in a battle hardly anyone gets away.
 - Both sides of an operation also have the free goods of a battle (`leastSupply`, section 8), those of 15 minutes. They are always as many, so they
   carry a raid without supply and do little for an army. Small clashes don't get them.
-- Help that comes late counts for half of its strength, and loses in proportion. That is fitted to 38 played battles with as much help as there
+- Help that comes late counts for half of its strength, and loses in proportion. That is fitted to about fifty played battles with as much help as there
   were defenders: worked out like that, the attacker's chances add up to about as many wins as he had. One-sided fights are over before 15 minutes.
 - Against a raid that is worked out, help counts for nothing and stays where it was: most played raids were over after 7 to 9 minutes. In one that
   is played it still comes if the defender lasts that long.
@@ -398,10 +398,10 @@ The turn report names what was destroyed, to both sides, and the region's panel 
     price and upkeep, with whatever is short counted dearer. While fuel is short it builds solar fields in regions where they save at least 40 fuel a turn.
   - **Vehicles without a weapon:** once it has the technologies, about two jammers and two signals-detection vehicles for every hundred that fight, and
     twelve battery carriers for every hundred electric ones. They go to the forces that lack them, where it gathers first.
-  - **When it is attacked** it sends help if that makes the region at least 20% more likely to hold, and no more than it takes to be 75% sure: reserves
+  - **When it is attacked** it sends help if that makes the region at least 30% more likely to hold, and no more than it takes to be 60% sure: reserves
     first, then forces next door. A key region or a way in from home that is threatened itself keeps its guard. It judges the attacker by what it has seen.
   - **Before it attacks** it reckons with help for the enemy: half of the strength it has seen next door to the target and an allowance for reserves, at what
-    coming late leaves of it. Its forecast has both chances, without help and with it, and it goes by a chance about a third of the way from the first to the second.
+    coming late leaves of it. Its forecast has both chances, without help and with it, and it goes by a chance a fifth of the way from the first to the second.
 - **Battle AI:** one AI commander that builds a real base, runs production chains and convoys, and fights
   under the player's rules. It follows prepared build orders and gets a small rescue if its economy
   stalls. Raiding its supply lines works because it depends on them. Design:
