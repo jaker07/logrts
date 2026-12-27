@@ -1,6 +1,6 @@
 # Fixes and additions after the Phase 5 playtest
 
-Planned 2026-12-24 from the user's notes. Branch `phase-5`; `main` waits for the user. The user decided the points marked **(user)**;
+Planned 2026-12-24 from the user's notes. Built on the branch `phase-5`; in `main` since 2026-12-26, with the user's approval after their playtest. The user decided the points marked **(user)**;
 the rest are defaults to be judged in the next playtest. A task is ticked once it is checked and merged.
 
 | Task | What | Who |

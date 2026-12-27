@@ -1,6 +1,6 @@
 # Phase 5: the campaign and its battles joined
 
-Status (2026-12-23): **all 25 tasks are built** on the branch `phase-5`. They went into `main` on 2026-12-23 (pushed the same day) with the user's approval, together with convoy escorts and tankers for liquids. Factory levels and the escorts of company convoys came after that and are on `phase-5` only. What is left is one playtest of the whole phase.
+Status (2026-12-23): **all 25 tasks are built** on the branch `phase-5`. They went into `main` on 2026-12-23 (pushed the same day) with the user's approval, together with convoy escorts and tankers for liquids. Factory levels, the escorts of company convoys and everything in `PLAYTEST_FIXES.md` went into `main` on 2026-12-26, after the user had played it. The issues they found come as a list of their own.
 
 **Finish line** (from [DESIGN.md](DESIGN.md), section 12): a short campaign can be played with real-time operations that affect the map.
 
