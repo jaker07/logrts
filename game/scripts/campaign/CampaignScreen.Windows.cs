@@ -28,6 +28,7 @@ public partial class CampaignScreen
             into.AddChild(button);
         }
         Item("MenuResume", "Resume", () => { }, "Esc");
+        Item("MenuTour", "Show me around", StartTour, "A few steps through this screen");
         Item("MenuGuide", "How to play", () => _guide.Show(), "The goal, battles, forces and turns");
         Item("MenuSave", "Save (F5)", () => _main.SaveCampaign());
         Item("MenuLoad", "Load (F9)", () => _main.LoadCampaign());

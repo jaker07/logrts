@@ -11,14 +11,14 @@ as if it were his attack. A key region was lost that way, with 75 armed vehicles
 
 | Task | What | Files it owns | Who |
 |---|---|---|---|
-| [ ] **U1** Response | An attacked side can answer; help arrives late; the computer reckons with it | `src/`, `rules.json`, `campaign/ai.json` | Opus |
-| [ ] **U2** Dropdowns | Every figure at the top opens its own dropdown; reserves among them | `CampaignScreen.Top.cs`, `.Figures.cs`, new `.Reserves.cs`, `Dropdown` in `Widgets.cs` | Sonnet |
-| [ ] **U3** Actions explained | Military bar, operation and vehicle windows say what they do; "Speed up construction" | `CampaignScreen.Military.cs` | Sonnet |
-| [ ] **U4** Economy, research, trade | The bar, a production window, names on icons, Market and Diplomacy untangled | `CampaignScreen.Bar.cs`, `.Economy.cs`, `.Diplomacy.cs`, `.Research.cs`, new `.Production.cs` | Sonnet |
-| [ ] **U5** Threats and checklist | Threats on the map, "This turn" as a checklist, "Are you sure?" | `CampaignScreen.Checklist.cs`, `TheaterView*.cs` | Sonnet |
-| [ ] **U6** Turn report | Sections by importance, losses under their battle | `CampaignScreen.Reports.cs` | Haiku |
-| [ ] **U7** The turn told in order | Announcements, the answer to an attack, attack and defense told apart | `CampaignScreen.Turn.cs`, `Hud.Goal.cs` | Opus (the orchestrator) |
-| [ ] **U8** First-turn guide | A walkthrough that can be skipped, and "?" on each screen | `CampaignScreen.Guide.cs` | Sonnet |
+| [x] **U1** Response | An attacked side can answer; help arrives late; the computer reckons with it | `src/`, `rules.json`, `campaign/ai.json` | Opus |
+| [x] **U2** Dropdowns | Every figure at the top opens its own dropdown; reserves among them | `CampaignScreen.Top.cs`, `.Figures.cs`, new `.Reserves.cs`, `Dropdown` in `Widgets.cs` | Sonnet |
+| [x] **U3** Actions explained | Military bar, operation and vehicle windows say what they do; "Speed up construction" | `CampaignScreen.Military.cs` | Sonnet |
+| [x] **U4** Economy, research, trade | The bar, a production window, names on icons, Market and Diplomacy untangled | `CampaignScreen.Bar.cs`, `.Economy.cs`, `.Diplomacy.cs`, `.Research.cs`, new `.Production.cs` | Sonnet |
+| [x] **U5** Threats and checklist | Threats on the map, "This turn" as a checklist, "Are you sure?" | `CampaignScreen.Checklist.cs`, `TheaterView*.cs` | Sonnet |
+| [x] **U6** Turn report | Sections by importance, losses under their battle | `CampaignScreen.Reports.cs` | The orchestrator |
+| [x] **U7** The turn told in order | Announcements, the answer to an attack, attack and defense told apart | `CampaignScreen.Turn.cs`, `Hud.Goal.cs` | Opus (the orchestrator) |
+| [x] **U8** First-turn guide | A walkthrough that can be skipped, and "?" on each screen | `CampaignScreen.Tour.cs` | The orchestrator |
 
 U1 to U6 run at the same time. U7 needs U1; U8 needs all the others. A task that must touch another's file changes as little as it can and says so in its report.
 Shared by all: `descriptions.json`, and `CampaignScreen.cs` only where a window has to be registered.
@@ -84,3 +84,14 @@ Production, deliveries and the like are one line each kind, in *Other news*.
 
 ## U8 The first turn
 A few steps, each pointing at the part of the screen it is about: the goal, threats, reserves, ordering an attack, the checklist, End turn. It can be skipped, is shown once, and can be opened again from the menu. Every window has a "?" that explains it in a few sentences.
+
+## As built (2026-12-26)
+- **U1:** `CampaignSim.Answer.cs`. Help can come from regions next door and from the reserves if home can be reached. In a fight that is worked out it counts half,
+  in a raid nothing, because most raids are over after 7 to 9 minutes. An attacker counts on half of the strength seen next door and an allowance for reserves. Versions of saves are unchanged.
+- **U2:** a single `Dropdown` under the figure pressed; the map stays usable. What the plants finish next turn comes from running the turn on a copy (`NationView`).
+- **U3:** the operation window also shows the odds "if they send help". Speeding up construction is refused where nothing is being built or ordered.
+- **U4:** the production window can be opened for any place (`ShowProduction`); reserves and the New force window lead there.
+- **U5:** the row of reserves opens their dropdown. The question at End turn holds back nothing.
+- **U6, U7:** `State.News` is told in windows of its own, and what has been told is remembered, also over a save. An announcement always comes before the battle after it.
+- **U8:** the tour is `CampaignScreen.Tour.cs`; that it has been seen is kept in `user://guide.cfg`, not in a save. It hides while a window or dropdown is open.
+  The announcements have no "?", for they are one sentence and a button; the menu and the end of the war have none either.

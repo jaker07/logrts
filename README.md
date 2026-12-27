@@ -92,11 +92,12 @@ regions are held for 4 turns instead of 8, and an armistice comes after turn 30 
 **Battles.** Enemy regions you can attack are marked **Attack** on the map, with the odds the computer would give it. Right-click one,
 then **End turn and fight**, or order it and keep planning. The panel at the bottom right always says what this turn holds and
 ends it. The turn then stops at the battle: **Fight the battle** opens it in real time with the forces you sent, and what
-comes of it counts in the campaign; or leave it to the computer. You defend the same way when the enemy attacks a region where
-you have forces, also against its raids. Small clashes are always worked out by the computer. In a battle, the panel at the top left says
+comes of it counts in the campaign; or leave it to the computer. The turn stops the same way for every attack or raid on your land: send help
+from your reserves or the regions next door (it arrives 15 minutes into the battle), fight, leave it to the computer, or fall back. Small clashes are always worked out by the computer. In a battle, the panel at the top left says
 what wins it, how long is left, and lets you retreat; F5 and F9 save and load the campaign, battle and all.
 
-**How to play**, in the campaign's menu, explains the rest.
+**Finding your way.** Press any figure or good at the top for its details. *This turn*, at the lower right, lists what is still open. The "?" in a window explains it.
+The first campaign starts with a short tour; **Show me around** in the menu (Esc) plays it again, and **How the war is played** explains the rest.
 
 The figures and goods at the top are yours; press a good to see where it is. The switches at the bottom right put supply,
 resources, industry, intelligence and the front lines on the map. **Shortages** in the economy bar says what went short and why.

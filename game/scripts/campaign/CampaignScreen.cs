@@ -58,6 +58,7 @@ public partial class CampaignScreen : CanvasLayer
         BuildBattleWindow();
         BuildNews();
         BuildGuide();
+        BuildTour();
         BuildBar();
         _list = new Dropdown(_root, "FigureDrop", FigureWidth);
         _list.SetShade(0.94f);
@@ -81,6 +82,7 @@ public partial class CampaignScreen : CanvasLayer
         _now += delta;
         if (_message.Text != "" && _now > _messageUntil) _message.Text = "";
         if (_stale) Refresh();
+        PlaceTour();
         TendDrop();
         // A battle can't be passed over: its window comes back when the menu or another is closed.
         if (Sim.State.Battle != null && !_sheets.Any(s => s.Open) && !_sound.IsOpen) _battle.Show();
@@ -222,6 +224,7 @@ public partial class CampaignScreen : CanvasLayer
         var label = Ui.Text(title, 20);
         label.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         head.AddChild(label);
+        Explain(head, into, sheet);
         head.AddChild(Ui.Glyph(sheet.Name + "Close", "close", 18, sheet.Close, "Close (Esc)"));
     }
 

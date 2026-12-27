@@ -134,7 +134,19 @@ public partial class Main : Node3D
     public void StartCampaign(ulong seed, string nation = "west", string level = "normal", bool shortWar = false) => Show(CampaignSim.New(CampaignData, seed, nation, level, shortWar));
 
     /// <summary>A campaign chosen from a menu: every one goes its own way.</summary>
-    public void NewCampaign(string nation, string level, bool shortWar) => StartCampaign((ulong)Time.GetUnixTimeFromSystem(), nation, level, shortWar);
+    public void NewCampaign(string nation, string level, bool shortWar)
+    {
+        StartCampaign((ulong)Time.GetUnixTimeFromSystem(), nation, level, shortWar);
+        // The way around the screen is shown with the first war, and from the menu after that.
+        var seen = new ConfigFile();
+        if (seen.Load(GuidePath) == Error.Ok && (bool)seen.GetValue("guide", "tour", false)) return;
+        seen.SetValue("guide", "tour", true);
+        seen.Save(GuidePath);
+        Campaign!.StartTour();
+    }
+
+    /// <summary>What has been explained to the player already.</summary>
+    public string GuidePath { get; set; } = "user://guide.cfg";
 
     /// <summary>What was chosen for the last custom battle, so that the window opens on it again.</summary>
     public CustomBattle CustomChoice { get; set; } = new();

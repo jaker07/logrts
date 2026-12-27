@@ -50,6 +50,7 @@ public sealed partial class InputTest
     async Task CampaignMap()
     {
         await ThreatsAndChecklist();
+        await FirstTurnTour();
         // Its own files, so that the player's campaign is left alone.
         _main.StartCampaign(1);
         await Frames(20);

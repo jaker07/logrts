@@ -12,7 +12,7 @@ Built for one player on one PC; no multiplayer, no Mac/Linux.
 - `AI_OPPONENT.md`: the AI opponent in real-time battles: rules, code structure, figures
 - `AI_TASKS.md`: its build tasks (finished, a record) and the open duel checks
 - `PHASE5.md`: the campaign and its battles joined: tasks, decisions and what was built (finished, in `main`)
-- `STRATEGY_UI.md`: the overhaul of the strategic screen after the second playtest: tasks, decisions and progress
+- `STRATEGY_UI.md`: the overhaul of the strategic screen after the second playtest: tasks, decisions and what was built (finished, waits for its playtest)
 - `PLAYTEST_FIXES.md`: fixes and additions after the Phase 5 playtest: tasks, decisions and figures (finished, in `main`)
 - `LINES_AND_BASES.md`: plan for power lines, pipelines and stronger bases (approved, nothing built; don't start before the user says so)
 - `PHASE4.md`: the strategic layer's build plan (finished, a record), with what of Phase 5 is already built under F4

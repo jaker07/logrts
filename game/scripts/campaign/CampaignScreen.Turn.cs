@@ -21,8 +21,9 @@ public partial class CampaignScreen
         var rules = Data.Rules.Operations.Battle;
         // Which of the two it is has to be clear at a glance: amber for the player's own, red for the enemy's.
         bool key = Data.Theater.Regions[op.Target].Def.Key;
-        Banner(into, ours ? "attack_move" : "alert", $"{(ours ? raid ? "Your raid" : "Your attack" : raid ? "Defense against a raid" : "Defense")}{(key ? "  ·  key region" : "")}",
+        var head = Banner(into, ours ? "attack_move" : "alert", $"{(ours ? raid ? "Your raid" : "Your attack" : raid ? "Defense against a raid" : "Defense")}{(key ? "  ·  key region" : "")}",
             ours ? $"{(raid ? "Raid on" : "Attack on")} {NameOf(op.Target)}" : $"The enemy {(raid ? "raids" : "attacks")} {NameOf(op.Target)} from {NameOf(op.Region)}", ours ? Ui.Accent : Ui.Alarm, "BattleTitle");
+        Explain(head, into, _battle);
 
         var (attackers, defenders) = Sim.BattleForces();
         var mine = ours ? attackers : defenders;

@@ -47,6 +47,7 @@ public sealed partial class InputTest
         _main.CampaignPath = "user://inputtest.campaign";
         _main.AutosavePath = "user://inputtest-auto.campaign";
         _main.ResultFolder = "user://test_results";
+        _main.GuidePath = "user://inputtest-guide.cfg";
         (string Name, Func<Task> Play)[] sections =
         {
             ("controls", Controls), ("base", Base), ("combat", Combat), ("operation", Operation), ("engineers", Engineers), ("companies", Companies), ("campaign", CampaignMap),

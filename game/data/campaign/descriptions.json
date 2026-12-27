@@ -77,5 +77,21 @@
     "choose": "Answers an event.",
     "gift": "Sends money or goods to a local nation, which warms its relations with you. Less for each further gift.",
     "treaty": "Signs the next treaty with a local nation: trade, then right of passage, then an alliance."
+  },
+  // What the "?" of a window says.
+  "windows": {
+    "SendWindow": "Goods don't move by themselves. Send them from a place that has too much to one that runs short. They leave when the turn ends and travel by road, rail or sea, as far as there is room. With Every turn the order repeats until you take it back.",
+    "BuildWindow": "Works take several turns and are paid for a part each turn, so they stop when a good runs out. Speed up construction, in Military, makes all works in one region go faster, but it uses the turn's operation.",
+    "ProductionWindow": "Each vehicle plant divides its time among the vehicles by their shares. A share of 2 gets twice the time of a share of 1. Finished vehicles go into your reserves. Send them to the front with New force or Reinforce, in Military.",
+    "MarketWindow": "Here you buy and sell goods. What you buy at once arrives home when the turn ends. Agreements deliver every turn until they run out. Prices move with what everybody buys and sells. Offers of vehicles lapse if you don't take them.",
+    "DiplomacyWindow": "Good relations open treaties. A trade treaty gives better prices, right of passage lets you cross their land, and an ally sends vehicles for your reserves. Gifts and deliveries warm relations. Attacks and embargoes cool them.",
+    "ShortageWindow": "What didn't get all it needed last turn, and why. A plant that is short makes less, and forces that are short fight worse.",
+    "TreeWindow": "Two technologies can be researched at once. Points can't be saved: with nothing chosen, the turn's points are lost. A technology needs the ones that its lines come from.",
+    "UnitsWindow": "Vehicles come from your reserves at home. They arrive before the turn's battles, but fuel and ammunition have to follow by road or rail.",
+    "OperationWindow": "You have one operation a turn: an attack takes a region, a raid damages it, and Speed up construction helps your own works. The battle opens when you end the turn. Until then you can call it off.",
+    "BattleWindow": "The turn stops here for every battle of yours and every attack on your land. Fight it yourself, or let the computer decide it: that goes by strength, supply and the ground. Help sent to a region under attack arrives some time after the battle has begun, so what stands there has to hold until then.",
+    "ResultWindow": "Every fight of the last turn, the small ones along the front too: who won, what each side lost and what it used up.",
+    "ReportWindow": "What happened in the last turn, the most important first. Press a row to go to its place or window.",
+    "GuideWindow": "For a walk through the screen itself, choose Show me around in the menu (Esc)."
   }
 }

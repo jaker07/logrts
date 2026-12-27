@@ -249,6 +249,8 @@ public sealed class Descriptions
     public Dictionary<string, string> Orders { get; set; } = new();
     /// <summary>Roads, rail, ports, fortifications and research laboratories, by the build order's kind.</summary>
     public Dictionary<string, string> Infrastructure { get; set; } = new();
+    /// <summary>What each window of the strategic screen is for, by its name.</summary>
+    public Dictionary<string, string> Windows { get; set; } = new();
 }
 
 /// <summary>The shared definitions plus the campaign's own, validated, with string ids resolved to indices.</summary>

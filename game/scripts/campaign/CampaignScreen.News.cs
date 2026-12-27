@@ -81,17 +81,22 @@ public partial class CampaignScreen
         ShowTurn();
     }
 
-    /// <summary>A colored band at the head of a window that says what kind of moment this is.</summary>
-    static void Banner(VBoxContainer into, string icon, string kind, string title, Color color, string name)
+    /// <summary>A colored band at the head of a window that says what kind of moment this is. Gives back the row of its first line.</summary>
+    static HBoxContainer Banner(VBoxContainer into, string icon, string kind, string title, Color color, string name)
     {
         var band = new PanelContainer();
         band.AddThemeStyleboxOverride("panel", Ui.Box(color with { A = 0.22f }, 14, 10, color, Side.Left));
         into.AddChild(band);
         var column = Ui.Spaced(new VBoxContainer(), 2);
         band.AddChild(column);
-        column.AddChild(Ui.Text(kind, 15, color));
+        var head = Ui.Spaced(new HBoxContainer(), 10);
+        column.AddChild(head);
+        var what = Ui.Text(kind, 15, color);
+        what.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        head.AddChild(what);
         var line = Line(icon, title, Colors.White, 0, 26);
         line.Name = name;
         column.AddChild(line);
+        return head;
     }
 }
