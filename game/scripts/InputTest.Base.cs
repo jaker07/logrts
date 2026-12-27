@@ -330,6 +330,7 @@ public sealed partial class InputTest
             await RemoteMine();
         }
         await FieldRepairs(); // in a battle of its own
+        await VehicleReport();
     }
 
     /// <summary>A Vehicle Repair Depot: the menu, sending a vehicle with a right click, and its panel while it works.</summary>
@@ -421,6 +422,29 @@ public sealed partial class InputTest
         await Snap("depot_waiting");
         Sim.SetMinimum(hq.Id, parts, 0, Owners.Player);
         _main.Paused = false;
+    }
+
+    /// <summary>The report of all vehicles: opened with U, its figures, a row that selects, and closing it.</summary>
+    async Task VehicleReport()
+    {
+        Label? Count(string type, int column) => (_main.Hud.FindChild($"Vehicles_{type}", true, false) as Button)?.FindChild($"Count{column}", true, false) as Label;
+        int trucks = Sim.CountTrucks(Owners.Player, u => Sim.IsTruck(u.Type));
+        _main.Input.Select(0);
+        await Press(Key.U);
+        await Frames(20);
+        Check(_main.Hud.VehiclesOpen && Count("cargo_truck", 0)?.Text == $"{trucks}" && Count("main_battle_tank", 0)?.Text is { } tanks && int.Parse(tanks) >= 1,
+            $"U opens the report with the number of each type ({Count("cargo_truck", 0)?.Text} trucks of {trucks})");
+        await Snap("vehicle_report");
+        await ClickNamed("Vehicles_field_maintenance_vehicle");
+        await Frames(10);
+        Check(!_main.Hud.VehiclesOpen && _main.Input.Units.Count > 0 && _main.Input.Units.All(id => Sim.Data.Units[Sim.State.Units[Sim.UnitIndex(id)].Type].Id == "field_maintenance_vehicle"),
+            "a row selects the vehicles of that type");
+        await ClickNamed("Vehicles");
+        await Frames(10);
+        Check(_main.Hud.VehiclesOpen, "the button in the top bar opens it too");
+        await Press(Key.Escape);
+        await Frames(10);
+        Check(!_main.Hud.VehiclesOpen, "and Esc closes it");
     }
 
     /// <summary>A right click on a damaged vehicle with a field maintenance vehicle selected: it stops beside it and repairs it.</summary>

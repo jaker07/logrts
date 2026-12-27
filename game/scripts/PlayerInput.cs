@@ -336,6 +336,7 @@ public partial class PlayerInput : Node3D
             case Key.R: SetTool(Tool.Road); break;
             case Key.C: SetTool(Tool.RouteFrom); break;
             case Key.X: StopSelected(); break;
+            case Key.U: _main.Hud.ToggleVehicles(); break;
             case Key.V when Units.Count > 0: CycleFormation(1); break;
             case Key.Tab: _main.Hud.SwitchMode(); break;
             case Key.F when Units.Count > 0: SetTool(Tool.AttackMove); break;

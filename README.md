@@ -30,6 +30,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Delete | Demolish the selected building, after a question that shows what you get back; delete the selected supply line or cancel the selected planned road |
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
 | Campaign: click a figure in the top bar | What adds to it and takes from it, and past turns |
+| U, or the report button in the top bar | All your vehicles: how many of each type, on supply lines, in companies, free and being built; click a row to select them |
 | L | Supply view: base ranges, convoy routes and shortages |
 | J, or click a fight's row | Go to the next fight that is off screen; J also goes to the latest notice |
 | N | Network view: control network coverage, and where it is jammed (hatched) |
@@ -43,6 +44,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Right-click a site or planned road | With engineering vehicles selected: work on it |
 | Right-click a damaged building | With engineering vehicles selected: repair it (costs steel; not the headquarters) |
 | Right-click a Vehicle Repair Depot | With damaged vehicles selected: repair them there (costs steel and parts) |
+| Right-click a damaged vehicle | With a Field Maintenance Vehicle selected: repair it, up to 75% (costs the steel and parts it carries) |
 | Click a planned road | Its length, cost and engineering vehicles, and a button to cancel it |
 | Click a deposit | What it is, how much is left in it (as last seen, if out of sight) and whether a base reaches it. A mine shows what is left under it |
 | F, then click a bridge | Shoot the bridge down, also on the minimap. A red ring marks it before you click; a plain right click only drives onto it |

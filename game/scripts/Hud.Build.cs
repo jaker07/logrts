@@ -769,7 +769,7 @@ public partial class Hud
             int working = _sim.CountTrucks(Owners.Player, u => u.Route == r.Id);
             string state = r.Status switch
             {
-                RouteStatus.NoTrucks => r.Auto && _sim.Data.Goods[r.Good].Carrier != null ? "no idle fuel tanker at a base" : "no idle trucks",
+                RouteStatus.NoTrucks => "no vehicles",
                 RouteStatus.NoRoad => "no road",
                 RouteStatus.OriginEmpty => "nothing to load",
                 RouteStatus.DestinationFull => "destination full",
@@ -778,7 +778,7 @@ public partial class Hud
             };
             count.Text = !r.Escorted ? $"{working}/{r.Places.Count * Math.Max(1, r.Convoys.Count)}" : $"{_sim.FullConvoys(r)}/{r.Convoys.Count}";
             name.Modulate = count.Modulate = r.Short ? Ui.Alarm : r.Status == RouteStatus.Ok ? Colors.White : Ui.Warn;
-            row.TooltipText = $"{GoodNames(r)} {(outgoing ? "to" : "from")} {place}: {count.Text} {(r.Escorted ? "convoys" : "trucks")}, {(_sim.WaitingFor(r) is { } w ? WaitText(w) : state)}";
+            row.TooltipText = $"{GoodNames(r)} {(outgoing ? "to" : "from")} {place}: {count.Text} {(r.Escorted ? "convoys" : "trucks")}, {(_sim.WaitingFor(r) is { } w ? WaitText(w) : state)}{(NeedsText(_sim, r) is { Length: > 0 } needs ? ", " + needs : "")}";
         };
     }
 }

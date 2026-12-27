@@ -147,7 +147,9 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   Charge has the battery icon and yellow, where fuel would be.
 - **Pause** is a toggle glyph (pause icon, amber while on) beside a producing building's other tools. A
   mine without a line says so and has **Make supply line**.
-- **A supply line's panel:** name, from → to, status (which names what is waited for), and the word buttons
+- **The vehicle report** (report icon at the end of the top bar, or U) lists every type the player has: all, on supply lines, in companies, free, being
+  built. Pressing a row selects those on the map.
+- **A supply line's panel:** name, from → to, status (which names what is waited for, and the type and number of vehicles it lacks), and the word buttons
   **Change destination** (then click a base) and **Delete line** (red; also the Delete key). Beside them
   one column for each vehicle of a convoy: icon, what it takes there, what it brings back (each a slot that
   opens the goods it could carry; a dim plus is nothing; an escort has the fight mark), and a cross that takes it out.

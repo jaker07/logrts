@@ -204,6 +204,9 @@ public partial class Hud : CanvasLayer
             _speedButtons.Add((b, s));
             time.AddChild(b);
         }
+        _vehiclesButton = Ui.Glyph("Vehicles", "report", 18, ToggleVehicles, "All your vehicles: how many of each type, and what they are busy with (U)", toggle: true);
+        _toolButtons.Add((_vehiclesButton, () => VehiclesOpen));
+        row.AddChild(_vehiclesButton);
         row.AddChild(Ui.Glyph("Menu", "menu", 18, ToggleMenu, "Menu (Esc)"));
     }
 

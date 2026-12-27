@@ -64,13 +64,15 @@ public partial class Hud
                 : _sim.WaitingFor(r) is { } w ? WaitText(w)
                 : r.Status switch
                 {
-                    RouteStatus.NoTrucks => "No idle trucks",
+                    RouteStatus.NoTrucks => "No vehicles",
                     RouteStatus.NoRoad => "No road",
                     RouteStatus.OriginEmpty => "Nothing to load",
                     RouteStatus.DestinationFull => "Destination full",
                     RouteStatus.AtMaximum => "Destination at its maximum: loads wait outside",
                     _ => $"{r.Delivered:0} delivered",
                 };
+            // Which vehicle to build: a fuel line has no use for cargo trucks.
+            if (NeedsText(_sim, r) is { Length: > 0 } needs) status.Text += ": " + needs;
             if (r.Convoys.Any(c => c.Threatened)) status.Text += ". Under attack!";
             status.Modulate = r.Short || r.Convoys.Any(c => c.Threatened) ? Ui.Alarm : Ui.Dim;
         });
@@ -357,11 +359,12 @@ public partial class Hud
     /// Opens a list over what was pressed, or closes it if that one is open. It stays while `stands` holds, and its rows
     /// are built again when `key` changes.
     /// </summary>
-    void OpenList(string id, Rect2 anchor, Func<bool> stands, Func<string> key, Func<VBoxContainer, Action> build)
+    void OpenList(string id, Rect2 anchor, Func<bool> stands, Func<string> key, Func<VBoxContainer, Action> build, float width = 300)
     {
         if (_listId == id) { CloseList(); return; }
         CloseStores();
         (_listId, _listAnchor, _listStands, _listKey, _listBuild, _listShown) = (id, anchor, stands, key, build, "?");
+        _list.SetWidth(width);
         _list.Show();
         UpdateList();
     }

@@ -331,6 +331,27 @@ public sealed partial class BattleSim
         return null;
     }
 
+    /// <summary>A new cargo truck comes out of the building like any vehicle and drives to a line that needs it, or from a factory to its base.
+    /// With no line for it one made at the base stays inside, and so does one that has no road to drive on.</summary>
+    int NewTruck(int type, Building b, Building hub)
+    {
+        int cell = Exit(b), road = cell < 0 ? -1 : Map.Nearest(cell, 12, Drivable);
+        if (road < 0 || !FullSide(b.Owner) || RoadPath(new[] { road }, hub) == null) return AddDockedTruck(type, b.Owner, hub);
+        int i = AddUnit(type, b.Owner, Map.Center(cell), 0);
+        foreach (var route in State.Routes)
+        {
+            if (route.Owner == b.Owner) StaffRoute(route);
+            if (State.Units[i].Route != 0) return i;
+        }
+        if (b == hub)
+        {
+            State.Units[i].Mode = UnitMode.Docked;
+            State.Units[i].Dock = hub.Id;
+            State.Units[i].Pos = State.Units[i].PrevPos = hub.Center;
+        }
+        return i;
+    }
+
     void RunUnitQueue(Building b, Building hub, in ResolvedStats.BuildingStats s, float power)
     {
         if (b.Paused) { b.Status = BuildingStatus.Paused; return; }
@@ -343,7 +364,7 @@ public sealed partial class BattleSim
         b.Queue.RemoveAt(0);
         b.QueueProgress = 0;
         int unit;
-        if (IsTruck(type)) unit = AddDockedTruck(type, b.Owner, hub);
+        if (IsTruck(type)) unit = NewTruck(type, b, hub);
         else
         {
             int cell = Exit(b);

@@ -211,19 +211,55 @@ public sealed partial class BattleSim
     bool AtMaximum(ConvoyRoute route, int good) => route.Company == 0 && route.MaxOf(good) is > 0 and var max
         && _buildingById.TryGetValue(route.IsBack(good) ? route.From : route.To, out var to) && to.Stock[good] >= max;
 
-    /// <summary>On a line for a single good, a loaded vehicle waits this far from the destination's center while it is at its maximum.</summary>
-    bool HoldsOutside(in Unit u)
+    /// <summary>On a line for a single good, a loaded vehicle waits by the road close to the destination while that is at its maximum.
+    /// One that has pulled over stays there, a little farther off; one whose convoy is attacked doesn't stop.</summary>
+    bool HoldsOutside(in Unit u, ConvoyRoute route)
     {
-        if (u.Job != TruckJob.ToDestination || u.Route == 0 || u.Cargo <= 0) return false;
-        int id = u.Route;
-        var route = State.Routes.Find(r => r.Id == id);
-        if (route == null || !AtMaximum(route, u.CargoGood) || Mixed(route)) return false;
+        if (u.Cargo <= 0 || u.Mode == UnitMode.Docked || !AtMaximum(route, u.CargoGood) || Mixed(route) || ConvoyThreatened(route.Id, u.Convoy)) return false;
         var to = _buildingById[route.To];
-        float reach = MathF.Max(to.W, to.H) * MapState.CellSize * 0.5f + HoldMargin;
+        float reach = MathF.Max(to.W, to.H) * MapState.CellSize * 0.5f + HoldMargin + (u.Mode == UnitMode.Road ? 0 : PullOverCells * 2 * MapState.CellSize);
         return Vector2.DistanceSquared(u.Pos, to.Center) < reach * reach;
     }
 
-    const float HoldMargin = 22;
+    const float HoldMargin = 40;
+    const int PullOverCells = 5;
+
+    /// <summary>Takes a vehicle off the road to the nearest free place beside it, so that it isn't in the way of those going in and out.
+    /// False if there is none.</summary>
+    bool PullOver(ref Unit u)
+    {
+        int cell = Map.CellAt(u.Pos), x0 = cell % Map.Size, z0 = cell / Map.Size;
+        Vector2? best = null;
+        float bestD = float.MaxValue;
+        for (int z = z0 - PullOverCells; z <= z0 + PullOverCells; z++)
+            for (int x = x0 - PullOverCells; x <= x0 + PullOverCells; x++)
+            {
+                if (!Map.InBounds(x, z) || Map.Index(x, z) is var c && (!Map.Passable(c) || Map.RoadCells[c] != 0)) continue;
+                var p = Map.Center(Map.Index(x, z));
+                float d = Vector2.DistanceSquared(p, u.Pos);
+                if (d >= bestD || Claimed(p, u.Id) || !Map.LineClear(u.Pos, p)) continue;
+                (best, bestD) = (p, d);
+            }
+        if (best is not { } at) return false;
+        u.Path = null;
+        u.Timer = 0;
+        u.Mode = UnitMode.Idle;
+        Chase(ref u, at);
+        return true;
+    }
+
+    /// <summary>What a line's convoys have empty places for with nothing free to fill them, by type.</summary>
+    public List<(int Type, int Count)> Lacking(ConvoyRoute route)
+    {
+        var empty = new Dictionary<int, int>();
+        foreach (var convoy in route.Convoys)
+        {
+            var seated = ConvoyMembers(route, convoy).Select(id => State.Units[UnitIndex(id)].Place).ToHashSet();
+            for (int k = 0; k < route.Places.Count; k++)
+                if (!seated.Contains(k)) empty[route.Places[k].Type] = empty.GetValueOrDefault(route.Places[k].Type) + 1;
+        }
+        return empty.Select(e => (e.Key, e.Value - FreeCount(route, e.Key))).Where(e => e.Item2 > 0).ToList();
+    }
 
     /// <summary>The player takes a line away. A mine left without one stays so until it is given another.</summary>
     public void DeleteRoute(int id, int owner)
@@ -503,8 +539,9 @@ public sealed partial class BattleSim
                 break;
 
             case TruckJob.ToDestination:
+                // With no place by the road it goes in, and waits inside.
+                if (HoldsOutside(u, route!) && (u.Mode != UnitMode.Road || PullOver(ref u))) { route!.Status = RouteStatus.AtMaximum; break; }
                 if (Drive(ref u, index, _buildingById[route!.To], route)) { u.Job = TruckJob.Unloading; u.Timer = 0; }
-                else if (u.Mode == UnitMode.Road && HoldsOutside(u)) route.Status = RouteStatus.AtMaximum;
                 else if (route.Status == RouteStatus.AtMaximum && !AtMaximum(route, u.CargoGood)) route.Status = RouteStatus.Ok;
                 break;
 

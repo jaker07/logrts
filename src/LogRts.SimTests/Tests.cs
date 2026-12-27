@@ -740,10 +740,10 @@ public static partial class Tests
         Run(sim, 400);
         Check(depot.Stock[steel] >= 29 && depot.Stock[steel] <= 30 + 1e-3f, $"the depot holds {depot.Stock[steel]} steel with a maximum of 30");
         Check(route.Status == RouteStatus.AtMaximum, $"status is {route.Status}");
-        // Loads are carried and wait on the road, not inside the depot (one that was part-unloaded when the limit came may stay docked).
+        // Loads are carried and wait beside the road, not on it or inside the depot (one that was part-unloaded when the limit came may stay docked).
         var held = Enumerable.Range(0, sim.State.UnitCount).Select(i => sim.State.Units[i]).Where(u => u.Route == route.Id && u.Cargo > 0).ToList();
-        Check(held.Count >= 1 && held.Count(u => u.Mode == UnitMode.Road && u.Job == TruckJob.ToDestination) >= held.Count - 1, $"{held.Count} loaded trucks, not all waiting on the road: " + string.Join(", ", held.Select(u => $"{u.Mode}/{u.Job}/{u.Cargo:0}")));
-        Check(held.Where(u => u.Mode == UnitMode.Road).All(u => u.Speed < 0.1f), "loaded trucks keep driving");
+        Check(held.Count >= 1 && held.Count(u => u.Mode == UnitMode.Idle && u.Job == TruckJob.ToDestination && sim.Map.RoadCells[sim.Map.CellAt(u.Pos)] == 0) >= held.Count - 1, $"{held.Count} loaded trucks, not all waiting beside the road: " + string.Join(", ", held.Select(u => $"{u.Mode}/{u.Job}/{u.Cargo:0}")));
+        Check(held.Where(u => u.Mode != UnitMode.Docked).All(u => u.Speed < 0.1f), "loaded trucks keep driving");
 
         // Once the depot falls below the maximum the waiting loads go in at once.
         depot.Stock[steel] = 0;
@@ -752,6 +752,44 @@ public static partial class Tests
         sim.SetRouteMax(route.Id, 0, Owners.Player);
         Run(sim, 200);
         Check(depot.Stock[steel] > 40, "no limit didn't let deliveries go past the old maximum");
+    }
+
+    public static void LoadsWaitingOutsideABaseLeaveItsRoadFree()
+    {
+        // Copper comes in to a base that has all it may hold; new trucks for a second line still get out.
+        var (sim, home, far, line) = CopperLine(4);
+        int copper = Data.Good("copper"), chemicals = Data.Good("chemicals"), truck = Data.Unit("cargo_truck");
+        sim.DeleteRoute(line.Id, Owners.Player);
+        Check(sim.CreateRoute(far.Id, home.Id, copper, 7, Owners.Player) == null, "no line in");
+        var into = sim.State.Routes[^1];
+        sim.SetRouteMax(into.Id, 10, Owners.Player);
+        far.Stock[copper] = 400;
+        far.Stock[chemicals] = 100;
+        home.Stock[copper] = 10;
+        Until(sim, () => Members(sim, into).Count(u => u.Job == TruckJob.ToDestination && u.Mode == UnitMode.Idle) == 7, 400, "the loads don't wait outside");
+        Check(sim.CreateRoute(far.Id, home.Id, chemicals, 7, Owners.Player) == null, "no second line");
+        var second = sim.State.Routes[^1];
+        foreach (string id in new[] { "steel", "parts" }) home.Stock[Data.Good(id)] = 200;
+        for (int k = 0; k < 6; k++) Check(sim.QueueUnit(home.Id, truck, Owners.Player) is null, "can't build trucks");
+        Until(sim, () => second.Delivered > 30, 600, "the second line is blocked by the loads that wait");
+        Check(Members(sim, second).Count == 7 && home.Stock[copper] < 10.01f, $"the line has {Members(sim, second).Count} of 7 trucks");
+    }
+
+    public static void ANewTruckComesOutOfTheBuildingAndDrivesToTheLineThatNeedsIt()
+    {
+        var (sim, home, far, line) = CopperLine(4);
+        home.Stock[Data.Good("copper")] = far.Stock[Data.Good("chemicals")] = 300;
+        // More places than there are trucks.
+        Check(sim.CreateRoute(far.Id, home.Id, Data.Good("chemicals"), 7, Owners.Player) == null, "no second line");
+        Run(sim, 60);
+        Check(sim.Lacking(sim.State.Routes[^1]) is [var lack] && lack.Type == Data.Unit("cargo_truck"), "the line should say that it lacks trucks");
+        foreach (string id in new[] { "steel", "parts" }) home.Stock[Data.Good(id)] = 200;
+        int last = sim.State.NextId;
+        Check(sim.QueueUnit(home.Id, Data.Unit("cargo_truck"), Owners.Player) is null, "can't build one");
+        Unit New() => sim.State.Units.Take(sim.State.UnitCount).FirstOrDefault(u => u.Id >= last && sim.IsTruck(u.Type));
+        for (int t = 0; t < 1200 && New().Id == 0; t++) sim.Tick();
+        Check(New() is { Id: > 0, Mode: not UnitMode.Docked, Route: > 0 }, $"it should stand outside with a line: {New().Mode} {New().Route}");
+        Until(sim, () => New() is { Mode: UnitMode.Docked } u && u.Dock == sim.State.Routes.Find(r => r.Id == u.Route)!.From, 300, "it didn't drive to the start of its line");
     }
 
     /// <summary>A headquarters and a forward operating base joined by road, with empty stores, and a line between them that
