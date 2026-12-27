@@ -503,14 +503,7 @@ public partial class CampaignScreen
             go.CustomMinimumSize = new Vector2(150, 0);
             row.AddChild(go);
             Cell(row, $"{s.Got:P0}".Replace(" %", "%") + " met", 80, Ui.Alarm, 14);
-            string why = s.Why switch
-            {
-                ShortWhy.Kept => "Kept back: what is left is reserved. Lower \"keep here\" in Send",
-                ShortWhy.NoFacility => "No facility of yours makes it: build one, or buy it",
-                ShortWhy.NoInput => $"No input: what makes it lacked {GoodName(s.Input).ToLowerInvariant()}",
-                ShortWhy.NoWay => "No capacity on the way: you have it elsewhere. Send it, or raise road, rail or port",
-                _ => "Too little is made: raise the facilities, or buy more",
-            };
+            string why = WhyShort(s);
             var reason = Cell(row, why, 500, null, 14);
             reason.MouseFilter = Control.MouseFilterEnum.Stop;
             reason.TooltipText = why;
