@@ -109,6 +109,8 @@ public partial class CampaignScreen
     {
         var techs = Data.Game.Techs;
         Title(into, "mode_research", $"Technology  ·  {Points:0} points a turn, shared by two projects", _tree);
+        Intro(into, $"Up to {CampaignSim.ResearchSlots} projects run at once and share the points when the turn ends. Points are lost in a turn when none runs; "
+            + "what was spent on a project set aside is kept. A finished technology works from then on.", 1100);
         var traits = Ui.Spaced(new HBoxContainer(), 10);
         into.AddChild(traits);
         traits.AddChild(Ui.Text($"{NationName(Me)}:", 14, Ui.Dim));
@@ -183,7 +185,7 @@ public partial class CampaignScreen
             canvas.AddChild(slot);
         }
         var scroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
-        scroll.CustomMinimumSize = new Vector2(0, Math.Min(y, _root.Size.Y - 170));
+        scroll.CustomMinimumSize = new Vector2(0, Math.Min(y, _root.Size.Y - 220));
         scroll.AddChild(canvas);
         into.AddChild(scroll);
     }

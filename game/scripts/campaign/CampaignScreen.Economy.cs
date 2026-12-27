@@ -33,20 +33,31 @@ public partial class CampaignScreen
 
     void EconomyBar(Container into)
     {
-        var buttons = Ui.Spaced(new VBoxContainer(), 3);
-        into.AddChild(buttons);
         bool mine = Mine(Place);
         string? notYours = mine ? null : $"{NameOf(Place)} isn't yours";
-        buttons.AddChild(Act("CampaignSend", "Send", "route", () => { _to = Place == CampaignSim.Home ? V.Regions.DefaultIfEmpty(CampaignSim.Home).First() : CampaignSim.Home; _send.Show(); },
+        var here = Group(into, "This place");
+        here.AddChild(Act("CampaignSend", "Send", "route", () => { _to = Place == CampaignSim.Home ? V.Regions.DefaultIfEmpty(CampaignSim.Home).First() : CampaignSim.Home; _send.Show(); },
             Data.Descriptions.Orders.GetValueOrDefault("send", ""), notYours));
-        buttons.AddChild(Act("CampaignBuild", "Build", "wrench", () => _build.Show(), Data.Descriptions.Orders.GetValueOrDefault("build", ""), notYours));
-        var dealings = Ui.Spaced(new HBoxContainer(), 3);
-        buttons.AddChild(dealings);
-        dealings.AddChild(Act("CampaignMarket", "Market", "money", () => _market.Show(), "The world market, offers, agreements and other nations"));
-        dealings.AddChild(Act("CampaignDiplomacy", "Diplomacy", "flag", () => ShowDiplomacy(HolderOf(Place)), "Other countries: relations, gifts and treaties"));
-        buttons.AddChild(Act("CampaignShortages", "Shortages", "alert", () => _shortages.Show(), "What is short, and why"));
-        buttons.AddThemeConstantOverride("separation", 2);
-        foreach (var button in buttons.GetChildren().OfType<Button>().Concat(dealings.GetChildren().OfType<Button>())) button.AddThemeFontSizeOverride("font_size", 14);
+        here.AddChild(Act("CampaignBuild", "Build", "wrench", () => _build.Show(), Data.Descriptions.Orders.GetValueOrDefault("build", ""), notYours));
+        here.AddChild(Act("CampaignProduction", "Production", "bld_factory", () => ShowProduction(Place), "What the vehicle plants make, and what holds it up",
+            notYours ?? (V.Production(Place).Count == 0 ? "No vehicle plant here" : null)));
+        var side = Ui.Spaced(new VBoxContainer(), 4);
+        into.AddChild(side);
+        var nations = Group(side, "Trade and nations");
+        nations.AddChild(Act("CampaignMarket", "Market", "money", () => _market.Show(), "The world market, offers and agreements"));
+        nations.AddChild(Act("CampaignDiplomacy", "Diplomacy", "flag", () => ShowDiplomacy(HolderOf(Place)), "Other countries: relations, embargoes, gifts and treaties"));
+        var wrong = Group(side, "What is wrong");
+        wrong.AddChild(Act("CampaignShortages", "Shortages", "alert", () => _shortages.Show(), "What is short, and why"));
+        foreach (var group in new[] { here, nations, wrong })
+        {
+            group.AddThemeConstantOverride("separation", 2);
+            foreach (var button in group.GetChildren().OfType<Button>())
+            {
+                button.AddThemeFontSizeOverride("font_size", 14);
+                button.Alignment = HorizontalAlignment.Left;
+                button.SizeFlagsHorizontal = Control.SizeFlags.Fill;
+            }
+        }
         if (!mine) { into.AddChild(Line("", V.IsFriendly(Place) ? "An ally's land: its economy is its own." : "What is made there is not yours to run.", Ui.Dim)); return; }
 
         var stock = V.StockOf(Place);
@@ -64,8 +75,15 @@ public partial class CampaignScreen
         }
 
         IndustrySlots(into);
-        LineSlots(into);
+        ProductionSummary(into);
     }
+
+    /// <summary>A facility's name under its icon, short enough for the slot; the tooltip has it in full.</summary>
+    static readonly Dictionary<string, string> ShortNames = new()
+    {
+        ["rare_earth_mine"] = "Rare earths", ["munitions_factory"] = "Munitions", ["drone_factory"] = "Drones",
+        ["electronics_plant"] = "Electronics", ["chemical_plant"] = "Chemicals",
+    };
 
     static readonly string[] PriorityNames = { "normal", "first", "last", "off" };
     static readonly Priority[] PriorityOrder = { Priority.Normal, Priority.High, Priority.Low, Priority.Off };
@@ -75,8 +93,11 @@ public partial class CampaignScreen
         var levels = V.FacilitiesOf(Place);
         if (!levels.Any(l => l > 0)) { Group(into, "Industry").AddChild(Ui.Text("No facilities here", 15, Ui.Dim)); return; }
         // Two rows, so that everything a place has stays in the bar.
-        var row = Ui.Spaced(new GridContainer { Columns = Math.Max(4, (levels.Count(l => l > 0) + 1) / 2) }, 4);
-        Group(into, "Industry", "Press a facility to change who gets inputs first").AddChild(row);
+        int columns = Math.Max(Math.Min(levels.Count(l => l > 0), 4), (levels.Count(l => l > 0) + 1) / 2);
+        float width = Math.Min(92, 560f / columns);
+        var row = Ui.Spaced(new GridContainer { Columns = columns }, 4);
+        Group(into, "Industry: press to set who gets inputs first",
+            "When inputs are short, \"first\" facilities get theirs before the others, \"last\" after them; \"off\" doesn't work.\nPressing goes round: normal, first, last, off.").AddChild(row);
         var short_ = V.Reports.Where(r => r.Kind == ReportKind.Short && r.Region == Place && r.Nation == Me).GroupBy(r => r.Item).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Amount).First());
         for (int b = 0; b < levels.Length; b++)
         {
@@ -88,18 +109,24 @@ public partial class CampaignScreen
             string what = recipe == null ? "Makes vehicles from its lines" : string.Join(" + ", recipe.Inputs.Keys.Select(k => Data.Game.Goods[Data.Game.Good(k)].Name))
                 + (recipe.Inputs.Count > 0 ? " → " : "Extracts ") + string.Join(" + ", recipe.Outputs.Keys.Select(k => Data.Game.Goods[Data.Game.Good(k)].Name));
             string tip = $"{def.Name}, level {levels[b]}\n{Data.Descriptions.Facilities.GetValueOrDefault(def.Id, "")}\n{what}\n"
-                + $"Served {PriorityNames[Array.IndexOf(PriorityOrder, priority)]} when inputs are short. Press to change.";
+                + $"Served {PriorityNames[Array.IndexOf(PriorityOrder, priority)]} when inputs are short. Press to change: "
+                + "first gets its inputs before the others, last after them, off doesn't work.";
             if (short_.TryGetValue(b, out var lack)) tip += $"\nLast turn it ran at {lack.Amount:P0}, short of {GoodName(lack.Good).ToLowerInvariant()}.";
-            var (slot, column) = Ui.Slot($"Facility_{def.Id}", new Vector2(58, 68), () =>
+            var (slot, column) = Ui.Slot($"Facility_{def.Id}", new Vector2(width, 56), () =>
             {
                 Withdraw<SetPriority>(o => o.Region == Place && o.Building == building);
                 Give(new SetPriority { Region = Place, Building = building, Priority = PriorityOrder[(Array.IndexOf(PriorityOrder, priority) + 1) % 4] });
             }, tip);
-            var icon = Ui.Picture(Ui.BuildingIcon(def, Data.Game), 28, priority == Priority.Off ? Ui.Faint : short_.ContainsKey(b) ? Ui.Warn : Colors.White);
+            var icon = Ui.Picture(Ui.BuildingIcon(def, Data.Game), 24, priority == Priority.Off ? Ui.Faint : short_.ContainsKey(b) ? Ui.Warn : Colors.White);
             column.AddChild(icon);
-            var state = Ui.Text(priority == Priority.Normal ? "" : PriorityNames[Array.IndexOf(PriorityOrder, priority)], 11, priority == Priority.High ? Ui.Accent : Ui.Dim);
-            state.HorizontalAlignment = HorizontalAlignment.Center;
-            column.AddChild(state);
+            var name = Ui.Text(ShortNames.GetValueOrDefault(def.Id, def.Name), 12, priority == Priority.Off ? Ui.Faint : short_.ContainsKey(b) ? Ui.Warn : Colors.White);
+            name.Name = "FacilityName";
+            name.HorizontalAlignment = HorizontalAlignment.Center;
+            name.ClipText = true;
+            name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            column.AddChild(name);
+            if (priority != Priority.Normal)
+                Widgets.Corner(slot, PriorityNames[Array.IndexOf(PriorityOrder, priority)], 11, left: true).Modulate = priority == Priority.High ? Ui.Accent : Ui.Dim;
             Widgets.Corner(slot, $"{levels[b]}", 12);
             if (Place != CampaignSim.Home && Sim.State.Regions[Place].Damage[b] > 0.01f)
             {
@@ -111,44 +138,6 @@ public partial class CampaignScreen
         }
     }
 
-    void LineSlots(Container into)
-    {
-        var units = Enumerable.Range(0, Data.Game.Units.Count)
-            .Where(u => V.PlantFor(Place, u) >= 0 && V.Unlocked(Data.Game.Units[u].Id, false)).ToList();
-        if (units.Count == 0) return;
-        var row = Ui.Spaced(new HBoxContainer(), 4);
-        Group(into, "Production", "How the plants' capacity is shared between vehicles").AddChild(row);
-        float total = units.Sum(u => V.ShareOf(Place, u));
-        foreach (int u in units)
-        {
-            int unit = u;
-            var def = Data.Game.Units[u];
-            float share = V.ShareOf(Place, u);
-            var box = Ui.Spaced(new VBoxContainer(), 1);
-            var (slot, column) = Ui.Slot($"Line_{def.Id}", new Vector2(64, 62), () => SetShare(unit, share > 0 ? 0 : 1),
-                $"{def.Name}: {(share > 0 ? $"{share / total:P0} of the plant" : "not being made")}\nPress to {(share > 0 ? "stop it" : "start it")}."
-                + $"\nIn the pool: {V.Own.Pool[u]}. Crew: {def.Crew}.\n{Data.Descriptions.Orders.GetValueOrDefault("line", "")}");
-            column.AddChild(Ui.Picture(UnitIcon(u), 24, share > 0 ? Colors.White : Ui.Faint));
-            var meter = new Meter(Ui.Accent, 48, 4);
-            meter.Set(V.Lines.FirstOrDefault(l => l.Place == Place && l.Unit == unit)?.Progress ?? 0);
-            column.AddChild(meter);
-            Widgets.Corner(slot, share > 0 ? $"{share / total:P0}".Replace(" %", "%") : "", 13);
-            box.AddChild(slot);
-            var steps = Ui.Spaced(new HBoxContainer(), 0);
-            steps.Alignment = BoxContainer.AlignmentMode.Center;
-            steps.AddChild(Ui.Glyph($"LineDown_{def.Id}", "minus", 14, () => SetShare(unit, Math.Max(0, share - 1)), "A smaller share"));
-            steps.AddChild(Ui.Glyph($"LineUp_{def.Id}", "plus", 14, () => SetShare(unit, share + 1), "A larger share"));
-            box.AddChild(steps);
-            row.AddChild(box);
-        }
-    }
-
-    void SetShare(int unit, float share)
-    {
-        Withdraw<SetLine>(o => o.Region == Place && o.Unit == unit);
-        Give(new SetLine { Region = Place, Unit = unit, Share = share });
-    }
-
     // ---- The windows ----
 
     void BuildEconomyWindows()
@@ -158,6 +147,7 @@ public partial class CampaignScreen
         _market = new Sheet(this, "MarketWindow", 1180, MarketContent);
         _diplomacy = new Sheet(this, "DiplomacyWindow", 1120, DiplomacyContent);
         _shortages = new Sheet(this, "ShortageWindow", 900, ShortageContent);
+        _production = new Sheet(this, "ProductionWindow", 1150, ProductionContent);
     }
 
     /// <summary>A button that opens a list of places to choose from.</summary>
@@ -176,6 +166,8 @@ public partial class CampaignScreen
     void SendContent(VBoxContainer into)
     {
         Title(into, "route", $"Send from {NameOf(Place)}", _send);
+        Intro(into, "Moves goods and vehicles to another of your places when the turn ends, as far as road, rail or sea can carry them. "
+            + "Goods that don't fit stay here. \"Keep here\" holds an amount back: it isn't sent away or used by vehicle plants.", 760);
         var places = V.Places.Where(p => p != Place).ToList();
         if (places.Count == 0 || !Mine(Place)) { into.AddChild(Ui.Text("There is nowhere to send to", 16, Ui.Dim)); return; }
         if (!places.Contains(_to)) _to = places[0];
@@ -293,6 +285,8 @@ public partial class CampaignScreen
     void BuildContent(VBoxContainer into)
     {
         Title(into, "wrench", $"Build in {NameOf(Place)}", _build);
+        Intro(into, "Raises one level. The goods shown are the whole cost, taken from this place's stock a part each turn, from the end of this turn. "
+            + "A work waits when they are missing. Cancelling loses what has gone in.", 700);
         if (!Mine(Place)) return;
         var list = Ui.Spaced(new VBoxContainer(), 4);
         var options = Enumerable.Range(0, Data.Game.Buildings.Count)
@@ -380,6 +374,8 @@ public partial class CampaignScreen
     void MarketContent(VBoxContainer into)
     {
         Title(into, "money", $"Market  ·  money {V.Own.Money:N0}", _market);
+        Intro(into, "Buying and selling at home with money, when the turn ends; large trades move the price. Offers run for the turns shown, "
+            + "delivering each turn, and breaking one off harms relations. Relations and embargoes are in Diplomacy.", 1150);
         var columns = Ui.Spaced(new HBoxContainer(), 24);
         into.AddChild(columns);
         var goods = Ui.Spaced(new VBoxContainer(), 2);
@@ -411,23 +407,9 @@ public partial class CampaignScreen
         columns.AddChild(others);
         Deals(others, false);
         Deals(others, true);
-        others.AddChild(Ui.Text("Other nations", 14, Ui.Dim));
-        for (int n = 0; n < Data.Nations.Count; n++)
-        {
-            if (n == Me) continue;
-            int other = n;
-            var row = Ui.Spaced(new HBoxContainer(), 8);
-            others.AddChild(row);
-            Cell(row, NationName(n), 210);
-            Cell(row, $"relations {V.Own.Relations[n]:+0;-0;0}", 100, Ui.Dim, 14);
-            bool embargo = V.Embargoes(n);
-            Cell(row, n == V.Enemy ? "at war" : V.Friendly(n) ? "ally" : V.CanTrade(n) ? "trades" : "no trade", 80, Ui.Dim, 14);
-            row.AddChild(Act($"Embargo{Data.Nations[n].Def.Id}", embargo ? "Lift embargo" : "Embargo", "stop", () =>
-            {
-                if (V.WaitingFor<Embargo>().Any(o => o.Nation == other)) Withdraw<Embargo>(o => o.Nation == other);
-                else Give(new Embargo { Nation = other, Lift = embargo });
-            }, Data.Descriptions.Orders.GetValueOrDefault("embargo", "")));
-        }
+        var diplomacy = Act("MarketDiplomacy", "Relations and embargoes: Diplomacy", "flag", () => ShowDiplomacy(), "Other countries: relations, embargoes, gifts and treaties");
+        diplomacy.SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin;
+        others.AddChild(diplomacy);
     }
 
     /// <summary>One side of the market: what is being bought, or sold, with what is waiting, offered and agreed.</summary>
@@ -486,6 +468,8 @@ public partial class CampaignScreen
     void ShortageContent(VBoxContainer into)
     {
         Title(into, "alert", "What is short, and why", _shortages);
+        Intro(into, "What went short in the last turn. Press a place to go there. Facilities set to \"first\" in the bar get scarce inputs before the others, "
+            + "\"last\" after them.", 900);
         var shortages = V.Shortages();
         var total = V.Total();
         var home = V.StockOf(CampaignSim.Home);
