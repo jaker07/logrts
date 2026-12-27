@@ -47,7 +47,7 @@ public partial class CampaignScreen
         _info.CustomMinimumSize = new Vector2(220, 0);
         row.AddChild(_info);
         row.AddChild(Ui.Rule());
-        var scroll = new ScrollContainer { VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        var scroll = new ScrollContainer { Name = "BarScroll", VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         row.AddChild(scroll);
         _content = Ui.Spaced(new HBoxContainer(), 14);
         scroll.AddChild(_content);
@@ -114,7 +114,7 @@ public partial class CampaignScreen
         {
             _info.AddChild(Line("flag", $"{NationName(Me)}, off the map", Ui.Dim, 0, 14));
             _info.AddChild(Line("", $"Stores {Data.Rules.Storage.Home:N0} of each good", Ui.Dim, 0, 14));
-            _info.AddChild(Line("", $"Vehicles in the pool: {V.Own.Pool.Sum()}", Ui.Dim, 0, 14));
+            _info.AddChild(Line("", $"Vehicles in reserve: {V.Reserves}", Ui.Dim, 0, 14));
             return;
         }
         var region = V.Map(Place);
@@ -125,10 +125,10 @@ public partial class CampaignScreen
         var state = Sim.State.Regions[Place];
         var levels = Ui.Spaced(new HBoxContainer(), 12);
         _info.AddChild(levels);
-        Figure(levels, "road", $"{state.Road}", "Road level: what trucks can carry through it");
-        Figure(levels, "rail", $"{state.Rail}", "Rail level: carries far more than road, and forces move along it");
-        if (region.Coastal) Figure(levels, "map_port", $"{state.Port}", "Port level: goods by sea");
-        var deposits = Ui.Spaced(new HBoxContainer(), 4);
+        Figure(levels, "road", $"Road {state.Road}", "Road level: what trucks can carry through it");
+        Figure(levels, "rail", $"Rail {state.Rail}", "Rail level: carries far more than road, and forces move along it");
+        if (region.Coastal) Figure(levels, "map_port", $"Port {state.Port}", "Port level: goods by sea");
+        var deposits = Ui.Spaced(new HFlowContainer(), 4);
         _info.AddChild(deposits);
         for (int g = 0; g < region.Deposits.Length; g++)
         {
@@ -137,7 +137,7 @@ public partial class CampaignScreen
             picture.MouseFilter = Control.MouseFilterEnum.Stop;
             picture.TooltipText = $"Deposit of {GoodName(g).ToLowerInvariant()}, size {region.Deposits[g]}";
             deposits.AddChild(picture);
-            deposits.AddChild(Ui.Text($"{region.Deposits[g]}  ", 14));
+            deposits.AddChild(Ui.Text($"{GoodName(g)} {region.Deposits[g]}  ", 13));
         }
         BuiltHere(state);
         SeenToBurn(_info);
@@ -145,7 +145,7 @@ public partial class CampaignScreen
         {
             var more = Ui.Spaced(new HBoxContainer(), 12);
             _info.AddChild(more);
-            Figure(more, "fort", $"{friendly.Fortification}", "Fortification: cover for whoever defends it");
+            Figure(more, "fort", $"Fort {friendly.Fortification}", "Fortification: cover for whoever defends it");
             if (friendly.Lab > 0) Figure(more, "lab", friendly.LabDamage > 0.01f ? $"{1 - friendly.LabDamage:P0}" : "1", "Research lab: adds research points; damage lowers what it gives",
                 friendly.LabDamage > 0.01f ? Ui.Warn : null);
             if (friendly.TransportDamage > 0.01f) Figure(more, "alert", $"{friendly.TransportDamage:P0}", "Damage to its roads, rail and port", Ui.Warn);

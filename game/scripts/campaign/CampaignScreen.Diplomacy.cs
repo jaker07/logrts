@@ -34,6 +34,8 @@ public partial class CampaignScreen
     void DiplomacyContent(VBoxContainer into)
     {
         Title(into, "flag", $"Diplomacy  ·  money {V.Own.Money:N0}", _diplomacy);
+        Intro(into, "Relations decide who trades and signs treaties with you. Gifts cost money or goods and treaties need relations; both count when the turn ends. "
+            + "An embargo stops all trade with that nation.", 1100);
         // Local nations first: there is most to be done with them.
         var others = Enumerable.Range(0, Data.Nations.Count).Where(n => n != Me).OrderBy(n => Data.Nations[n].Def.Major).ToList();
         if (!others.Contains(_nation)) _nation = others[0];
@@ -45,7 +47,7 @@ public partial class CampaignScreen
         foreach (int n in others)
         {
             int nation = n;
-            var b = Ui.Button($"{NationName(n)}\n{V.Own.Relations[n]:+0;-0;0}  ·  {Standing(n)}", () => { _nation = nation; _giftGood = -1; Changed(); }, "", toggle: true);
+            var b = Ui.Button($"{NationName(n)}\n{V.Own.Relations[n]:+0;-0;0}  ·  {Standing(n)}{(V.Embargoes(n) ? "  ·  embargo" : "")}", () => { _nation = nation; _giftGood = -1; Changed(); }, "", toggle: true);
             b.Name = $"Diplomacy_{Data.Nations[n].Def.Id}";
             b.ButtonPressed = n == _nation;
             b.Alignment = HorizontalAlignment.Left;
@@ -56,7 +58,7 @@ public partial class CampaignScreen
         var detail = Ui.Spaced(new VBoxContainer(), 10);
         detail.CustomMinimumSize = new Vector2(800, 0);
         NationDetail(detail, _nation);
-        columns.AddChild(Scroll(detail, 660));
+        columns.AddChild(Scroll(detail, 620));
     }
 
     void NationDetail(VBoxContainer into, int n)

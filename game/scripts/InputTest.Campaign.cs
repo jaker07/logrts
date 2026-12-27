@@ -99,10 +99,7 @@ public sealed partial class InputTest
         // A production line at home.
         await ClickNamed("PlaceHome");
         await ClickNamed("ModeEconomy");
-        int tank = data.Game.Unit("main_battle_tank");
-        float share = Mine().ShareOf(CampaignSim.Home, tank);
-        await ClickNamed("LineUp_main_battle_tank");
-        Check(Mine().ShareOf(CampaignSim.Home, tank) == share + 1, "a line can be given more of the plant");
+        await ProductionAndBar(screen);
         int plant = Array.FindIndex(Mine().FacilitiesOf(CampaignSim.Home), l => l > 0);
         await ClickNamed($"Facility_{data.Game.Buildings[plant].Id}");
         Check(Mine().PriorityOf(CampaignSim.Home, plant) == Priority.High, "pressing a facility changes who is served first");
