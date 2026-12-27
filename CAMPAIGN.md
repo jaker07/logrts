@@ -87,12 +87,12 @@ Politics exists mainly to give the economy outside options.
     The computer sells only what it has
     enough of in store and more coming in than it uses, and breaks a sale off when it runs short.
   - **Arms purchases:** buy finished equipment (vehicles, aircraft, ammunition), delivered to
-    the national pool. Purchased equipment can be a foreign design.
+    the national reserves (vehicles at home without a force). Purchased equipment can be a foreign design.
   - **Embargoes and blockades:** trade needs a route (shared border, sea lane, or air route),
     and routes can be cut by enemy action.
 - **Money:** a national treasury, funded by the home economy, taxes in controlled regions,
   and exports; spent on crew pay and trade.
-- **Crew pay:** each vehicle of a major nation, in a force or waiting in the pool, costs 2 money
+- **Crew pay:** each vehicle of a major nation, in a force or in reserve, costs 2 money
   a turn, paid after trade (the figures are in `campaign/rules.json`). When the money doesn't
   reach, the nation pays what it can; war support falls by up to 2 in that turn, in proportion
   to the unpaid share; and its vehicle plants stop until all crews are paid again. Nobody
@@ -109,13 +109,13 @@ Politics exists mainly to give the economy outside options.
     **trade treaty** at 25 relations (its offers are 15 % better for you, agreements last half as
     long again); **right of passage** at 50 (goods and forces may cross its land and stand there,
     supplied, but take no part in its fights and start no attacks); **alliance** at 75 (attacks may
-    start from its land; every 4 turns it sends vehicles to the pool, more from a larger nation,
+    start from its land; every 4 turns it sends vehicles to the reserves, more from a larger nation,
     crewed from your people; it stays out of the war). A nation allied to one major nation signs and
     takes nothing from the other, whose treaties with it end.
   - **An ally the enemy attacks** joins your side at once, as an event would make it.
   - **Ends:** 15 below its level a treaty is warned, and a turn later its highest part lapses. An
     embargo, stopping trade, an attack or losing all its land ends all at once. Forces passing
-    through march home to the nearest region of their side (with none, into the pool).
+    through march home to the nearest region of their side (with none, into the reserves).
   - **Nations already in the war** (joined by an event) sign treaties with their own side only.
   - The computer signs what it can (an alliance only when it can pay the crews) and gives 1,000 to
     the friendliest nation when it has 3,000 to spare beyond what pay and reserves take. It will still
@@ -154,7 +154,7 @@ parts.
   only in home economies or bought through trade; needed for small modular reactors).
 - **Production lines:** The player assigns factory capacity (home and theater) to equipment
   types (tanks, trucks, aircraft, ammunition). Output goes to the national stockpile and
-  equipment pool.
+  the reserves.
 - **Getting it to the theater:** Goods and equipment from home enter the theater through
   **entry regions**: ports, airfields, and border crossings. Each has a throughput limit set
   by its infrastructure and tech, reduced by damage, occupation, and blockades.
@@ -232,15 +232,15 @@ The player chooses where to fight next. Which operations are available depends o
 
 | Operation type | Starting situation | Supply in battle | Typical goal |
 |---|---|---|---|
-| **Buildup** (this is the sandbox) | Friendly region, little or no enemy contact | Full strategic supply via rail, road, and port | Build infrastructure, stockpiles, and forces for a later operation |
+| **Speed up construction** (`Buildup` in the code; this is the sandbox) | Friendly region, little or no enemy contact | Full strategic supply via rail, road, and port | Build infrastructure, stockpiles, and forces for a later operation |
 | **Offensive** | Staging area at the edge of an enemy region, launched from a friendly neighbor | Map-edge entry points fed by the staging region | Capture objectives and take control of the region |
 | **Defense** | Your developed region under attack (can be forced on you by enemy moves) | Your existing infrastructure in the region | Hold key objectives for a set time or defeat the attack |
 | **Amphibious landing** | Forces at sea, landing on a coast | By sea through captured beaches or ports | Secure a beachhead and a port |
 | **Airborne insertion** | Small force dropped into an isolated area, no infrastructure | Air drops only, until an airfield or ground link is secured | Seize an airfield, bridge, or resource site |
 | **Raid / sabotage** | Small strike force | Whatever it brings | Destroy specific industry or supply targets, then withdraw |
 
-**Built so far:** offensive, defense and raid, fought or auto-resolved (section 10 has their goals), and buildup, which has no battle: it hurries the
-region's works for a turn. Amphibious landing and airborne insertion wait for Phase 6. In battles both sides start from a headquarters
+**Built so far:** offensive, defense and raid, fought or auto-resolved (section 10 has their goals), and speeding up construction, which has no battle: it hurries the
+region's works for a turn, and can only be ordered where something is being built or ordered. Amphibious landing and airborne insertion wait for Phase 6. In battles both sides start from a headquarters
 with two entry points each, which is simpler than the table.
 
 **Consolidation:** a region that was just taken can't be the start of an offensive for the next three turns, so
@@ -272,7 +272,7 @@ starting state of the real-time battle:
 - **Map:** generated from the region's data (terrain type, urbanization, deposits, existing
   infrastructure and industry, roads and rail, coastline) with the region's fixed seed, plus
   any saved player-built structures (section 12).
-- **Player forces:** the units the player committed from the national pool, with their tech
+- **Player forces:** the units the player committed from the national reserves, with their tech
   upgrades, including any aircraft and the airfields they fly from.
 - **Starting supplies:** goods the player allocated to the operation.
 - **Strategic supply:** goods that keep arriving during the battle at **entry points** (rail
@@ -321,7 +321,7 @@ over the whole battle, at 1.5 times the market price.
 When the battle ends, it produces a **battle result** that the campaign applies:
 
 - **Region control:** captured, held, or lost.
-- **Surviving units** return to the national pool; damaged units cost goods to repair.
+- **Surviving units** return to the national reserves; damaged units cost goods to repair.
 - **Leftover goods** stay in the region as a stockpile or return to the national stockpile.
 - **Infrastructure and industry** built or destroyed in the battle update the region, and
   player-built structures are saved for the next battle there.
@@ -352,10 +352,10 @@ player builds stays (section 12).
 - **Stock:** a won raid that left the industry alone burns 15% of the region's goods. A taken region's stock goes by the set share.
 - **Captured vehicles** are drawn by the set share of the enemy's real losses.
 
-**Help is counted once.** A force that comes to help is in the campaign where it was until the battle is over, and reserves in the pool. Afterwards:
+**Help is counted once.** A force that comes to help is in the campaign where it was until the battle is over, and reserves at home. Afterwards:
 
 - The region held: the survivors stay there, and the reserves join a force of theirs or form one.
-- The region lost: they go back where they came from, reserves to the pool.
+- The region lost: they go back where they came from, reserves home.
 - The battle was over before they came: they go back whole.
 - Losses are shared between those who were there and the help by their numbers of each type, as nobody can tell them apart afterwards.
 
@@ -475,7 +475,7 @@ When the player returns to a region:
 | Pace of a war | After a capture, three turns before an offensive can start from that region. Key regions are to be held for 8 turns. A short war (4 turns, armistice after 30) is an option at the start |
 | Money | Pays crews, a little for every vehicle each turn and buys extra supplies for a battle (built 2026-12-23) |
 | Battle time limits | 90 minutes for an attack, 45 for a defense, 30 for a raid; adjusted after the user has fought a few full battles |
-| Enemy raids | Can be played or left to the computer (built 2026-12-22); buildups stay worked out by the computer |
+| Enemy raids | Can be played or left to the computer (built 2026-12-22); speeding up construction has no battle |
 | Local nations | Own regions, trade (also buying a few goods each), allow or deny transit, can join a side through events, and defend themselves; they never attack, and their forces never leave their own land (those that lose it with nowhere of their own to fall back to are lost) |
 | Nations in the prototype | Both playable, with the existing vehicles, one shared tech tree and a few nation bonuses; separate rosters and trees in Phase 6 |
 
