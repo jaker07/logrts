@@ -137,15 +137,63 @@ public partial class TheaterView
         }
     }
 
+    /// <summary>Where the chips of its threatened regions are on screen, as last drawn.</summary>
+    readonly Dictionary<int, Rect2> _threatBoxes = new();
+
+    /// <summary>What a region's tooltip adds about the enemy beside it.</summary>
+    IEnumerable<string> ThreatLines(NationView view, int region)
+    {
+        if (view.Threats().FirstOrDefault(t => t.Region == region) is not { } threat) yield break;
+        if (threat.Level == ThreatLevel.Empty) yield return "Empty: nobody of yours is here";
+        else if (threat.Level == ThreatLevel.Outnumbered) yield return "Outnumbered, with the ground and fortifications counted";
+        int age = view.Age(threat.From);
+        string when = age <= 0 ? "this turn" : age == 1 ? "a turn ago" : $"{age} turns ago";
+        yield return $"Enemy next door: about {threat.Enemy:0} strength in {_theater.Regions[threat.From].Def.Name}, ±{threat.Error * 100:0}%, seen {when}";
+        yield return "The enemy can bring more in the turn it attacks";
+    }
+
+    /// <summary>
+    /// A region beside the enemy: its own strength against what was seen next door (≈). Empty has a cross and a red edge,
+    /// outnumbered a warning sign and a yellow one.
+    /// </summary>
+    void ThreatChip(Control on, Vector2 center, Threat threat)
+    {
+        var font = GetThemeDefaultFont();
+        const int Size = 14, Icon = 16;
+        var color = threat.Level == ThreatLevel.Empty ? Ui.Alarm : Ui.Warn;
+        var mark = threat.Level == ThreatLevel.None ? null : Ui.Icon(threat.Level == ThreatLevel.Empty ? "close" : "alert", 14);
+        var tank = Ui.Icon("unit_main_battle_tank", Icon);
+        string own = $"{threat.Own:0}", enemy = $"≈{threat.Enemy:0}";
+        float Wide(string text) => font.GetStringSize(text, HorizontalAlignment.Left, -1, Size).X;
+        float markWidth = mark == null ? 0 : mark.GetWidth() + 5, width = markWidth + tank.GetWidth() + 4 + Wide(own) + 8 + Wide(enemy);
+        var at = center - new Vector2(width / 2, 9);
+        var box = new Rect2(at - new Vector2(5, 2), new Vector2(width + 10, 22));
+        _threatBoxes[threat.Region] = box;
+        on.DrawRect(box, Ui.Back with { A = 0.9f });
+        if (mark != null)
+        {
+            on.DrawRect(box, color, false, 2);
+            on.DrawTexture(mark, at + new Vector2(0, 2), color);
+            at.X += markWidth;
+        }
+        on.DrawTexture(tank, at + new Vector2(0, 1), Palette.Player.Lightened(0.3f));
+        at.X += tank.GetWidth() + 4;
+        on.DrawString(font, at + new Vector2(0, 14), own, HorizontalAlignment.Left, -1, Size, mark == null ? Colors.White : color);
+        on.DrawString(font, at + new Vector2(Wide(own) + 8, 14), enemy, HorizontalAlignment.Left, -1, Size, Palette.Enemy.Lightened(0.45f));
+    }
+
     /// <summary>The strength of its own forces, and of the enemy's what was last seen: one measure, so that they compare.</summary>
     void DrawForces(Control on, NationView view)
     {
+        var threats = view.Threats().ToDictionary(t => t.Region);
+        _threatBoxes.Clear();
         foreach (var region in _theater.Regions)
         {
             int r = region.Index;
             var at = OnScreen(r) + new Vector2(0, -Mathf.Clamp(PerCell * 0.8f, 14, 30) - 34);
             float own = view.StrengthIn(r);
-            if (view.ForcesIn(r).Any()) Chips(on, at, new[] { ("unit_main_battle_tank", Palette.Player.Lightened(0.3f), $"{own:0}") });
+            if (threats.TryGetValue(r, out var threat)) ThreatChip(on, at, threat);
+            else if (view.ForcesIn(r).Any()) Chips(on, at, new[] { ("unit_main_battle_tank", Palette.Player.Lightened(0.3f), $"{own:0}") });
             else if (view.IsEnemy(r) && view.Seen(r) is { Turn: >= 0, Strength: > 0 } seen)
                 Chips(on, at, new[] { ("unit_main_battle_tank", Palette.Enemy.Lightened(0.2f), $"≈{seen.Strength:0}") });
             // Where a battle can be had this turn.

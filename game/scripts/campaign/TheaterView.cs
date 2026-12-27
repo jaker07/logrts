@@ -99,6 +99,9 @@ public partial class TheaterView : Control
 
     int RegionAt(Vector2 screen)
     {
+        // A threat's chip belongs to its region even where it reaches past the border.
+        foreach (var (region, box) in _threatBoxes)
+            if (box.HasPoint(screen)) return region;
         var p = ToMap(screen);
         for (int r = 0; r < _outlines.Length; r++)
             if (Geometry2D.IsPointInPolygon(p, _outlines[r])) return r;
@@ -173,6 +176,7 @@ public partial class TheaterView : Control
         if (view.ForcesIn(r).Any()) lines.Add($"Your forces: {view.ForcesIn(r).Sum(f => f.Units.Sum())} vehicles, strength {view.StrengthIn(r):0}");
         else if (!view.IsFriendly(r)) lines.Add((view.Seen(r).Turn < 0 ? "Strength unknown" : $"Strength about {view.Seen(r).Strength:0}")
             + (view.Map(r).Neighbors.Any(n => view.StrengthIn(n) > 0) ? ". Right-click to attack" : ""));
+        lines.AddRange(ThreatLines(view, r));
         if (region.Def.Key) lines.Add("Key region: hold enough of them to win");
         if (region.Entry >= 0) lines.Add($"Entry region of {_sim.Data.Nations[region.Entry].Def.Name}");
         return string.Join('\n', lines);

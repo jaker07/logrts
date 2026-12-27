@@ -11,12 +11,12 @@ namespace LogRts.Game;
 /// <summary>The campaign section and its steps. How the test works is in InputTest.cs.</summary>
 public sealed partial class InputTest
 {
-    /// <summary>The money's tooltip says what pay takes, and it and a warning say when the money runs short (PHASE5.md, D2).</summary>
+    /// <summary>The money's tooltip says what pay takes, and it and "This turn" say when the money runs short (PHASE5.md, D2).</summary>
     async Task CrewPayTooltip(CampaignScreen screen)
     {
         var nation = screen.Sim.State.Nations[screen.Sim.State.PlayerNation];
         Control Money() => (Control)screen.FindChild("CampaignMoney", true, false);
-        bool Warned() => screen.FindChildren("Warning*", "Button", true, false).OfType<Button>().Any(b => b.Text.Contains("crew pay"));
+        bool Warned() => screen.FindChild("TurnPay", true, false) is Button b && b.Text.Contains("crew pay");
         async Task Look(string name)
         {
             await Move(Money().GetGlobalRect().GetCenter());
@@ -49,6 +49,7 @@ public sealed partial class InputTest
     /// </summary>
     async Task CampaignMap()
     {
+        await ThreatsAndChecklist();
         // Its own files, so that the player's campaign is left alone.
         _main.StartCampaign(1);
         await Frames(20);
