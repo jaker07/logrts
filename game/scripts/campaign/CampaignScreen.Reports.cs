@@ -6,7 +6,7 @@ using LogRts.Campaign;
 
 namespace LogRts.Game;
 
-// The turn report: decisions first, then fights, then the rest as rows that lead to their place.
+// The turn report by importance: battles and territory, decisions, problems, then the rest, as rows that lead to their place.
 public partial class CampaignScreen
 {
     Sheet _reports = null!;
@@ -16,49 +16,134 @@ public partial class CampaignScreen
     void ReportContent(VBoxContainer into)
     {
         Title(into, "report", $"Turn {Sim.State.Turn + 1}  ·  {Sim.DateText}", _reports);
-        var list = Ui.Spaced(new VBoxContainer(), 2);
-        float height = 0;
+        var list = Ui.Spaced(new VBoxContainer(), 14);
+        int rows = 0;
 
-        foreach (var pending in V.Events.ToList())
+        // Every kind is told in one section only, and a section with nothing in it isn't there.
+        void Section(string name, string heading, Action<VBoxContainer> fill)
         {
-            list.AddChild(EventBlock(pending));
-            height += 150;
+            var group = Group(list, heading);
+            group.Name = name;
+            fill(group);
+            if (group.GetChildCount() > 1) return;
+            list.RemoveChild(group);
+            group.QueueFree();
         }
-        foreach (var result in V.Results.Where(r => !r.Minor))
+        Button Next(Container box, string icon, Color color, string text, Action pressed, string tooltip = "")
         {
-            int target = result.Target;
-            bool ours = result.Attacker.Nation == Me;
-            list.AddChild(Row($"Report{list.GetChildCount()}", "attack_move", ours ? Palette.Player.Lightened(0.4f) : Palette.Enemy.Lightened(0.35f),
-                Outcome(result, ours),
-                () => _results.Show(), "See what was lost"));
-            height += 30;
+            var row = Row($"Report{rows++}", icon, color, text, pressed, tooltip);
+            box.AddChild(row);
+            return row;
         }
-        var seen = new HashSet<string>();
-        // What was finished or lost is told once for each vehicle.
-        var reports = V.Reports.Where(r => r.Kind is not (ReportKind.Destroyed or ReportKind.Built))
-            .Concat(V.Reports.Where(r => r.Kind is ReportKind.Destroyed or ReportKind.Built).GroupBy(r => (r.Kind, r.Region, r.Item))
-                .Select(g => new TurnReport { Kind = g.Key.Kind, Nation = Me, Region = g.Key.Region, Item = g.Key.Item, Amount = g.Sum(r => r.Amount) }));
-        foreach (var report in reports.OrderBy(r => Rank(r.Kind)))
+        // A row with pictures and counts after its words.
+        void Pictured(Container box, string icon, Color color, string text, Control pictures, Action pressed, string tooltip)
         {
-            if (Told(report) is not { } told || !seen.Add(told.Text)) continue;
-            int region = report.Region;
-            var row = Row($"Report{list.GetChildCount()}", told.Icon, told.Color, told.Text,
-                region >= 0 ? () => GoTo(region) : () => Follow(report.Kind), region >= 0 ? "Show the place" : report.Kind == ReportKind.Built ? "They wait at home until you send them to a force" : "");
-            list.AddChild(row);
-            height += 30;
+            var line = Ui.Spaced(new HBoxContainer(), 10);
+            box.AddChild(line);
+            Next(line, icon, color, text, pressed, tooltip);
+            line.AddChild(pictures);
         }
-        if (list.GetChildCount() == 0) into.AddChild(Ui.Text(Sim.State.Turn == 0 ? "The war has begun. Nothing to report yet." : "A quiet two weeks.", 16, Ui.Dim));
-        else into.AddChild(Scroll(list, Math.Min(height + 4, _root.Size.Y - 220)));
+        void Tell(VBoxContainer box, IEnumerable<TurnReport> reports)
+        {
+            var seen = new HashSet<string>();
+            foreach (var report in reports.OrderBy(r => Rank(r.Kind)))
+            {
+                if (Told(report) is not { } told || !seen.Add(told.Text)) continue;
+                int region = report.Region;
+                Next(box, told.Icon, told.Color, told.Text, region >= 0 ? () => GoTo(region) : () => Follow(report.Kind), region >= 0 ? "Show the place" : "");
+            }
+        }
+        List<TurnReport> Of(int least, int most) => V.Reports.Where(r => r.Kind is not (ReportKind.Taken or ReportKind.Destroyed or ReportKind.Built or ReportKind.Delivered)
+            && Rank(r.Kind) >= least && Rank(r.Kind) <= most).ToList();
+
+        Section("ReportBattles", "Battles and territory", box =>
+        {
+            var battles = V.Results.Where(r => !r.Minor).ToList();
+            // A region that changed hands in a battle is told there.
+            var taken = V.Reports.Where(r => r.Kind == ReportKind.Taken && !battles.Any(b => b.Captured && b.Target == r.Region)).ToList();
+            bool Gone(TurnReport r) => r.Item == Me && r.Nation != Me;
+
+            foreach (var report in taken.Where(Gone))
+                Next(box, "alert", Ui.Alarm, LostText(report.Region), () => GoTo(report.Region), "Show the place");
+            foreach (var result in battles.OrderByDescending(LostTo)) Battle(box, result, Next);
+            foreach (var report in taken.Where(r => !Gone(r)))
+            {
+                bool skirmish = V.Results.Any(r => r.Minor && r.Captured && r.Target == report.Region);
+                if (report.Nation == Me)
+                    Next(box, "flag", Ui.Health, $"You took {NameOf(report.Region)} {(skirmish ? "in a skirmish" : "without a battle")}", () => GoTo(report.Region), "Show the place");
+                else Tell(box, new[] { report });
+            }
+            Tell(box, Of(0, 1));
+
+            var lost = new int[Data.Game.Units.Count];
+            foreach (var side in V.Results.Where(r => r.Minor).SelectMany(r => r.Defenders.Prepend(r.Attacker)).Where(s => s.Nation == Me))
+                for (int u = 0; u < side.UnitsLost.Length; u++) lost[u] += side.UnitsLost[u];
+            if (lost.Sum() > 0) Pictured(box, "attack_move", Ui.Warn, "Lost in skirmishes", Vehicles(lost), _results.Show, "Small fights along the front, without an order. Press for all of them");
+        });
+        Section("ReportDecisions", "Decisions", box =>
+        {
+            foreach (var pending in V.Events.ToList()) box.AddChild(EventBlock(pending));
+        });
+        Section("ReportProblems", "Problems", box => Tell(box, Of(2, 3)));
+        Section("ReportNews", "Other news", box =>
+        {
+            var built = new int[Data.Game.Units.Count];
+            foreach (var r in V.Reports.Where(r => r.Kind == ReportKind.Built)) built[r.Item] += (int)MathF.Round(r.Amount);
+            if (built.Sum() > 0) Pictured(box, "plus", Ui.Health, "Finished, now in reserve", Vehicles(built), () => Follow(ReportKind.Built), "They wait at home until you send them to a force");
+            var goods = new float[Data.Game.Goods.Count];
+            foreach (var r in V.Reports.Where(r => r.Kind == ReportKind.Delivered)) goods[r.Good] += MathF.Round(r.Amount);
+            if (goods.Sum() > 0) Pictured(box, "arrow", Colors.White, "Delivered under agreements", Goods(goods), () => Follow(ReportKind.Delivered), "Your trade agreements");
+            Tell(box, Of(4, 9));
+        });
+
+        if (list.GetChildCount() > 0) { into.AddChild(Fitted(list, _root.Size.Y - 220)); return; }
+        list.Free();
+        into.AddChild(Ui.Text(Sim.State.Turn == 0 ? "The war has begun. Nothing to report yet." : "A quiet two weeks.", 16, Ui.Dim));
+    }
+
+    /// <summary>A battle: who attacked where and how it ended, and under it what each side lost.</summary>
+    void Battle(VBoxContainer box, OperationResult result, Func<Container, string, Color, string, Action, string, Button> next)
+    {
+        bool ours = result.Attacker.Nation == Me, attackerWon = result.Outcome is FightOutcome.Win or FightOutcome.DecisiveWin;
+        bool lost = LostTo(result), well = ours ? attackerWon : !attackerWon;
+        var block = Ui.Spaced(new VBoxContainer(), 2);
+        box.AddChild(block);
+        next(block, lost ? "alert" : well ? "flag" : "attack_move", lost ? Ui.Alarm : well ? Ui.Health : Ui.Warn, Outcome(result, ours), _results.Show, "The fights of the last turn in full");
+        foreach (var side in result.Defenders.Prepend(result.Attacker))
+        {
+            var row = Ui.Spaced(new HBoxContainer { Name = "BattleLosses" }, 12);
+            block.AddChild(row);
+            row.AddChild(new Control { CustomMinimumSize = new Vector2(20, 0) });
+            Cell(row, NationName(side.Nation), 210, side.Nation == Me ? Palette.Player.Lightened(0.4f) : Palette.Enemy.Lightened(0.35f), 14);
+            Cell(row, "lost", 36, Ui.Dim, 13);
+            row.AddChild(side.UnitsLost.Sum() == 0 ? Ui.Text("no vehicles", 14, Ui.Dim) : Vehicles(side.UnitsLost));
+        }
+    }
+
+    /// <summary>The player lost a region in it.</summary>
+    bool LostTo(OperationResult result) => result.Captured && result.Attacker.Nation != Me
+        && V.Reports.Any(r => r.Kind == ReportKind.Taken && r.Region == result.Target && r.Item == Me);
+
+    string LostText(int region) => $"You lost {NameOf(region)}{(Data.Theater.Regions[region].Def.Key ? ", a key region" : "")}";
+
+    /// <summary>A list as tall as what is in it, up to a height from which it scrolls. Text that wraps knows its height only once it is laid out.</summary>
+    static ScrollContainer Fitted(Control content, float most)
+    {
+        var scroll = Scroll(content, 0);
+        void Fit() => scroll.CustomMinimumSize = new Vector2(0, Math.Min(content.GetCombinedMinimumSize().Y, most));
+        content.MinimumSizeChanged += Fit;
+        Fit();
+        return scroll;
     }
 
     /// <summary>What came of an operation, in a sentence.</summary>
     string Outcome(OperationResult result, bool ours)
     {
         string who = ours ? "Your" : "The enemy's", where = NameOf(result.Target);
-        bool won = result.Outcome is FightOutcome.Win or FightOutcome.DecisiveWin;
-        string text = result.Kind == OperationKind.Raid ? $"{who} raid on {where} {(won ? "got through" : "was beaten off")}"
-            : result.Captured ? $"{who} attack took {where}" : $"{who} attack on {where} failed";
-        return text;
+        if (result.Kind == OperationKind.Raid) return $"{who} raid on {where} {(result.Outcome is FightOutcome.Win or FightOutcome.DecisiveWin ? "got through" : "was beaten off")}";
+        if (LostTo(result)) return $"{LostText(result.Target)}: the enemy attacked and took it";
+        if (ours && result.Captured && result.Defenders.Count == 0) return $"You took {where}. Nobody defended it";
+        return result.Captured ? $"{(ours ? "You" : "The enemy")} attacked {where} and took it" : $"{who} attack on {where} was beaten off";
     }
 
     /// <summary>Where a report with no region of its own leads.</summary>
@@ -126,15 +211,16 @@ public partial class CampaignScreen
         return box;
     }
 
+    /// <summary>0 and 1 belong to battles and territory, 2 and 3 to problems, the rest is other news.</summary>
     static int Rank(ReportKind kind) => kind switch
     {
         ReportKind.WarOver => 0,
         ReportKind.Taken or ReportKind.ForceLost or ReportKind.Joined => 1,
-        ReportKind.FacilityWrecked or ReportKind.BridgesWrecked or ReportKind.BunkersWrecked or ReportKind.StockBurned => 1,
-        ReportKind.OrderDropped or ReportKind.ArmsOffered or ReportKind.CrewsUnpaid => 2,
+        ReportKind.FacilityWrecked or ReportKind.BridgesWrecked or ReportKind.BunkersWrecked or ReportKind.StockBurned or ReportKind.LabWrecked => 1,
+        ReportKind.OrderDropped or ReportKind.CrewsUnpaid => 2,
         ReportKind.TreatyWarned or ReportKind.TreatyEnded or ReportKind.SentHome => 2,
-        ReportKind.Short or ReportKind.Unsupplied or ReportKind.SentShort or ReportKind.ProjectWaits or ReportKind.NoCrews or ReportKind.DeliveryShort => 3,
-        ReportKind.Researched or ReportKind.Completed or ReportKind.Built => 4,
+        ReportKind.Short or ReportKind.Unsupplied or ReportKind.SentShort or ReportKind.ProjectWaits or ReportKind.NoCrews or ReportKind.DeliveryShort or ReportKind.Lost or ReportKind.VehiclesLeft => 3,
+        ReportKind.Researched or ReportKind.Completed or ReportKind.ArmsOffered or ReportKind.AllyVehicles => 4,
         _ => 5,
     };
 

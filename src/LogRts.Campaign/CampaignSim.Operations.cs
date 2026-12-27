@@ -358,7 +358,7 @@ public sealed partial class CampaignSim
         StructuresChangeHands(target, before, now);
         State.Projects.RemoveAll(p => p.Place == target);
         State.Shipments.RemoveAll(s => s.From == target || s.To == target);
-        Report(ReportKind.Taken, now, target);
+        Report(ReportKind.Taken, now, target, item: before);
         CountRegion(target, before, now);
 
         foreach (var force in State.Forces.Where(f => f.Region == target && !Friendly(f.Nation, by)).ToList())

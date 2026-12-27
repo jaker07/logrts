@@ -46,7 +46,7 @@ public enum ReportKind
     Clash,
     /// <summary>What a nation lost in a fight. Item is the vehicle, Amount how many.</summary>
     Destroyed,
-    /// <summary>A region changed hands: Nation took it.</summary>
+    /// <summary>A region changed hands: Nation took it, Item is the nation that lost it.</summary>
     Taken,
     /// <summary>A force had nowhere to fall back to. Amount is how many vehicles were lost with it.</summary>
     ForceLost,

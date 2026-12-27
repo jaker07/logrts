@@ -200,6 +200,7 @@ public sealed partial class InputTest
             $"and the turn goes on to its end, two weeks later ({Text("CampaignTurn").Text})");
         Check(Named("ReportWindowClose") != null, "with the turn report");
         await Snap("campaign_report");
+        await ReportSections();
         await WreckageRows();
         await Press(Key.Escape);
         await ClickNamed("ModeMilitary");
