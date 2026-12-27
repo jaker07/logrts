@@ -134,31 +134,17 @@ public partial class CampaignScreen
         _list.PlaceUnder(under);
     }
 
+    /// <summary>What "This turn" doesn't list: forces that are short. The rest is there (CampaignScreen.Checklist.cs).</summary>
     void RefreshWarnings()
     {
         Ui.Clear(_warnings);
         var warnings = new List<(string Icon, Color Color, string Text, System.Action Pressed)>();
-        foreach (var pending in V.Unanswered)
-            warnings.Add(("alert", Ui.Accent, $"A decision waits: {Data.Events[pending.Event].Title}", () => _reports.Show()));
-        var outlook = V.MoneyOutlook();
-        if (V.Own.CrewsUnpaid > 0) warnings.Add(("money", Ui.Alarm, "Crews unpaid: the vehicle plants stand still", () => _market.Show()));
-        else if (outlook.ShortIn > 0)
-            warnings.Add(("money", outlook.ShortIn == 1 ? Ui.Alarm : Ui.Warn, $"The money won't cover crew pay {(outlook.ShortIn == 1 ? "this turn" : "in two turns")}", () => _market.Show()));
-        if (V.ResearchIdle) warnings.Add(("mode_research", Ui.Warn, "Nothing is being researched", () => _tree.Show()));
-        foreach (var group in V.Shortages().GroupBy(s => s.Good).Take(4))
-        {
-            var where = group.Select(s => NameOf(s.Place)).ToList();
-            warnings.Add((GoodIcon(group.Key), Ui.Alarm, $"Short of {GoodName(group.Key).ToLowerInvariant()}: {string.Join(", ", where.Take(2))}{(where.Count > 2 ? $" +{where.Count - 2}" : "")}",
-                () => _shortages.Show()));
-        }
         foreach (var force in V.Forces.Where(f => f.Fuel < 0.7f || f.Ammunition < 0.7f).Take(2))
         {
             int region = force.Region;
             warnings.Add(("unit_main_battle_tank", Ui.Warn, $"Force in {NameOf(region)} is short of {(force.Fuel < 0.7f ? "fuel" : "ammunition")}",
                 () => { GoTo(region); SetMode(Mode.Military); }));
         }
-        foreach (var offer in V.Lapsing.Take(2))
-            warnings.Add((UnitIcon(offer.Unit), Ui.Warn, $"An offer of {Data.Game.Units[offer.Unit].Name} lapses this turn", () => _market.Show()));
         for (int i = 0; i < warnings.Count; i++)
         {
             var w = warnings[i];
