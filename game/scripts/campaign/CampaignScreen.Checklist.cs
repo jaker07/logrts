@@ -34,7 +34,7 @@ public partial class CampaignScreen
         {
             var row = Ui.Spaced(new HBoxContainer(), 6);
             _turn.AddChild(row);
-            string text = plan.Kind == OperationKind.Buildup ? $"Build up {NameOf(plan.From)}" : $"{(plan.Kind == OperationKind.Raid ? "Raid" : "Attack")} {NameOf(plan.Target)} from {NameOf(plan.From)}";
+            string text = plan.Kind == OperationKind.Buildup ? $"Speed up construction in {NameOf(plan.From)}" : $"{(plan.Kind == OperationKind.Raid ? "Raid" : "Attack")} {NameOf(plan.Target)} from {NameOf(plan.From)}";
             var line = Line(plan.Kind == OperationKind.Buildup ? "wrench" : "attack_move", text, Ui.Accent, TurnWidth - 64, 17);
             line.Name = "TurnPlan";
             line.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;

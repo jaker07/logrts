@@ -134,6 +134,7 @@ public sealed partial class InputTest
         var force = Mine().ForcesIn(from).First();
         if (Named("ForceMove") == null) await ClickNamed($"Force{force.Id}");
         Check(Named("ForceMove") != null, "a force shows its orders");
+        await ActionsExplained(screen, force);
         await ClickNamed("CampaignOperation");
         int against = theater.Regions[from].Neighbors.First(n => Mine().IsEnemy(n));
         Check(view.Targets.Contains(against), "Attack lights the regions that can be attacked");
@@ -240,7 +241,7 @@ public sealed partial class InputTest
         await Snap("campaign_shortages");
         await Press(Key.Escape);
 
-        // An event's choice, a new force from the pool, and a force on the march.
+        // An event's choice, a new force from the reserves, and a force on the march.
         if (Mine().Unanswered.FirstOrDefault() is { } pending)
         {
             await ClickNamed("CampaignReports");
@@ -260,7 +261,7 @@ public sealed partial class InputTest
             await ClickNamed("UnitsAll");
             await Snap("campaign_form");
             await ClickNamed("UnitsConfirm");
-            Check(Mine().WaitingFor<FormForce>().Any(), "a force is formed from the pool");
+            Check(Mine().WaitingFor<FormForce>().Any(), "a force is formed from the reserves");
             if (Named("ForceMove") == null) await ClickNamed($"Force{marcher.Id}");
             await ClickNamed("ForceMove");
             await Snap("campaign_move");

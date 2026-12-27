@@ -114,7 +114,7 @@ public partial class CampaignScreen
         {
             _info.AddChild(Line("flag", $"{NationName(Me)}, off the map", Ui.Dim, 0, 14));
             _info.AddChild(Line("", $"Stores {Data.Rules.Storage.Home:N0} of each good", Ui.Dim, 0, 14));
-            _info.AddChild(Line("", $"Vehicles in the pool: {V.Own.Pool.Sum()}", Ui.Dim, 0, 14));
+            _info.AddChild(Line("", $"Vehicles in reserve: {V.Own.Pool.Sum()}", Ui.Dim, 0, 14));
             return;
         }
         var region = V.Map(Place);
