@@ -246,6 +246,7 @@ public sealed class Dropdown
     readonly Control _root;
     readonly PanelContainer _panel;
     readonly ScrollContainer _scroll;
+    readonly VBoxContainer _column;
 
     public TextureRect Icon { get; }
     public Label Title { get; }
@@ -260,7 +261,7 @@ public sealed class Dropdown
         _panel = new PanelContainer { Name = name, Visible = false };
         _panel.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Back with { A = 0.9f }, 10, 8));
         root.AddChild(_panel);
-        var column = Ui.Spaced(new VBoxContainer(), 6);
+        var column = _column = Ui.Spaced(new VBoxContainer(), 6);
         column.CustomMinimumSize = new Vector2(width, 0);
         _panel.AddChild(column);
         var head = Ui.Spaced(new HBoxContainer(), 8);
@@ -295,12 +296,24 @@ public sealed class Dropdown
         _scroll.CustomMinimumSize = new Vector2(0, Math.Min(count, 12) * RowHeight);
     }
 
+    /// <summary>How solid the back is: more of it where the list lies over other text.</summary>
+    public void SetShade(float alpha) => _panel.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Back with { A = alpha }, 10, 8));
+
+    public void SetWidth(float width) => _column.CustomMinimumSize = new Vector2(width, 0);
+
+    /// <summary>Sizes the list to what is in it, whatever that is, up to a height before it scrolls.</summary>
+    public void Fit(float most)
+    {
+        _scroll.Visible = true;
+        _scroll.CustomMinimumSize = new Vector2(0, Math.Min(Rows.GetCombinedMinimumSize().Y, most));
+    }
+
     /// <summary>Puts the list under a control, kept inside the screen.</summary>
     public void PlaceUnder(Control anchor)
     {
         _panel.ResetSize();
         var at = anchor.GetGlobalRect();
-        _panel.Position = new Vector2(Mathf.Min(at.Position.X - 8, _root.Size.X - _panel.Size.X), at.End.Y + 10);
+        _panel.Position = new Vector2(Mathf.Clamp(at.Position.X - 8, 0, Mathf.Max(0, _root.Size.X - _panel.Size.X)), at.End.Y + 10);
     }
 
     /// <summary>Puts the list above a control at the bottom of the screen, or below the point if there is no room above.</summary>

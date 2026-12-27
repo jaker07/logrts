@@ -16,7 +16,6 @@ public partial class CampaignScreen
         _menu = new Sheet(this, "CampaignMenuWindow", 280, MenuContent);
         _new = new Sheet(this, "CampaignStartWindow", 560, c => CampaignStart.Fill(c, Data, _main.NewCampaign, () => _menu.Show()));
         _end = new Sheet(this, "CampaignEndWindow", 900, EndContent);
-        _figureWindow = new Sheet(this, "CampaignFiguresWindow", 740, FiguresContent);
     }
 
     void MenuContent(VBoxContainer into)

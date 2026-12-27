@@ -143,7 +143,7 @@ public partial class CampaignScreen
         int armed = V.ArmedReserves;
         if (armed == 0) { Done(into, "TurnReserves", "No armed reserves waiting"); return; }
         Open(into, "TurnReserves", "unit_main_battle_tank", Ui.Warn, $"{armed} armed {(armed == 1 ? "vehicle" : "vehicles")} in reserve",
-            () => { GoTo(CampaignSim.Home); SetMode(Mode.Military); }, "At home, in no force. They do nothing until they are sent out.");
+            () => Drop("CampaignReserves"), "At home, in no force. They do nothing until they are sent out.");
     }
 
     void ResearchRow(Container into)

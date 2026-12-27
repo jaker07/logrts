@@ -65,7 +65,7 @@ public partial class CampaignScreen
         if (outlook.ShortIn > 0) lines.Add($"{(outlook.ShortIn == 1 ? "At the end of this turn" : "In two turns")} the crews can't all be paid: war support falls and the vehicle plants stop");
 
         Color? color = own.CrewsUnpaid > 0 || outlook.ShortIn == 1 ? Ui.Alarm : outlook.ShortIn == 2 ? Ui.Warn : null;
-        FigureButton(_figures, "CampaignMoney", Figures.Money, $"{own.Money:N0}", string.Join("\n", lines), color);
+        FigureButton(_figures, "CampaignMoney", "money", $"Money  {own.Money:N0}", string.Join("\n", lines), color);
     }
 
     void RefreshTop()
@@ -74,16 +74,17 @@ public partial class CampaignScreen
         Ui.Clear(_figures);
         _figures.AddChild(Ui.Glyph("CampaignMenu", "menu", 18, () => _menu.Show(), "Menu (Esc)"));
         MoneyFigure(own);
-        FigureButton(_figures, "CampaignManpower", Figures.Manpower, $"{own.Manpower:N0}", "Manpower: people free to crew vehicles");
+        FigureButton(_figures, "CampaignManpower", "manpower", $"Manpower  {own.Manpower:N0}", "Manpower: people free to crew vehicles");
         var support = Ui.Spaced(new HBoxContainer(), 6);
         _figures.AddChild(support);
-        FigureButton(support, "CampaignSupport", Figures.WarSupport, $"{own.WarSupport:0}", "War support of 100: at 0 the war is lost. The enemy's is its own affair.");
+        FigureButton(support, "CampaignSupport", "war_support", $"War support  {own.WarSupport:0}", "War support of 100: at 0 the war is lost. The enemy's is its own affair.");
         var meter = new Meter(Ui.Health, 90, 7);
         meter.Set(own.WarSupport / 100);
         meter.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
         support.AddChild(meter);
-        FigureButton(_figures, "CampaignFuel", Figures.Fuel, $"{V.PowerFuel():0}", "Fuel your working facilities burn for power each turn");
-        FigureButton(_figures, "CampaignKeys", Figures.Keys, $"{V.KeyRegions} / {Sim.Victory.Keys}", $"Key regions your side holds. Hold {Sim.Victory.Keys} for {Sim.Victory.Turns} turns to win.");
+        FigureButton(_figures, "CampaignFuel", "power", $"Power fuel  {V.PowerFuel():N0}", "Fuel your working facilities burn for power each turn");
+        FigureButton(_figures, "CampaignKeys", "map_key", $"Key regions  {V.KeyRegions} / {Sim.Victory.Keys}", $"Key regions your side holds. Hold {Sim.Victory.Keys} for {Sim.Victory.Turns} turns to win.");
+        FigureButton(_figures, "CampaignReserves", "reserves", $"Reserves  {V.Reserves:N0}", "Reserves: vehicles at home without a force");
         _figures.AddChild(new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(40, 0) });
         var turn = Ui.Text($"Turn {Sim.State.Turn + 1}  ·  {Sim.DateText}", 18);
         turn.Name = "CampaignTurn";
@@ -97,41 +98,21 @@ public partial class CampaignScreen
         var short_ = V.Shortages().Select(s => s.Good).ToHashSet();
         for (int g = 0; g < total.Length; g++)
         {
-            int good = g;
             var def = Data.Game.Goods[g];
-            var button = Ui.Button($"{total[g]:N0}", () => { }, $"{def.Name}: {total[g]:N0} in all your places.\n"
-                + $"Made {makes[g]:0} and used {takes[g]:0} a turn by your facilities.\nPress for where it is.");
+            var button = Ui.Button($"{def.Name}\n{total[g]:N0}", () => Drop($"Stock_{def.Id}"), $"{def.Name}: {total[g]:N0} in all your places.\n"
+                + $"Made {makes[g]:0} and used {takes[g]:0} a turn by your facilities.", true);
             button.Name = $"Stock_{def.Id}";
             button.ThemeTypeVariation = "Glyph";
             button.Icon = Ui.Icon("good_" + def.Id, 18);
+            button.AddThemeFontSizeOverride("font_size", 14);
             button.CustomMinimumSize = new Vector2(80, 0);
             foreach (string state in new[] { "normal", "hover", "pressed" }) button.AddThemeColorOverride($"icon_{state}_color", Ui.GoodColor(def));
-            if (short_.Contains(g)) button.AddThemeColorOverride("font_color", Ui.Alarm);
-            button.Pressed += () => ListStores(good, button);
+            if (short_.Contains(g))
+                foreach (string state in new[] { "", "_hover", "_pressed" }) button.AddThemeColorOverride($"font{state}_color", Ui.Alarm);
             _stocks.AddChild(button);
         }
         RefreshWarnings();
         RefreshDue();
-    }
-
-    /// <summary>The places that hold a good, most first; pressing one goes there.</summary>
-    void ListStores(int good, Control under)
-    {
-        var places = V.Places.Where(p => V.StockOf(p)[good] >= 0.5f).OrderByDescending(p => V.StockOf(p)[good]).ToList();
-        _list.Icon.Texture = Ui.Icon(GoodIcon(good), 20);
-        _list.Icon.Modulate = GoodColor(good);
-        _list.Title.Text = places.Count == 0 ? $"{GoodName(good)}: none anywhere" : GoodName(good);
-        _list.Head.Text = "in stock";
-        Ui.Clear(_list.Rows);
-        foreach (int place in places)
-        {
-            int at = place;
-            _list.Rows.AddChild(Row($"Store{_list.Rows.GetChildCount()}", place == CampaignSim.Home ? "bld_headquarters" : "bld_depot", Colors.White,
-                $"{NameOf(place)}    {V.StockOf(place)[good]:N0}", () => GoTo(at), "Show it"));
-        }
-        _list.SetCount(places.Count);
-        _list.Show();
-        _list.PlaceUnder(under);
     }
 
     /// <summary>What "This turn" doesn't list: forces that are short. The rest is there (CampaignScreen.Checklist.cs).</summary>

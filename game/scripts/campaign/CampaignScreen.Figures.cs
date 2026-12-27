@@ -6,28 +6,23 @@ using LogRts.Campaign;
 
 namespace LogRts.Game;
 
-// The screen behind each figure of the top bar: what adds to it, what takes from it, and how it stood in past turns.
+// The dropdown under each figure of the top bar: what adds to it, what takes from it, and how it stood in past turns. A good's says
+// where it is and why it is short. One is open at a time; it closes on Esc, on a second press and on a press elsewhere.
 public partial class CampaignScreen
 {
-    enum Figures { Money, Manpower, WarSupport, Fuel, Keys }
+    /// <summary>The dropdown's inner width, under a figure and under a good.</summary>
+    const float FigureWidth = 580, GoodWidth = 480;
 
-    static readonly (Figures Figure, string Id, string Icon, string Name)[] FigureTabs =
+    /// <summary>The name of the button whose dropdown is open.</summary>
+    string _open = "";
+
+    /// <summary>A figure of the top bar that opens its dropdown.</summary>
+    Button FigureButton(Container into, string name, string icon, string text, string tooltip, Color? color = null)
     {
-        (Figures.Money, "Money", "money", "Money"), (Figures.Manpower, "Manpower", "manpower", "Manpower"),
-        (Figures.WarSupport, "Support", "war_support", "War support"), (Figures.Fuel, "Fuel", "power", "Power fuel"),
-        (Figures.Keys, "Keys", "map_key", "Key regions"),
-    };
-
-    Sheet _figureWindow = null!;
-    Figures _figure;
-
-    /// <summary>A figure of the top bar that opens its screen.</summary>
-    Button FigureButton(Container into, string name, Figures figure, string text, string tooltip, Color? color = null)
-    {
-        var button = Ui.Button(text, () => { _figure = figure; _figureWindow.Show(); }, tooltip + "\nPress for what adds to it and takes from it.");
+        var button = Ui.Button(text, () => Drop(name), tooltip, true);
         button.Name = name;
         button.ThemeTypeVariation = "Glyph";
-        button.Icon = Ui.Icon(FigureTabs[(int)figure].Icon, 18);
+        button.Icon = Ui.Icon(icon, 18);
         button.AddThemeFontSizeOverride("font_size", 17);
         button.AddThemeConstantOverride("h_separation", 6);
         if (color is { } tint)
@@ -40,28 +35,81 @@ public partial class CampaignScreen
         return button;
     }
 
-    void FiguresContent(VBoxContainer into)
+    void Drop(string name)
     {
-        var tab = FigureTabs[(int)_figure];
-        Title(into, tab.Icon, tab.Name, _figureWindow);
-        var tabs = Ui.Spaced(new HBoxContainer(), 6);
-        into.AddChild(tabs);
-        foreach (var (figure, id, icon, name) in FigureTabs)
+        if (_list.Open && _open == name) { _list.Close(); return; }
+        _open = name;
+        FillDrop();
+        _list.Show();
+    }
+
+    Control? Anchor() => (_figures.FindChild(_open, true, false) ?? _stocks.FindChild(_open, true, false)) as Control;
+
+    /// <summary>Each frame: the open dropdown stays under its figure, and the figure shows that it is open.</summary>
+    void TendDrop()
+    {
+        if (_list.Open && (_question.Open || _sound.IsOpen || _sheets.Any(s => s.Open))) _list.Close();
+        foreach (var button in _figures.FindChildren("*", "Button", true, false).Concat(_stocks.FindChildren("*", "Button", true, false)).OfType<Button>())
+            if (button.ToggleMode) button.SetPressedNoSignal(_list.Open && button.Name == _open);
+        // After the containers have laid out what was rebuilt.
+        if (_list.Open) Callable.From(PlaceDrop).CallDeferred();
+    }
+
+    void PlaceDrop()
+    {
+        if (!_list.Open || Anchor() is not { } anchor) return;
+        _list.Fit(_root.Size.Y - anchor.GetGlobalRect().End.Y - 80);
+        _list.PlaceUnder(anchor);
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (!_list.Open || e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } click) return;
+        // The press goes on to whatever is under it, so that the map stays usable.
+        if (!_list.Contains(click.Position) && Anchor()?.GetGlobalRect().HasPoint(click.Position) != true) _list.Close();
+    }
+
+    void FillDrop()
+    {
+        Ui.Clear(_list.Rows);
+        var into = Ui.Spaced(new VBoxContainer(), 6);
+        _list.Rows.AddChild(into);
+        if (_open.StartsWith("Stock_"))
         {
-            var button = Ui.Button(name, () => { _figure = figure; _figureWindow.Rebuild(); }, $"Show {name.ToLowerInvariant()}", true);
-            button.Name = "FigureTab" + id;
-            button.Icon = Ui.Icon(icon, 16);
-            button.ButtonPressed = figure == _figure;
-            tabs.AddChild(button);
+            GoodDrop(into, Data.Game.Good(_open["Stock_".Length..]));
+            return;
         }
-        switch (_figure)
+        var (icon, title, head, content) = _open switch
         {
-            case Figures.Money: MoneyScreen(into); break;
-            case Figures.Manpower: ManpowerScreen(into); break;
-            case Figures.WarSupport: SupportScreen(into); break;
-            case Figures.Fuel: FuelScreen(into); break;
-            default: KeyScreen(into); break;
-        }
+            "CampaignMoney" => ("money", "Money", $"{V.Own.Money:N0} in the treasury", (Action<VBoxContainer>)MoneyDrop),
+            "CampaignManpower" => ("manpower", "Manpower", $"{V.Own.Manpower:N0} free to crew vehicles", ManpowerDrop),
+            "CampaignSupport" => ("war_support", "War support", $"{V.Own.WarSupport:0} of 100", SupportDrop),
+            "CampaignFuel" => ("power", "Power fuel", $"{V.FuelBurned().Sum(b => b.Amount):N0} burned a turn", FuelDrop),
+            "CampaignKeys" => ("map_key", "Key regions", $"{V.KeyRegions} of {Sim.Victory.Keys}", KeyDrop),
+            _ => ("reserves", "Reserves", $"{V.Reserves:N0} at home", ReservesDrop),
+        };
+        DropHead(icon, Colors.White, title, head, FigureWidth);
+        content(into);
+    }
+
+    void DropHead(string icon, Color color, string title, string head, float width)
+    {
+        _list.SetWidth(width);
+        _list.Icon.Texture = Ui.Icon(icon, 20);
+        _list.Icon.Modulate = color;
+        _list.Title.Text = title;
+        _list.Head.Text = head;
+    }
+
+    /// <summary>A sentence in a dropdown, wrapped to its width.</summary>
+    static Label Say(VBoxContainer into, string text, int size = 15, Color? color = null, string name = "", float width = FigureWidth)
+    {
+        var label = Ui.Text(text, size, color);
+        if (name != "") label.Name = name;
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        label.CustomMinimumSize = new Vector2(width, 0);
+        into.AddChild(label);
+        return label;
     }
 
     // ---- The three figures with an account ----
@@ -118,48 +166,38 @@ public partial class CampaignScreen
 
     static string Signed(float amount, string format) => (amount < 0 ? "–" : "+") + MathF.Abs(amount).ToString(format);
 
-    void MoneyScreen(VBoxContainer into)
+    void MoneyDrop(VBoxContainer into)
     {
-        into.AddChild(Ui.Text($"In the treasury: {V.Own.Money:N0}", 18));
         Account(into, LedgerFigure.Money, "N0");
         var outlook = V.MoneyOutlook();
         string trade = MathF.Abs(outlook.Trade) < 0.5f ? "" : $", agreements and orders {Signed(outlook.Trade, "N0")}";
-        var next = Ui.Text($"Next turn: income {Signed(outlook.Income, "N0")}{trade}, crew pay {Signed(-outlook.Pay, "N0")}. Left: {outlook.Left:N0}", 15,
-            outlook.ShortIn == 1 ? Ui.Alarm : outlook.ShortIn == 2 ? Ui.Warn : Ui.Dim);
-        next.Name = "FigureForecast";
-        into.AddChild(next);
+        Say(into, $"Next turn: income {Signed(outlook.Income, "N0")}{trade}, crew pay {Signed(-outlook.Pay, "N0")}. Left: {outlook.Left:N0}", 15,
+            outlook.ShortIn == 1 ? Ui.Alarm : outlook.ShortIn == 2 ? Ui.Warn : Ui.Dim, "FigureForecast");
         PastLine(into, new[] { (Me, V.Past((h, n) => h.Money[n])) });
     }
 
-    void ManpowerScreen(VBoxContainer into)
+    void ManpowerDrop(VBoxContainer into)
     {
-        into.AddChild(Ui.Text($"Free to crew vehicles: {V.Own.Manpower:N0}", 18));
         Account(into, LedgerFigure.Manpower, "N0");
         var recruits = V.Ledger(LedgerFigure.Manpower).Where(e => e.Cause is LedgerCause.Recruits or LedgerCause.HomeRecruits).Sum(e => e.Amount);
-        if (recruits > 0)
-        {
-            var next = Ui.Text($"Next turn: about {Signed(recruits, "N0")} recruits, less the crews of what is built", 15, Ui.Dim);
-            next.Name = "FigureForecast";
-            into.AddChild(next);
-        }
+        if (recruits > 0) Say(into, $"Next turn: about {Signed(recruits, "N0")} recruits, less the crews of what is built", 15, Ui.Dim, "FigureForecast");
         PastLine(into, new[] { (Me, V.Past((h, n) => h.Manpower[n])) });
     }
 
-    void SupportScreen(VBoxContainer into)
+    void SupportDrop(VBoxContainer into)
     {
-        into.AddChild(Ui.Text($"War support: {V.Own.WarSupport:0} of 100. At 0 the war is lost.", 18, V.Own.WarSupport < 20 ? Ui.Alarm : null));
+        Say(into, "At 0 the war is lost. The enemy's is its own affair.", 15, V.Own.WarSupport < 20 ? Ui.Alarm : Ui.Dim);
         Account(into, LedgerFigure.WarSupport, "0.0");
         PastLine(into, new[] { (Me, V.Past((h, n) => h.WarSupport[n])) }, 100);
     }
 
     // ---- Fuel ----
 
-    void FuelScreen(VBoxContainer into)
+    void FuelDrop(VBoxContainer into)
     {
         int fuel = Data.Game.Good("fuel");
         var burned = V.FuelBurned();
         float burn = burned.Sum(b => b.Amount);
-        into.AddChild(Ui.Text($"Burned for power: {burn:N0} a turn", 18));
 
         var from = V.FuelMade().GroupBy(m => m.Place).Select(g => (g.Key == CampaignSim.Home ? "Made at home" : $"Made in {NameOf(g.Key)}", g.Sum(m => m.Amount))).ToList();
         from.AddRange(V.Agreements.Where(a => a.Buyer == Me && a.Good == fuel).Select(a => ($"Bought from {NationName(a.Seller)}", a.Amount)));
@@ -188,15 +226,13 @@ public partial class CampaignScreen
 
     // ---- Key regions ----
 
-    void KeyScreen(VBoxContainer into)
+    void KeyDrop(VBoxContainer into)
     {
         var victory = Sim.Victory;
         int held = V.KeyRegions, turns = V.Own.KeyTurns;
         string missing = held < victory.Keys ? $"{victory.Keys - held} more to take, then hold {victory.Keys} for {victory.Turns} turns."
             : $"Held for {turns} of {victory.Turns} turns: {Math.Max(0, victory.Turns - turns)} to go.";
-        var head = Ui.Text($"You hold {held} of the {victory.Keys} needed. {missing}", 18);
-        head.Name = "FigureBalance";
-        into.AddChild(head);
+        Say(into, $"You hold {held} of the {victory.Keys} needed. {missing}", 16, name: "FigureBalance");
         into.AddChild(Ui.Text($"{NationName(V.Enemy)} holds {V.KeyRegionsOf(V.Enemy)}.", 15, Ui.Dim));
 
         var list = Ui.Spaced(new VBoxContainer(), 0);
@@ -209,39 +245,98 @@ public partial class CampaignScreen
             string since = V.HeldSince(region) == 0 ? "since the start" : $"for {Math.Max(0, Sim.State.Turn - V.HeldSince(region))} turns";
             var color = V.IsFriendly(region) ? Palette.Player.Lightened(0.4f) : V.IsEnemy(region) ? Palette.Enemy.Lightened(0.35f) : Colors.White;
             list.AddChild(Row($"Key{list.GetChildCount()}", "map_key", color, $"{NameOf(region)}    {holder} ({NationName(controller)}), {since}",
-                () => { _figureWindow.Close(); GoTo(at); }, "Show it"));
+                () => GoTo(at), "Show it"));
         }
-        into.AddChild(Scroll(list, Math.Min(9, keys.Count) * 30));
+        into.AddChild(list);
         PastLine(into, new[] { (Me, V.PastKeys(Me)), (V.Enemy, V.PastKeys(V.Enemy)) }, Math.Max(victory.Keys, keys.Count));
     }
+
+    // ---- A good ----
+
+    void GoodDrop(VBoxContainer into, int good)
+    {
+        var total = V.Total();
+        DropHead(GoodIcon(good), GoodColor(good), GoodName(good), $"{total[good]:N0} in stock", GoodWidth);
+        var (makes, takes) = V.Industry();
+        var comes = new List<(string, float)>();
+        var goes = new List<(string, float)>();
+        void Add(List<(string, float)> to, string label, float amount) { if (amount >= 0.5f) to.Add((label, to == goes ? -amount : amount)); }
+        Add(comes, "Made by your facilities", makes[good]);
+        Add(comes, "Bought by agreement", V.Agreements.Where(a => a.Buyer == Me && a.Good == good).Sum(a => a.Amount));
+        Add(comes, "Bought on the market this turn", V.WaitingFor<BuyGoods>().Where(o => o.Good == good).Sum(o => o.Amount));
+        Add(goes, "Used by your facilities", takes[good]);
+        Add(goes, "Used by forces", V.Forces.Sum(f => V.Upkeep(f.Units, f.Region)[good]));
+        Add(goes, "Sold by agreement", V.Agreements.Where(a => a.Seller == Me && a.Good == good).Sum(a => a.Amount));
+        Add(goes, "Sold on the market this turn", V.WaitingFor<SellGoods>().Where(o => o.Good == good).Sum(o => o.Amount));
+        if (comes.Count + goes.Count == 0) into.AddChild(Ui.Text("Nothing makes or uses it.", 15, Ui.Dim));
+        else Bars(into, "A turn", new[] { ("Made and bought", Ui.Health, comes), ("Used and sold", Ui.Alarm, goes) }, "N0", 190, 150);
+        float balance = comes.Sum(c => c.Item2) + goes.Sum(g => g.Item2);
+        var line = Ui.Text($"Balance a turn: {Signed(balance, "N0")}", 16, balance < 0 ? Ui.Alarm : null);
+        line.Name = "FigureBalance";
+        into.AddChild(line);
+
+        var places = V.Places.Where(p => V.StockOf(p)[good] >= 0.5f).OrderByDescending(p => V.StockOf(p)[good]).ToList();
+        into.AddChild(Ui.Text(places.Count == 0 ? "None anywhere." : "Where it is", 14, Ui.Dim));
+        var list = Ui.Spaced(new VBoxContainer(), 0);
+        into.AddChild(list);
+        foreach (int place in places)
+        {
+            int at = place;
+            list.AddChild(Row($"Store{list.GetChildCount()}", place == CampaignSim.Home ? "bld_headquarters" : "bld_depot", Colors.White,
+                $"{NameOf(place)}    {V.StockOf(place)[good]:N0}", () => GoTo(at), "Show it"));
+        }
+
+        var shortages = V.Shortages().Where(s => s.Good == good).ToList();
+        if (shortages.Count == 0) return;
+        into.AddChild(Ui.Text("Why it is short", 14, Ui.Dim));
+        foreach (var s in shortages)
+        {
+            int at = s.Place;
+            var row = Row($"Why{into.GetChildCount()}", "alert", Ui.Alarm, $"{NameOf(s.Place)}: {Percent(s.Got)} met", () => GoTo(at), "Show it");
+            into.AddChild(row);
+            Say(into, WhyShort(s), 14, width: GoodWidth);
+        }
+    }
+
+    static string Percent(float share) => $"{share:P0}".Replace(" %", "%");
+
+    string WhyShort(Shortage s) => s.Why switch
+    {
+        ShortWhy.Kept => "Kept back: what is left is reserved. Lower \"keep here\" in Send",
+        ShortWhy.NoFacility => "No facility of yours makes it: build one, or buy it",
+        ShortWhy.NoInput => $"No input: what makes it lacked {GoodName(s.Input).ToLowerInvariant()}",
+        ShortWhy.NoWay => "No capacity on the way: you have it elsewhere. Send it, or raise road, rail or port",
+        _ => "Too little is made: raise the facilities, or buy more",
+    };
 
     // ---- Drawing ----
 
     /// <summary>Groups of labelled bars, all to one scale, each with its figure and sign.</summary>
-    void Bars(VBoxContainer into, string when, IReadOnlyList<(string Name, Color Color, List<(string Label, float Amount)> Rows)> groups, string format)
+    void Bars(VBoxContainer into, string when, IReadOnlyList<(string Name, Color Color, List<(string Label, float Amount)> Rows)> groups, string format,
+        float label = 220, float bar = 250)
     {
         var shown = groups.Where(g => g.Rows.Count > 0).ToList();
         if (shown.Count == 0) return;
         float most = shown.Max(g => g.Rows.Max(r => MathF.Abs(r.Amount)));
         var list = Ui.Spaced(new VBoxContainer(), 2);
+        into.AddChild(list);
         int count = 0;
         foreach (var group in shown)
         {
             float total = group.Rows.Sum(r => r.Amount);
             list.AddChild(Ui.Text($"{group.Name}  ·  {when.ToLowerInvariant()}: {Signed(total, format)}", 14, Ui.Dim));
-            foreach (var (label, amount) in group.Rows.OrderByDescending(r => MathF.Abs(r.Amount)))
+            foreach (var (name, amount) in group.Rows.OrderByDescending(r => MathF.Abs(r.Amount)))
             {
                 var row = Ui.Spaced(new HBoxContainer(), 10);
                 row.Name = $"Bar{count++}";
                 list.AddChild(row);
-                Cell(row, label, 280);
-                var track = new Control { CustomMinimumSize = new Vector2(340, 10), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
-                track.AddChild(new ColorRect { Color = group.Color, Size = new Vector2(Math.Max(2, 340 * MathF.Abs(amount) / most), 10), MouseFilter = Control.MouseFilterEnum.Ignore });
+                Cell(row, name, label).TooltipText = name;
+                var track = new Control { CustomMinimumSize = new Vector2(bar, 10), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter };
+                track.AddChild(new ColorRect { Color = group.Color, Size = new Vector2(Math.Max(2, bar * MathF.Abs(amount) / most), 10), MouseFilter = Control.MouseFilterEnum.Ignore });
                 row.AddChild(track);
-                Cell(row, Signed(amount, format), 90, group.Color, 15, true);
+                Cell(row, Signed(amount, format), 80, group.Color, 15, true);
             }
         }
-        into.AddChild(Scroll(list, Math.Min(360, count * 19 + shown.Count * 19)));
     }
 
     /// <summary>A figure at the start of each of the last turns, and now.</summary>
@@ -256,7 +351,7 @@ public partial class CampaignScreen
         Color Of(int n) => lines.Count == 1 ? Colors.White : n == Me ? Palette.Player.Lightened(0.3f) : Palette.Enemy.Lightened(0.2f);
         if (lines.Count > 1)
             foreach (var (n, values) in lines) head.AddChild(Ui.Text($"{NationName(n)} {values[^1]:0}{(n == Me ? " (thick)" : "")}", 13, Of(n)));
-        var chart = new Control { Name = "FigureLine", CustomMinimumSize = new Vector2(730, 130), MouseFilter = Control.MouseFilterEnum.Ignore };
+        var chart = new Control { Name = "FigureLine", CustomMinimumSize = new Vector2(FigureWidth, 100), MouseFilter = Control.MouseFilterEnum.Ignore };
         chart.Draw += () =>
         {
             var size = chart.Size;
