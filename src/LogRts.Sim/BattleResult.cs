@@ -28,6 +28,9 @@ public sealed class BattleResult
     public int RoadCellsBuilt { get; set; }
     /// <summary>The level the enemy commander played at; empty when there was none.</summary>
     public string Difficulty { get; set; } = "";
+    /// <summary>Forces of the setup with an hour of their own, in its order. Those that arrived are among the survivors or the lost; those
+    /// that didn't are in neither.</summary>
+    public List<LateResult> Late { get; set; } = new();
     /// <summary>The enemy commander's main moves in order (at most a dozen), for the result screen.</summary>
     public List<TimelineEntry> EnemyTimeline { get; set; } = new();
     /// <summary>Times the enemy commander gave its side goods to get out of a hole.</summary>
@@ -55,6 +58,14 @@ public sealed class SurvivorResult
     public string Unit { get; set; } = "";
     /// <summary>Share of full health; below 1 costs goods to repair.</summary>
     public float Health { get; set; }
+}
+
+public sealed class LateResult
+{
+    public int Owner { get; set; }
+    public string Unit { get; set; } = "";
+    public int Count { get; set; }
+    public bool Arrived { get; set; }
 }
 
 public sealed class TimelineEntry
@@ -222,6 +233,9 @@ public sealed partial class BattleSim
         foreach (var group in State.EnemyBuildingsLost.GroupBy(t => t)) result.EnemyBuildingsLost[Data.Buildings[group.Key].Id] = group.Count();
         ReportGoods(result);
         ReportGround(result);
+        for (int i = 0; i < State.Setup.Forces.Count; i++)
+            if (State.Setup.Forces[i] is { Minutes: > 0 } late)
+                result.Late.Add(new LateResult { Owner = late.Owner, Unit = late.Unit, Count = late.Count, Arrived = State.LateArrived.Contains(i) });
         if (State.Commanders.Find(c => c.Owner == Owners.Enemy) is { } enemy)
         {
             result.Difficulty = enemy.Difficulty;

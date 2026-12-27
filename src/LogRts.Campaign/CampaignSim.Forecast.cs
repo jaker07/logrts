@@ -11,7 +11,13 @@ namespace LogRts.Campaign;
 /// <param name="EnemyStrength">What is thought to be there.</param>
 /// <param name="Error">How wrong that can be, as a share.</param>
 /// <param name="Seen">The turn it was seen, or -1 for never: then the forecast is worth nothing.</param>
-public sealed record Forecast(float Chance, float OwnLoss, float EnemyLoss, float[] Goods, float Strength, float EnemyStrength, float Error, int Seen);
+public sealed record Forecast(float Chance, float OwnLoss, float EnemyLoss, float[] Goods, float Strength, float EnemyStrength, float Error, int Seen)
+{
+    /// <summary>The chance if help comes to the defender, as far as it can be expected; the same as <see cref="Chance"/> when nobody could come.</summary>
+    public float Reinforced { get; init; } = Chance;
+    /// <summary>The strength that may come, before what coming late takes off it.</summary>
+    public float Help { get; init; }
+}
 
 public sealed partial class CampaignSim
 {
@@ -32,9 +38,14 @@ public sealed partial class CampaignSim
         var seen = State.Nations[nation].Seen[target];
         float met = kind == OperationKind.Raid ? Data.Rules.Operations.Raid.Met : 1;
         var dice = new Rng(((ulong)(uint)State.Turn << 40) ^ ((ulong)(uint)target << 32) ^ ((ulong)(uint)nation << 48) ^ (uint)BitConverter.SingleToInt32Bits(strength));
-        var (chance, own, enemy) = AutoResolve.Forecast(Data.Rules.Combat, new FightSide(strength, Fed(nation, units, forces.Count > 0 ? forces[0].Region : Home, supply)),
-            new FightSide(seen.Strength * met, 1, CoverOf(target, seen.Fortification)), seen.Error, dice);
-        return new Forecast(chance, own, enemy * met, OperationNeeds(nation, units, forces.Count > 0 ? forces[0].Region : Home), strength, seen.Strength, seen.Error, seen.Turn);
+        var attacker = new FightSide(strength, Fed(nation, units, forces.Count > 0 ? forces[0].Region : Home, supply));
+        var defender = new FightSide(seen.Strength * met, 1, CoverOf(target, seen.Fortification));
+        ulong thrown = dice.State;
+        var (chance, own, enemy) = AutoResolve.Forecast(Data.Rules.Combat, attacker, defender, seen.Error, dice);
+        // With the same throws, so that what differs is the help and not the luck.
+        float help = HelpExpected(nation, target), late = help * Data.Rules.Operations.Help.WorthFor(kind);
+        float reinforced = late <= 0 ? chance : AutoResolve.Forecast(Data.Rules.Combat, attacker, defender with { Strength = defender.Strength + late }, seen.Error, new Rng(thrown)).Chance;
+        return new Forecast(chance, own, enemy * met, OperationNeeds(nation, units, forces.Count > 0 ? forces[0].Region : Home), strength, seen.Strength, seen.Error, seen.Turn) { Reinforced = reinforced, Help = help };
     }
 
     /// <summary>

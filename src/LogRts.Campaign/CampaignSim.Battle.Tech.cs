@@ -9,8 +9,9 @@ public sealed partial class CampaignSim
     /// that of the strongest there.</summary>
     void BattleTech(BattleSetup setup)
     {
-        int enemy = PlayerAttacks ? DefendersOf(BattleOperation!).GroupBy(f => f.Nation).OrderByDescending(g => StrengthOf(g.ToList())).ThenBy(g => g.Key).First().Key
-            : State.Battle!.Nation;
+        var defenders = DefendersOf(BattleOperation!);
+        int enemy = !PlayerAttacks ? State.Battle!.Nation
+            : defenders.GroupBy(f => f.Nation).OrderByDescending(g => StrengthOf(g.ToList())).ThenBy(g => g.Key).FirstOrDefault()?.Key ?? FeederOf(false, defenders);
         List<string> Of(int nation) => State.Nations[nation].Techs.Select(t => Data.Game.Techs[t].Id).ToList();
         setup.Tech = Of(State.PlayerNation);
         setup.EnemyTech = Of(enemy);

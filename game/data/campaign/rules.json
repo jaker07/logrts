@@ -73,6 +73,11 @@
     // In a battle that is played, damage is what was wrecked. All the map's bridges down is "bridges" of damage to roads,
     // rail and port; a raid that gets through and leaves the industry alone burns "raidStock" of the region's stock.
     "played": { "bridges": 0.6, "raidStock": 0.15 },
+    // Help for a region that is attacked: when it reaches a battle, and the part of its strength that counts in a fight
+    // that is worked out, because it comes late (fitted to played
+    // battles; raids are over before it is there). An attacker reckons with "neighbors" of the
+    // strength seen next door, and with "reserves" of all he has seen, for what he can't see.
+    "help": { "minutes": 15, "worth": 0.6, "raidWorth": 0, "neighbors": 0.5, "reserves": 0.1 },
     // What a taken region has left, and the turns until it gives its new controller all it can.
     // In the first "hold" of those turns no offensive can start from it.
     "capture": { "damage": [0.25, 0.6], "transport": 0.3, "stock": 0.4, "vehicles": 0.1, "turns": 4, "yield": 0.25, "hold": 3 },

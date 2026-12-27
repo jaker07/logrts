@@ -142,17 +142,7 @@ public sealed partial class BattleSim
         // The road to a site was there before the battle: like the map's others, both sides know it.
         foreach (int cell in spurs)
             foreach (int owner in Sides) sim.LearnRoad(cell, owner);
-        // What a campaign sends may come damaged, or short of supplies.
-        void Arrive(int unit, ForceSpec as_)
-        {
-            ref var u = ref state.Units[unit];
-            u.Health = Math.Clamp(as_.Health, 0.05f, 1);
-            u.Fuel *= Math.Clamp(as_.Fuel, 0.25f, 1); // enough to get somewhere
-            u.Charge *= Math.Clamp(as_.Fuel, 0.25f, 1);
-            u.Ammo *= Math.Clamp(as_.Ammunition, 0, 1);
-            u.Drones *= Math.Clamp(as_.Ammunition, 0, 1);
-        }
-        foreach (var group in setup.Forces.GroupBy(f => (f.Owner, At: f.At ?? (f.Owner == Owners.Player ? 0f : 1f), f.Side)))
+        foreach (var group in setup.Forces.Where(f => f.Minutes <= 0).GroupBy(f => (f.Owner, At: f.At ?? (f.Owner == Owners.Player ? 0f : 1f), f.Side)))
         {
             int owner = group.Key.Owner;
             // Whoever starts around a headquarters leaves room for it.
@@ -167,9 +157,9 @@ public sealed partial class BattleSim
                     // A side with a headquarters and an economy of its own starts with its trucks inside.
                     if (sim.IsTruck(type) && sim.FullSide(owner)
                         && state.Buildings.Find(b => b.Owner == owner && data.Buildings[b.Type].Id == "headquarters") is { } own)
-                    { Arrive(sim.AddDockedTruck(type, owner, own), f); continue; }
+                    { sim.Load(sim.AddDockedTruck(type, owner, own), f); continue; }
                     if (!spots.MoveNext()) throw new InvalidDataException("No room on the map for all starting forces");
-                    Arrive(sim.AddUnit(type, owner, spots.Current, 0), f);
+                    sim.Load(sim.AddUnit(type, owner, spots.Current, 0), f);
                 }
             }
         }

@@ -109,7 +109,7 @@ public sealed partial class NationView
 
     /// <summary>The fights of the last turn it had a part in.</summary>
     public IEnumerable<OperationResult> Results =>
-        _sim.State.Results.Where(r => r.Attacker.Nation == Nation || r.Defenders.Any(d => d.Nation == Nation));
+        _sim.State.Results.Where(r => r.Attacker.Nation == Nation || r.Holder == Nation || r.Defenders.Any(d => d.Nation == Nation));
 
     // ---- The end of the war ----
 

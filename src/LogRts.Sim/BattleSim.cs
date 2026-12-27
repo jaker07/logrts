@@ -82,6 +82,7 @@ public sealed partial class BattleSim
             state.Buildings.Find(b => b.EntryPoint == s.EntryPoint) ?? throw new InvalidDataException($"Strategic supply: unknown entry point '{s.EntryPoint}'"),
             data.Good(s.Good), s.PerMinute / 60 * TickSeconds, s.Total, s.Source)).ToArray();
         if (state.Arrived.Length != _supply.Length) state.Arrived = new double[_supply.Length];
+        FindLate();
         Commanders = state.Commanders.Select((c, i) => new Commander(this, c, i)).ToList();
     }
 
@@ -91,6 +92,7 @@ public sealed partial class BattleSim
         // A finished battle stands still.
         if (State.Outcome != BattleOutcome.None) return;
         TickSupply();
+        TickLate();
         TickConstruction();
         TickUpgrades();
         TickEngineers();

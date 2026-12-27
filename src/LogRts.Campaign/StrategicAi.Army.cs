@@ -56,7 +56,10 @@ public sealed partial class StrategicAi
         from r in _view.Regions from t in _view.Map(r).Neighbors where !_view.IsFriendly(t) && _view.Seen(t).Turn >= 0 select (r, t);
 
     /// <summary>The strength it takes to be fairly sure of a region.</summary>
-    float Required(int target) => _view.Seen(target).Strength * CoverAt(target, _view.Seen(target).Fortification) * _rules.Army.Odds;
+    float Required(int target) => (_view.Seen(target).Strength + _rules.Answer.Expect * Data.Rules.Operations.Help.Worth * _view.HelpExpected(target)) * CoverAt(target, _view.Seen(target).Fortification) * _rules.Army.Odds;
+
+    /// <summary>The chance it goes by: between the one without help for the defender and the one with it.</summary>
+    float ChanceOf(Forecast forecast) => forecast.Chance + (forecast.Reinforced - forecast.Chance) * _rules.Answer.Expect;
 
     /// <summary>
     /// Settles on the region it gathers against: what is worth the most, less the further it is from being able to take it.
@@ -109,15 +112,16 @@ public sealed partial class StrategicAi
             foreach (float leave in _rules.Army.Parts.Select(p => Math.Max(stay, 1 - p)).Distinct())
             {
                 // Without a chance at full supply there is none with less, and that is quicker to find out.
-                if (_view.Forecast(OperationKind.Offensive, target, forces, leave).Chance < wanted) break;
+                if (ChanceOf(_view.Forecast(OperationKind.Offensive, target, forces, leave)) < wanted) break;
                 var forecast = _view.Forecast(OperationKind.Offensive, target, forces, leave, _view.SupplyExpected(OperationKind.Offensive, from, forces, leave));
-                if (forecast.Chance < wanted) continue;
-                float score = worth * forecast.Chance - forecast.OwnLoss * forecast.Strength / 200;
+                float chance = ChanceOf(forecast);
+                if (chance < wanted) continue;
+                float score = worth * chance - forecast.OwnLoss * forecast.Strength / 200;
                 if (best == null || score > best.Value.Score) best = (score, from, target, forces, leave, forecast);
             }
         }
-        if (best is { } go && Order(new PlanOperation { Kind = OperationKind.Offensive, From = go.From, Target = go.Target, Forces = go.Forces.Select(f => f.Id).ToArray(), Leave = go.Leave, Supplies = SuppliesFor(OperationKind.Offensive, go.Forecast.Chance) },
-            Text($"Attacks {Name(go.Target)} from {Name(go.From)}: {go.Forecast.Strength:0} against about {go.Forecast.EnemyStrength:0}, chance {go.Forecast.Chance:0%} (wanted {wanted:0%})")))
+        if (best is { } go && Order(new PlanOperation { Kind = OperationKind.Offensive, From = go.From, Target = go.Target, Forces = go.Forces.Select(f => f.Id).ToArray(), Leave = go.Leave, Supplies = SuppliesFor(OperationKind.Offensive, ChanceOf(go.Forecast)) },
+            Text($"Attacks {Name(go.Target)} from {Name(go.From)}: {go.Forecast.Strength:0} against about {go.Forecast.EnemyStrength:0}, chance {go.Forecast.Chance:0%}, {go.Forecast.Reinforced:0%} with help (wanted {wanted:0%})")))
         {
             Memory.Idle = 0;
             committed.UnionWith(go.Forces.Select(f => f.Id));
@@ -151,12 +155,12 @@ public sealed partial class StrategicAi
             var forces = _view.ForcesIn(from).ToList();
             if (forces.Sum(_view.StrengthOf) <= 0) continue;
             var forecast = _view.Forecast(OperationKind.Raid, target, forces, 0, _view.SupplyExpected(OperationKind.Raid, from, forces));
-            float score = _view.Map(target).Facilities.Sum() * forecast.Chance;
-            if (forecast.Chance >= _rules.Targets.RaidChance && (best == null || score > best.Value.Score)) best = (score, from, target, forces, forecast);
+            float chance = ChanceOf(forecast), score = _view.Map(target).Facilities.Sum() * chance;
+            if (chance >= _rules.Targets.RaidChance && (best == null || score > best.Value.Score)) best = (score, from, target, forces, forecast);
         }
         if (best is not { } go) return null;
         var ids = go.Forces.Select(f => f.Id).ToList();
-        return Order(new PlanOperation { Kind = OperationKind.Raid, From = go.From, Target = go.Target, Forces = ids.ToArray(), Supplies = SuppliesFor(OperationKind.Raid, go.Forecast.Chance) },
+        return Order(new PlanOperation { Kind = OperationKind.Raid, From = go.From, Target = go.Target, Forces = ids.ToArray(), Supplies = SuppliesFor(OperationKind.Raid, ChanceOf(go.Forecast)) },
             Text($"Raids {Name(go.Target)} from {Name(go.From)}, chance {go.Forecast.Chance:0%}")) ? ids : null;
     }
 

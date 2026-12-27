@@ -45,7 +45,7 @@ public sealed partial class CampaignSim
             _ => 0,
         };
         // Walking into a region nobody defends is no victory.
-        if (result.Defenders.Count == 0) return;
+        if (result.Defenders.Count == 0 || result.Undefended && result.Captured) return;
         PendWarSupport(result.Attacker.Nation, For(result.Outcome), LedgerCause.Fighting);
         foreach (var side in result.Defenders) PendWarSupport(side.Nation, For(FightOutcome.DecisiveLoss - (int)result.Outcome), LedgerCause.Fighting);
     }

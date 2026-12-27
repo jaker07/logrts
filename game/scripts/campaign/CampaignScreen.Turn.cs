@@ -32,7 +32,7 @@ public partial class CampaignScreen
             Cell(row, who, 130, color, 16);
             row.AddChild(what);
         }
-        Side("You have", Palette.Player.Lightened(0.4f), Vehicles(mine, 20));
+        Side("You have", Palette.Player.Lightened(0.4f), mine.Sum() == 0 ? Ui.Text("None of your forces is there. You fight with what is lent to every headquarters.", 16) : Vehicles(mine, 20));
         int there = ours ? op.Target : op.Region;
         float seen = V.Seen(there).Strength;
         Side("They have", Palette.Enemy.Lightened(0.35f), Ui.Text(raid && !ours ? $"A raiding force of up to {Data.Rules.Operations.Raid.Vehicles} armed vehicles"

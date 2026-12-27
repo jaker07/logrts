@@ -31,7 +31,9 @@ public sealed partial class CampaignSim
         bool attackerBeaten = result.Outcome is not (FightOutcome.Win or FightOutcome.DecisiveWin), defenderBeaten = result.Captured;
         float share = Data.Rules.Operations.Capture.Stock;
         var target = State.Regions[op.Target].Stock;
-        var paidThere = Pay(defender, result.Defenders.Find(s => s.Nation == defender.Nation)!, target, defenderBeaten);
+        if (result.Defenders.Find(s => s.Nation == defender.Nation) is not { } paying)
+            result.Defenders.Add(paying = Side(defender.Nation, new(), new int[Data.Game.Units.Count], _ => 0)); // it had nobody there
+        var paidThere = Pay(defender, paying, target, defenderBeaten);
         Pay(attacker, result.Attacker, State.Regions[op.Region].Stock, attackerBeaten);
         result.LeftoverGoods = attackerBeaten ? new float[goods] : attacker.Back;
 
