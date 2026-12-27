@@ -520,6 +520,8 @@ public sealed class BattleState
     /// <summary>What has come in on each of the setup's supply lines.</summary>
     public double[] Arrived { get; set; } = Array.Empty<double>();
     public List<GoodsAccount> Accounts { get; set; } = new();
+    /// <summary>The setup's forces with an hour of their own that have come, by index.</summary>
+    public List<int> LateArrived { get; set; } = new();
 
     /// <summary>What a side knows, started if it has nothing yet.</summary>
     public SideMemory Memory(int owner)

@@ -121,6 +121,9 @@ public sealed class ForceSpec
     public float? At { get; set; }
     /// <summary>Offset to one side of that line, as a share of its length.</summary>
     public float Side { get; set; }
+    /// <summary>The minute they arrive, at their side's entry points; 0 for those who are there when it begins. <see cref="At"/> and
+    /// <see cref="Side"/> mean nothing for them.</summary>
+    public float Minutes { get; set; }
     /// <summary>The health they come with, 0 to 1.</summary>
     public float Health { get; set; } = 1;
     /// <summary>How full their tanks and magazines are, 0 to 1.</summary>
