@@ -30,7 +30,6 @@ public partial class CampaignScreen
         _warnings = Ui.Spaced(new VBoxContainer(), 2);
         _warnings.MouseFilter = Control.MouseFilterEnum.Ignore;
         left.AddChild(_warnings);
-        BuildTurn();
 
         _duePanel = new PanelContainer { Name = "CampaignDue" };
         Widgets.Pin(_duePanel, _root, 1, 0, 0, Top + 10);

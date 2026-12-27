@@ -54,6 +54,9 @@ public partial class CampaignScreen : CanvasLayer
         View.Commanded += Command;
 
         BuildTop();
+        BuildTurn();
+        BuildBattleWindow();
+        BuildGuide();
         BuildBar();
         _list = new Dropdown(_root, "Stores", 320);
         BuildReports();
@@ -162,38 +165,6 @@ public partial class CampaignScreen : CanvasLayer
         else View.GoTo(place);
     }
 
-    // ---- The turn ----
-
-    /// <summary>Ends the turn, asking first if something would be lost by it (UI_GUIDE.md, section 9).</summary>
-    public void EndTurn()
-    {
-        if (Sim.State.Over) return;
-        CancelPick();
-        CloseWindows();
-        V = Sim.View(Me);
-        var lost = new List<(string Icon, string Text)>();
-        foreach (var pending in V.Unanswered)
-        {
-            var def = Data.Events[pending.Event];
-            lost.Add(("alert", $"{def.Title}: unanswered, so \"{def.Choices[0].Text}\""));
-        }
-        if (V.ResearchIdle) lost.Add(("mode_research", "Nothing is being researched: this turn's points are lost"));
-        foreach (var offer in V.Lapsing)
-            lost.Add((UnitIcon(offer.Unit), $"The offer of {offer.Amount:0} {Data.Game.Units[offer.Unit].Name} lapses"));
-        if (lost.Count == 0) { Carry(); return; }
-        Ui.Clear(_question.Body);
-        _question.Body.AddChild(Ui.Text("End the turn?", 20));
-        foreach (var (icon, text) in lost) _question.Body.AddChild(Line(icon, text, Ui.Warn, 340));
-        _question.Ask(Attacking != null ? "End turn and fight" : "End turn", "clock", Carry);
-    }
-
-    void Carry()
-    {
-        Sim.EndTurn();
-        AudioDirector.Current?.Play("ui_confirm");
-        ShowTurn();
-    }
-
     // ---- Windows ----
 
     /// <summary>A window over the map; at most one is open. It is built again from the campaign whenever that changes.</summary>
@@ -289,6 +260,17 @@ public partial class CampaignScreen : CanvasLayer
         b.AddThemeColorOverride("icon_hover_pressed_color", color);
         b.AddThemeConstantOverride("h_separation", 10);
         return b;
+    }
+
+    /// <summary>What a window is for, in a sentence or two under its heading: what it does, what it costs, when it happens, what it rules out.</summary>
+    static Label Intro(VBoxContainer into, string text, float width)
+    {
+        var label = Ui.Text(text, 15, Ui.Dim);
+        label.Name = "Intro";
+        label.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        label.CustomMinimumSize = new Vector2(width, 0);
+        into.AddChild(label);
+        return label;
     }
 
     static ScrollContainer Scroll(Control content, float height)
