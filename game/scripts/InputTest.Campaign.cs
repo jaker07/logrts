@@ -159,9 +159,10 @@ public sealed partial class InputTest
         await Frames(10);
         if (Named("CampaignConfirm") != null) await ClickNamed("CampaignConfirm");
         await Frames(10);
+        await PassNews();
 
         // The enemy may have come first; that battle is left to the computer.
-        for (int k = 0; k < 2 && !screen.Sim.PlayerAttacks && Named("BattleAuto") != null; k++) { await ClickNamed("BattleAuto"); await Frames(10); }
+        for (int k = 0; k < 2 && !screen.Sim.PlayerAttacks && Named("BattleAuto") != null; k++) { await ClickNamed("BattleAuto"); await Frames(10); await PassNews(); }
         Check(Named("BattleFight") != null && screen.Sim.State.Turn == 0, "the turn stops at the battle");
         await Press(Key.Escape);
         await Press(Key.Escape);
@@ -192,9 +193,10 @@ public sealed partial class InputTest
         await Snap("campaign_battle_result");
         await ClickNamed("ResultCampaign");
         await Frames(20);
+        await PassNews();
         screen = _main.Campaign!;
         view = screen.View;
-        if (Named("BattleAuto") != null) { await ClickNamed("BattleAuto"); await Frames(10); }
+        if (Named("BattleAuto") != null) { await ClickNamed("BattleAuto"); await Frames(10); await PassNews(); }
         Check(screen.Sim.State.Results.Any(r => r.Played && !r.Captured), "what came of it is brought back to the campaign");
         Check(screen.Sim.State.Turn == 1 && Text("CampaignTurn").Text.StartsWith("Turn 2") && Text("CampaignTurn").Text.Contains("19 March 2035"),
             $"and the turn goes on to its end, two weeks later ({Text("CampaignTurn").Text})");
@@ -230,7 +232,8 @@ public sealed partial class InputTest
                 await ClickNamed("CampaignConfirm");
             }
             await Frames(10);
-            for (int k = 0; k < 3 && Named("BattleAuto") != null; k++) { await ClickNamed("BattleAuto"); await Frames(10); }
+            await PassNews();
+            for (int k = 0; k < 3 && Named("BattleAuto") != null; k++) { await ClickNamed("BattleAuto"); await Frames(10); await PassNews(); }
             if (Named("ReportWindowClose") != null || Named("ResultWindowClose") != null) await Press(Key.Escape);
         }
         Check(screen.Sim.State.Turn == 5, $"five turns are played ({screen.Sim.State.Turn})");
@@ -278,6 +281,7 @@ public sealed partial class InputTest
         await Frames(10);
         if (Named("CampaignConfirm") != null) await ClickNamed("CampaignConfirm");
         await Frames(10);
+        await PassNews();
         await Press(Key.F9);
         await Frames(20);
         screen = _main.Campaign!;
@@ -289,6 +293,7 @@ public sealed partial class InputTest
 
         await EnemyRaid();
         await UndefendedRegion();
+        await AnswerAnAttack();
         await WhatWasBuiltStays();
         screen = _main.Campaign!;
 

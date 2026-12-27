@@ -21,6 +21,7 @@ public sealed partial class InputTest
         sim.State.Battle = new BattlePause { Nation = them };
         _main.Campaign.ShowTurn();
         await Frames(10);
+        await PassNews();
         return target;
     }
 
@@ -34,6 +35,7 @@ public sealed partial class InputTest
         int turn = _main.Campaign!.Sim.State.Turn;
         await ClickNamed("BattleAuto");
         await Frames(10);
+        await PassNews();
         Check(_main.Campaign.Sim.State.Battle == null && _main.Campaign.Sim.State.Turn == turn + 1, "left to the computer, the turn goes on");
         await Press(Key.Escape);
 
@@ -66,6 +68,7 @@ public sealed partial class InputTest
         await Snap("raid_result");
         await ClickNamed("ResultCampaign");
         await Frames(20);
+        await PassNews();
         var told = _main.Campaign!.Sim.State.Results.Last(r => r.Played);
         Check(told.Kind == OperationKind.Raid && told.Target == target && !told.Captured && told.StockLost > 0, "the campaign takes the damage, but the region stays");
         await Press(Key.Escape);

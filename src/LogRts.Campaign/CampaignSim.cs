@@ -130,6 +130,7 @@ public sealed partial class CampaignSim
         State.Reports.Clear();
         State.Results.Clear();
         State.News.Clear();
+        State.NewsTold = 0;
         _ran.Clear();
         Run(TurnStep.Orders, GiveAiOrders);
         Run(TurnStep.Production, Produce);

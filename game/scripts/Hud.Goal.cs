@@ -7,7 +7,7 @@ namespace LogRts.Game;
 // What a battle is about; in one of the campaign also how long is left, and the way out of it.
 public partial class Hud
 {
-    Label? _goalText, _goalTime;
+    Label? _goalText, _goalTime, _goalHelp;
     Question _retreat = null!;
 
     public bool RetreatAsked => _retreat.Open;
@@ -28,7 +28,12 @@ public partial class Hud
         Pin(panel, root, 0, 0, Margin, 0);
         var column = Ui.Spaced(new VBoxContainer(), 4);
         panel.AddChild(column);
-        column.AddChild(Ui.Text(_sim.State.Setup.Name, 17, Ui.Accent));
+        // The player's own attack is amber and an enemy's is red, as on the screen before the battle.
+        bool defending = _main.War is { PlayerAttacks: false };
+        if (defending) panel.AddThemeStyleboxOverride("panel", Ui.Box(Ui.Back with { A = 0.85f }, 12, 8, Ui.Alarm, Side.Left));
+        var title = Ui.Text(_sim.State.Setup.Name, 17, defending ? Ui.Alarm : Ui.Accent);
+        title.Name = "BattleGoalTitle";
+        column.AddChild(title);
         _goalText = Ui.Text("", 15);
         column.AddChild(_goalText);
         if (_sim.State.Setup.Goal == null)
@@ -42,7 +47,17 @@ public partial class Hud
         _goalTime = Ui.Text("", 15);
         _goalTime.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         row.AddChild(_goalTime);
-        if (_main.War == null) return;
+        if (_main.War is not { } war) return;
+        if (defending && war.BattleOperation is { } op)
+        {
+            var stake = Ui.Text($"If you lose: {BattleStakes.IfLost(war, op)}", 14, Ui.Dim);
+            stake.Name = "BattleStake";
+            column.AddChild(stake);
+        }
+        _goalHelp = Ui.Text("", 15, Ui.Health);
+        _goalHelp.Name = "BattleHelpTime";
+        _goalHelp.Visible = false;
+        column.AddChild(_goalHelp);
         var retreat = Ui.Button("Retreat", AskRetreat, "End the battle: it is lost, and what is left of your forces goes back to the campaign");
         retreat.Name = "Retreat";
         retreat.AddThemeFontSizeOverride("font_size", 14);
@@ -58,6 +73,16 @@ public partial class Hud
         _goalText.Modulate = raided && bases <= keep ? Ui.Warn : Colors.White;
         _goalText.Text = raided ? $"Keep {keep} of your forward operating bases: {bases} of {_sim.State.RaidTargets} left" : goal.Raid > 0 ? $"Destroy {_sim.RaidLeft} more enemy forward operating base{(_sim.RaidLeft == 1 ? "" : "s")}"
             : attacking ? "Destroy the enemy headquarters" : "Hold your headquarters, or destroy theirs";
+        if (_goalHelp != null)
+        {
+            var help = _sim.HelpComing(Owners.Player);
+            _goalHelp.Visible = help != null;
+            if (help != null)
+            {
+                int until = (int)MathF.Ceiling(help.SecondsLeft);
+                _goalHelp.Text = $"Help arrives in {until / 60}:{until % 60:00}: {help.Count} vehicle{(help.Count == 1 ? "" : "s")}";
+            }
+        }
         if (_sim.SecondsLeft is not { } left) return;
         int seconds = (int)MathF.Ceiling(left);
         _goalTime.Text = $"{seconds / 60}:{seconds % 60:00} {(attacking ? "left" : "to hold")}";
@@ -69,7 +94,9 @@ public partial class Hud
         if (_sim.State.Outcome != BattleOutcome.None) return;
         Ui.Clear(_retreat.Body);
         _retreat.Body.AddChild(Ui.Text("Retreat from this battle?", 20));
-        var text = Ui.Text("The battle is lost. What is left of your forces goes back to the campaign.", 15, Ui.Warn);
+        string cost = _main.War is { BattleOperation: { } op } war ? BattleStakes.IfLost(war, op) + " " : "";
+        var text = Ui.Text($"The battle is lost. {cost}What is left of your forces goes back to the campaign.", 15, Ui.Warn);
+        text.Name = "RetreatText";
         text.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         text.CustomMinimumSize = new Vector2(360, 0);
         _retreat.Body.AddChild(text);

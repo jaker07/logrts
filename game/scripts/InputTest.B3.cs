@@ -37,6 +37,7 @@ public sealed partial class InputTest
         await Frames(20);
         await ClickNamed("ResultCampaign");
         await Frames(20);
+        await PassNews();
         await Press(Key.Escape);
 
         var screen = _main.Campaign!;
@@ -74,6 +75,7 @@ public sealed partial class InputTest
         await Frames(20);
         await ClickNamed("ResultCampaign");
         await Frames(20);
+        await PassNews();
         await Press(Key.Escape);
         await BothPanelRowsFit(_main.Campaign!, target);
     }

@@ -82,6 +82,9 @@ public sealed class Alerts
                 case BattleEventKind.RallyLost when e.Owner == Owners.Player:
                     News(e.Pos, $"{_sim.Data.Buildings[e.Type].Name}: the vehicles at its rally point are lost, so it has none now", "");
                     break;
+                case BattleEventKind.HelpArrived when e.Owner == Owners.Player:
+                    News(e.Pos, $"Your help has arrived: {e.Type} vehicles", "");
+                    break;
                 case BattleEventKind.BridgeDestroyed when _sim.InSight(e.Pos):
                     News(e.Pos, "Bridge destroyed", "bridge_destroyed");
                     break;

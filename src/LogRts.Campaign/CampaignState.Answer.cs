@@ -4,6 +4,8 @@ public sealed partial class CampaignState
 {
     /// <summary>What the operations of the last turn, or of this one so far, came to, in the order it happened.</summary>
     public List<TurnNews> News { get; set; } = new();
+    /// <summary>How many of them the player has been shown.</summary>
+    public int NewsTold { get; set; }
 }
 
 /// <summary>Help for a region that is attacked. Until the battle is settled nobody has left his place.</summary>

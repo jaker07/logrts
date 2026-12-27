@@ -56,6 +56,7 @@ public partial class CampaignScreen : CanvasLayer
         BuildTop();
         BuildTurn();
         BuildBattleWindow();
+        BuildNews();
         BuildGuide();
         BuildBar();
         _list = new Dropdown(_root, "Stores", 320);
@@ -335,6 +336,7 @@ public partial class CampaignScreen : CanvasLayer
             case Key.Escape: Escape(); break;
             case Key.Enter or Key.KpEnter:
                 if (_question.Open) _question.Accept();
+                else if (_news.Open) TellOn();
                 else if (!_sheets.Any(s => s.Open)) EndTurn();
                 break;
             case Key.F5: _main.SaveCampaign(); break;
@@ -349,6 +351,7 @@ public partial class CampaignScreen : CanvasLayer
         else if (_sound.IsOpen) _sound.Close();
         else if (_list.Open) _list.Close();
         else if (View.Pick != null) CancelPick();
+        else if (_news.Open) TellOn();
         else if (_battle.Open) _menu.Show();
         else if (_sheets.Any(s => s.Open)) CloseWindows();
         else _menu.Show();
