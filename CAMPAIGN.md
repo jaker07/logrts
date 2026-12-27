@@ -246,6 +246,21 @@ with two entry points each, which is simpler than the table.
 **Consolidation:** a region that was just taken can't be the start of an offensive for the next three turns, so
 that the beaten side has time to answer. Raids can start from it, and land taken back is free at once.
 
+**An answer to an attack.** The turn stops for the player at every attack or raid on their own land, also where nobody stands, and on an
+ally's land where they have forces. Whoever is attacked can:
+
+- **Send help:** whole forces from neighboring regions of their side that haven't moved or fought this turn and aren't part of an operation still
+  to come, and any part of the reserves, if there is a way from home through their side's land. It can be changed until the battle begins, and nobody leaves
+  before that. Help comes late (section 8).
+- **Fall back:** the region is given up without a fight, and its forces go to a friendly region next to it. From a raid nobody has to go, but the raiders do
+  their damage.
+
+The computer has the same choice and makes it by itself (section 11), also against another computer. Local nations send no help. An attack of the player's on an
+empty region needs no battle unless the computer sends help there.
+
+**The news of the turn** (`State.News`) list what each operation came to, in order: a region taken (with or without anyone to defend it) or given up, an attack
+or a raid beaten off, a raid that got through, an operation that could no longer be carried out.
+
 Each operation type defines its start state, entry points, supply channels, victory and
 defeat conditions, any time limit, and retreat rules. More types can be added later.
 
@@ -287,6 +302,10 @@ fuel and ammunition; the goods gathered for the operation; the enemy commander; 
   of the goods by its room. A side that nothing reaches still has one road. They always lie in the same places, so a
   new railway doesn't change the region's map.
 - **Paid afterwards:** except for what the forces brought, these goods stay in the stocks until the battle is over (section 9).
+
+**Help for the defender** (`operations.help`) arrives 15 minutes after the battle began, reserves and forces from next door alike. It drives in at the
+defender's two entry points, with the health, fuel and ammunition it has, and the enemy commander takes his over like new vehicles. A side doesn't lose for having no
+vehicles: with nobody there it begins with what every headquarters is lent, and has to keep that headquarters standing until help comes.
 
 **Bought for the battle** (`buy` and `buyPrice` in the same place): money can add steel and parts to that, each up to half its usual rate
 over the whole battle, at 1.5 times the market price.
@@ -333,6 +352,15 @@ player builds stays (section 12).
 - **Stock:** a won raid that left the industry alone burns 15% of the region's goods. A taken region's stock goes by the set share.
 - **Captured vehicles** are drawn by the set share of the enemy's real losses.
 
+**Help is counted once.** A force that comes to help is in the campaign where it was until the battle is over, and reserves in the pool. Afterwards:
+
+- The region held: the survivors stay there, and the reserves join a force of theirs or form one.
+- The region lost: they go back where they came from, reserves to the pool.
+- The battle was over before they came: they go back whole.
+- Losses are shared between those who were there and the help by their numbers of each type, as nobody can tell them apart afterwards.
+
+No force fights twice in a turn: help and everyone who was in an operation stay out of the turn's small clashes.
+
 The turn report names what was destroyed, to both sides, and the region's panel shows it until the next turn ends.
 
 ## 10. Played battles and auto-resolve
@@ -344,7 +372,7 @@ The turn report names what was destroyed, to both sides, and the region's panel 
   When time runs out the defender wins. Either side's headquarters falling ends any of them.
 - **What comes back:** see section 9. Engineers, trucks and the command post are lent to the
   battle and not counted, and vehicles built in it only replace losses.
-- **Always auto-resolved:** small clashes, and fights the player has no forces in.
+- **Always auto-resolved:** small clashes, and fights on others' land in which the player has no forces.
 
 - All engagements the player doesn't fight are resolved by a simple combat model that uses
   force strength (with tech), supply, terrain and fortification, and later air superiority.
@@ -355,6 +383,10 @@ The turn report names what was destroyed, to both sides, and the region's panel 
   beaten when it has lost 70% of its strength, and loses 40% of the rest as it is driven off, because in a battle hardly anyone gets away.
 - Both sides of an operation also have the free goods of a battle (`leastSupply`, section 8), those of 15 minutes. They are always as many, so they
   carry a raid without supply and do little for an army. Small clashes don't get them.
+- Help that comes late counts for half of its strength, and loses in proportion. That is fitted to about fifty played battles with as much help as there
+  were defenders: worked out like that, the attacker's chances add up to about as many wins as he had. One-sided fights are over before 15 minutes.
+- Against a raid that is worked out, help counts for nothing and stays where it was: most played raids were over after 7 to 9 minutes. In one that
+  is played it still comes if the defender lasts that long.
 - What it leaves out: the time limits, what is built during a battle, supply lines cut while it goes on.
 
 ## 11. Opponents
@@ -366,6 +398,10 @@ The turn report names what was destroyed, to both sides, and the region's panel 
     price and upkeep, with whatever is short counted dearer. While fuel is short it builds solar fields in regions where they save at least 40 fuel a turn.
   - **Vehicles without a weapon:** once it has the technologies, about two jammers and two signals-detection vehicles for every hundred that fight, and
     twelve battery carriers for every hundred electric ones. They go to the forces that lack them, where it gathers first.
+  - **When it is attacked** it sends help if that makes the region at least 30% more likely to hold, and no more than it takes to be 60% sure: reserves
+    first, then forces next door. A key region or a way in from home that is threatened itself keeps its guard. It judges the attacker by what it has seen.
+  - **Before it attacks** it reckons with help for the enemy: half of the strength it has seen next door to the target and an allowance for reserves, at what
+    coming late leaves of it. Its forecast has both chances, without help and with it, and it goes by a chance a fifth of the way from the first to the second.
 - **Battle AI:** one AI commander that builds a real base, runs production chains and convoys, and fights
   under the player's rules. It follows prepared build orders and gets a small rescue if its economy
   stalls. Raiding its supply lines works because it depends on them. Design:

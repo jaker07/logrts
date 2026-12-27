@@ -345,7 +345,9 @@ public static partial class Tests
         var (sim, attack) = OnTheEast(40, 25, s => s.State.Nations[East].Pool = Tanks(40));
         byte[] before = CampaignSave.Write(sim);
         var help = AnswerOf(sim, attack);
-        Check(help != null && help.Reserves[Tank] == 40 && help.Forces.Count == 0, "no reserves for an open fight");
+        Check(help != null && help.Reserves[Tank] is > 0 and < 40 && help.Forces.Count == 0, $"{help?.Reserves[Tank]} of 40 reserves for an open fight");
+        float with = sim.HoldChance(attack, help), alone = sim.HoldChance(attack, null);
+        Check(with >= Campaign.Ai.Answer.Enough && with - alone >= Campaign.Ai.Answer.Gain, $"it holds with {with} instead of {alone}");
         Check(CampaignSave.Write(sim).SequenceEqual(before), "thinking changed the campaign");
         Check(AnswerOf(sim, attack)!.Reserves.SequenceEqual(help!.Reserves), "the same question has two answers");
         (sim, attack) = OnTheEast(10, 80, s => s.State.Nations[East].Pool = Tanks(40));

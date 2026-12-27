@@ -45,7 +45,8 @@ public static partial class Tests
 
     public static void TheComputerBuildsResearchLabsAndTheAccountOfEveryTurnAddsUp()
     {
-        var sim = CampaignSim.New(Campaign, 3, "west", "normal");
+        // A war that lasts longer than the account goes back.
+        var sim = CampaignSim.New(Campaign, 1, "west", "normal");
         foreach (int n in new[] { West, East }) sim.State.Nations[n].Level = "normal";
         var seen = new HashSet<LedgerCause>();
         string wrong = "";

@@ -23,7 +23,7 @@ public sealed partial class InputTest
         await ClickNamed("BattleAuto");
         await Frames(10);
         await PassNews();
-        var told = sim.State.News.First(n => !n.Minor && n.Region == target);
+        var told = sim.State.News.Last(n => !n.Minor && n.Region == target);
         Check(sim.State.Turn == turn + 1 && told is { Raid: true, Undefended: true, Kind: NewsKind.RaidThrough }, "left to the computer, the turn goes on and it is in the news");
         await Press(Key.Escape);
         // They were only out of the way: what comes after needs them.

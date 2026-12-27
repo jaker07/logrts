@@ -17,7 +17,9 @@ public sealed partial class StrategicAi
         if (_view.ReservesRefusal(attack) == null)
         {
             var armed = _view.Own.Pool.Select((n, u) => _view.StrengthOf(u) > 0 ? n : 0).ToArray();
-            if (armed.Sum() > 0) steps.Add(new HelpStore { Reserves = armed });
+            // A quarter at a time: what isn't needed there is wanted elsewhere.
+            for (int part = 1; part <= 4 && armed.Sum() > 0; part++)
+                steps.Add(new HelpStore { Reserves = armed.Select(n => (int)MathF.Ceiling(n * part / 4f)).ToArray() });
         }
         var left = _view.Regions.ToDictionary(r => r, _view.StrengthIn);
         foreach (var option in _view.HelpOptions(attack).Where(o => o.Refusal == null))
@@ -34,7 +36,7 @@ public sealed partial class StrategicAi
         HelpStore First(int count) => new()
         {
             Forces = steps.Take(count).SelectMany(s => s.Forces).ToList(),
-            Reserves = steps.Take(count).Select(s => s.Reserves).FirstOrDefault(r => r.Length > 0) ?? new int[Data.Game.Units.Count],
+            Reserves = steps.Take(count).Select(s => s.Reserves).LastOrDefault(r => r.Length > 0) ?? new int[Data.Game.Units.Count],
         };
         float best = _view.HoldChance(attack, First(steps.Count));
         if (best - before < rules.Gain) return null;
