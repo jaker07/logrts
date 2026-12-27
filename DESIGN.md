@@ -271,6 +271,8 @@ fills up at the line's ends, and there also repairs what waits in the same base.
 leaves from there for the nearest base with both, across country, fills up and joins its convoy again at the start of the line. The convoy runs on without it
 meanwhile: it isn't waited for, doesn't make the line short, and nobody takes its place. If no base has both, it stays with the convoy. If its line or
 place is gone by then, it still fills up, and stands free at that base. Damaged vehicles of its company come to it by themselves (section 8.2).
+**A right click on a damaged vehicle orders the repair:** the nearest selected Field Maintenance Vehicle drives up beside it (never onto it), follows it if it
+moves, waits out the 10 seconds after a fight, fills up first if it is empty, and takes on nothing else until that one is done. Any other order ends it.
 
 The computer opponent repairs by the same rules (AI_OPPONENT.md, section 7).
 

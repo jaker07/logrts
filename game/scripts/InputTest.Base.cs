@@ -324,9 +324,12 @@ public sealed partial class InputTest
         await MineLine(hq, depot);
         await RepairDepot(hq);
         await SolarAndCharging(hq);
-        if (!Looking) return;
-        await VehiclePlant();
-        await RemoteMine();
+        if (Looking)
+        {
+            await VehiclePlant();
+            await RemoteMine();
+        }
+        await FieldRepairs(); // in a battle of its own
     }
 
     /// <summary>A Vehicle Repair Depot: the menu, sending a vehicle with a right click, and its panel while it works.</summary>
@@ -418,6 +421,37 @@ public sealed partial class InputTest
         await Snap("depot_waiting");
         Sim.SetMinimum(hq.Id, parts, 0, Owners.Player);
         _main.Paused = false;
+    }
+
+    /// <summary>A right click on a damaged vehicle with a field maintenance vehicle selected: it stops beside it and repairs it.</summary>
+    async Task FieldRepairs()
+    {
+        await Start("sandbox");
+        ref Unit It(int id) => ref Sim.State.Units[Sim.UnitIndex(id)];
+        bool Shows(string text) => _main.Hud.FindChildren("*", "Label", true, false).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text.Contains(text));
+        _main.Paused = true;
+        // Open ground out of the base's way, with room for both.
+        System.Numerics.Vector2 Open(float x) => Sim.Map.Center(Sim.Map.Nearest(Sim.Map.CellAt(Sim.Hubs[0].Center + new System.Numerics.Vector2(x, 0)), 20, Sim.Map.Passable));
+        var at = Open(330);
+        int fmv = Sim.State.Units[Sim.AddUnit(Sim.Data.Unit("field_maintenance_vehicle"), Owners.Player, at, 0)].Id, tank = Sim.State.Units[Sim.AddUnit(Sim.Data.Unit("main_battle_tank"), Owners.Player, Open(260), 0)].Id;
+        Sim.State.Units[Sim.UnitIndex(tank)].Health = 0.9f;
+        var stood = It(tank).Pos;
+        _main.Rig.LookAtPoint(new Vector2((at.X + stood.X) / 2, stood.Y));
+        _main.Rig.Set(260, 0);
+        await Frames(10);
+        _main.Input.SelectUnit(fmv);
+        await Frames(10);
+        await Click(OnScreen(stood), MouseButton.Right);
+        Check(It(fmv) is { RepairOrder: 0, Mode: UnitMode.Idle } && _main.Hud.MessageText.Contains("75%"), $"above what it can repair it stays and says so ('{_main.Hud.MessageText}')");
+        Sim.State.Units[Sim.UnitIndex(tank)].Health = 0.6f;
+        await Click(OnScreen(stood), MouseButton.Right);
+        await Frames(20);
+        Check(It(fmv).RepairOrder == tank && Shows("Going to repair main battle tank"), $"a right click on a damaged vehicle sends it to repair that ('{_main.Hud.MessageText}')");
+        _main.Paused = false;
+        await Until(() => It(fmv).Serving);
+        await Frames(20);
+        Check(System.Numerics.Vector2.Distance(It(tank).Pos, stood) < 0.1f && Shows("Repairing main battle tank"), "it repairs it from beside it, without pushing it away");
+        await Snap("field_repair");
     }
 
     /// <summary>Clicking a supply line on the ground, then designing its convoy and putting one on it.</summary>

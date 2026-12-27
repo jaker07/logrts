@@ -236,6 +236,7 @@ public sealed partial class BattleSim
                 joining.Resupplying = false;
                 EndTrip(ref joining);
                 EndJoining(ref joining);
+                joining.RepairOrder = 0;
                 joining.Mode = joining.Mode == UnitMode.Docked ? joining.Mode : UnitMode.Idle;
                 joining.Arrayed = false;
                 assigned++;

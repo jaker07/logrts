@@ -84,6 +84,8 @@ public struct Unit
     // A field maintenance vehicle carries steel in Store and parts in Store2, and Patient is what it is repairing (0 for nothing).
     public float Store, Store2;
     public int Patient;
+    /// <summary>The vehicle a field maintenance vehicle was told to repair, until that is done; 0 for none.</summary>
+    public int RepairOrder;
     public bool Resupplying, Serving;
     public Vector2 Home;
     /// <summary>Being topped up by a tender: 1 fuel, 2 ammunition, 4 charge.</summary>

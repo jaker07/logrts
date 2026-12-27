@@ -49,6 +49,7 @@ public sealed partial class BattleSim
             if (t.Good2 != null && SupplySource(u, Data.Good(t.Good2)) is { } second) LoadSecond(ref u, t, second, Data.Good(t.Good2));
 
             u.Serving = false;
+            if (u.RepairOrder != 0) FollowRepairOrder(ref u, t);
             if (t.RepairsTo > 0) FieldRepair(ref u, t);
             else if (u.Store > 0) Serve(ref u, t, good);
             if (u.RepairAt == 0 && u.SupplyNeed == SupplyNeed.None) TickResupply(ref u, t, good);
@@ -83,10 +84,103 @@ public sealed partial class BattleSim
     void FieldRepair(ref Unit u, TenderDef t)
     {
         if (u.Resupplying || u.RepairAt != 0 || u.Mode is not (UnitMode.Idle or UnitMode.Docked)) { u.Patient = 0; return; }
-        if (UnitIndex(u.Patient) < 0 || !CanPatch(u, State.Units[UnitIndex(u.Patient)], t)) u.Patient = WorstInReach(u, t);
+        // Told what to repair, it takes nothing else on meanwhile.
+        if (u.RepairOrder != 0) u.Patient = CanPatch(u, State.Units[UnitIndex(u.RepairOrder)], t) ? u.RepairOrder : 0;
+        else if (UnitIndex(u.Patient) < 0 || !CanPatch(u, State.Units[UnitIndex(u.Patient)], t)) u.Patient = WorstInReach(u, t);
         if (u.Patient == 0) return;
         u.Serving = RepairVehicle(ref State.Units[UnitIndex(u.Patient)], ref u.Store, ref u.Store2, t.RepairsTo, 1);
         if (!u.Serving) u.Patient = 0;
+    }
+
+    /// <summary>
+    /// Sends the nearest of these field maintenance vehicles to repair a vehicle: it stops beside it, follows it if it drives off, and
+    /// stays until it is done. One is enough; the others stay as they are.
+    /// </summary>
+    public string? RepairInField(IReadOnlyList<int> unitIds, int patientId, int owner)
+    {
+        if (UnitIndex(patientId) is not (>= 0 and var p) || State.Units[p].Owner != owner) return "That can't be repaired";
+        ref var patient = ref State.Units[p];
+        int best = -1;
+        float least = float.MaxValue;
+        string? why = null;
+        foreach (int id in unitIds)
+        {
+            int i = UnitIndex(id);
+            if (i < 0 || State.Units[i].Owner != owner || !IsRepairer(State.Units[i].Type)) continue;
+            ref var u = ref State.Units[i];
+            string? no = id == patientId ? "It can't repair itself"
+                : OnHaul(u) ? "It is at work on a supply line"
+                : IsOutOfNetwork(u) ? OutOfNetworkError
+                : TenderEmpty(u) && !CanRefill(u) ? "It is out of steel or parts, and no base has both" : null;
+            if (no != null) { why ??= no; continue; }
+            float d = Vector2.DistanceSquared(u.Pos, patient.Pos);
+            if (d < least) (best, least) = (i, d);
+        }
+        if (best < 0) return why ?? "Select a field maintenance vehicle";
+        ref var by = ref State.Units[best];
+        float limit = Data.Units[by.Type].Tender!.RepairsTo;
+        if (Data.Units[patient.Type].RepairSeconds <= 0) return "That can't be repaired";
+        if (patient.Health >= 1) return "It isn't damaged";
+        if (patient.Health >= limit) return $"Repairs in the field only go up to {limit * 100:0}%: a Vehicle Repair Depot does the rest";
+        if (patient.RepairAt != 0) return "It is being repaired at a Vehicle Repair Depot";
+        if (patient.Route != 0 || patient.Mode is UnitMode.Docked or UnitMode.Road) return "That vehicle is at work on a supply line";
+        if (NoWayTo(new[] { by.Id }, patient.Pos)) return "No way there";
+
+        by.Order = UnitOrder.None;
+        by.OrderTarget = 0;
+        by.Engaged = false;
+        by.Resupplying = false;
+        by.March = 0;
+        by.Pace = 0;
+        by.Arrayed = false;
+        LeaveJob(ref by);
+        by.Mode = UnitMode.Idle;
+        by.RepairOrder = patientId;
+        by.Patient = 0;
+        // Whichever was at it by itself leaves it to this one.
+        for (int i = 0; i < State.UnitCount; i++)
+            if (i != best && (State.Units[i].Patient == patientId || State.Units[i].RepairOrder == patientId)) State.Units[i].Patient = State.Units[i].RepairOrder = 0;
+        if (!TenderEmpty(by) && !BesidePatient(by, patient)) DriveToPatient(ref by, patient);
+        return null;
+    }
+
+    bool BesidePatient(in Unit u, in Unit patient) => Reached(patient, u);
+
+    /// <summary>To the near side of it, well inside its own reach, and never onto the vehicle itself.</summary>
+    void DriveToPatient(ref Unit u, in Unit patient)
+    {
+        var way = u.Pos - patient.Pos;
+        way = (way.LengthSquared() < 0.01f ? new Vector2(0, 1) : Vector2.Normalize(way)) * Data.Units[u.Type].Tender!.Range * StandShare;
+        Vector2? any = null;
+        foreach (float turn in StandTurns)
+        {
+            var (sin, cos) = MathF.SinCos(turn);
+            var p = patient.Pos + new Vector2(way.X * cos - way.Y * sin, way.X * sin + way.Y * cos);
+            if (!Map.PassableAt(p)) continue;
+            any ??= p;
+            if (Occupied(p, u.Id)) continue;
+            Chase(ref u, p);
+            return;
+        }
+        Chase(ref u, any ?? patient.Pos);
+    }
+
+    void FollowRepairOrder(ref Unit u, TenderDef t)
+    {
+        int i = UnitIndex(u.RepairOrder);
+        if (i < 0 || State.Units[i].Health <= 0 || State.Units[i].Health >= t.RepairsTo || State.Units[i].RepairAt != 0 || State.Units[i].Route != 0 || State.Units[i].Mode == UnitMode.Docked)
+        {
+            u.RepairOrder = 0;
+            if (u.Mode == UnitMode.Moving && !u.Resupplying && !u.Evading && u.SupplyNeed == SupplyNeed.None && u.Joining == JoinPhase.None) u.Mode = UnitMode.Idle;
+            return;
+        }
+        // Fetching something for itself, keeping out of fire or joining its company comes first; then it carries on.
+        if (u.Resupplying || u.Evading || u.SupplyNeed != SupplyNeed.None || u.Joining != JoinPhase.None || u.RepairAt != 0) return;
+        if (TenderEmpty(u) || BesidePatient(u, State.Units[i]))
+        {
+            if (u.Mode == UnitMode.Moving) u.Mode = UnitMode.Idle; // empty, it goes to refill from here
+        }
+        else if ((State.Tick + u.Id) % RetryDriveTicks == 0) DriveToPatient(ref u, State.Units[i]);
     }
 
     /// <summary>Never itself, and not one that is going to or standing at a Vehicle Repair Depot. From inside a base, where
@@ -114,7 +208,7 @@ public sealed partial class BattleSim
     bool Taken(int patient, int by)
     {
         for (int i = 0; i < State.UnitCount; i++)
-            if (State.Units[i].Patient == patient && State.Units[i].Id != by) return true;
+            if ((State.Units[i].Patient == patient || State.Units[i].RepairOrder == patient) && State.Units[i].Id != by) return true;
         return false;
     }
 

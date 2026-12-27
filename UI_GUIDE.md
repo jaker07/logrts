@@ -181,9 +181,11 @@ Build from these. Don't style a `Button` or `Panel` by hand when one of them fit
   and "going back" once it has it. On its company card that is the same icon in the corner, amber, or dim on the way back.
   A support vehicle that has left its place because of an enemy says "keeping out of fire" with the bunker icon, and a robot on its way home for want of network "going back to a base", both amber.
 - **A Field Maintenance Vehicle** shows the steel and parts aboard as two bars in their goods' colors ("29/30", "24/25"), in the selection
-  and on its company card, and a line saying what it is repairing or waiting for ("Repairing main battle tank", "Waits: no base has both
+  and on its company card, and a line saying what it is repairing or waiting for ("Repairing main battle tank", "Going to repair main battle tank", "Waits: main battle tank was just in a fight", "Waits: no base has both
   steel and parts"). In a supply line's convoy: "Empty: refills from the line's next end", "Off to refill", "Going back to its convoy", or "Empty: no
   base has both steel and parts". On a company card that is a wrench, green while working and amber while held up.
+  A right click with one selected on a damaged vehicle orders the repair; where that can't be done it stays put and a message says why, as with
+  one above 75%.
 - **Vehicles a building makes** stand in two rows, as many across as that takes.
 - **Electronic warfare:** jammed ground is hatched in the network overlay, in the color of the side whose jammer it is (of the enemy's, only those
   that are known). A located transmitter is a red ring with an icon in it, and a cross on the minimap: the vehicle or building when the fix is exact, two arcs

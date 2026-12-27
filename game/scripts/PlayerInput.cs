@@ -605,6 +605,20 @@ public partial class PlayerInput : Node3D
             movers = movers.Except(damagedOnes).ToList();
             if (movers.Count == 0) return;
         }
+        // Field maintenance vehicles sent onto a damaged vehicle repair it, instead of driving into it.
+        if (OwnUnitAt(at) is not 0 and var patient && _sim.State.Units[_sim.UnitIndex(patient)].Health < 1
+            && movers.Where(id => id != patient && _sim.UnitIndex(id) is >= 0 and var i && _sim.IsRepairer(_sim.State.Units[i].Type)).ToList() is { Count: > 0 } menders)
+        {
+            // Where it can't be done they stay put, and say why.
+            if (ReportOrder(_sim.RepairInField(menders, patient, Owners.Player)))
+            {
+                Sound("move_order");
+                Say("work", menders);
+            }
+            movers = movers.Except(menders).ToList();
+            movers.Remove(patient);
+            if (movers.Count == 0) return;
+        }
         bool cut = _sim.NoWayTo(movers, p);
         if (!ReportOrder(_sim.MoveUnits(movers, p, Owners.Player, Click))) return;
         if (cut) _main.Hud.Message("No way there: they go as near as they can");

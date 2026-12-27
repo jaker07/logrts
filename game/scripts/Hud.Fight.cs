@@ -122,6 +122,12 @@ public partial class Hud
         if ((empty || u.Resupplying) && !_sim.CanRefill(u))
             return ($"Waits: no base has both {t.Good} and {t.Good2}", Ui.Warn);
         if (u.Resupplying) return ("Off to refill", Ui.Warn);
+        if (!empty && _sim.UnitIndex(u.RepairOrder) is >= 0 and var p)
+        {
+            var patient = _sim.State.Units[p];
+            string name = _sim.Data.Units[patient.Type].Name.ToLowerInvariant();
+            return u.Mode != UnitMode.Moving && _sim.InFight(patient) ? ($"Waits: {name} was just in a fight", Ui.Warn) : ($"Going to repair {name}", Ui.Accent);
+        }
         return empty ? ($"Out of {(u.Store < 1 ? t.Good : t.Good2)}", Ui.Warn) : null;
     }
 

@@ -2457,6 +2457,62 @@ public static partial class Tests
         Check(Get(bay, tankAt) is { Health: 0.25f, RepairAt: > 0 }, $"it was taken from the depot: {Get(bay, tankAt).Health}");
     }
 
+    public static void AFieldMaintenanceVehicleToldToRepairAVehicleStopsBesideItAndStaysUntilItIsDone()
+    {
+        var sim = Bare();
+        var at = FromHq(sim, 580, 0); // open ground, past the water
+        int fmv = Put(sim, Fmv, at), second = Put(sim, Fmv, at + new Vector2(-10, 60)), tank = Damage(sim, "main_battle_tank", 0.5f, at + new Vector2(80, 0));
+        int worse = Damage(sim, "main_battle_tank", 0.2f, at + new Vector2(80, 20));
+        var stood = Get(sim, tank).Pos;
+        var other = Get(sim, second).Pos;
+        Check(sim.RepairInField(new[] { second, fmv }, tank, Owners.Player) == null, "the order was refused");
+        Check(Get(sim, fmv).RepairOrder == tank && Get(sim, second).RepairOrder == 0, "the nearest should go, and only that one");
+        Until(sim, () => Get(sim, fmv).Serving, 60, "it never began");
+        Check(Get(sim, fmv).Patient == tank && Get(sim, worse).Health == 0.2f, "it took another, worse damaged one");
+        Check(Vector2.Distance(Get(sim, tank).Pos, stood) < 0.1f && Vector2.Distance(Get(sim, fmv).Pos, stood) > 15, "it drove into the tank");
+        sim = SaveGame.Read(SaveGame.Write(sim), Data);
+        // The tank drives off: it follows.
+        sim.MoveUnits(new[] { tank }, stood + new Vector2(60, 60), Owners.Player);
+        Run(sim, 5);
+        Until(sim, () => Get(sim, tank).Health == 0.75f, 120, "it didn't follow and finish");
+        Run(sim, 1);
+        Check(Get(sim, fmv).RepairOrder == 0 && Vector2.Distance(Get(sim, second).Pos, other) < 1, "the order isn't over, or the other one went too");
+
+        // After a fight it waits beside it, and any other order ends the repair.
+        sim.State.Units[sim.UnitIndex(tank)].Health = 0.3f;
+        sim.State.Units[sim.UnitIndex(tank)].LastFight = sim.State.Tick + 1;
+        Check(sim.RepairInField(new[] { fmv }, tank, Owners.Player) == null, "refused after a fight");
+        Run(sim, 5);
+        Check(Get(sim, tank).Health == 0.3f && Get(sim, fmv).RepairOrder == tank, "it should wait for the fight to be over");
+        Until(sim, () => Get(sim, fmv).Serving, 20, "it didn't begin after the fight");
+        sim.MoveUnits(new[] { fmv }, at, Owners.Player);
+        Check(Get(sim, fmv).RepairOrder == 0, "a move should end it");
+        // Refusals say why.
+        sim.State.Units[sim.UnitIndex(tank)].Health = 0.8f;
+        Check(sim.RepairInField(new[] { fmv }, tank, Owners.Player) is { } high && high.Contains("75%"), "above the limit it should say so");
+        Check(sim.RepairInField(new[] { fmv }, fmv, Owners.Player) != null, "it can't repair itself");
+        // Empty, with nowhere to fill up.
+        sim.State.Units[sim.UnitIndex(tank)].Health = 0.3f;
+        Array.Fill(Hq(sim).Stock, 0);
+        ref var empty = ref sim.State.Units[sim.UnitIndex(fmv)];
+        empty.Store = empty.Store2 = 0;
+        Check(sim.RepairInField(new[] { fmv }, tank, Owners.Player) is { } none && none.Contains("out of steel"), "without anything to work with it should say so");
+    }
+
+    public static void AnEmptyFieldMaintenanceVehicleToldToRepairFillsUpFirst()
+    {
+        var sim = Bare();
+        var hq = Hq(sim);
+        hq.Stock[Data.Good("steel")] = hq.Stock[Data.Good("parts")] = 200;
+        var at = FromHq(sim, 400, 0);
+        int fmv = Put(sim, Fmv, at), tank = Damage(sim, "main_battle_tank", 0.3f, at + new Vector2(150, 0));
+        ref var u = ref sim.State.Units[sim.UnitIndex(fmv)];
+        u.Store = u.Store2 = 0;
+        Check(sim.RepairInField(new[] { fmv }, tank, Owners.Player) == null, "the order was refused");
+        Until(sim, () => Get(sim, fmv).Resupplying, 10, "it didn't go to fill up");
+        Until(sim, () => Get(sim, tank).Health == 0.75f, 400, "it didn't come back and repair it");
+    }
+
     public static void AFieldMaintenanceVehicleOutOfPartsRefillsAtABaseWithBothAndGoesBack()
     {
         var sim = Bare();

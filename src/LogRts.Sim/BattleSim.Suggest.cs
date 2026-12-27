@@ -10,7 +10,7 @@ public sealed partial class BattleSim
 {
     /// <summary>Whether a vehicle can be taken for a new company: in none, at no work, and able to take the order to gather.</summary>
     public bool IsFree(in Unit u, int owner) => u.Company == 0 && CanJoinCompany(u, owner) && u.Mode != UnitMode.Docked
-        && u.BuildJob == 0 && !u.Repairing && !u.Fetching && u.RepairAt == 0 && u.Patient == 0 && !u.Resupplying && !IsOutOfNetwork(u);
+        && u.BuildJob == 0 && !u.Repairing && !u.Fetching && u.RepairAt == 0 && u.Patient == 0 && u.RepairOrder == 0 && !u.Resupplying && !IsOutOfNetwork(u);
 
     /// <summary>The first company number nobody has, or 0.</summary>
     public int FreeCompanyNumber(int owner)
