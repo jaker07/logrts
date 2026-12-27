@@ -1317,6 +1317,7 @@ public static partial class Tests
         Check(sim.Give(West, Plan(OperationKind.Raid, b, "mallow")) == "There is an operation planned already", "a second was taken");
         Check(sim.Give(West, new PlanOperation { Kind = OperationKind.Buildup, From = At("tarn") }) != null, "a buildup on top was taken");
         Check(sim.Give(West, new CancelOperation()) == null && sim.Give(West, Plan(OperationKind.Raid, b, "mallow")) == null, "it can't change its mind");
+        sim.State.Projects.Add(new Project { Id = ++sim.State.LastId, Nation = East, Place = At("vantor"), Kind = ProjectKind.Road, TurnsLeft = 2 });
         Check(sim.Give(East, new PlanOperation { Kind = OperationKind.Buildup, From = At("vantor") }) == null, "the other side has one of its own");
         sim.EndTurn();
         Check(sim.State.Results.Count(r => !r.Minor && r.Attacker.Nation == West) == 1 && sim.State.Results.Any(r => r.Kind == OperationKind.Raid), "it had more than one, or the wrong one");

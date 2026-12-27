@@ -236,7 +236,7 @@ public partial class CampaignScreen
     void VehiclesToSend(VBoxContainer into)
     {
         if (_to == CampaignSim.Home || Enumerable.Range(0, Data.Game.Units.Count).All(u => V.PoolFree(u) == 0)) return;
-        into.AddChild(Ui.Text($"Vehicles from the pool to {NameOf(_to)}", 16, Ui.Dim));
+        into.AddChild(Ui.Text($"Vehicles from the reserves to {NameOf(_to)}", 16, Ui.Dim));
         var row = Ui.Spaced(new HFlowContainer(), 10);
         into.AddChild(row);
         for (int u = 0; u < Data.Game.Units.Count; u++)
@@ -246,7 +246,7 @@ public partial class CampaignScreen
             var def = Data.Game.Units[u];
             var box = Ui.Spaced(new HBoxContainer(), 4);
             box.MouseFilter = Control.MouseFilterEnum.Stop;
-            box.TooltipText = $"{def.Name}: {free} in the pool";
+            box.TooltipText = $"{def.Name}: {free} in reserve";
             box.AddChild(Ui.Picture(UnitIcon(u), 18));
             box.AddChild(Ui.Text($"of {free}", 14, Ui.Dim));
             var count = Widgets.AmountControls(box, "Vehicles{0}_" + def.Id, "How many to send", () => Math.Min(free, _vehicleAmounts.GetValueOrDefault(unit)), n =>

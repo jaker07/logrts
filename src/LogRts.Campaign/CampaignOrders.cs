@@ -118,10 +118,10 @@ public sealed class SendVehicles : CampaignOrder
 
     public override string? Refusal(CampaignSim sim, int nation)
     {
-        if (!sim.Data.Nations[nation].Def.Major) return "Only the major nations have a vehicle pool";
+        if (!sim.Data.Nations[nation].Def.Major) return "Only the major nations keep vehicles in reserve";
         if (Unit < 0 || Unit >= sim.Data.Game.Units.Count) return "There is no such vehicle";
         if (Count < 1) return "Say how many to send";
-        if (Count > sim.State.Nations[nation].Pool[Unit]) return "There aren't that many in the pool";
+        if (Count > sim.State.Nations[nation].Pool[Unit]) return "There aren't that many in reserve";
         if (Region == CampaignSim.Home) return "They are at home already";
         return NotYours(sim, nation, Region);
     }

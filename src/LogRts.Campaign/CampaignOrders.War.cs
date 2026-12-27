@@ -1,8 +1,8 @@
 namespace LogRts.Campaign;
 
 /// <summary>
-/// A new force from the pool. Its vehicles travel to the region with the turn's supply; those there is no room for stay
-/// in the pool.
+/// A new force from the reserves. Its vehicles travel to the region with the turn's supply; those there is no room for stay
+/// in reserve.
 /// </summary>
 public sealed class FormForce : CampaignOrder
 {
@@ -12,10 +12,10 @@ public sealed class FormForce : CampaignOrder
 
     public override string? Refusal(CampaignSim sim, int nation)
     {
-        if (!sim.Data.Nations[nation].Def.Major) return "Only the major nations have a vehicle pool";
+        if (!sim.Data.Nations[nation].Def.Major) return "Only the major nations keep vehicles in reserve";
         if (Units.Length != sim.Data.Game.Units.Count || Units.Any(u => u < 0) || Units.Sum() == 0) return "Say which vehicles";
         for (int u = 0; u < Units.Length; u++)
-            if (Units[u] > sim.State.Nations[nation].Pool[u]) return "There aren't that many in the pool";
+            if (Units[u] > sim.State.Nations[nation].Pool[u]) return "There aren't that many in reserve";
         return Region == CampaignSim.Home ? "A force is formed in the theater" : NotYours(sim, nation, Region);
     }
 
@@ -37,10 +37,10 @@ public sealed class ReinforceForce : CampaignOrder
     public override string? Refusal(CampaignSim sim, int nation)
     {
         if (NotYourForce(sim, nation, Force) is { } no) return no;
-        if (!sim.Data.Nations[nation].Def.Major) return "Only the major nations have a vehicle pool";
+        if (!sim.Data.Nations[nation].Def.Major) return "Only the major nations keep vehicles in reserve";
         if (Unit < 0 || Unit >= sim.Data.Game.Units.Count) return "There is no such vehicle";
         if (Count < 1) return "Say how many to send";
-        if (Count > sim.State.Nations[nation].Pool[Unit]) return "There aren't that many in the pool";
+        if (Count > sim.State.Nations[nation].Pool[Unit]) return "There aren't that many in reserve";
         return NotYours(sim, nation, sim.FindForce(Force)!.Region);
     }
 
@@ -132,7 +132,9 @@ public sealed class PlanOperation : CampaignOrder
         if (!Enum.IsDefined(Kind)) return "There is no such operation";
         if (sim.State.Nations[nation].Operation != null || sim.PlannedBefore(nation, this)) return "There is an operation planned already";
         if (From == CampaignSim.Home || From < 0 || From >= sim.State.Regions.Count) return "There is no such region";
-        if (Kind == OperationKind.Buildup) return NotYours(sim, nation, From);
+        if (Kind == OperationKind.Buildup)
+            return NotYours(sim, nation, From)
+                ?? (sim.BeingBuilt(nation, From, this).Count > 0 ? null : $"Nothing is being built in {sim.Data.Theater.Regions[From].Def.Name}");
         if (!sim.MayStartFrom(nation, From)) return $"{sim.Data.Theater.Regions[From].Def.Name} isn't held by your side or an ally";
         if (!sim.Data.Theater.Regions[From].Neighbors.Contains(Target)) return "It has to go into a region next to it";
         if (sim.Friendly(sim.State.Regions[Target].Controller, nation)) return $"{sim.Data.Theater.Regions[Target].Def.Name} is held by your side";

@@ -42,17 +42,23 @@ public partial class CampaignScreen
     void MilitaryBar(Container into)
     {
         bool home = Place == CampaignSim.Home;
-        var buttons = Ui.Spaced(new VBoxContainer(), 3);
-        buttons.Alignment = BoxContainer.AlignmentMode.Center;
-        into.AddChild(buttons);
-        int pooled = Enumerable.Range(0, Data.Game.Units.Count).Sum(V.PoolFree);
-        buttons.AddChild(Act("CampaignOperation", "Attack", "attack_move", () => AskAttack(Place), "Attack or raid a region next to one of your forces. One operation a turn.",
-            CanAttack(Place)));
-        buttons.AddChild(Act("CampaignForm", "New force", "plus", () => OpenUnits(UnitsFor.Form), Data.Descriptions.Orders.GetValueOrDefault("form", ""),
-            home ? "Choose one of your regions" : V.Controller(Place) != Me ? $"{NameOf(Place)} isn't yours" : pooled == 0 ? "The pool is empty" : null));
-        if (!home && V.Controller(Place) == Me) buttons.AddChild(Act("CampaignBuildup", "Build up", "wrench", () => { OpenOperation(Place); _kind = OperationKind.Buildup; Changed(); },
-            "Spend this turn's operation on hurrying the works here, in place of an attack"));
-        if (V.Results.Any()) buttons.AddChild(Act("CampaignResults", "Last fights", "flag", () => _results.Show(), "What came of the fights of the last turn"));
+        int reserves = V.Reserves;
+        var operation = Group(into, "Operation", "One a turn: an attack, a raid or speeding up construction");
+        operation.AddThemeConstantOverride("separation", 3);
+        operation.AddChild(BarAct("CampaignOperation", "Attack", "attack_move", () => AskAttack(Place),
+            "Attack or raid a region next to one of your forces. One operation a turn.", CanAttack(Place)));
+        operation.AddChild(BarAct("CampaignBuildup", "Speed up\nconstruction", "wrench",
+            () => { OpenOperation(Place); _kind = OperationKind.Buildup; Changed(); },
+            $"{SpeedUpText()}. Takes this turn's operation.", CantSpeedUp(Place)));
+        var others = Ui.Spaced(new VBoxContainer(), 8);
+        into.AddChild(others);
+        var raise = Group(others, "Forces and reserves", $"Vehicles in reserve: {reserves}");
+        raise.AddChild(BarAct("CampaignForm", "New force", "plus", () => OpenUnits(UnitsFor.Form),
+            Data.Descriptions.Orders.GetValueOrDefault("form", "") + $"\nVehicles in reserve: {reserves}",
+            home ? "Choose one of your regions" : V.Controller(Place) != Me ? $"{NameOf(Place)} isn't yours" : null));
+        var reports = Group(others, "Reports");
+        reports.AddChild(BarAct("CampaignResults", "Last fights", "flag", () => _results.Show(), "What came of the fights of the last turn",
+            V.Results.Any() ? null : "There was no fighting last turn"));
 
         var forces = (home ? V.Forces : V.ForcesIn(Place)).ToList();
         var chosen = Chosen;
@@ -60,17 +66,17 @@ public partial class CampaignScreen
         {
             var actions = Ui.Spaced(new GridContainer { Columns = 2 }, 3);
             Group(into, "Orders").AddChild(actions);
-            var others = V.ForcesIn(chosen.Region).Where(f => f.Id != chosen.Id).ToList();
+            var beside = V.ForcesIn(chosen.Region).Where(f => f.Id != chosen.Id).ToList();
             actions.AddChild(Act("ForceMove", "Move", "arrow", () => BeginMove(chosen), Data.Descriptions.Orders.GetValueOrDefault("move", ""),
                 V.Moving(chosen.Id) != null ? null : chosen.Moved ? "It has moved already" : null));
             actions.AddChild(Act("ForceReinforce", "Reinforce", "plus", () => OpenUnits(UnitsFor.Reinforce), Data.Descriptions.Orders.GetValueOrDefault("reinforce", ""),
-                pooled == 0 ? "The pool is empty" : V.Controller(chosen.Region) != Me ? "Vehicles only reach your own regions" : null));
+                V.Controller(chosen.Region) != Me ? "Vehicles only reach your own regions" : null));
             actions.AddChild(Act("ForceSplit", "Split", "minus", () => OpenUnits(UnitsFor.Split), Data.Descriptions.Orders.GetValueOrDefault("split", ""),
                 chosen.Units.Sum() < 2 ? "It is a single vehicle" : null));
             actions.AddChild(Act("ForceMerge", "Merge", "route", () =>
             {
-                foreach (var other in others) Give(new MergeForces { Into = chosen.Id, From = other.Id });
-            }, "Join the other forces here into this one", others.Count == 0 ? "There is no other force here" : null));
+                foreach (var other in beside) Give(new MergeForces { Into = chosen.Id, From = other.Id });
+            }, "Join the other forces here into this one", beside.Count == 0 ? "There is no other force here" : null));
         }
 
         // Guests with passage show their forces here as anywhere.
@@ -80,12 +86,13 @@ public partial class CampaignScreen
             int holder = V.Controller(Place);
             into.AddChild(Act("RegionDiplomacy", "Diplomacy", "flag", () => ShowDiplomacy(holder), $"Relations with {NationName(holder)}: gifts and treaties"));
         }
-        else if (forces.Count == 0) into.AddChild(Line("", home ? $"No forces yet. The pool holds {pooled} vehicles." : "None of your forces is here.", Ui.Dim));
+        else if (forces.Count == 0) into.AddChild(Line("", home ? $"No forces yet. Vehicles in reserve: {reserves}." : "None of your forces is here.", Ui.Dim));
         else
         {
             var row = Ui.Spaced(new HBoxContainer(), 6);
             Group(into, home ? "All forces" : "Forces here", "Press a force to give it orders").AddChild(row);
-            foreach (var force in forces) row.AddChild(ForceCard(force, home));
+            // Narrower cards where there are many, so that they stay on the screen.
+            foreach (var force in forces) row.AddChild(ForceCard(force, home, forces.Count > 5 ? 92 : 130));
         }
     }
 
@@ -120,11 +127,11 @@ public partial class CampaignScreen
 
     string NeutralWarning(int region) => $"{NationName(V.Controller(region))} is not in the war. Attacking it costs you war support and turns the other neutral nations against you.";
 
-    Control ForceCard(Force force, bool named)
+    Control ForceCard(Force force, bool named, float width)
     {
         int id = force.Id;
         var moving = V.Moving(id);
-        var (slot, column) = Ui.Slot($"Force{id}", new Vector2(130, 100), () =>
+        var (slot, column) = Ui.Slot($"Force{id}", new Vector2(width, 100), () =>
         {
             _force = _force == id ? 0 : id;
             Changed();
@@ -149,7 +156,7 @@ public partial class CampaignScreen
         column.AddChild(total);
         foreach (var (share, color) in new[] { (force.Fuel, GoodColor(Data.FuelGood)), (force.Ammunition, GoodColor(Data.Ammunition)) })
         {
-            var meter = new Meter(color, 90, 4);
+            var meter = new Meter(color, Math.Min(90, width - 22), 4);
             meter.Set(share);
             meter.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
             column.AddChild(meter);
@@ -205,10 +212,16 @@ public partial class CampaignScreen
         Title(into, "unit_main_battle_tank", _unitsFor switch
         {
             UnitsFor.Form => $"Form a force in {NameOf(Place)}",
-            UnitsFor.Reinforce => "Reinforce from the pool",
+            UnitsFor.Reinforce => "Reinforce from the reserves",
             _ => "Split off a new force",
         }, _units);
         if (_unitsFor != UnitsFor.Form && Chosen == null) return;
+        Intro(into, UnitsIntro(_unitsFor), 440);
+        if (Enumerable.Range(0, Data.Game.Units.Count).All(u => Available(u) == 0))
+        {
+            NoReserves(into);
+            return;
+        }
         var edits = new List<(int Unit, LineEdit Edit)>();
         for (int u = 0; u < Data.Game.Units.Count; u++)
         {
@@ -311,7 +324,7 @@ public partial class CampaignScreen
     {
         var beside = V.Map(_from).Neighbors.Where(n => !V.IsFriendly(n)).ToList();
         if (_kind != OperationKind.Buildup && !beside.Contains(_target)) _target = beside.Count > 0 ? beside[0] : -1;
-        Title(into, "attack_move", _kind == OperationKind.Buildup ? $"Build up {NameOf(_from)}"
+        Title(into, _kind == OperationKind.Buildup ? "wrench" : "attack_move", _kind == OperationKind.Buildup ? $"Speed up construction in {NameOf(_from)}"
             : _target < 0 ? $"Attack from {NameOf(_from)}" : $"{(_kind == OperationKind.Raid ? "Raid" : "Attack")} {NameOf(_target)} from {NameOf(_from)}", _operation);
         var kinds = Ui.Spaced(new HBoxContainer(), 6);
         into.AddChild(kinds);
@@ -319,15 +332,22 @@ public partial class CampaignScreen
         {
             (OperationKind.Offensive, "A battle for the region: destroy the enemy headquarters and it is yours"),
             (OperationKind.Raid, "A short battle: destroy some forward operating bases and get out. Fewer defenders, but no ground is taken"),
-            (OperationKind.Buildup, "Stay here and hurry this region's works"),
+            (OperationKind.Buildup, $"{SpeedUpText()}. No ground is fought over"),
         })
         {
             var k = kind;
-            var button = Ui.Button(kind == OperationKind.Offensive ? "Attack" : kind == OperationKind.Buildup ? "Build up" : "Raid", () => { _kind = k; _supplies.Clear(); Changed(); }, tip, toggle: true);
+            var button = Ui.Button(kind == OperationKind.Offensive ? "Attack" : kind == OperationKind.Buildup ? "Speed up construction" : "Raid", () => { _kind = k; _supplies.Clear(); Changed(); }, tip, toggle: true);
             button.Name = $"Kind{kind}";
             button.ButtonPressed = kind == _kind;
+            if (kind == OperationKind.Buildup && CantSpeedUp(_from) is { } why)
+            {
+                button.Disabled = true;
+                button.TooltipText = $"{why}\n{tip}";
+            }
             kinds.AddChild(button);
         }
+        Intro(into, OperationIntro(_kind), 780);
+        if (_kind == OperationKind.Buildup) SpeedUpContent(into);
 
         var targets = beside;
         if (_kind != OperationKind.Buildup)
@@ -367,6 +387,13 @@ public partial class CampaignScreen
                 row.AddChild(button);
             }
             if (forces.Count == 0) row.AddChild(Ui.Text("none here", 15, Ui.Warn));
+            if (_kind == OperationKind.Raid && _committed.Count > 0)
+            {
+                var taken = forces.Where(f => _committed.Contains(f.Id)).ToList();
+                var count = Ui.Text($"{V.Going(_kind, taken)} of their {taken.Sum(f => f.Units.Sum())} vehicles go", 15, Ui.Dim);
+                count.Name = "RaidGoing";
+                row.AddChild(count);
+            }
         }
         if (_kind == OperationKind.Offensive)
         {
@@ -397,6 +424,12 @@ public partial class CampaignScreen
             seen.AddChild(odds);
             odds.AddChild(Line("unit_main_battle_tank", $"Strength {forecast.Strength:0} against "
                 + (forecast.Seen < 0 ? "what has never been seen" : $"≈{forecast.EnemyStrength:0} ±{forecast.Error * 100:0}%")));
+            if (_kind == OperationKind.Offensive && forecast.Seen >= 0 && forecast.Help > 0)
+            {
+                var helped = Line("alert", $"If they send help: {forecast.Reinforced * 100:0}%. About {forecast.Help:0} more could come, {Data.Rules.Operations.Help.Minutes:0} minutes into the battle", OddsColor(forecast.Reinforced));
+                helped.Name = "OperationReinforced";
+                odds.AddChild(helped);
+            }
             odds.AddChild(Line("health", $"Expected losses: {forecast.OwnLoss * 100:0}% of yours, {forecast.EnemyLoss * 100:0}% of theirs"));
             odds.AddChild(Line("route", $"Supply expected: {supply * 100:0}%", supply < 0.9f ? Ui.Warn : null));
 
@@ -438,8 +471,9 @@ public partial class CampaignScreen
         var bottom = Ui.Spaced(new HBoxContainer(), 16);
         bottom.Alignment = BoxContainer.AlignmentMode.End;
         into.AddChild(bottom);
-        bottom.AddChild(Ui.Text(_kind == OperationKind.Buildup ? "Carried out when you end the turn, in place of an attack." : "The battle opens when you end the turn. One attack a turn.", 14, Ui.Dim));
-        var refusal = V.Planned != null ? null : V.Refusal(order);
+        bottom.AddChild(Ui.Text(_kind == OperationKind.Buildup ? "Carried out when you end the turn, in place of an attack." : "The battle opens when you end the turn. One operation a turn.", 14, Ui.Dim));
+        // A new order replaces a planned one, so only what would refuse it by itself is looked for then.
+        var refusal = _kind == OperationKind.Buildup && CantSpeedUp(_from) is { } nothing ? nothing : V.Planned != null ? null : V.Refusal(order);
         bool Order()
         {
             Withdraw<PlanOperation>(_ => true);
@@ -450,7 +484,7 @@ public partial class CampaignScreen
             return true;
         }
         bool fight = _kind != OperationKind.Buildup;
-        var plan = Act("OperationConfirm", fight ? "Order it and keep planning" : "Order the buildup", fight ? "" : "wrench", () => Order(), "It waits until you end the turn, and can be called off", refusal);
+        var plan = Act("OperationConfirm", fight ? "Order it and keep planning" : "Order the speed-up", fight ? "" : "wrench", () => Order(), "It waits until you end the turn, and can be called off", refusal);
         plan.CustomMinimumSize = new Vector2(0, 44);
         bottom.AddChild(plan);
         if (!fight) return;
@@ -504,7 +538,9 @@ public partial class CampaignScreen
     /// <summary>What the figures come to, in words, and what would help.</summary>
     Control Verdict(Forecast forecast, float supply)
     {
-        var (text, color) = forecast.Seen < 0 ? ("Nobody has seen what is there. Move a force next to it first.", Ui.Dim)
+        var (text, color) = forecast.Seen < 0 ? ("Nobody has seen what is there. If it is undefended, there is no battle: it goes to whoever walks in.", Ui.Dim)
+            : forecast.EnemyStrength <= 0 ? (_kind == OperationKind.Raid ? "Nobody was seen there: there may be no battle."
+                : "Nobody was seen there: it may fall without a battle.", Ui.Health)
             : supply < 0.9f ? ($"Short of supplies: only {supply * 100:0}% of the fuel and ammunition it takes would get there.", Ui.Warn)
             : forecast.Chance >= 0.6f ? ("Good odds.", Ui.Health)
             : forecast.Chance >= 0.35f ? ($"A gamble. More vehicles in {NameOf(_from)} would make it safer.", Ui.Warn)
@@ -519,6 +555,7 @@ public partial class CampaignScreen
     void ResultContent(VBoxContainer into)
     {
         Title(into, "flag", "The fights of the last turn", _results);
+        Intro(into, "What was fought when the last turn ended, and what it cost each side. Press a fight to see its region.", 690);
         var list = Ui.Spaced(new VBoxContainer(), 12);
         int shown = 0;
         foreach (var result in V.Results.OrderBy(r => r.Minor))
