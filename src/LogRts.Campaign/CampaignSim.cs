@@ -141,6 +141,18 @@ public sealed partial class CampaignSim
         if (State.Battle == null) FinishTurn();
     }
 
+    /// <summary>A turn's steps up to the vehicle plants, with the orders waiting and nobody else's. For a copy that is looked into and thrown away.</summary>
+    internal void PlayOwnTurn()
+    {
+        State.Reports.Clear();
+        Run(TurnStep.Orders, () => { });
+        Run(TurnStep.Production, Produce);
+        Run(TurnStep.Research, Research);
+        Run(TurnStep.Trade, Trade);
+        Run(TurnStep.Supply, Supply);
+        Run(TurnStep.Upkeep, Upkeep);
+    }
+
     /// <summary>What comes after the operations: once a battle is over, the turn goes on from here.</summary>
     void FinishTurn()
     {
