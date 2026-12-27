@@ -14,7 +14,8 @@ change them there and here together, never in one panel only.
 ## 1. Principles
 
 1. **Pictures before words.** An icon, a bar or a number wherever one will do. Words are for names,
-   for questions, and for what a picture can't say.
+   for questions, and for what a picture can't say. On the strategic screen, where a decision weighs more than speed,
+   names and one plain sentence stand beside the pictures (section 11).
 2. **Show what can be done now.** Offer only the actions that the mode and the selection allow.
    Everything else is one click away, not on screen.
 3. **The world is the main thing.** Panels are small, translucent and at the edges. No frames, title
@@ -272,29 +273,41 @@ Where things are (the places in section 2 stay):
 
 | Place | Strategic layer |
 |---|---|
-| Top center | Two rows: menu, money, manpower, war support, fuel burned for power, key regions, date, turn report; below them the national total of every good |
-| Top left | Warnings: decisions, crew pay running short, shortages, unsupplied forces, offers about to lapse, research standing idle. Pressing one goes there |
+| Top center | Two rows: menu, money, manpower, war support, fuel burned for power, key regions, reserves, date, turn report; below them the national total of every good. Every figure has its name in words |
+| Top left | Only forces short of fuel or ammunition. Everything else that is open stands in *This turn* |
 | Top right | Goods arriving under agreements |
 | Bottom center | The bar: the three mode buttons with their names, what the chosen place is, then what the mode has there |
-| Right, above the bar | **This turn**: the attack ordered (or that there is none), what else is ordered, and **End turn**, the largest button on the screen |
+| Right, above the bar | **This turn**: a checklist of what is open, what else is ordered, and **End turn**, the largest button on the screen |
 | Bottom right | Overlay switches, one above the other: supply, resources, industry, intelligence; front lines is a switch of its own |
-| Center | One window at a time: turn report, battle, send, build, market, diplomacy, shortages, technology tree, forces, operation, fights, menu, end of the war |
+| Center | One window at a time: news of the turn, battle, turn report, send, build, production, market, diplomacy, shortages, technology tree, forces, operation, fights, menu, end of the war. Never the details of a figure at the top: those open under it |
 
-- **Show options, don't give advice.** The player rejected a list of suggested orders. The screen shows what can be done where it
+- **Show facts and options, don't give advice.** The player rejected a list of suggested orders. The screen shows what can be done where it
   can be done: regions that can be attacked carry an "Attack" chip with the odds until an attack is ordered.
-- **This turn** says in its button what ending the turn leads to: "End turn", or "End turn and fight". A press on the cross calls
-  the attack off.
-- **The battle window** opens where the turn stops: who fights, what wins it, what is at stake, then "Fight the battle" (accent) or
-  "Let the computer decide it". It can't be closed; Esc opens the menu, and it comes back after that.
+- **Every action explains itself.** A window opens with an `Intro` under its heading: what it does, what it costs, when it happens, what it
+  rules out, with figures from the rules. A "?" beside its cross opens a few sentences more (`descriptions.json`, "windows"). What isn't available says why.
+- **The same words everywhere:** *reserves* (never "the pool"), *speed up construction*, *attack*, *raid*, *defense*, *key region*.
+- **This turn** has a row each for the operation, threatened regions, reserves, research, decisions, shortages, offers and crew pay. An open one has an icon in
+  its color and leads to its place; a settled one is ticked and dim. It grows upward, so End turn never moves. The button says what ending the turn leads to: "End turn",
+  "End turn and fight", or "End turn and attack" where nobody was seen and there may be no battle. The cross calls the operation off.
+- **Threats:** a region beside the enemy shows its own strength against ≈ what was seen next door. Outnumbered has a warning sign and a yellow edge, empty a cross and a red one.
+- **What happens is told in order.** After End turn each large event has a window of its own with *Continue* (Enter), before the next battle or the turn report. A region
+  that was lost always has one, defended or not.
+- **The battle window** opens where the turn stops. A band at its head says which kind of battle it is: amber for the player's own attack or raid, red for a
+  **defense**. Then who fights, what wins it and what is lost with it. It can't be closed; Esc opens the menu, and it comes back after that.
+- **An enemy attack can be answered** there: a row for each force next door and one for the reserves, pressed to send them, with the chance to hold before and
+  after and when they arrive. Then *Fight the battle* (accent), *Let the computer decide it* or *Fall back*, which asks first.
 - **The game opens with the menu.** Outside the campaign the panel at the top left says what the battle is about, also that
   practice has no enemy.
 - **In a campaign's battle** a panel at the top left holds the goal, the time left (yellow under 15 minutes, red under 5) and
-  Retreat, which asks first. The battle's menu offers nothing that would leave the campaign, and the result leads back to it.
-- **How the war is played** opens from the menu only.
-- **The bar by mode.** The campaign starts in *Military*. *Economy:* Send, Build, Market with Diplomacy beside it, and Shortages; the place's stock; its facilities as slots in two rows
-  (press to change who is served first); its plants' vehicles as slots with a share. *Research:* the two projects. *Military:*
-  Attack, New force and Build up, the chosen force's orders, the forces as cards. For a region that
-  isn't on the player's side it says in words whether it can be attacked, from where, and with what chance.
+  Retreat, which asks first and says what it costs ("Tarn Crossing falls to the enemy"). In a defense its edge and title are red, and it says what is at stake and counts down
+  to help on its way. The battle's menu offers nothing that would leave the campaign, and the result leads back to it.
+- **The first turn** has a tour: seven steps in a small panel beside the part of the screen each is about, framed in amber. It blocks nothing, can be skipped, comes by itself only
+  once, and is in the menu as *Show me around*. *How the war is played* is there too.
+- **The bar by mode.** Buttons stand in groups under small headings. The campaign starts in *Military*: the operation of the turn, forces and reserves, reports, then the
+  chosen force's orders and the forces as cards. *Economy:* this place (Send, Build, Production), trade and nations (Market, Diplomacy), what is wrong (Shortages); the place's stock; its
+  facilities as slots with their names (press to change who is served first); what its plants finish next turn. *Research:* the two projects. For a region that
+  isn't on the player's side it says in words whether it can be attacked, from where, and with what chance. Nothing runs off the bar at 1920×1080.
+- **Production** is a window: a row for each vehicle by plant, with share, cost, next turn, reserves and what holds it up. **Market** is trade only; relations and embargoes are in Diplomacy.
 - **What the player built in a region's battles** is a row in its heading: up to three building icons with counts, the rest as "+4", and the length of
   road. Yellow means a building under half health, or a bridge down. The tooltip lists everything.
 - **Orders wait for the end of the turn.** What is waiting is shown where it was ordered and can be taken back there; on the
@@ -305,17 +318,18 @@ Where things are (the places in section 2 stay):
 - **A right click with a force chosen** sends it to that friendly region, as in a battle.
 - **Forces on the map** show strength on both sides (≈ for the enemy's), so that they can be compared.
 - **Moving a force** lights the regions it can reach; a left click sends it, right click or Esc leaves it.
-- **Clicking a stockpile** in the top bar lists the places that hold the good, and choosing one goes there.
-- **Clicking a figure** (money, manpower, war support, power fuel, key regions) opens one window with a tab for each: bars
-  for what adds (green, "+") and what takes (red, "–"), the balance, next turn where it is known, and a line of past turns.
-  Key regions are a list with holder and time held. Never color alone: every bar has its group's heading and a signed figure.
-- **The turn report** opens after each turn: events with their choices first, then fights, then one row for each thing that
-  happened, leading to its place or window.
+- **Clicking a figure** at the top opens a dropdown attached to it, about that figure only: no tabs, no dimmed map. A second press, Esc or a click elsewhere closes it, and another
+  figure opens its own instead. Money, manpower, war support and power fuel show bars for what adds (green, "+") and what takes (red, "–"), the balance, and a line of past turns; key
+  regions who holds each and for how long; goods what is made and used, where they are and why they are short; reserves what waits, what comes next turn and where vehicles come from.
+  Never color alone: every bar has its group's heading and a signed figure.
+- **The turn report** opens after each turn, in sections by importance: battles and territory (a lost region first and red, a battle's losses under it), decisions,
+  problems, other news. Rows lead to their place or window.
 - **Shortages** name the good, the place, how much was met and why: kept back, no facility, no input, no way there, or too
   little made.
 - **The technology tree** is one window: a row for each branch, a column for each tier, lines for what needs what. Effects in
   tooltips are written from the figures.
-- **End turn** asks first only if something would be lost: unanswered events, research standing idle, lapsing offers.
+- **End turn** asks "Are you sure?" when something serious is open: a key region empty or outnumbered, unanswered decisions, crews that can't be paid, research standing idle, lapsing
+  offers. It can always be confirmed. Nothing serious, no question.
 - Code: `game/scripts/campaign/`, built on `Widgets.cs`, which battles use too. The screen reads `NationView` and changes the
   campaign only by orders, and builds what it shows again after any change.
 - Not done: the tree has no illustrations of its own, and the top bar doesn't carry over into a battle.

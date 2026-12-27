@@ -2,7 +2,7 @@
 
 A single-player, modern-military strategy game for Windows: real-time battles inside a turn-based strategic campaign, focused on supply, production, and logistics. Built with Godot 4.8 (C#).
 
-Status: Phase 5 is built and waits for its playtest (see [PHASE5.md](PHASE5.md)): a campaign can be played from start to finish, with your own battles fought in real time and what happens in them counting on the map. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [AI_OPPONENT.md](AI_OPPONENT.md) for the AI opponent, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
+Status: Phase 5 is built (see [PHASE5.md](PHASE5.md)) and the strategic screen has been reworked after its playtest (see [STRATEGY_UI.md](STRATEGY_UI.md)): a campaign can be played from start to finish, with your own battles fought in real time and what happens in them counting on the map. See [DESIGN.md](DESIGN.md) for the overall design and development plan, [CAMPAIGN.md](CAMPAIGN.md) for the turn-based strategic layer, [UNITS.md](UNITS.md) for units and near-future warfare, [AI_OPPONENT.md](AI_OPPONENT.md) for the AI opponent, [STYLE_GUIDE.md](STYLE_GUIDE.md) for art and audio direction, and [UI_GUIDE.md](UI_GUIDE.md) for the interface.
 
 ## Running it
 
