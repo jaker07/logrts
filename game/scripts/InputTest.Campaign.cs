@@ -281,6 +281,22 @@ public sealed partial class InputTest
             await ClickNamed("UnitsConfirm");
             Check(Mine().WaitingFor<FormForce>().Any(), "a force is formed from the reserves");
             if (Named("ForceMove") == null) await ClickNamed($"Force{marcher.Id}");
+            // Splitting and merging show at once.
+            int whole = marcher.Units.Sum(), here = Mine().ForcesIn(marcher.Region).Count(), kind = Array.FindIndex(marcher.Units, n => n > 0);
+            if (whole > 1)
+            {
+                await ClickNamed("ForceSplit");
+                await ClickNamed($"UnitsUp_{data.Game.Units[kind].Id}");
+                await ClickNamed("UnitsConfirm");
+                await Frames(5);
+                var part = Mine().ForcesIn(marcher.Region).MaxBy(f => f.Id)!;
+                Check(Mine().ForcesIn(marcher.Region).Count() == here + 1 && marcher.Units.Sum() + part.Units.Sum() == whole && Named($"Force{part.Id}") != null,
+                    $"Split makes a second force beside it at once ({marcher.Units.Sum()} and {part.Units.Sum()})");
+                await Snap("campaign_split");
+                await ClickNamed("ForceMerge");
+                await Frames(5);
+                Check(Mine().ForcesIn(marcher.Region).Count() == 1 && marcher.Units.Sum() >= whole, "and Merge joins them again");
+            }
             await ClickNamed("ForceMove");
             await Snap("campaign_move");
             await Click(view.OnScreen(view.Targets.First()));

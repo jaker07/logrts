@@ -122,6 +122,15 @@ public partial class CampaignScreen : CanvasLayer
         return refusal == null;
     }
 
+    /// <summary>Splits or merges forces, which happens at once.</summary>
+    bool Regroup(CampaignOrder order)
+    {
+        string? refusal = Sim.Regroup(Me, order);
+        if (refusal != null) Message(refusal);
+        Changed();
+        return refusal == null;
+    }
+
     /// <summary>Takes back the waiting orders that a new one replaces.</summary>
     void Withdraw<T>(Func<T, bool> same) where T : CampaignOrder
     {

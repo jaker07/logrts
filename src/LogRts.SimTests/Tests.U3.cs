@@ -47,6 +47,39 @@ public static partial class Tests
         Check(project.TurnsLeft == 1, $"the work is done at once ({project.TurnsLeft} turns left)");
     }
 
+    public static void ForcesAreSplitAndMergedAtOnceAndKeepTheirOrders()
+    {
+        var sim = Quiet();
+        int tank = Unit("main_battle_tank");
+        var force = Army(sim, West, "ironmoor", 5);
+        int[] Tanks(int n) { var units = new int[Data.Units.Count]; units[tank] = n; return units; }
+        var view = sim.View(West);
+        int to = Enumerable.Range(0, view.Count).First(r => view.Refusal(new MoveForce { Force = force.Id, To = r }) == null);
+        Check(sim.Regroup(West, new SplitForce { Force = force.Id, Units = Tanks(5) }) != null && sim.Regroup(East, new SplitForce { Force = force.Id, Units = Tanks(2) }) != null,
+            "split off all of it, or another's");
+        Check(sim.Regroup(West, new SplitForce { Force = force.Id, Units = Tanks(2) }) == null, "splitting refused");
+        var part = view.ForcesIn(force.Region).Single(f => f.Id != force.Id);
+        Check(force.Units[tank] == 3 && part.Units[tank] == 2 && sim.State.Orders.Count == 0, $"{force.Units[tank]} and {part.Units[tank]}, {sim.State.Orders.Count} orders wait");
+        // The new force can go somewhere in the same turn.
+        Check(sim.Give(West, new MoveForce { Force = part.Id, To = to }) == null, "the new force can't move");
+
+        // Merged away, what was sent to it goes to the other, and its march is off.
+        sim.State.Nations[West].Pool[tank] = 1;
+        sim.Give(West, new ReinforceForce { Force = part.Id, Unit = tank, Count = 1 });
+        Check(sim.Regroup(West, new MergeForces { Into = force.Id, From = part.Id }) == null, "merging refused");
+        Check(view.Forces.Count() == 1 && force.Units[tank] == 5 && view.Moving(part.Id) == null, "they aren't one force");
+        Check(view.WaitingFor<ReinforceForce>().Single().Force == force.Id, "the reinforcement is lost");
+
+        // A planned attack stays planned, and takes nobody along that wasn't chosen.
+        sim.Regroup(West, new SplitForce { Force = force.Id, Units = Tanks(2) });
+        part = view.Forces.Single(f => f.Id != force.Id);
+        var plan = new PlanOperation { From = force.Region, Forces = new[] { part.Id } };
+        sim.State.Orders.Add(new PendingOrder { Nation = West, Order = plan });
+        Check(sim.Regroup(West, new MergeForces { Into = force.Id, From = part.Id }) != null, "the whole force was put into the attack");
+        plan.Forces = new[] { force.Id, part.Id };
+        Check(sim.Regroup(West, new MergeForces { Into = force.Id, From = part.Id }) == null && plan.Forces.SequenceEqual(new[] { force.Id }), "the attack lost its forces");
+    }
+
     public static void VehiclesFromReservesArriveBeforeTheTurnsMarches()
     {
         var sim = Quiet();

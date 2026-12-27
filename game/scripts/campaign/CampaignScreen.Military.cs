@@ -75,8 +75,8 @@ public partial class CampaignScreen
                 chosen.Units.Sum() < 2 ? "It is a single vehicle" : null));
             actions.AddChild(Act("ForceMerge", "Merge", "route", () =>
             {
-                foreach (var other in beside) Give(new MergeForces { Into = chosen.Id, From = other.Id });
-            }, "Join the other forces here into this one", beside.Count == 0 ? "There is no other force here" : null));
+                foreach (var other in beside) Regroup(new MergeForces { Into = chosen.Id, From = other.Id });
+            }, "Join the other forces here into this one, at once", beside.Count == 0 ? "There is no other force here" : null));
         }
 
         // Guests with passage show their forces here as anywhere.
@@ -257,7 +257,12 @@ public partial class CampaignScreen
         bool done = true;
         if (units.Sum() == 0) { Message("Say which vehicles"); return; }
         if (_unitsFor == UnitsFor.Form) done = Give(new FormForce { Region = Place, Units = units });
-        else if (_unitsFor == UnitsFor.Split) done = Give(new SplitForce { Force = _force, Units = units });
+        else if (_unitsFor == UnitsFor.Split) 
+        {
+            done = Regroup(new SplitForce { Force = _force, Units = units });
+            if (done) Message($"{Forces(units.Sum())} split off into a new force beside this one"
+                + (V.Planned?.Forces.Contains(_force) == true ? ", which isn't part of the planned attack" : V.Moving(_force) != null ? ", which stays here" : ""));
+        }
         else
             for (int u = 0; u < units.Length; u++)
                 if (units[u] > 0) done &= Give(new ReinforceForce { Force = _force, Unit = u, Count = units[u] });

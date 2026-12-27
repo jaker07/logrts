@@ -91,7 +91,7 @@ public partial class CampaignScreen
             + "The new force can't move or attack until the next turn.",
         UnitsFor.Reinforce => "Vehicles from your reserves, those at home without a force. They arrive when you end the turn, before that turn's fights, "
             + "so they go with the force if it moves or attacks. The roads, rail and port limit how many get through; the rest stay in reserve.",
-        _ => "Makes a second force beside this one out of the vehicles you pick. It costs nothing and happens when you end the turn.",
+        _ => "Makes a second force beside this one out of the vehicles you pick. It costs nothing and happens at once; the new force can be given its own orders this turn.",
     };
 
     /// <summary>For a window that sends vehicles when there are none to send: where they come from, and the way there.</summary>

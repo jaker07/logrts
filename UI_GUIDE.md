@@ -291,6 +291,7 @@ Where things are (the places in section 2 stay):
   sides, and a green plus where the player can build or raise a mine now. An overlay's own chips go below them.
 - **Every action explains itself.** A window opens with an `Intro` under its heading: what it does, what it costs, when it happens, what it
   rules out, with figures from the rules. A "?" beside its cross opens a few sentences more (`descriptions.json`, "windows"). What isn't available says why.
+- **Splitting and merging forces happen at once,** and a message says what came of it; every other order of a force waits for the end of the turn.
 - **The same words everywhere:** *reserves* (never "the pool"), *speed up construction*, *attack*, *raid*, *defense*, *key region*.
 - **This turn** has a row each for the operation, threatened regions, reserves, research, decisions, shortages, offers and crew pay. An open one has an icon in
   its color and leads to its place; a settled one is ticked and dim. It grows upward, so End turn never moves. The button says what ending the turn leads to: "End turn",

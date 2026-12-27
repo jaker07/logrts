@@ -65,6 +65,31 @@ public sealed partial class CampaignSim
         return force;
     }
 
+    /// <summary>
+    /// Splits or merges forces at once instead of at the end of the turn: they stand in one region, and only who belongs to what changes.
+    /// What was ordered of a force that is merged away goes over to the one it joins.
+    /// </summary>
+    /// <returns>Why it was refused, or null if it was done.</returns>
+    public string? Regroup(int nation, CampaignOrder order)
+    {
+        if (order is not (SplitForce or MergeForces)) throw new ArgumentException("Only splitting and merging are done at once");
+        if (State.Over) return "The war is over";
+        if (State.Battle != null) return "A battle comes first";
+        if (order.Refusal(this, nation) is { } no) return no;
+        if (order is MergeForces merge)
+        {
+            var waiting = State.Orders.Where(p => p.Nation == nation).Select(p => p.Order).ToList();
+            var plan = waiting.OfType<PlanOperation>().LastOrDefault(p => p.Forces.Contains(merge.From));
+            // Merging it anyway would send vehicles into the attack that weren't chosen for it.
+            if (plan != null && !plan.Forces.Contains(merge.Into)) return "Only one of them takes part in the planned attack";
+            if (plan != null) plan.Forces = plan.Forces.Where(f => f != merge.From).ToArray();
+            foreach (var sent in waiting.OfType<ReinforceForce>().Where(r => r.Force == merge.From)) sent.Force = merge.Into;
+            foreach (var move in waiting.OfType<MoveForce>().Where(m => m.Force == merge.From)) Withdraw(nation, move);
+        }
+        order.Apply(this, nation);
+        return null;
+    }
+
     /// <summary>Takes vehicles out of a force into a new one beside it.</summary>
     internal Force Split(Force from, int[] units)
     {
