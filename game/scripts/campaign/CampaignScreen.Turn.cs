@@ -87,7 +87,7 @@ public partial class CampaignScreen
         var box = Ui.Spaced(new VBoxContainer { Name = "BattleHelp" }, 5);
         into.AddChild(box);
         box.AddChild(Ui.Text("Send help", 18));
-        Intro(box, $"Forces next door and your reserves can come. They arrive {answers.Minutes:0} minutes after the battle has begun, so what is there now has to hold until then.", 680);
+        Intro(box, $"Forces next door and your reserves can come. They arrive {answers.Minutes:0} minutes after the battle has begun, so what is there now has to hold until then.{(answers.Kind == OperationKind.Raid ? " Most raids are over before that." : "")}", 680);
         void Answer(IReadOnlyList<int> forces, int[] reserves)
         {
             if (Sim.Answer(forces, reserves) is { } refusal) Message(refusal);
