@@ -69,6 +69,22 @@ public sealed class OperationRules
     public ClashRules Clashes { get; set; } = new();
     public AggressionRules Aggression { get; set; } = new();
     public BattleRules Battle { get; set; } = new();
+    public HelpRules Help { get; set; } = new();
+}
+
+/// <summary>Help for a region that is attacked: reserves, and forces next door.</summary>
+public sealed class HelpRules
+{
+    /// <summary>When it reaches a battle, in minutes after it began.</summary>
+    public float Minutes { get; set; }
+    /// <summary>The part of its strength that counts in a fight that is worked out, because it comes late: against an offensive and against a raid.</summary>
+    public float Worth { get; set; }
+    public float RaidWorth { get; set; }
+    /// <summary>What an attacker expects: this share of the strength seen next door to the target, and for reserves this share of all of the enemy's that has been seen.</summary>
+    public float Neighbors { get; set; }
+    public float Reserves { get; set; }
+
+    public float WorthFor(OperationKind kind) => kind == OperationKind.Raid ? RaidWorth : Worth;
 }
 
 /// <summary>What a battle that is played starts with, and how long it may take.</summary>
@@ -304,5 +320,17 @@ public sealed class StrategicAiRules
         public float Impatience { get; set; }
         public float LeastChance { get; set; }
         public float RaidChance { get; set; }
+    }
+
+    /// <summary>When it is attacked.</summary>
+    public AnswerRules Answer { get; set; } = new();
+
+    public sealed class AnswerRules
+    {
+        /// <summary>Help has to make the region at least this much more likely to hold, and no more goes than makes it this likely.</summary>
+        public float Gain { get; set; }
+        public float Enough { get; set; }
+        /// <summary>When it attacks: how far it reckons with the help its forecast allows for, from 0 for not at all to 1.</summary>
+        public float Expect { get; set; }
     }
 }

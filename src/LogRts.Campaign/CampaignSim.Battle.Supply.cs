@@ -49,6 +49,7 @@ public sealed partial class CampaignSim
     int FeederOf(bool attacker, List<Force> defenders) =>
         attacker ? State.Battle!.Nation
         : !PlayerAttacks ? State.PlayerNation
+        : defenders.Count == 0 ? AnswererOf(BattleOperation!) is >= 0 and var sender ? sender : State.Regions[BattleOperation!.Target].Controller
         : defenders.GroupBy(f => f.Nation).OrderByDescending(g => Data.Nations[g.Key].Def.Major).ThenByDescending(g => StrengthOf(g.ToList())).ThenBy(g => g.Key).First().Key;
 
     /// <summary>The minutes the battle can last.</summary>

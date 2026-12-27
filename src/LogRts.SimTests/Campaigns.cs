@@ -7,6 +7,7 @@ namespace LogRts.SimTests;
 /// <summary>
 /// Whole campaigns between two computer players, several seeds side by side (PHASE4.md, A4 and C6):
 ///   -- campaigns [--seeds=1-8] [--turns=80] [--a=normal] [--b=normal] [--log=FOLDER]
+///   --nohelp        nobody is sent help when attacked, and nobody reckons with it: what the rule changes
 ///   -- campaigns --check    the limits of C6: 400 seeds at equal levels and 400 of hard against easy, about a minute; use -c Release;
 ///                           (--played plays the west's battles in real time: PlayedWars.cs)
 ///                           --even leaves out the second half, and fewer --seeds try something quickly
@@ -32,6 +33,9 @@ static class Campaigns
         /// <summary>Goods that left home in the first ten turns.</summary>
         public float[] Shipped = Array.Empty<float>();
         public int Clashes, Taken, Offensives, Raids, Buildups, Won;
+        /// <summary>Of the attacks on a major nation's land: how many there were, how many were beaten off, and the same of those where help came.</summary>
+        public int[] Attacks = new int[2], Beaten = new int[2], Helped = new int[2], HelpedBeaten = new int[2];
+        public int Undefended;
         public int[] LongestIdle = new int[2];
     }
 
@@ -46,6 +50,7 @@ static class Campaigns
         int turns = int.Parse(Value("turns") ?? "80");
         string a = Value("a") ?? "normal", b = Value("b") ?? "normal";
         string? logs = Value("log");
+        if (args.Contains("--nohelp")) (Tests.Campaign.Ai.Answer.Gain, Tests.Campaign.Ai.Answer.Expect) = (2, 0);
         if (logs != null) Directory.CreateDirectory(logs);
 
         var clock = Stopwatch.StartNew();
@@ -88,6 +93,13 @@ static class Campaigns
         }
         Console.WriteLine($"{games.Count} campaigns of up to {turns} turns in {clock.Elapsed.TotalSeconds:0.0} s of real time");
         if (games.Any(g => g.Failed != null)) return 1;
+        for (int raid = 0; raid < 2; raid++)
+        {
+            int Sum(Func<Played, int[]> of) => games.Sum(g => of(g)[raid]);
+            int all = Sum(g => g.Attacks), beaten = Sum(g => g.Beaten), helped = Sum(g => g.Helped), held = Sum(g => g.HelpedBeaten);
+            Console.WriteLine($"{(raid == 1 ? "raids" : "offensives")} on a major nation: {(float)all / games.Count:0.0} a war, {(float)beaten / Math.Max(1, all):P0} beaten off; help came to {(float)helped / Math.Max(1, all):P0} of them, which beat off {(float)held / Math.Max(1, helped):P0}");
+        }
+        Console.WriteLine($"a war takes {games.Average(g => g.Sim!.State.Turn):0.0} turns; {games.Average(g => g.Offensives):0.0} offensives, {games.Average(g => g.Won):0.0} won, {games.Average(g => g.Raids):0.0} raids, {games.Average(g => g.Buildups):0.0} buildups; {games.Average(g => g.Undefended):0.0} regions fell with nobody there");
         return check ? Check(games.Take(even).ToList(), games.Skip(even).ToList()) : 0;
     }
 
@@ -153,6 +165,16 @@ static class Campaigns
             game.Raids += sim.State.Results.Count(r => !r.Minor && r.Kind == OperationKind.Raid);
             game.Offensives += sim.State.Results.Count(r => !r.Minor && r.Kind == OperationKind.Offensive);
             game.Won += sim.State.Results.Count(r => !r.Minor && r.Kind == OperationKind.Offensive && r.Outcome <= FightOutcome.Win);
+            foreach (var news in sim.State.News.Where(n => !n.Minor && n.Kind != NewsKind.CalledOff && majors.Contains(n.Defender)))
+            {
+                int kind = news.Raid ? 1 : 0;
+                bool held = news.Kind is NewsKind.Held or NewsKind.RaidBeaten;
+                game.Attacks[kind]++;
+                if (held) game.Beaten[kind]++;
+                if (news.Helped) game.Helped[kind]++;
+                if (news.Helped && held) game.HelpedBeaten[kind]++;
+                if (news.Undefended && !news.Raid) game.Undefended++;
+            }
             for (int s = 0; s < 2; s++)
             {
                 int n = majors[s];

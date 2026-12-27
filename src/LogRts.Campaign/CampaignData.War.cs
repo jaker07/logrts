@@ -39,6 +39,7 @@ public sealed partial class CampaignData
         Need(o.Played.Bridges is >= 0 and <= 1 && o.Played.RaidStock is >= 0 and <= 1, "operations: played has a figure out of range");
         Need(o.Capture.Damage is [>= 0 and <= 1, >= 0 and <= 1] && o.Capture.Damage[0] <= o.Capture.Damage[1], "operations: capture.damage needs a least and a most, 0 to 1");
         Need(o.Capture.Transport is >= 0 and <= 1 && o.Capture.Stock is >= 0 and <= 1 && o.Capture.Vehicles is >= 0 and <= 1 && o.Capture.Turns >= 0 && o.Capture.Hold >= 0 && o.Capture.Hold < Math.Max(1, o.Capture.Turns) && o.Capture.Yield is >= 0 and <= 1, "operations: capture has a figure out of range");
+        Need(o.Help.Minutes >= 0 && o.Help.Worth is >= 0 and <= 1 && o.Help.RaidWorth is >= 0 and <= 1 && o.Help.Neighbors is >= 0 and <= 1 && o.Help.Reserves is >= 0 and <= 1, "operations: help has a figure out of range");
         Need(o.Clashes.Least >= 0 && o.Clashes.Most >= o.Clashes.Least && o.Clashes.Share is > 0 and <= 1 && o.Clashes.Rounds >= 1 && o.Clashes.Breakthrough is >= 0 and <= 1, "operations: clashes has a figure out of range");
         foreach (string good in o.Battle.Goods.Keys.Concat(o.Battle.Supply.Keys).Concat(o.Battle.Buy.Keys)) Known(Game.Good, good, what => Wrong(RulesFile, what));
         Need(o.Battle.Goods.Values.Concat(o.Battle.Supply.Values).All(v => v >= 0) && o.Battle.Supply.Values.Any(v => v > 0), "operations: battle.goods and battle.supply can't be below zero, and something has to arrive");
@@ -72,6 +73,7 @@ public sealed partial class CampaignData
 
         foreach (string level in CampaignSim.Difficulties)
             if (!ai.Levels.TryGetValue(level, out var l) || !(l.Error >= 0 && l.Chance is > 0 and < 1 && l.Goods >= 0)) throw Wrong(AiFile, $"level '{level}' is missing or has a figure out of range");
+        if (!(ai.Answer.Gain is >= 0 and <= 1 && ai.Answer.Enough is > 0 and <= 1 && ai.Answer.Expect is >= 0 and <= 1)) throw Wrong(AiFile, "answer has a figure out of range");
         foreach (string unit in ai.Army.Support.Keys.Concat(ai.Army.Chargers.Keys)) Known(Game.Unit, unit, what => Wrong(AiFile, what));
         if (ai.Army.Support.Values.Concat(ai.Army.Chargers.Values).Any(each => each < 0) || ai.Army.SupportShare < 0 || ai.Economy.DriveShort <= 0) throw Wrong(AiFile, "support, chargers, supportShare or driveShort has a figure out of range");
         if (!(ai.Army.Odds > 0 && ai.Army.Leave is >= 0 and < 1 && ai.Army.Parts.Length > 0 && ai.Army.Parts.All(p => p is > 0 and <= 1) && ai.Army.PoolFull > ai.Army.PoolLow && ai.Economy.Projects >= 0 && ai.Economy.PayTurns >= 0 && ai.Army.Buy is >= 0 and <= 1 && ai.Economy.SellTurns > 0)) throw Wrong(AiFile, "army or economy has a figure out of range");

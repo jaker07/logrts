@@ -287,6 +287,7 @@ public sealed partial class InputTest
         await Press(Key.Escape);
 
         await EnemyRaid();
+        await UndefendedRegion();
         await WhatWasBuiltStays();
         screen = _main.Campaign!;
 

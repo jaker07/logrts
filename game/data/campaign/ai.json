@@ -59,5 +59,11 @@
     // Each turn without an offensive while it is the stronger, it asks for this much less of a chance, down to the least.
     "impatience": 0.05, "leastChance": 0.5,
     "raidChance": 0.45
+  },
+  "answer": {
+    // Attacked, it sends help when that makes the region this much more likely to hold, and no more than makes it "enough".
+    "gain": 0.15, "enough": 0.85,
+    // Before it attacks: how far it reckons with the help its forecast allows for, from 0 to 1.
+    "expect": 0.5
   }
 }

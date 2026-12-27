@@ -69,7 +69,7 @@ public sealed partial class CampaignSim
     internal Force Split(Force from, int[] units)
     {
         var part = NewForce(from.Nation, from.Region);
-        (part.Fuel, part.Ammunition, part.Moved) = (from.Fuel, from.Ammunition, from.Moved);
+        (part.Fuel, part.Ammunition, part.Moved, part.Fought) = (from.Fuel, from.Ammunition, from.Moved, from.Fought);
         for (int u = 0; u < units.Length; u++)
         {
             if (units[u] <= 0) continue;
@@ -85,6 +85,7 @@ public sealed partial class CampaignSim
         into.Fuel = (into.Fuel * a + from.Fuel * b) / (a + b);
         into.Ammunition = (into.Ammunition * a + from.Ammunition * b) / (a + b);
         into.Moved |= from.Moved;
+        into.Fought |= from.Fought;
         for (int u = 0; u < from.Units.Length; u++) into.Add(u, from.Units[u], from.HealthOf(u));
         State.Forces.Remove(from);
     }

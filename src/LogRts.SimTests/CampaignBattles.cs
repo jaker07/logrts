@@ -9,6 +9,8 @@ namespace LogRts.SimTests;
 /// Battles that a campaign starts, with a commander on the player's side too:
 ///   -- campaigns --battles [--seeds=1-12] [--a=normal] [--turn=1] [--stop=50] [--kind=attack|defense|raid|raided] [--log=FOLDER]
 /// Shows how long they take, whether the side auto-resolve expects to win does, and whether the attacker got to the enemy's base.
+/// --help=0.6 lets as many vehicles as that share of the defenders come late, whatever the campaign would have sent; for the figure
+/// "worth" of the rules' help. 0 leaves out all help.
 /// With --kind, only battles of that kind: the player's attacks and raids, or the enemy's (defense, raided). Each seed then looks for
 /// one from another turn on, 1 to 12, so that the battles differ. --log writes what each side's commander did.
 /// Each is also worked out many times, as when the player leaves it to the computer: how often the attacker wins then, and
@@ -23,7 +25,7 @@ static class CampaignBattles
     public static int Run(string[] args)
     {
         string? Value(string name) => args.FirstOrDefault(a => a.StartsWith($"--{name}="))?[(name.Length + 3)..];
-        string? kind = Value("kind"), logs = Value("log");
+        string? kind = Value("kind"), logs = Value("log"), help = Value("help");
         if (kind is not (null or "attack" or "defense" or "raid" or "raided")) { Console.WriteLine("--kind is attack, defense, raid or raided"); return 1; }
         if (logs != null) Directory.CreateDirectory(logs);
         var range = (Value("seeds") ?? "1-12").Split('-').Select(int.Parse).ToArray();
@@ -37,6 +39,11 @@ static class CampaignBattles
             var sim = Find(seed, int.Parse(Value("turn") ?? (kind == null ? "1" : $"{1 + (seed - 1) % 12}")), kind);
             if (sim == null) return $"{seed,3} no battle";
             var (a, d) = sim.BattleForces();
+            if (help != null)
+            {
+                sim.State.Battle!.Help = Late(sim, d, float.Parse(help, System.Globalization.CultureInfo.InvariantCulture));
+            }
+            int late = sim.State.Battle!.Help is { } sent ? sent.Reserves.Sum() + sim.State.Forces.Where(f => sent.Forces.Contains(f.Id)).Sum(f => f.Units.Sum()) : 0;
             byte[] before = CampaignSave.Write(sim);
             var setup = sim.BattleSetup();
             setup.Commanders.Add(new CommanderSpec { Owner = Owners.Player, Difficulty = Value("a") ?? "normal" });
@@ -49,7 +56,7 @@ static class CampaignBattles
             }
             var result = battle.Result();
             if (logs != null) attack.Log(Path.Combine(logs, $"{kind ?? "battle"}-{seed}.txt"));
-            string text = $"{seed,3} turn {sim.State.Turn + 1,2} {setup.Name,-28} attackers {a.Sum(),3} defenders {d.Sum(),3}  {result.Outcome,-8} after {result.Seconds / 60,3} min";
+            string text = $"{seed,3} turn {sim.State.Turn + 1,2} {setup.Name,-28} attackers {a.Sum(),3} defenders {d.Sum(),3} help {late,3}  {result.Outcome,-8} after {result.Seconds / 60,3} min";
             Interlocked.Increment(ref played);
             if (battle.State.Outcome == BattleOutcome.None)
             {
@@ -90,7 +97,10 @@ static class CampaignBattles
         var (sent, meeting) = start.BattleForces();
         // Of all that defend, also those a raid doesn't meet: the share is what the campaign loses.
         float hadA = Enumerable.Range(0, sent.Length).Sum(u => sent[u] * start.View(met).StrengthOf(u));
-        float hadD = played.Defenders.Sum(s => start.State.Forces.Where(f => s.Forces.Contains(f.Id)).Sum(f => start.View(s.Nation).StrengthOf(f)));
+        var late = start.State.Battle.Help ?? new HelpStore();
+        int target = played.Target, holder = start.State.Regions[target].Controller;
+        float hadD = start.State.Forces.Where(f => f.Region == target && start.Friendly(f.Nation, holder) || late.Forces.Contains(f.Id)).Sum(start.StrengthOf)
+            + late.Reserves.Select((n, u) => n == 0 ? 0 : n * start.StrengthOf(start.SideOf(holder), u)).Sum();
         float Lost(SideResult side)
         {
             float lost = 0;
@@ -112,6 +122,16 @@ static class CampaignBattles
             lostD += ShareD(r);
         }
         return new Compared(won / Times, played.Outcome <= FightOutcome.Win, ShareA(played), ShareD(played), lostA / Times, lostD / Times);
+    }
+
+    /// <summary>Reserves out of nowhere, like the defenders themselves.</summary>
+    static HelpStore? Late(CampaignSim sim, int[] defenders, float share)
+    {
+        int nation = sim.SideOf(sim.State.Regions[sim.BattleOperation!.Target].Controller);
+        if (share <= 0 || nation < 0) return null;
+        var units = defenders.Select((n, u) => sim.StrengthOf(nation, u) > 0 ? (int)MathF.Round(n * share) : 0).ToArray();
+        for (int u = 0; u < units.Length; u++) sim.State.Nations[nation].Pool[u] = Math.Max(sim.State.Nations[nation].Pool[u], units[u]);
+        return new HelpStore { Reserves = units };
     }
 
     /// <summary>How near the attacker gets to what it is there for: the headquarters, or the bases a raid counts.</summary>

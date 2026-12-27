@@ -226,6 +226,8 @@ public sealed class BattlePause
     /// <summary>What each side has bought for the battle; null for nothing.</summary>
     public BoughtGoods? Attacker { get; set; }
     public BoughtGoods? Defender { get; set; }
+    /// <summary>What comes to the defender's help, if anything; the player's can change until the battle begins.</summary>
+    public HelpStore? Help { get; set; }
 }
 
 /// <summary>Goods bought for a battle, with the money set aside for all of them. By good.</summary>
@@ -336,6 +338,8 @@ public sealed class Force
     public float Ammunition { get; set; } = 1;
     /// <summary>It has moved this turn.</summary>
     public bool Moved { get; set; }
+    /// <summary>It has been in an operation this turn, on either side.</summary>
+    public bool Fought { get; set; }
 
     public float HealthOf(int unit) => Health.Length == 0 ? 1 : Health[unit];
 

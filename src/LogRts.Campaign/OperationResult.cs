@@ -17,8 +17,14 @@ public sealed class OperationResult
     public bool Played { get; set; }
     /// <summary>The attacker takes the region.</summary>
     public bool Captured { get; set; }
+    /// <summary>Who held the region before; -1 where it isn't known.</summary>
+    public int Holder { get; set; } = -1;
+    /// <summary>Nobody was there to defend it, and no help arrived.</summary>
+    public bool Undefended { get; set; }
+    /// <summary>The defender let the region, or the raiders, go without a fight.</summary>
+    public bool GivenUp { get; set; }
     public SideResult Attacker { get; set; } = new();
-    /// <summary>One for each nation with forces there.</summary>
+    /// <summary>One for each nation with forces there, or whose help arrived.</summary>
     public List<SideResult> Defenders { get; set; } = new();
     /// <summary>What the attacker brought and didn't use, by good. It stays where it was gathered.</summary>
     public float[] LeftoverGoods { get; set; } = Array.Empty<float>();
@@ -44,8 +50,12 @@ public sealed class OperationResult
 public sealed class SideResult
 {
     public int Nation { get; set; }
-    /// <summary>The forces that were in it, by id.</summary>
+    /// <summary>The forces that were in it from the start, by id.</summary>
     public List<int> Forces { get; set; } = new();
+    /// <summary>Those that came to help, and their part of the losses and wounds below; empty when none did.</summary>
+    public List<int> Help { get; set; } = new();
+    public int[] HelpLost { get; set; } = Array.Empty<int>();
+    public float[] HelpWounds { get; set; } = Array.Empty<float>();
     /// <summary>Destroyed, by unit.</summary>
     public int[] UnitsLost { get; set; } = Array.Empty<int>();
     /// <summary>Health the survivors lost, by unit: two at half health make one.</summary>

@@ -78,16 +78,17 @@ public sealed partial class CampaignSim
             {
                 // Said before anyone fights: the attacked nation's ally is in the war from this turn.
                 if (op.Kind != OperationKind.Buildup && CanAttack(n, op)) Provoke(n, State.Regions[op.Target].Controller);
-                if (IsPlayed(n, op))
+                var help = op.Kind != OperationKind.Buildup && CanAttack(n, op) ? ComputersAnswer(op) : null;
+                if (IsPlayed(n, op, help))
                 {
-                    State.Battle = new BattlePause { Nation = n, Left = majors.Skip(k + 1).ToList(), Busy = busy.ToList(), Attacker = SetAside(n, op.Kind, op.Supplies) };
+                    State.Battle = new BattlePause { Nation = n, Left = majors.Skip(k + 1).ToList(), Busy = busy.ToList(), Attacker = SetAside(n, op.Kind, op.Supplies), Help = help };
                     return;
                 }
                 if (op.Kind == OperationKind.Buildup)
                 {
                     if (Holds(n, op.Region)) Report(ReportKind.Buildup, n, op.Region);
                 }
-                else if (Attack(n, op) is { } result)
+                else if (Attack(n, op, answer: help) is { } result)
                 {
                     busy.Add(result.From);
                     busy.Add(result.Target);
@@ -96,7 +97,7 @@ public sealed partial class CampaignSim
             }
         }
         OtherFights(busy);
-        foreach (var force in State.Forces) force.Moved = false;
+        foreach (var force in State.Forces) force.Moved = force.Fought = false;
     }
 
     bool CanAttack(int nation, OperationStore op) =>
@@ -105,13 +106,16 @@ public sealed partial class CampaignSim
     /// <summary>Carries out an offensive or a raid.</summary>
     /// <returns>Null when there was nothing left to do it with, or against.</returns>
     /// <param name="played">What came of it in a battle; null to work it out.</param>
-    OperationResult? Attack(int nation, OperationStore op, BattleResult? played = null)
+    /// <param name="answer">The help sent to whoever is attacked.</param>
+    /// <param name="givenUp">Whoever is attacked doesn't fight.</param>
+    OperationResult? Attack(int nation, OperationStore op, BattleResult? played = null, HelpStore? answer = null, bool givenUp = false)
     {
         var forces = op.Forces.Select(FindForce).OfType<Force>().Where(f => f.Nation == nation && f.Region == op.Region).ToList();
         int holder = State.Regions[op.Target].Controller;
         if (StrengthOf(forces) <= 0 || Friendly(holder, nation) || !MayStartFrom(nation, op.Region))
         {
             Report(ReportKind.OrderDropped, nation, op.Target, note: "The operation could no longer be carried out");
+            Tell(NewsKind.CalledOff, nation, holder, op.Target, op.Region, raid: op.Kind == OperationKind.Raid);
             return null;
         }
         Provoke(nation, holder);
@@ -124,9 +128,22 @@ public sealed partial class CampaignSim
             if (part.Sum() > 0 && part.Sum() < whole.Units.Sum()) others.Add((whole, Split(whole, part)));
         var going = raid ? forces.Select(f => others.Find(o => o.Whole == f).Part ?? f).ToList() : forces;
 
-        var result = played == null ? Resolve(op, nation, going) : FromBattle(op, nation, going, played);
+        var there = givenUp ? new List<Force>() : DefendersOf(op);
+        // Help that comes when it is over turns round on the way, whole: in a battle by the clock, in a fight that is worked out when it is worth nothing.
+        bool came = !givenUp && (played == null ? Data.Rules.Operations.Help.WorthFor(op.Kind) > 0 : played.Late.Any(l => l.Arrived && l.Owner == (nation == State.PlayerNation ? Owners.Enemy : Owners.Player)));
+        var help = came ? Muster(op, answer) : new List<Force>();
+        foreach (var force in going.Concat(forces).Concat(there)) force.Fought = true;
+
+        var result = played == null ? Resolve(op, nation, going, there, help) : FromBattle(op, nation, going, there, help, played);
+        result.Holder = holder;
+        result.GivenUp = givenUp;
+        result.Undefended = !givenUp && StrengthOf(there) <= 0 && help.Count == 0;
         Apply(result);
         KeepStructures(result, played);
+        Station(help, op.Target, !result.Captured);
+        bool won = result.Outcome <= FightOutcome.Win;
+        Tell(raid ? won ? NewsKind.RaidThrough : NewsKind.RaidBeaten : !won ? NewsKind.Held : givenUp ? NewsKind.GivenUp : NewsKind.Taken,
+            nation, holder, op.Target, op.Region, result.Undefended, raid, played: played != null, helped: help.Count > 0);
         if (result.Captured)
             foreach (var force in going.Where(f => State.Forces.Contains(f)))
             {
@@ -146,12 +163,10 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>Works out an operation without changing anything but the dice.</summary>
-    OperationResult Resolve(OperationStore op, int nation, List<Force> going)
+    OperationResult Resolve(OperationStore op, int nation, List<Force> going, List<Force> defenders, List<Force> help)
     {
         bool raid = op.Kind == OperationKind.Raid;
         var rules = Data.Rules;
-        var region = State.Regions[op.Target];
-        var defenders = State.Forces.Where(f => f.Region == op.Target && Friendly(f.Nation, region.Controller)).ToList();
 
         var units = Sum(going);
         var needs = OperationNeeds(nation, units, op.Region);
@@ -161,7 +176,7 @@ public sealed partial class CampaignSim
 
         float met = raid ? rules.Operations.Raid.Met : 1;
         var fight = AutoResolve.Fight(rules.Combat, new FightSide(StrengthOf(going), Fed(nation, units, op.Region, supply)),
-            new FightSide(StrengthOf(defenders) * met, Fed(region.Controller, Sum(defenders), op.Target, SupplyOf(defenders)), CoverOf(op.Target, region.Fortification)), State.Rng);
+            Defending(op, defenders, help), State.Rng);
         bool won = fight.Outcome <= FightOutcome.Win;
 
         // Half of what was brought is used on the way; the rest as the fight goes on.
@@ -173,6 +188,7 @@ public sealed partial class CampaignSim
             Attacker = Losses(nation, going, fight.LossA),
             Defenders = defenders.GroupBy(f => f.Nation).OrderBy(g => g.Key).Select(g => Losses(g.Key, g.ToList(), fight.LossB * met)).ToList(),
         };
+        if (help.Count > 0) AddHelp(result.Defenders, Losses(help[0].Nation, help, fight.LossB * rules.Operations.Help.WorthFor(op.Kind)));
         result.Attacker.GoodsUsed = used;
         result.LeftoverGoods = brought.Select((v, g) => v - used[g]).ToArray();
         Aftermath(result, won);
@@ -284,6 +300,9 @@ public sealed partial class CampaignSim
             if (!result.Minor) Report(ReportKind.Attacked, side.Nation, result.Target, note: result.Outcome.ToString());
             Suffer(side, State.Regions[result.Target].Stock);
         }
+        // Whoever holds it hears of it even with nobody there.
+        if (!result.Minor && result.Holder >= 0 && !result.Defenders.Exists(d => d.Nation == result.Holder))
+            Report(ReportKind.Attacked, result.Holder, result.Target, note: result.Outcome.ToString());
 
         var region = State.Regions[result.Target];
         // A building repaired in a battle takes damage off.
@@ -310,26 +329,36 @@ public sealed partial class CampaignSim
     /// <summary>One nation's losses in a fight, shared out over the forces it had there.</summary>
     void Suffer(SideResult side, float[] stock)
     {
-        var forces = side.Forces.Select(FindForce).OfType<Force>().ToList();
         for (int g = 0; g < side.GoodsUsed.Length; g++) stock[g] = Math.Max(0, stock[g] - side.GoodsUsed[g]);
         for (int u = 0; u < side.UnitsLost.Length; u++)
+            if (side.UnitsLost[u] > 0) Report(ReportKind.Destroyed, side.Nation, amount: side.UnitsLost[u], item: u);
+        bool helped = side.Help.Count > 0;
+        ShareOut(side.Forces, helped ? side.UnitsLost.Zip(side.HelpLost, (all, late) => all - late).ToArray() : side.UnitsLost,
+            helped ? side.Wounds.Zip(side.HelpWounds, (all, late) => all - late).ToArray() : side.Wounds);
+        if (helped) ShareOut(side.Help, side.HelpLost, side.HelpWounds);
+        Bury(side.Nation, side.UnitsLost, side.Casualties);
+    }
+
+    void ShareOut(List<int> ids, int[] unitsLost, float[] unitWounds)
+    {
+        var forces = ids.Select(FindForce).OfType<Force>().ToList();
+        var woundsLeft = (float[])unitWounds.Clone();
+        for (int u = 0; u < unitsLost.Length; u++)
         {
-            int lost = side.UnitsLost[u], all = forces.Sum(f => f.Units[u]);
-            if (lost > 0) Report(ReportKind.Destroyed, side.Nation, amount: lost, item: u);
+            int lost = unitsLost[u], all = forces.Sum(f => f.Units[u]);
             foreach (var force in forces)
             {
                 if (all == 0) break;
                 int count = force.Units[u];
                 int gone = Math.Min(count, (int)MathF.Ceiling((float)lost * count / all - 0.001f));
-                float wounds = side.Wounds[u] * count / all;
+                float wounds = woundsLeft[u] * count / all;
                 all -= count;
                 lost -= gone;
-                side.Wounds[u] -= wounds;
+                woundsLeft[u] -= wounds;
                 force.Units[u] -= gone;
                 if (force.Units[u] > 0 && wounds > 0) force.SetHealth(u, force.HealthOf(u) - wounds / force.Units[u]);
             }
         }
-        Bury(side.Nation, side.UnitsLost, side.Casualties);
     }
 
     /// <summary>Those of the lost vehicles' crews who live go back to the nation's manpower.</summary>
@@ -369,11 +398,7 @@ public sealed partial class CampaignSim
                 SendHome(force);
                 continue;
             }
-            // A local nation's forces never leave its own land, not even for an ally's.
-            bool major = Data.Nations[force.Nation].Def.Major;
-            int refuge = Data.Theater.Regions[target].Neighbors
-                .Where(r => Friendly(State.Regions[r].Controller, force.Nation) && (major || State.Regions[r].Owner == force.Nation))
-                .OrderByDescending(r => StrengthOf(ForcesOf(force.Nation, r))).ThenBy(r => r).DefaultIfEmpty(-1).First();
+            int refuge = RefugeOf(force.Nation, target);
             if (refuge >= 0)
             {
                 force.Region = refuge;
@@ -429,7 +454,7 @@ public sealed partial class CampaignSim
 
     /// <summary>The forces that defend a region: its controller's side, major nations only when it is a clash.</summary>
     List<Force> Garrison(int region) => ForcesOf(State.Regions[region].Controller, region)
-        .Where(f => Data.Nations[f.Nation].Def.Major).ToList(); // local nations hold their own land and go no further
+        .Where(f => Data.Nations[f.Nation].Def.Major && !f.Fought).ToList(); // local nations hold their own land and go no further
 
     void Skirmish(int from, int target)
     {
@@ -447,7 +472,7 @@ public sealed partial class CampaignSim
             Kind = OperationKind.Offensive, Minor = true, From = from, Target = target, Outcome = outcome,
             Attacker = Losses(a[0].Nation, a, fight.LossA * rules.Share),
             Defenders = b.GroupBy(f => f.Nation).OrderBy(g => g.Key).Select(g => Losses(g.Key, g.ToList(), fight.LossB * rules.Share)).ToList(),
-            Damage = new float[Data.Game.Buildings.Count], VehiclesCaptured = new int[Data.Game.Units.Count],
+            Damage = new float[Data.Game.Buildings.Count], VehiclesCaptured = new int[Data.Game.Units.Count], Holder = State.Regions[target].Controller,
         };
         float[] Spent(int nation, List<Force> forces, int region)
         {
@@ -461,6 +486,7 @@ public sealed partial class CampaignSim
         Apply(result);
         if (result.Captured)
         {
+            Tell(NewsKind.Taken, a[0].Nation, result.Holder, target, from, minor: true);
             var lead = a.OrderByDescending(StrengthOf).First();
             var part = lead.Units.Select(u => (int)MathF.Round(u * rules.Share)).ToArray();
             if (part.Sum() > 0 && part.Sum() < lead.Units.Sum()) Split(lead, part).Region = target;
