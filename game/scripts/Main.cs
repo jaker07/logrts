@@ -76,11 +76,71 @@ public partial class Main : Node3D
         _automation?.Begin();
     }
 
-    /// <summary>What the game opens with when nothing else is asked for: the menu, over the practice map.</summary>
+    /// <summary>What the game opens with when nothing else is asked for: the campaign saved last, or the choice of a new one.</summary>
     public void OpenFirst()
+    {
+        string problem = "";
+        static string Real(string path) => ProjectSettings.GlobalizePath(path);
+        foreach (string path in new[] { CampaignPath, AutosavePath }.Where(p => FileAccess.FileExists(p)).OrderByDescending(p => System.IO.File.GetLastWriteTimeUtc(Real(p))))
+        {
+            // Whatever is wrong with a save, the game has to start.
+            try
+            {
+                var sim = ReadCampaign(path);
+                if (sim.State.Over)
+                {
+                    // It was the last one played: an older save of it isn't what the player wants back.
+                    problem = "Your last campaign is over. Choose the next one.";
+                    break;
+                }
+                ShowSaved(sim, path);
+                if (Campaign == null) Paused = true;
+                Say(problem != "" ? "Your last save couldn't be opened: this is the one before it" : Campaign == null ? "Your saved battle, paused. Space goes on with it" : $"Your campaign, turn {sim.State.Turn + 1}. A new one can be started from the menu (Esc)");
+                return;
+            }
+            catch (Exception e)
+            {
+                GD.PushWarning($"{path} can't be opened: {e.Message}");
+                problem = "Your last campaign couldn't be opened. It may be from another version of the game.";
+            }
+        }
+        Clear();
+        Start = new StartScreen(this, problem);
+        Start.AddChild(new AudioDirector());
+        Start.AddChild(new MusicDirector(this));
+        AddChild(Start);
+    }
+
+    /// <summary>The menu of the battles outside a campaign, over the practice map.</summary>
+    public void OpenBattles()
     {
         StartSetup("sandbox");
         Hud.ToggleMenu();
+    }
+
+    /// <summary>The choice of a new campaign that the game can open with, while it is up.</summary>
+    public StartScreen? Start { get; private set; }
+
+    /// <summary>Takes away what is on screen: a battle, the campaign, or the choice at the start.</summary>
+    void Clear()
+    {
+        War = null;
+        _battle?.QueueFree();
+        _battle = null;
+        Sim = null!;
+        // Freed at the end of the frame; until then they must not take the new one's keys or names.
+        if (Campaign != null)
+        {
+            RemoveChild(Campaign);
+            Campaign.QueueFree();
+            Campaign = null;
+        }
+        if (Start != null)
+        {
+            RemoveChild(Start);
+            Start.QueueFree();
+            Start = null;
+        }
     }
 
     static string ReadText(string path)
@@ -199,16 +259,8 @@ public partial class Main : Node3D
 
     void Show(CampaignSim sim)
     {
-        War = null;
+        Clear();
         sim.PlayBattles = true;
-        _battle?.QueueFree();
-        _battle = null;
-        // Freed at the end of the frame; until then it must not take the new one's keys or names.
-        if (Campaign != null)
-        {
-            RemoveChild(Campaign);
-            Campaign.QueueFree();
-        }
         Campaign = new CampaignScreen(this, sim);
         Campaign.AddChild(new AudioDirector());
         Campaign.AddChild(new MusicDirector(this));
@@ -241,6 +293,20 @@ public partial class Main : Node3D
 
     public void Autosave() => WriteCampaign(AutosavePath);
 
+    CampaignSim ReadCampaign(string path)
+    {
+        var sim = CampaignSave.Read(FileAccess.GetFileAsBytes(path), CampaignData);
+        sim.PlayBattles = true;
+        return sim;
+    }
+
+    /// <summary>Puts a campaign that was read on screen, in the middle of its battle if it was saved there.</summary>
+    void ShowSaved(CampaignSim sim, string path)
+    {
+        if (sim.State.Battle is { Begun: true } && FileAccess.FileExists(BattleOf(path))) Show(SaveGame.Read(FileAccess.GetFileAsBytes(BattleOf(path)), _data), sim);
+        else Show(sim);
+    }
+
     /// <summary>Loads the saved campaign, or the autosave; from a battle too.</summary>
     public void LoadCampaign(bool autosave = false)
     {
@@ -248,10 +314,7 @@ public partial class Main : Node3D
         if (!FileAccess.FileExists(path)) { Say("There is no saved campaign yet"); return; }
         try
         {
-            var sim = CampaignSave.Read(FileAccess.GetFileAsBytes(path), CampaignData);
-            sim.PlayBattles = true;
-            if (sim.State.Battle is { Begun: true } && FileAccess.FileExists(BattleOf(path))) Show(SaveGame.Read(FileAccess.GetFileAsBytes(BattleOf(path)), _data), sim);
-            else Show(sim);
+            ShowSaved(ReadCampaign(path), path);
             Say("Campaign loaded");
         }
         catch (Exception e) when (e is System.IO.InvalidDataException or System.Text.Json.JsonException) { Say($"Couldn't load: {e.Message}"); }
@@ -259,14 +322,8 @@ public partial class Main : Node3D
 
     void Show(BattleSim sim, CampaignSim? war = null)
     {
+        Clear();
         War = war;
-        if (Campaign != null)
-        {
-            RemoveChild(Campaign);
-            Campaign.QueueFree();
-            Campaign = null;
-        }
-        _battle?.QueueFree();
         Sim = sim;
         _stress = sim.State.Setup.Operation == "stress_test" ? new StressDriver(sim) : null;
         _accumulator = 0;

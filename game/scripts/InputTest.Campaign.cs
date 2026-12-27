@@ -311,7 +311,6 @@ public sealed partial class InputTest
         // And from a battle's menu.
         await ClickNamed("EndSandbox");
         await Frames(30);
-        await Press(Key.Escape);
         await ClickNamed("MenuCampaign");
         Check(_main.Hud.CampaignWindowOpen && Named("Nation_east") != null && Named("CampaignContinue") != null, "a battle's menu offers a new campaign or the saved one");
         await Snap("campaign_start");

@@ -296,7 +296,8 @@ Where things are (the places in section 2 stay):
   **defense**. Then who fights, what wins it and what is lost with it. It can't be closed; Esc opens the menu, and it comes back after that.
 - **An enemy attack can be answered** there: a row for each force next door and one for the reserves, pressed to send them, with the chance to hold before and
   after and when they arrive. Then *Fight the battle* (accent), *Let the computer decide it* or *Fall back*, which asks first.
-- **The game opens with the menu.** Outside the campaign the panel at the top left says what the battle is about, also that
+- **The game opens with the campaign saved last,** or with the choice of a new one (`StartScreen.cs`) when there is none, it is over, or it can't be read; the last two
+  are said above the choice. A battle saved halfway opens paused. It never opens on the practice map; *Single battles* leads to the battle menu. Outside the campaign the panel at the top left says what the battle is about, also that
   practice has no enemy.
 - **In a campaign's battle** a panel at the top left holds the goal, the time left (yellow under 15 minutes, red under 5) and
   Retreat, which asks first and says what it costs ("Tarn Crossing falls to the enemy"). In a defense its edge and title are red, and it says what is at stake and counts down

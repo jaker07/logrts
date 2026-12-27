@@ -55,6 +55,8 @@ public sealed partial class InputTest
         var wanted = _only.Split(new[] { '+', ',' }, StringSplitOptions.RemoveEmptyEntries);
         foreach (string name in wanted)
             Check(sections.Any(s => s.Name == name), $"'{name}' is a section ({string.Join(", ", sections.Select(s => s.Name))})");
+        // Without a window (Godot's --headless) the view is tiny, and nothing can be clicked.
+        if (DisplayServer.GetName() == "headless") _main.GetTree().Root.Size = new Vector2I(1920, 1080);
         // Whoever is at the PC may move the mouse meanwhile; a stray movement between a press and its release loses the click.
         _main.GetTree().Root.CallDeferred(Node.MethodName.AddChild, new OwnInputOnly());
         await Frames(30);
@@ -92,7 +94,7 @@ public sealed partial class InputTest
         Check(bar.Size.X <= Hud.BarWidth + 1 && bar.Size.Y <= Hud.BarHeight + 1, $"the bar keeps its size with {showing} in it ({bar.Size})");
     }
 
-    Button? Named(string name) => ((Node?)_main.Campaign ?? _main.Hud).FindChildren(name, "Button", true, false).OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree());
+    Button? Named(string name) => ((Node?)_main.Start ?? (Node?)_main.Campaign ?? _main.Hud).FindChildren(name, "Button", true, false).OfType<Button>().FirstOrDefault(b => b.IsVisibleInTree());
 
     async Task ClickNamed(string name)
     {

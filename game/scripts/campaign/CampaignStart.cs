@@ -5,11 +5,11 @@ using LogRts.Campaign;
 
 namespace LogRts.Game;
 
-/// <summary>The choice a new campaign starts with: the nation, then the level. Both layers' menus open it.</summary>
+/// <summary>The choice a new campaign starts with: the nation, then the level. The game can open with it, and both layers' menus lead to it.</summary>
 public static class CampaignStart
 {
-    /// <summary>Fills a window's column; <paramref name="start"/> gets the nation's id, the level and whether the war is short.</summary>
-    public static void Fill(VBoxContainer column, CampaignData data, Action<string, string, bool> start, Action cancel)
+    /// <summary>Fills a window's column; <paramref name="start"/> gets the nation's id, the level and whether the war is short. Without <paramref name="cancel"/> there is no way back.</summary>
+    public static void Fill(VBoxContainer column, CampaignData data, Action<string, string, bool> start, Action? cancel)
     {
         column.AddChild(Ui.Text("New campaign", 20));
         column.AddChild(Ui.Text("Whose side do you lead?", 16, Ui.Dim));
@@ -60,6 +60,7 @@ public static class CampaignStart
             column.AddChild(row);
         }
 
+        if (cancel == null) return;
         var foot = Ui.Spaced(new HBoxContainer(), 10);
         foot.Alignment = BoxContainer.AlignmentMode.End;
         column.AddChild(foot);

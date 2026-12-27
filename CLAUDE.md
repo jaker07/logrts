@@ -55,6 +55,8 @@ Run what the change can break, not everything every time.
 - In-game test: `.\run.ps1 --inputtest --only=<section>+<section>` for the parts of the interface
   that changed (controls, base, combat, operation, engineers, companies, campaign). Run all sections before
   a commit or when input handling, `Main` or the HUD's shared parts changed.
+- While the user is playing, run it without a window: Godot with `--headless --path game -- --inputtest --only=...`
+  (no screenshots that way).
 - Screenshots (`--inputtest=<folder>`) only when there is something new to look at; with them the
   test also plays slow steps that exist just to be photographed.
 - `-- duel` (whole battles between two computer opponents, run with `-c Release`) after changes to

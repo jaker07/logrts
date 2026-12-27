@@ -34,7 +34,7 @@ public partial class CampaignScreen
         Item("MenuLoad", "Load (F9)", () => _main.LoadCampaign());
         Item("MenuAutosave", "Load the autosave", () => _main.LoadCampaign(autosave: true), "The campaign as it stood when the last turn ended, or before its battle");
         Item("MenuNew", "New campaign", () => _new.Show());
-        Item("MenuSandbox", "Back to battles", () => _main.StartSetup("sandbox"), "Leave the campaign for the sandbox; save first to come back to it");
+        Item("MenuSandbox", "Single battles", _main.OpenBattles, "Leave the campaign for a battle on its own; save first to come back to it");
         Item("MenuSound", "Sound", () => _sound.Open(), "Volume of music, voices and effects");
         Item("MenuQuit", "Quit", () => GetTree().Quit());
     }
@@ -87,7 +87,7 @@ public partial class CampaignScreen
         into.AddChild(buttons);
         buttons.AddChild(Act("EndMap", "See the map", "", _end.Close, "Close this and look around"));
         buttons.AddChild(Act("EndNew", "New campaign", "", () => _new.Show(), "Start again"));
-        buttons.AddChild(Act("EndSandbox", "Back to battles", "", () => _main.StartSetup("sandbox"), "Leave the campaign for the sandbox"));
+        buttons.AddChild(Act("EndSandbox", "Single battles", "", _main.OpenBattles, "Battles outside a campaign"));
     }
 
     /// <summary>A line for each major nation over the turns, in the colors of the map.</summary>
