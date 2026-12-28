@@ -50,7 +50,7 @@ public partial class CampaignScreen
         {
             var blocks = Ui.Spaced(new GridContainer { Columns = 2 }, 14);
             foreach (var good in shorts) blocks.AddChild(ShortBlock(good));
-            into.AddChild(Scroll(blocks, Math.Min(440, (shorts.Count + 1) / 2 * 224)));
+            into.AddChild(Scroll(blocks, Math.Min(500, (shorts.Count + 1) / 2 * 272)));
         }
 
         var rest = account.Where(a => !a.Short).ToList();
@@ -86,7 +86,6 @@ public partial class CampaignScreen
         block.AddChild(under);
         bool waiting = V.WaitingFor<SetUseOrder>().Any(o => o.Good == good);
         var stock = Ui.Text($"{a.Stock:N0} in stock" + (waiting ? "  ·  new order at the end of the turn" : ""), 14, waiting ? Ui.Accent : Ui.Dim);
-        stock.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
         under.AddChild(stock);
         if (!V.UseOrderOf(good).SequenceEqual(CampaignSim.DefaultUseOrder)) under.AddChild(UsualOrder(good));
 
@@ -209,21 +208,21 @@ public partial class CampaignScreen
     string HeldUp(WorkOutlook? o, int place)
     {
         if (o == null) return "";
-        if (o.Waits >= 0) return $"Waits for {Lower(o.Waits)}: {WhoHasIt(o.Waits, place)}";
+        if (o.Waits >= 0) return $"Waits for {Lower(o.Waits)}. {WhoHasIt(o.Waits, place)}";
         return o.Later >= 0 ? $"Goes on now, and later waits for {Lower(o.Later)}" : "";
     }
 
     string WhoHasIt(int good, int place)
     {
         if (place != CampaignSim.Home && !V.OnGrid(place))
-            return V.StandingOf(place) is { Way: SupplyWay.CutOff } ? "nothing gets through"
-                : V.Total()[good] >= 0.5f ? "it isn't there yet, and comes a turn after it is sent" : "there is none in stock";
+            return V.StandingOf(place) is { Way: SupplyWay.CutOff } ? "Nothing gets through"
+                : V.Total()[good] >= 0.5f ? "It isn't there yet, and comes a turn after it is sent" : "There is none in stock";
         var uses = Accounts()[good].Uses;
         var first = uses.TakeWhile(u => u.Use != SupplyUse.Construction).Where(u => u.Gets >= 0.5f)
             .Select(u => $"{UseName(u.Use).ToLowerInvariant()} ({u.Gets:N0})").ToList();
-        if (uses.First(u => u.Use == SupplyUse.Construction).Gets >= 0.5f) return "other works get what is left first";
-        if (first.Count > 0) return $"served before it: {string.Join(", ", first)}";
-        return $"there isn't enough: {Accounts()[good].Made:N0} made a turn";
+        if (uses.First(u => u.Use == SupplyUse.Construction).Gets >= 0.5f) return "Other works get what is left first";
+        if (first.Count > 0) return $"Served first: {string.Join(", ", first)}";
+        return $"There isn't enough: {Accounts()[good].Made:N0} made a turn";
     }
 
     /// <summary>The works ordered and under way here: when each is finished, what holds it up, and its place among the others.</summary>
