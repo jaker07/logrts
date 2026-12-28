@@ -44,13 +44,30 @@ public sealed partial class CampaignSim
         var rules = Data.Rules.Construction;
         if (project.Kind == ProjectKind.Facility)
             return Stats(project.Nation).Buildings[project.Building].Cost.Select(c => c * rules.Factor / rules.Turns).ToArray();
-        var works = rules.Works(project.Kind);
+        var works = WorksOf(project);
         var cost = Data.Game.Amounts(works.Cost);
         for (int g = 0; g < cost.Length; g++) cost[g] /= works.Turns;
         return cost;
     }
 
-    public int TurnsFor(ProjectKind kind) => kind == ProjectKind.Facility ? Data.Rules.Construction.Turns : Data.Rules.Construction.Works(kind).Turns;
+    /// <summary>What a project that isn't a facility costs in all, and its turns.</summary>
+    WorksDef WorksOf(Project project) =>
+        Data.Rules.Construction.Works(project.Kind, project.Level > 0 || project.Kind != ProjectKind.Rail ? project.Level : State.Regions[project.Place].Rail + 1);
+
+    /// <summary>The turns a project takes from the start.</summary>
+    public int TurnsFor(Project project) => project.Kind == ProjectKind.Facility ? Data.Rules.Construction.Turns : WorksOf(project).Turns;
+
+    /// <summary>A project as it is when an order starts it.</summary>
+    /// <param name="before">What is being built there by then.</param>
+    internal Project Begin(int nation, Build order, IEnumerable<Project> before)
+    {
+        int building = order.Kind == ProjectKind.Facility ? order.Building : -1;
+        var project = new Project { Nation = nation, Place = order.Region, Kind = order.Kind, Building = building };
+        project.Level = LevelOf(nation, order.Region, order.Kind, order.Building) + 1
+            + before.Count(p => p.Nation == nation && p.Place == order.Region && p.Kind == order.Kind && p.Building == building);
+        project.TurnsLeft = TurnsFor(project);
+        return project;
+    }
 
     /// <summary>What mending a place would take this turn, by good, and nothing where nothing is damaged.</summary>
     float[] RepairNeeds(int nation, int place)
@@ -89,11 +106,12 @@ public sealed partial class CampaignSim
             var region = State.Regions[r];
             if (region.TransportDamage <= 0 && region.LabDamage <= 0 && region.Damage.All(d => d <= 0)) continue;
             var needs = RepairNeeds(region.Controller, r);
+            float[] stock = StockAt(region.Controller, r), free = FreeAt(region.Controller, r);
             float part = 1;
             for (int g = 0; g < needs.Length; g++)
-                if (needs[g] > 0) part = Math.Min(part, region.Stock[g] / needs[g]);
+                if (needs[g] > 0) part = Math.Min(part, free[g] / needs[g]);
             if (part <= 0) continue;
-            for (int g = 0; g < needs.Length; g++) region.Stock[g] = Math.Max(0, region.Stock[g] - needs[g] * part);
+            for (int g = 0; g < needs.Length; g++) TakeFrom(stock, r, g, needs[g] * part);
             float step = Data.Rules.Repair.PerTurn;
             for (int b = 0; b < region.Damage.Length; b++) region.Damage[b] = Math.Max(0, region.Damage[b] - Math.Min(region.Damage[b], step) * part);
             region.TransportDamage = Math.Max(0, region.TransportDamage - Math.Min(region.TransportDamage, step) * part);
@@ -111,18 +129,24 @@ public sealed partial class CampaignSim
                 State.Projects.Remove(project); // what was built so far is lost with the region
                 continue;
             }
-            var stock = StockAt(project.Nation, project.Place);
+            float[] stock = StockAt(project.Nation, project.Place), free = FreeAt(project.Nation, project.Place);
             var needs = Instalment(project);
-            int lacking = -1;
-            for (int g = 0; g < needs.Length; g++)
-                if (stock[g] < needs[g] - 0.01f) lacking = g;
+            int pace = PaceOf(project);
+            int Lacking() => Array.FindLastIndex(needs.Select((v, g) => free[g] < v - 0.01f).ToArray(), l => l);
+            int lacking = Lacking();
+            if (lacking >= 0 && pace > 1)
+            {
+                // Not enough to speed it up: then it goes on as usual.
+                (needs, pace) = (OneTurn(project), 1);
+                lacking = Lacking();
+            }
             if (lacking >= 0)
             {
                 Report(ReportKind.ProjectWaits, project.Nation, project.Place, lacking, item: project.Building, note: project.Kind.ToString());
                 continue;
             }
-            for (int g = 0; g < needs.Length; g++) stock[g] = Math.Max(0, stock[g] - needs[g]);
-            project.TurnsLeft -= PaceOf(project);
+            for (int g = 0; g < needs.Length; g++) TakeFrom(stock, project.Place, g, needs[g]);
+            project.TurnsLeft -= pace;
             if (project.TurnsLeft > 0) continue;
             State.Projects.Remove(project);
             if (project.Kind == ProjectKind.Facility) FacilitiesAt(project.Nation, project.Place)[project.Building]++;

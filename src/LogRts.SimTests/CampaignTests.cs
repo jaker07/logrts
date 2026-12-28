@@ -259,8 +259,16 @@ public static partial class Tests
 
     static void Give(CampaignSim sim, int region, params (string Good, float Amount)[] goods)
     {
-        var stock = region == CampaignSim.Home ? sim.State.Nations[West].Goods : sim.State.Regions[region].Stock;
+        var stock = sim.StockAt(West, region);
         foreach (var (good, amount) in goods) stock[Good(good)] = amount;
+    }
+
+    /// <summary>Takes the rail out of regions, and what was in them. They get their goods by road then, a turn later.</summary>
+    static void ByRoad(CampaignSim sim, params string[] regions)
+    {
+        foreach (string r in regions) sim.State.Regions[At(r)].Rail = 0;
+        sim.Settle();
+        foreach (string r in regions) Array.Clear(sim.State.Regions[At(r)].Stock);
     }
 
     static void Build(CampaignSim sim, string building, int level = 1) => sim.State.Nations[West].Facilities[Data.Building(building)] = level;
@@ -297,9 +305,9 @@ public static partial class Tests
         // There is room for only so much.
         var full = Quiet();
         Build(full, "steel_mill");
-        Give(full, CampaignSim.Home, ("fuel", 1000), ("iron_ore", 1800), ("steel", Campaign.Rules.Storage.Home - 80));
+        Give(full, CampaignSim.Home, ("fuel", 1000), ("iron_ore", 1800), ("steel", full.Storage(West, CampaignSim.Home) - 80));
         full.Produce();
-        Near(Home(full, "steel"), Campaign.Rules.Storage.Home, 0.5f, "stores are full");
+        Near(Home(full, "steel"), full.Storage(West, CampaignSim.Home), 0.5f, "stores are full");
         Check(full.State.Reports.Any(r => r.Kind == ReportKind.Lost && r.Good == Good("steel") && Math.Abs(r.Amount - 1000) < 1), "what didn't fit is reported");
     }
 
@@ -349,8 +357,8 @@ public static partial class Tests
         sim.State.Regions[ironmoor].Damage[mill] = 0.5f;
         Give(sim, ironmoor, ("fuel", 1000), ("iron_ore", 1800));
         sim.Produce();
-        Near(sim.State.Regions[ironmoor].Stock[Good("steel")], 675, 0.5f, "half damaged makes half");
-        Near(sim.State.Regions[ironmoor].Stock[Good("iron_ore")], 675, 0.5f, "from half the ore");
+        Near(Stock(sim, "ironmoor", "steel"), 675, 0.5f, "half damaged makes half");
+        Near(Stock(sim, "ironmoor", "iron_ore"), 675, 0.5f, "from half the ore");
     }
 
     /// <summary>Gives the west these regions and a neutral that lets nobody through all the others.</summary>
@@ -359,9 +367,15 @@ public static partial class Tests
         int neutral = Campaign.Nation("local_c"), west = West;
         foreach (var r in sim.State.Regions) r.Controller = neutral;
         foreach (string name in regions) sim.State.Regions[At(name)].Controller = west;
+        sim.Settle();
     }
 
-    static float Stock(CampaignSim sim, string region, string good) => sim.State.Regions[At(region)].Stock[Good(good)];
+    /// <summary>What there is of a good for a region: on the rail grid, that of the whole grid.</summary>
+    static float Stock(CampaignSim sim, string region, string good) => sim.StockAt(sim.State.Regions[At(region)].Controller, At(region))[Good(good)];
+    /// <summary>What is on its way to a region of the west's.</summary>
+    static float Coming(CampaignSim sim, string region, string good) => sim.Coming(West, At(region), Good(good));
+
+    static void Mill(CampaignSim sim, string region) => sim.State.Regions[At(region)].Facilities[Data.Building("steel_mill")] = 1;
 
     static void Want(CampaignSim sim, string region, string good, float amount)
     {
@@ -375,59 +389,85 @@ public static partial class Tests
     public static void GoodsStopAtTheNarrowestLink()
     {
         var sim = Quiet();
-        OnlyHolds(sim, "cadmere", "norvale");
-        Give(sim, CampaignSim.Home, ("fuel", 9000));
-        Want(sim, "norvale", "fuel", 4000);
-        // Home to Cadmere takes 7,000; on to Norvale, a level 1 road and rail take 1,000 and 1,500.
+        OnlyHolds(sim, "cadmere", "brackenford", "stonefell");
+        ByRoad(sim, "brackenford");
+        Mill(sim, "stonefell");
+        Give(sim, CampaignSim.Home, ("fuel", 9000), ("iron_ore", 9000));
+        // Cadmere is on the grid. On to Brackenford a level 2 road takes 2,500, and from there to Stonefell a level 1 road 1,000.
         sim.Supply();
-        Near(Stock(sim, "norvale", "fuel"), 2500, 0.5f, "the narrowest link sets what gets through");
-        Near(Home(sim, "fuel"), 9000 - 2500, 0.5f, "and the rest stays at home");
-        Near(Carried(sim, CampaignSim.Home, At("cadmere")), 2500, 0.5f, "what went through each link is kept");
-        Near(Carried(sim, At("cadmere"), At("norvale")), 2500, 0.5f, "what went through each link is kept");
+        float Sent() => Coming(sim, "stonefell", "fuel") + Coming(sim, "stonefell", "iron_ore");
+        Near(Sent(), 1000, 0.5f, "the narrowest link sets what gets through");
+        Near(Home(sim, "fuel") + Home(sim, "iron_ore"), 18000 - 1000, 0.5f, "and the rest stays at home");
+        Near(Carried(sim, At("cadmere"), At("brackenford")), 1000, 0.5f, "what went through each link is kept");
+        Near(Carried(sim, At("brackenford"), At("stonefell")), 1000, 0.5f, "what went through each link is kept");
+        Near(Stock(sim, "stonefell", "iron_ore"), 0, 0, "it is a turn on the way");
+        sim.Arrive();
+        Check(Stock(sim, "stonefell", "iron_ore") > 0 && sim.State.OnTheWay.Count == 0, "and then it is there");
 
-        sim.State.Regions[At("norvale")].Stock[Good("fuel")] = 0;
-        sim.State.Regions[At("norvale")].TransportDamage = 0.5f;
+        sim.State.Regions[At("stonefell")].TransportDamage = 0.5f;
+        Array.Clear(sim.State.Regions[At("stonefell")].Stock);
         sim.Supply();
-        Near(Stock(sim, "norvale", "fuel"), 1250, 0.5f, "wrecked roads carry less");
+        Near(Sent(), 500, 0.5f, "wrecked roads carry less");
     }
 
     public static void AFullRouteSpillsIntoTheNextShortest()
     {
         var sim = Quiet();
         OnlyHolds(sim, "cadmere", "norvale", "brackenford", "stonefell");
-        Give(sim, CampaignSim.Home, ("fuel", 9000));
+        // A mill takes more ore than that, and fuel for its power.
+        Give(sim, CampaignSim.Home, ("fuel", 9000), ("iron_ore", 1500));
+        float all = 1500 + sim.PowerFuel(West, Data.Building("steel_mill"));
         // Every way into Stonefell is a level 1 road, for 1,000 a turn. Two ways are as short as each other.
-        Want(sim, "stonefell", "fuel", 1500);
+        Mill(sim, "stonefell");
         sim.Supply();
-        Near(Stock(sim, "stonefell", "fuel"), 1500, 0.5f, "a second route makes up what the first couldn't");
+        Near(Coming(sim, "stonefell", "fuel") + Coming(sim, "stonefell", "iron_ore"), all, 0.5f, "a second route makes up what the first couldn't");
         Near(Carried(sim, At("norvale"), At("stonefell")), 1000, 0.5f, "ties go by region index");
-        Near(Carried(sim, At("brackenford"), At("stonefell")), 500, 0.5f, "the rest goes the other way");
+        Near(Carried(sim, At("brackenford"), At("stonefell")), all - 1000, 0.5f, "the rest goes the other way");
     }
 
     public static void ACutRegionGetsNothing()
     {
         var sim = Quiet();
         OnlyHolds(sim, "cadmere", "ironmoor");
+        ByRoad(sim, "ironmoor");
+        Mill(sim, "ironmoor");
         Give(sim, CampaignSim.Home, ("fuel", 9000));
-        Want(sim, "ironmoor", "fuel", 500);
+        float needs = sim.PowerFuel(West, Data.Building("steel_mill"));
         sim.Supply();
-        Near(Stock(sim, "ironmoor", "fuel"), 0, 0.01f, "there is no way to it");
+        Near(Coming(sim, "ironmoor", "fuel"), 0, 0.01f, "there is no way to it");
         sim.State.Regions[At("brackenford")].Controller = West;
         sim.Supply();
-        Near(Stock(sim, "ironmoor", "fuel"), 500, 0.5f, "with the way open it arrives");
+        sim.Arrive();
+        Near(Stock(sim, "ironmoor", "fuel"), needs, 0.5f, "with the way open it arrives");
     }
 
-    public static void AnOperationIsSuppliedBeforeAFactory()
+    public static void ForcesAreSuppliedBeforeAFactory()
     {
         var sim = Quiet();
         OnlyHolds(sim, "cadmere", "norvale");
-        sim.State.Regions[At("norvale")].Facilities[Data.Building("steel_mill")] = 1;
-        Give(sim, CampaignSim.Home, ("fuel", 9000), ("iron_ore", 9000));
-        Want(sim, "norvale", "parts", 2000);
-        sim.State.Nations[West].Goods[Good("parts")] = 9000;
+        ByRoad(sim, "norvale");
+        Mill(sim, "norvale");
+        Give(sim, CampaignSim.Home, ("fuel", 9000), ("iron_ore", 9000), ("ammunition", 9000));
+        var force = Army(sim, West, "norvale", 10);
+        float[] upkeep = sim.NeedsOf(force), attack = sim.OperationNeeds(West, force.Units, force.Region);
+        float fighting = upkeep.Sum() + attack.Sum();
+        Check(fighting is > 100 and < 900, $"the case takes {fighting}");
         sim.Supply();
-        Near(Stock(sim, "norvale", "parts"), 2000, 0.5f, "the operation gets all it asks for");
-        Near(Stock(sim, "norvale", "iron_ore") + Stock(sim, "norvale", "fuel"), 500, 0.5f, "and the steel mill what room is left");
+        Near(Coming(sim, "norvale", "ammunition"), upkeep[Good("ammunition")] + attack[Good("ammunition")], 0.5f, "the force gets its next turn's, and what an attack would take");
+        Near(Coming(sim, "norvale", "iron_ore") + Coming(sim, "norvale", "fuel"), 1000 - Coming(sim, "norvale", "ammunition"), 0.5f, "and the steel mill what room is left");
+        Check(Coming(sim, "norvale", "fuel") >= upkeep[Good("fuel")] + attack[Good("fuel")] - 0.5f && Coming(sim, "norvale", "iron_ore") > 0, "in that order");
+
+        // What an operation takes is kept for it: on the grid a mill gets only the rest.
+        var pool = Quiet();
+        Mill(pool, "ironmoor");
+        Give(pool, CampaignSim.Home, ("steel", 1000), ("parts", 1000));
+        pool.State.Regions[At("ironmoor")].Damage[Data.Building("steel_mill")] = 0.5f;
+        Want(pool, "merrow", "steel", 1000);
+        pool.Upkeep();
+        Near(pool.State.Regions[At("ironmoor")].Damage[Data.Building("steel_mill")], 0.5f, 0.001f, "repairs took the operation's goods");
+        pool.State.Nations[West].Operation = null;
+        pool.Upkeep();
+        Near(pool.State.Regions[At("ironmoor")].Damage[Data.Building("steel_mill")], 0.25f, 0.001f, "without it they go on");
     }
 
     public static void VehiclesTravelByTheirSteelWeight()
@@ -437,6 +477,7 @@ public static partial class Tests
         {
             var sim = Quiet();
             OnlyHolds(sim, held);
+            foreach (string r in held.Where(r => r != "cadmere")) { ByRoad(sim, r); sim.State.Regions[At(r)].Road = 2; }
             sim.State.Nations[West].Pool[tank] = count;
             return sim;
         }
@@ -448,7 +489,7 @@ public static partial class Tests
             sim.Supply();
         }
 
-        // The road and rail into Norvale take 2,500 a turn, and a tank weighs its 40 steel.
+        // The road into Norvale takes 2,500 a turn, and a tank weighs its 40 steel.
         var sim = Pooled(100, "cadmere", "norvale");
         Check(sim.WeightOf(West, tank) == Data.Units[tank].Cost[Data.Goods[steel].Id], "a vehicle weighs its steel");
         Order(sim, "norvale", 100);
@@ -468,6 +509,12 @@ public static partial class Tests
         Order(shared, "norvale", 90);
         Check(Arrived(shared) < 100, "a full link took more");
 
+        // By rail along the grid all of them go.
+        var rail = Quiet();
+        rail.State.Nations[West].Pool[tank] = 400;
+        Order(rail, "merrow", 400);
+        Check(Arrived(rail) == 400, $"{Arrived(rail)} of 400 went by rail");
+
         var cut = Pooled(10, "cadmere", "ironmoor");
         Order(cut, "ironmoor", 10);
         Check(Arrived(cut) == 0 && cut.State.Nations[West].Pool[tank] == 10 && cut.State.Deployments.Count == 0, "with no way there they stay at home");
@@ -478,9 +525,10 @@ public static partial class Tests
     {
         var sim = NewCampaign();
         var goods = Enumerable.Range(0, Data.Goods.Count).ToList();
-        float Total(int g) => sim.State.Nations.Sum(n => n.Goods[g]) + sim.State.Regions.Sum(r => r.Stock[g]);
+        float Total(int g) => sim.State.Nations.Sum(n => n.Goods[g]) + sim.State.Regions.Sum(r => r.Stock[g]) + sim.State.OnTheWay.Where(t => t.Good == g).Sum(t => t.Amount);
         Want(sim, "tarn", "ammunition", 1500);
-        Check(sim.Give(West, new Send { To = At("merrow"), Good = Good("steel"), Amount = 700, Repeat = true }) == null, "a send order is refused");
+        Check(sim.Give(West, new Send { To = At("stonefell"), Good = Good("steel"), Amount = 700, Repeat = true }) == null, "a send order is refused");
+        Check(sim.Give(West, new Send { To = At("merrow"), Good = Good("steel"), Amount = 700 }) != null, "goods were sent from the grid to the grid");
         Check(sim.Give(West, new Keep { Good = Good("parts"), Amount = 900 }) == null, "a keep order is refused");
         Check(sim.Give(West, new Send { To = At("corvin"), Good = Good("steel"), Amount = 1 }) != null, "goods were sent into the enemy's region");
         foreach (var pending in sim.State.Orders) pending.Order.Apply(sim, pending.Nation);
@@ -490,12 +538,15 @@ public static partial class Tests
             var before = goods.Select(Total).ToList();
             sim.Supply();
             foreach (int g in goods) Near(Total(g), before[g], Math.Max(0.5f, before[g] * 1e-5f), $"{Data.Goods[g].Id} changed in transport");
+            sim.Arrive();
+            foreach (int g in goods) Near(Total(g), before[g], Math.Max(0.5f, before[g] * 1e-5f), $"{Data.Goods[g].Id} changed on arrival");
             Check(sim.State.Regions.All(r => r.Stock.All(v => v >= -0.01f && v <= Campaign.Rules.Storage.Region + 0.5f))
-                && sim.State.Nations.All(n => n.Goods.All(v => v >= -0.01f && v <= Campaign.Rules.Storage.Home + 0.5f)), "a place holds more than it can, or less than nothing");
+                && Enumerable.Range(0, sim.State.Nations.Count).All(n => sim.State.Nations[n].Goods.All(v => v >= -0.01f && v <= sim.Storage(n, CampaignSim.Home) + 0.5f)),
+                "a place holds more than it can, or less than nothing");
         }
-        Check(Stock(sim, "merrow", "steel") >= 2099, $"a standing order sends every turn ({Stock(sim, "merrow", "steel")})");
+        Check(Stock(sim, "stonefell", "steel") >= 2099, $"a standing order sends every turn ({Stock(sim, "stonefell", "steel")})");
         Check(Home(sim, "parts") >= 899, "what is to be kept at home stays there");
-        sim.Give(West, new Send { To = At("merrow"), Good = Good("steel"), Amount = 0, Repeat = true });
+        sim.Give(West, new Send { To = At("stonefell"), Good = Good("steel"), Amount = 0, Repeat = true });
         sim.EndTurn();
         Check(sim.State.Shipments.Count == 0, "zero stops a standing order");
     }
@@ -599,12 +650,13 @@ public static partial class Tests
 
         // Supply brings what the force will use.
         var fed = Quiet();
-        OnlyHolds(fed, "cadmere");
-        fed.State.Forces.Add(new Force { Nation = West, Region = At("cadmere"), Units = units });
+        ByRoad(fed, "averil"); // with no enemy next to it
+        fed.State.Forces.Add(new Force { Nation = West, Region = At("averil"), Units = units });
         Give(fed, CampaignSim.Home, ("fuel", 500), ("ammunition", 500));
         fed.Supply();
-        Near(Stock(fed, "cadmere", "fuel"), 120, 0.5f, "a turn's fuel is brought up");
-        Near(Stock(fed, "cadmere", "ammunition"), 30, 0.5f, "and a turn's ammunition");
+        fed.Arrive();
+        Near(Stock(fed, "averil", "fuel"), 120, 0.5f, "a turn's fuel is brought up");
+        Near(Stock(fed, "averil", "ammunition"), 30, 0.5f, "and a turn's ammunition");
     }
 
     static int Tech(string id) => Data.Techs.FindIndex(t => t.Id == id);
@@ -943,19 +995,30 @@ public static partial class Tests
         Near(Stock(sim, "ironmoor", "steel") + Stock(sim, "ironmoor", "parts"), 0, 0.5f, "and its goods are used");
 
         // Its goods are brought to it, and a road or a port can be built too.
-        var fed = Quiet();
-        OnlyHolds(fed, "cadmere", "averil");
-        Give(fed, CampaignSim.Home, ("steel", 3000), ("parts", 3000));
-        Check(fed.Give(West, new Build { Region = At("cadmere"), Kind = ProjectKind.Road }) == null, "a road refused");
-        Carry(fed);
-        int road = fed.State.Regions[At("cadmere")].Road;
-        for (int turn = 0; turn < 2; turn++) { fed.Supply(); fed.Upkeep(); }
-        Check(fed.State.Regions[At("cadmere")].Road == road + 1, "the road wasn't built from shipped goods");
+        foreach (bool grid in new[] { true, false })
+        {
+            var fed = Quiet();
+            OnlyHolds(fed, "cadmere", "averil");
+            if (!grid) ByRoad(fed, "averil");
+            Give(fed, CampaignSim.Home, ("steel", 3000), ("parts", 3000));
+            Check(fed.Give(West, new Build { Region = At("averil"), Kind = ProjectKind.Road }) == null, "a road refused");
+            Carry(fed);
+            int road = fed.State.Regions[At("averil")].Road;
+            // By road its first goods come at the end of the first turn.
+            for (int turn = 0; turn < (grid ? 2 : 3); turn++)
+            {
+                Check(fed.State.Regions[At("averil")].Road == road, "the road was done too soon");
+                fed.Supply();
+                fed.Upkeep();
+                fed.Arrive();
+            }
+            Check(fed.State.Regions[At("averil")].Road == road + 1, $"the road wasn't built from {(grid ? "the grid's" : "shipped")} goods");
+        }
 
-        Check(fed.Give(West, new Build { Region = At("cadmere"), Building = Data.Building("oil_well") }) != null, "drilled where there is no oil");
-        Check(fed.Give(West, new Build { Region = At("cadmere"), Kind = ProjectKind.Port }) != null, "a port inland");
-        Check(fed.Give(West, new Build { Kind = ProjectKind.Rail }) != null, "a railway at home");
-        Check(fed.Give(West, new Build { Building = Data.Building("headquarters") }) != null, "a headquarters as a facility");
+        Check(sim.Give(West, new Build { Region = At("cadmere"), Building = Data.Building("oil_well") }) != null, "drilled where there is no oil");
+        Check(sim.Give(West, new Build { Region = At("cadmere"), Kind = ProjectKind.Port }) != null, "a port inland");
+        Check(sim.Give(West, new Build { Kind = ProjectKind.Rail }) != null, "a railway at home");
+        Check(sim.Give(West, new Build { Building = Data.Building("headquarters") }) != null, "a headquarters as a facility");
 
         // Damage is mended for goods, a part each turn.
         var hurt = Quiet();
@@ -1594,7 +1657,7 @@ public static partial class Tests
         Army(sim, East, "ashfields", 17);
         sim.Look();
         Check(Thoughts(sim, West).Orders.OfType<PlanOperation>().Any(o => o.Kind == OperationKind.Offensive && o.Target == At("ashfields")), "three to one isn't enough for it");
-        Array.Clear(sim.State.Regions[At("merrow")].Stock);
+        Array.Clear(sim.State.Nations[West].Goods);
         Check(Thoughts(sim, West).Orders.OfType<PlanOperation>().All(o => o.Kind != OperationKind.Offensive || o.Target != At("ashfields")), "it attacks with nothing in its tanks");
         Stocked(sim, "merrow");
         foreach (int r in Campaign.Theater.Regions[At("merrow")].Neighbors)
@@ -1819,7 +1882,7 @@ public static partial class Tests
     public static void AShortageSaysWhy()
     {
         var sim = CampaignSim.New(Campaign, 1, "west", "normal");
-        int west = Campaign.Nation("west"), region = Campaign.Theater.Region("merrow");
+        int west = Campaign.Nation("west"), region = Campaign.Theater.Region("stonefell"); // off the rail grid
         int parts = Data.Good("parts"), steel = Data.Good("steel"), drones = Data.Good("strike_drones");
         void Short(int good, int building = -1) =>
             sim.State.Reports.Add(new TurnReport { Kind = ReportKind.Short, Nation = west, Region = region, Good = good, Amount = 0.5f, Item = building });

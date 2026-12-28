@@ -30,6 +30,8 @@ public sealed partial class CampaignState
     public List<Force> Forces { get; set; } = new();
     /// <summary>Vehicles ordered into the theater, until supply has moved what it can.</summary>
     public List<Deployment> Deployments { get; set; } = new();
+    /// <summary>Goods on the road since this turn's supply; they arrive when it ends.</summary>
+    public List<Transit> OnTheWay { get; set; } = new();
     /// <summary>What went along each link in the last turn.</summary>
     public List<Flow> Flows { get; set; } = new();
     /// <summary>The turn has stopped in the middle for a battle the player may fight; null between turns.</summary>
@@ -55,7 +57,7 @@ public sealed partial class CampaignState
 
 public sealed class NationState
 {
-    /// <summary>The home stock, by good.</summary>
+    /// <summary>The home stock, by good. All regions on the nation's rail grid share it.</summary>
     public float[] Goods { get; set; } = Array.Empty<float>();
     /// <summary>Level of the home facility by building type.</summary>
     public int[] Facilities { get; set; } = Array.Empty<int>();
@@ -121,7 +123,9 @@ public sealed class RegionState
     /// <summary>0 to 1 by building type.</summary>
     public float[] Damage { get; set; } = Array.Empty<float>();
     public Priority[] Priorities { get; set; } = Array.Empty<Priority>();
-    /// <summary>By good.</summary>
+    /// <summary>The nation whose home stock it shares, being on its rail grid; -1 for none.</summary>
+    public int Grid { get; set; } = -1;
+    /// <summary>What it has of its own, by good: nothing while it is on the grid.</summary>
     public float[] Stock { get; set; } = Array.Empty<float>();
     /// <summary>By good: what is not to be sent away from here, or used by vehicle plants.</summary>
     public float[] Keep { get; set; } = Array.Empty<float>();
@@ -208,6 +212,15 @@ public sealed class Shipment
     public int Good { get; set; }
     public float Amount { get; set; }
     public bool Repeat { get; set; }
+}
+
+/// <summary>Goods of a nation on their way to a place: a region, or -1 for home and its grid.</summary>
+public sealed class Transit
+{
+    public int Nation { get; set; }
+    public int To { get; set; }
+    public int Good { get; set; }
+    public float Amount { get; set; }
 }
 
 /// <summary>Goods that went along one link, in one direction. Places are regions, or -1 for home.</summary>
@@ -315,6 +328,8 @@ public sealed class Project
     public int Building { get; set; } = -1;
     /// <summary>Turns of goods it still needs.</summary>
     public int TurnsLeft { get; set; }
+    /// <summary>The level it raises a railway to, as the first costs less; 0 for whichever is next.</summary>
+    public int Level { get; set; }
 }
 
 /// <summary>One kind of vehicle made by a nation's plants in a place. Places are regions, or -1 for home.</summary>

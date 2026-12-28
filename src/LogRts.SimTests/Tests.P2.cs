@@ -22,7 +22,7 @@ public static partial class Tests
         for (int t = 0; t < Campaign.Rules.Construction.Lab.Turns; t++) sim.Upkeep();
         var region = sim.State.Regions[ironmoor];
         Check(region.Lab == 1 && sim.State.Projects.Count == 0, "it is finished after its turns");
-        Near(region.Stock[Good("electronics")], 0, 0.1f, "having taken what it costs");
+        Near(Stock(sim, "ironmoor", "electronics"), 0, 0.1f, "having taken what it costs");
         Check(sim.Give(West, new Build { Region = ironmoor, Kind = ProjectKind.Lab }) != null, "and one is all a region takes");
         Near(sim.ResearchPointsOf(West), home * 1.1f, 0.01f, "it adds a tenth of the home points");
         region.LabDamage = 0.5f;
@@ -30,7 +30,7 @@ public static partial class Tests
 
         Give(sim, ironmoor, LabGoods);
         sim.Upkeep();
-        Check(region.LabDamage < 0.5f && region.Stock[Good("steel")] < 800, "and it is mended like a facility");
+        Check(region.LabDamage < 0.5f && Stock(sim, "ironmoor", "steel") < 800, "and it is mended like a facility");
 
         region.LabDamage = 0;
         float east = sim.ResearchPointsOf(East);

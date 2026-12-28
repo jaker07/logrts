@@ -153,7 +153,8 @@ public sealed partial class StrategicAi
         }
         // Not the way in, then: the roads to whoever goes short.
         foreach (var r in _view.Reports.Where(r => r.Kind == ReportKind.Unsupplied && r.Nation == _view.Nation && r.Good == good && r.Region >= 0 && _view.Controller(r.Region) == _view.Nation))
-            if (Start(new Build { Region = r.Region, Kind = _view.Region(r.Region)!.Rail > 0 ? ProjectKind.Rail : ProjectKind.Road }, $"Forces at {Name(r.Region)} can't be reached with enough {GoodName(good)}")) return true;
+            // On the rail grid nothing is held up on the way.
+            if (!_view.OnGrid(r.Region) && Start(new Build { Region = r.Region, Kind = ProjectKind.Road }, $"Forces at {Name(r.Region)} can't be reached with enough {GoodName(good)}")) return true;
         return false;
     }
 
@@ -195,10 +196,7 @@ public sealed partial class StrategicAi
     {
         if (_view.Projects.Count() >= _rules.Economy.Projects) return false;
         if (_view.Projects.Any(p => p.Kind == order.Kind && p.Place == order.Region && (order.Kind != ProjectKind.Facility || p.Building == order.Building))) return false;
-        var construction = Data.Rules.Construction;
-        var cost = order.Kind == ProjectKind.Facility
-            ? _view.Stats.Buildings[order.Building].Cost.Select(c => c * construction.Factor / construction.Turns).ToArray()
-            : Data.Game.Amounts(construction.Works(order.Kind).Cost).Select(c => c / construction.Works(order.Kind).Turns).ToArray();
+        var cost = _view.Instalment(_view.AsProject(order));
         for (int g = 0; g < Goods; g++)
             if (cost[g] > _view.Own.Goods[g]) return false;
         string what = order.Kind == ProjectKind.Facility ? Data.Game.Buildings[order.Building].Name

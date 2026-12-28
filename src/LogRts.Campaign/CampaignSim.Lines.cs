@@ -36,7 +36,7 @@ public sealed partial class CampaignSim
         foreach (var (plant, lines) in LinesAt(nation, place).ToList())
         {
             float fuel = FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant, place);
-            float powered = fuel > 0 ? Math.Min(1, stock[Data.FuelGood] / fuel) : 1;
+            float powered = fuel > 0 ? Math.Min(1, FreeAt(nation, place)[Data.FuelGood] / fuel) : 1;
             stock[Data.FuelGood] = Math.Max(0, stock[Data.FuelGood] - fuel * powered);
             if (powered < 0.999f) Report(ReportKind.Short, nation, place, Data.FuelGood, powered, item: plant);
 
@@ -60,9 +60,9 @@ public sealed partial class CampaignSim
                 for (int i = 0; i < lines.Count; i++)
                     if (Data.Game.Units[lines[i].Unit].Crew > 0) make[i] *= owner.Manpower / crews;
 
-            // What the place is told to keep is left alone.
-            var keep = place == Home ? owner.Keep : State.Regions[place].Keep;
-            var free = stock.Select((v, g) => Math.Max(0, v - keep[g])).ToArray();
+            // What the place is told to keep is left alone, and what the operation needs.
+            var keep = KeepAt(nation, place);
+            var free = FreeAt(nation, place).Select((v, g) => Math.Max(0, v - keep[g])).ToArray();
 
             // Goods are shared in proportion to what each line wants of them.
             var wanted = new float[stock.Length];

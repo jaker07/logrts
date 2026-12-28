@@ -12,7 +12,7 @@ public sealed class BuyGoods : CampaignOrder
         if (!sim.Data.Nations[nation].Def.Major) return "Only the major nations use the world market";
         if (Good < 0 || Good >= sim.Data.Game.Goods.Count) return "There is no such good";
         if (!float.IsFinite(Amount) || Amount <= 0) return "Say how much to buy";
-        if (sim.State.Nations[nation].Goods[Good] + Amount > sim.Data.Rules.Storage.Home) return "There is no room for that much";
+        if (sim.State.Nations[nation].Goods[Good] + Amount > sim.Storage(nation, CampaignSim.Home)) return "There is no room for that much";
         return sim.Cost(Good, Amount) <= sim.State.Nations[nation].Money ? null : "There isn't money enough";
     }
 

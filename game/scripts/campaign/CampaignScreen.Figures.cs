@@ -279,7 +279,7 @@ public partial class CampaignScreen
         line.Name = "FigureBalance";
         into.AddChild(line);
 
-        var places = V.Places.Where(p => V.StockOf(p)[good] >= 0.5f).OrderByDescending(p => V.StockOf(p)[good]).ToList();
+        var places = V.Stocks.Where(p => V.StockOf(p)[good] >= 0.5f).OrderByDescending(p => V.StockOf(p)[good]).ToList();
         into.AddChild(Ui.Text(places.Count == 0 ? "None anywhere." : "Where it is", 14, Ui.Dim));
         var list = Ui.Spaced(new VBoxContainer(), 0);
         into.AddChild(list);

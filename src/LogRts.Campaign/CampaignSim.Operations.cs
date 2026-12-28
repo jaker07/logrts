@@ -150,6 +150,7 @@ public sealed partial class CampaignSim
                 force.Region = op.Target;
                 force.Moved = true;
             }
+        if (result.Captured) TakeAlong(nation, op.Region, op.Target);
         else
             foreach (var (whole, part) in others) Rejoin(whole, part);
         State.Forces.RemoveAll(f => f.Units.All(u => u == 0));
@@ -294,11 +295,11 @@ public sealed partial class CampaignSim
         int attacker = result.Attacker.Nation;
         string kind = result.Minor ? "" : result.Kind.ToString() + ", ";
         Report(result.Minor ? ReportKind.Clash : ReportKind.Operation, attacker, result.Target, note: kind + result.Outcome);
-        Suffer(result.Attacker, State.Regions[result.From].Stock);
+        Suffer(result.Attacker, StockAt(attacker, result.From));
         foreach (var side in result.Defenders)
         {
             if (!result.Minor) Report(ReportKind.Attacked, side.Nation, result.Target, note: result.Outcome.ToString());
-            Suffer(side, State.Regions[result.Target].Stock);
+            Suffer(side, StockAt(side.Nation, result.Target));
         }
         // Whoever holds it hears of it even with nobody there.
         if (!result.Minor && result.Holder >= 0 && !result.Defenders.Exists(d => d.Nation == result.Holder))
@@ -309,7 +310,15 @@ public sealed partial class CampaignSim
         for (int b = 0; b < result.Damage.Length; b++) region.Damage[b] = Math.Clamp(region.Damage[b] + result.Damage[b], 0, 1);
         region.TransportDamage = Math.Min(1, region.TransportDamage + result.TransportDamage);
         if (region.Lab > 0) region.LabDamage = Math.Clamp(region.LabDamage + result.LabDamage, 0, 1);
-        for (int g = 0; g < region.Stock.Length; g++) region.Stock[g] *= 1 - result.StockLost;
+        // On the rail grid only the region's share of the stock is there to burn, or to be taken.
+        if (result.Captured) LeaveGrid(result.Target);
+        if (OnGrid(result.Target))
+        {
+            var pool = StockAt(result.Holder, result.Target);
+            int regions = GridOf(region.Grid).Count();
+            for (int g = 0; g < pool.Length; g++) pool[g] -= ShareOf(pool[g], regions) * result.StockLost;
+        }
+        else for (int g = 0; g < region.Stock.Length; g++) region.Stock[g] *= 1 - result.StockLost;
 
         // A region that is taken loses a level anyway (Take), so wrecked bunkers only count beyond that one.
         region.Fortification = Math.Max(0, region.Fortification - Math.Max(0, result.FortificationLost - (result.Captured ? 1 : 0)));
@@ -374,6 +383,7 @@ public sealed partial class CampaignSim
     /// <summary>A region changes hands. The forces that lost it fall back; those with nowhere to go are lost.</summary>
     internal void Take(int target, int by)
     {
+        LeaveGrid(target);
         var region = State.Regions[target];
         int before = region.Controller;
         // Land taken back for an ally is his again.
@@ -387,6 +397,7 @@ public sealed partial class CampaignSim
         StructuresChangeHands(target, before, now);
         State.Projects.RemoveAll(p => p.Place == target);
         State.Shipments.RemoveAll(s => s.From == target || s.To == target);
+        Settle(); // others may be cut off by it, or joined
         Report(ReportKind.Taken, now, target, item: before);
         CountRegion(target, before, now);
 
@@ -477,7 +488,7 @@ public sealed partial class CampaignSim
         float[] Spent(int nation, List<Force> forces, int region)
         {
             var needs = OperationNeeds(nation, Sum(forces), region);
-            return needs.Select((v, g) => Math.Min(State.Regions[region].Stock[g], v * rules.Share * rules.Goods)).ToArray();
+            return needs.Select((v, g) => Math.Min(StockAt(nation, region)[g], v * rules.Share * rules.Goods)).ToArray();
         }
         result.Attacker.GoodsUsed = Spent(a[0].Nation, a, from);
         foreach (var side in result.Defenders) side.GoodsUsed = Spent(side.Nation, b.Where(f => f.Nation == side.Nation).ToList(), target);
@@ -490,6 +501,7 @@ public sealed partial class CampaignSim
             var lead = a.OrderByDescending(StrengthOf).First();
             var part = lead.Units.Select(u => (int)MathF.Round(u * rules.Share)).ToArray();
             if (part.Sum() > 0 && part.Sum() < lead.Units.Sum()) Split(lead, part).Region = target;
+            TakeAlong(a[0].Nation, from, target);
         }
         State.Forces.RemoveAll(f => f.Units.All(u => u == 0));
     }

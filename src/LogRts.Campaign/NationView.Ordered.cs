@@ -58,7 +58,7 @@ public sealed partial class NationView
                     break;
                 // Speeding up counts the works of its region itself.
                 case Build build when hurried == null || hurried.From != build.Region:
-                    list.Add((build, build.Region, Instalment(new Project { Nation = Nation, Place = build.Region, Kind = build.Kind, Building = build.Building })));
+                    list.Add((build, build.Region, Instalment(AsProject(build))));
                     break;
                 case PlanOperation { Kind: OperationKind.Buildup } speed when speed == hurried:
                     foreach (var one in Speedups(speed.From)) list.Add((speed, speed.From, one.Takes));
@@ -74,7 +74,7 @@ public sealed partial class NationView
     /// <summary>What the waiting orders leave of a place's stock, by good.</summary>
     /// <param name="operation">Whether what the operation takes counts too; not for the window that sets it.</param>
     public float[] StockFree(int place, bool operation = true) =>
-        Less(StockOf(place), GoodsOrdered().Where(o => o.Place == place && (operation || o.Order is not PlanOperation)));
+        Less(StockOf(place), GoodsOrdered().Where(o => SameStock(o.Place, place) && (operation || o.Order is not PlanOperation)));
 
     /// <summary>What the waiting orders leave of everything there is, by good. What a place lacks for an attack or a work is brought from the others.</summary>
     public float[] TotalFree() => Less(Total(), GoodsOrdered().Where(o => o.Order is not Send));

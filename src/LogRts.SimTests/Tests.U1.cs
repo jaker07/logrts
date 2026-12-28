@@ -39,6 +39,9 @@ public static partial class Tests
     /// <summary>A region of the west's next to Merrow Plain that nobody attacks.</summary>
     static int NextDoor => Campaign.Theater.Regions[At("merrow")].Neighbors.First(r => Campaign.Theater.Regions[r].Owner == West);
 
+    /// <summary>The same region, taken off the rail grid so that no parts are there to mend vehicles with.</summary>
+    static string NoWorkshop => Campaign.Theater.Regions[NextDoor].Def.Id;
+
     static int[] AllOf(CampaignSim sim, int nation) => sim.State.Nations[nation].Pool.Select((n, u) => n + sim.State.Forces.Where(f => f.Nation == nation).Sum(f => f.Units[u])).ToArray();
 
     /// <summary>A battle's result in which each side has so many of the tanks it had left, and help has come or not.</summary>
@@ -54,7 +57,7 @@ public static partial class Tests
 
     public static void HelpReachesTheBattleLate()
     {
-        var war = Attacked(before: sim => { sim.State.Forces.RemoveAll(f => f.Nation == West); Post(sim, West, NextDoor, 6, 0.5f); sim.State.Nations[West].Pool = Tanks(4); });
+        var war = Attacked(before: sim => { ByRoad(sim, NoWorkshop); Give(sim, NextDoor, ("ammunition", 500)); sim.State.Forces.RemoveAll(f => f.Nation == West); Post(sim, West, NextDoor, 6, 0.5f); sim.State.Nations[West].Pool = Tanks(4); });
         var force = war.State.Forces.Single(f => f.Region == NextDoor && f.Units[Tank] == 6);
         force.Fuel = 0.5f;
         Check(war.Answer(new[] { force.Id }, Tanks(4)) == null, "the help was refused");
@@ -235,6 +238,7 @@ public static partial class Tests
                 int near = 0;
                 var sim = Attacked(kind, s =>
                 {
+                    ByRoad(s, NoWorkshop);
                     s.State.Forces.RemoveAll(f => f.Nation == West);
                     Post(s, West, At("merrow"), 6);
                     near = Post(s, West, NextDoor, 9, 0.8f).Id;
@@ -334,7 +338,7 @@ public static partial class Tests
         sim.Look();
         sim.State.Nations[East].Level = "normal";
         var goods = sim.OperationNeeds(West, force.Units, force.Region);
-        for (int g = 0; g < goods.Length; g++) sim.State.Regions[force.Region].Stock[g] = goods[g] * 2;
+        for (int g = 0; g < goods.Length; g++) sim.StockAt(West, force.Region)[g] = goods[g] * 2;
         return (sim, new OperationStore { Kind = OperationKind.Offensive, Region = At("merrow"), Target = At("ashfields"), Forces = { force.Id }, Goods = goods });
     }
 

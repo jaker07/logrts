@@ -37,10 +37,12 @@ public sealed class Build : CampaignOrder
 
     int ProjectBuilding => Kind == ProjectKind.Facility ? Building : -1;
 
-    internal override void Apply(CampaignSim sim, int nation) => sim.State.Projects.Add(new Project
+    internal override void Apply(CampaignSim sim, int nation)
     {
-        Id = ++sim.State.LastId, Nation = nation, Place = Region, Kind = Kind, Building = ProjectBuilding, TurnsLeft = sim.TurnsFor(Kind),
-    });
+        var project = sim.Begin(nation, this, sim.State.Projects);
+        project.Id = ++sim.State.LastId;
+        sim.State.Projects.Add(project);
+    }
 }
 
 /// <summary>Give up a project; what has gone into it is lost.</summary>

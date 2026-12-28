@@ -49,41 +49,24 @@ public sealed partial class CampaignSim
     }
 
     /// <summary>
-    /// The supply an operation would have, 0 to 1, if its nation gave no more orders: the supply step is played through for
-    /// that nation alone and taken back. The forces' upkeep is used up before the operation gets anything.
+    /// The supply an operation would have, 0 to 1, if its nation gave no more orders. It has what is in the stock it draws on once the
+    /// factories have run, on the rail grid all of the nation's: what is sent by road now comes too late. The upkeep of the forces that
+    /// share that stock is used up before the operation gets anything.
     /// </summary>
     internal float SupplyExpected(int nation, OperationKind kind, int from, IReadOnlyList<Force> forces, float leave = 0)
     {
         var units = Committed(kind, forces, leave);
         var needs = OperationNeeds(nation, units, from);
-        var own = State.Nations[nation];
-        var (planned, goods) = (own.Operation, own.Goods);
-        var stocks = State.Regions.Select(r => r.Stock).ToList();
-        var shipped = _shipped;
-        try
+        var stock = (float[])StockAt(nation, from).Clone();
+        if (Holds(nation, from)) Work(nation, PlansSharing(nation, from), stock, false);
+        var upkeep = new float[stock.Length];
+        foreach (int r in OnGrid(from) ? GridOf(nation) : new[] { from }) Add(upkeep, UpkeepAt(nation, r));
+        float Got(int good)
         {
-            own.Goods = (float[])goods.Clone();
-            foreach (var region in State.Regions) region.Stock = (float[])region.Stock.Clone();
-            _shipped = new float[Data.Game.Goods.Count];
-            own.Operation = new OperationStore { Kind = kind, Region = from, Goods = needs };
-            var network = new Network(this);
-            BringToOperation(network, nation);
-            BringUpkeep(network, nation);
-
-            var upkeep = UpkeepAt(nation, from);
-            var stock = State.Regions[from].Stock;
-            float Got(int good)
-            {
-                float usual = upkeep[good] <= 0 ? 1 : Math.Min(1, stock[good] / upkeep[good]);
-                return needs[good] <= 0 ? usual : Math.Min(usual, Math.Max(0, stock[good] - upkeep[good]) / needs[good]);
-            }
-            return Math.Min(Got(Data.FuelGood), AmmunitionShare(nation, units, Got(Data.Ammunition), Got(Data.Drones)));
+            float usual = upkeep[good] <= 0 ? 1 : Math.Min(1, stock[good] / upkeep[good]);
+            return needs[good] <= 0 ? usual : Math.Min(usual, Math.Max(0, stock[good] - upkeep[good]) / needs[good]);
         }
-        finally
-        {
-            (own.Operation, own.Goods, _shipped) = (planned, goods, shipped);
-            for (int r = 0; r < stocks.Count; r++) State.Regions[r].Stock = stocks[r];
-        }
+        return Math.Min(Got(Data.FuelGood), AmmunitionShare(nation, units, Got(Data.Ammunition), Got(Data.Drones)));
     }
 
     /// <summary>

@@ -94,7 +94,9 @@ public sealed class Send : CampaignOrder
         if (Good < 0 || Good >= sim.Data.Game.Goods.Count) return "There is no such good";
         if (!float.IsFinite(Amount) || Amount < 0 || Amount == 0 && !Repeat) return "Say how much to send";
         if (From == To) return "The goods are there already";
-        return NotYours(sim, nation, From) ?? NotYours(sim, nation, To);
+        // One that goes on every turn can still be stopped after rail has joined them.
+        return NotYours(sim, nation, From) ?? NotYours(sim, nation, To)
+            ?? (Amount > 0 && sim.SameStock(From, To) ? "Both are on the rail grid and share one stock" : null);
     }
 
     internal override void Apply(CampaignSim sim, int nation)
@@ -146,7 +148,7 @@ public sealed class Keep : CampaignOrder
     }
 
     internal override void Apply(CampaignSim sim, int nation) =>
-        (Region == CampaignSim.Home ? sim.State.Nations[nation].Keep : sim.State.Regions[Region].Keep)[Good] = Amount;
+        sim.KeepAt(nation, Region)[Good] = Amount;
 }
 
 /// <summary>How much of a place's vehicle plants goes to one kind of vehicle. A share of zero stops it.</summary>

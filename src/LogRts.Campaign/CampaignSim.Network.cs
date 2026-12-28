@@ -13,17 +13,29 @@ public sealed partial class CampaignSim
             });
 
     /// <summary>
-    /// How much can go between two places in a turn for a nation: neighbors by road and rail, ports on one sea by ship, and
-    /// an entry region from home. Zero where nothing can.
+    /// How much can go between two places in a turn for a nation: without limit where both are on its rail grid, and otherwise neighbors by
+    /// road, ports on one sea by ship, and an entry region from home. Rails that don't lead home carry no goods. Zero where nothing can.
     /// </summary>
     public float Capacity(int nation, int a, int b, int seller = -1)
     {
         if (a == Home) (a, b) = (b, a);
+        if (State.Regions[a].Grid == nation && (b == Home ? Data.Theater.Regions[a].Entry == nation
+            : State.Regions[b].Grid == nation && Data.Theater.Regions[a].Neighbors.Contains(b))) return Unlimited;
+        if (!OpenLink(nation, a, b, seller)) return 0;
+        var links = LinksOf(nation, a, b);
+        return b == Home ? links.Total : links.Road + links.Sea;
+    }
+
+    /// <summary>What the links between two places can carry to a battle in a turn: by road, rail and sea, as their levels are, on the grid too.</summary>
+    float BattleCapacity(int nation, int a, int b) => a == Home ? BattleCapacity(nation, b, a) : OpenLink(nation, a, b) ? LinksOf(nation, a, b).Total : 0;
+
+    /// <summary>Whether a nation may take goods from one place straight to another, if there is anything to take them by.</summary>
+    bool OpenLink(int nation, int a, int b, int seller = -1)
+    {
+        if (a == Home) (a, b) = (b, a);
         bool Open(int holder) => holder == seller || CanUse(holder, nation);
         int here = State.Regions[a].Controller;
-        if (!Open(here)) return 0;
-        if (b == Home ? Data.Theater.Regions[a].Entry != nation || here != nation : !Open(State.Regions[b].Controller)) return 0;
-        return WholeLinks(nation, a, b).Total * NotWrecked(a, b);
+        return Open(here) && (b == Home ? Data.Theater.Regions[a].Entry == nation && here == nation : Open(State.Regions[b].Controller));
     }
 
     /// <summary>What can go between two places in a turn, by how it goes.</summary>
@@ -39,8 +51,14 @@ public sealed partial class CampaignSim
     LinkParts LinksOf(int nation, int a, int b) => WholeLinks(nation, a, b) * NotWrecked(a, b);
 
     /// <summary>The share of the links between two places that damage leaves. That of the worse end counts.</summary>
-    float NotWrecked(int a, int b) =>
-        1 - (a == Home ? State.Regions[b].TransportDamage : b == Home ? State.Regions[a].TransportDamage : Math.Max(State.Regions[a].TransportDamage, State.Regions[b].TransportDamage));
+    float NotWrecked(int a, int b) => a == Home ? NotWrecked(b) : b == Home ? NotWrecked(a) : Math.Min(NotWrecked(a), NotWrecked(b));
+
+    /// <summary>The same for one region. With all its bridges down only a part gets across, however well the rest has been mended.</summary>
+    float NotWrecked(int region)
+    {
+        float whole = 1 - State.Regions[region].TransportDamage;
+        return State.Regions[region].BridgesOut ? Math.Min(whole, Data.Rules.Links.BridgesOut) : whole;
+    }
 
     /// <summary>The links between two places as they would be without damage.</summary>
     LinkParts WholeLinks(int nation, int a, int b)
@@ -72,6 +90,14 @@ public sealed partial class CampaignSim
         return port > rail ? new(0, 0, port) : new(0, rail, 0);
     }
 
+    /// <summary>What a stock is needed for, by good. For home it counts for the whole grid.</summary>
+    /// <param name="Now">Still to be used this turn, by the operation, the forces, repairs and works.</param>
+    /// <param name="Fighting">The part of that which the operation and the forces use.</param>
+    /// <param name="Forces">What the forces will use next turn. Off the grid only, as on it what is there next turn will do.</param>
+    /// <param name="Attack">What an attack by them would take on top: off the grid it has to be there before it is ordered.</param>
+    /// <param name="Inputs">What industry, repairs and works will take next turn beyond what is made there.</param>
+    sealed record Wants(float[] Now, float[] Fighting, float[] Forces, float[] Attack, float[] Inputs, bool[] Makes, Priority[] Rank);
+
     /// <summary>The region network during one turn: what each link has left, and what each place keeps for itself.</summary>
     sealed class Network
     {
@@ -84,15 +110,18 @@ public sealed partial class CampaignSim
         readonly CampaignSim _sim;
         readonly Dictionary<(int, int), float> _used = new();
         readonly Dictionary<(int, int), float> _flows = new();
-        readonly Dictionary<(int Nation, int Place), (float[] Operation, float[] Upkeep, float[] Inputs, bool[] Makes, Priority[] Rank)> _wants = new();
+        readonly Dictionary<(int Nation, int Place), Wants> _wants = new();
         readonly int _home;
+        readonly bool _battle;
 
-        /// <param name="afterSupply">What the turn's supply sent along the links has used them up already.</param>
-        public Network(CampaignSim sim, bool afterSupply = false)
+        /// <param name="battle">For the supply of a battle: the forces have had theirs, what the turn sent along the links has used them up,
+        /// and rail carries what its level allows, on the grid too.</param>
+        public Network(CampaignSim sim, bool battle = false)
         {
             _sim = sim;
             _home = sim.State.Regions.Count; // the node after the last region
-            if (!afterSupply) return;
+            _battle = battle;
+            if (!battle) return;
             foreach (var flow in sim.State.Flows)
             {
                 var link = Link(Node(flow.From), Node(flow.To));
@@ -100,63 +129,24 @@ public sealed partial class CampaignSim
             }
         }
 
-        (float[] Operation, float[] Upkeep, float[] Inputs, bool[] Makes, Priority[] Rank) Wants(int nation, int place)
+        /// <summary>What a place wants, with all of the grid when it is on it.</summary>
+        public Wants Wants(int nation, int place)
         {
-            if (_wants.TryGetValue((nation, place), out var known)) return known;
-            int goods = _sim.Data.Game.Goods.Count, fuel = _sim.Data.FuelGood;
-            var operation = new float[goods];
-            if (_sim.State.Nations[nation].Operation is { } next && next.Region == place) Add(operation, next.Goods);
-            var upkeep = (float[])operation.Clone();
-            Add(upkeep, _sim.UpkeepAt(nation, place));
-
-            var plans = _sim.Plans(nation, place);
-            var takes = new float[goods];
-            var makes = new float[goods];
-            var rank = new Priority[goods];
-            Array.Fill(rank, Priority.Low);
-            foreach (var plan in plans)
-            {
-                Add(takes, plan.Inputs);
-                Add(makes, plan.Outputs);
-                takes[fuel] += plan.Fuel;
-                for (int g = 0; g < goods; g++)
-                    if (plan.Inputs[g] > 0 || g == fuel && plan.Fuel > 0) rank[g] = Higher(rank[g], plan.Priority);
-            }
-            _sim.AddOtherNeeds(nation, place, takes, rank);
-            // What is made here needn't be brought, except fuel: power is drawn before anything is made.
-            var inputs = new float[goods];
-            for (int g = 0; g < goods; g++) inputs[g] = g == fuel ? takes[g] : Math.Max(0, takes[g] - makes[g]);
-            return _wants[(nation, place)] = (operation, upkeep, inputs, makes.Select(m => m > 0).ToArray(), rank);
+            place = _sim.StockPlace(place);
+            return _wants.TryGetValue((nation, place), out var known) ? known : _wants[(nation, place)] = _sim.WantsOf(nation, place, _battle);
         }
 
-        static void Add(float[] to, float[] from)
-        {
-            for (int g = 0; g < to.Length; g++) to[g] += from[g];
-        }
+        /// <summary>Works a place's wants out anew, once something has come to it.</summary>
+        public void Forget(int nation, int place) => _wants.Remove((nation, _sim.StockPlace(place)));
 
-        static Priority Higher(Priority a, Priority b)
-        {
-            static int Order(Priority p) => p == Priority.High ? 0 : p == Priority.Normal ? 1 : 2;
-            return Order(a) <= Order(b) ? a : b;
-        }
-
-        /// <summary>What the next operation wants in a place.</summary>
-        public float[] Operation(int nation, int place) => Wants(nation, place).Operation;
-        /// <summary>The same with the upkeep of the forces there on top.</summary>
-        public float[] Upkeep(int nation, int place) => Wants(nation, place).Upkeep;
-        /// <summary>What the place's own industry wants brought in.</summary>
-        public float[] Inputs(int nation, int place) => Wants(nation, place).Inputs;
-        public Priority Rank(int nation, int place, int good) => Wants(nation, place).Rank[good];
-        public bool Makes(int nation, int place, int good) => Wants(nation, place).Makes[good];
-
-        /// <summary>What a place has of a good beyond its own needs and what it has been told to keep.</summary>
-        public float Spare(int nation, int place, int good)
+        /// <summary>What a place, or the grid, has of a good beyond its own needs and what it has been told to keep.</summary>
+        /// <param name="fighting">It is for forces elsewhere: they come before the works and factories here.</param>
+        public float Spare(int nation, int place, int good, bool fighting = false)
         {
             var wants = Wants(nation, place);
-            var keep = place == Home ? _sim.State.Nations[nation].Keep : _sim.State.Regions[place].Keep;
-            // At home, goods wanted by production lines are no reason to hold back: the lines had theirs first.
-            float needed = wants.Upkeep[good] + wants.Inputs[good] + keep[good];
-            return Math.Max(0, _sim.StockAt(nation, place)[good] - needed);
+            float needed = fighting && _sim.StockPlace(place) == Home ? wants.Fighting[good]
+                : wants.Now[good] + wants.Forces[good] + wants.Attack[good] + wants.Inputs[good];
+            return Math.Max(0, _sim.StockAt(nation, place)[good] - needed - _sim.KeepAt(nation, place)[good]);
         }
 
         int Node(int place) => place == Home ? _home : place;
@@ -164,7 +154,7 @@ public sealed partial class CampaignSim
         static (int, int) Link(int a, int b) => a < b ? (a, b) : (b, a);
 
         float Room(int nation, int a, int b, int seller) =>
-            _sim.Capacity(nation, Place(a), Place(b), seller) - _used.GetValueOrDefault(Link(a, b));
+            (_battle ? _sim.BattleCapacity(nation, Place(a), Place(b)) : _sim.Capacity(nation, Place(a), Place(b), seller)) - _used.GetValueOrDefault(Link(a, b));
 
         /// <summary>What is left of a link between two places.</summary>
         public float RoomLeft(int nation, int a, int b) => Room(nation, Node(a), Node(b), -1);

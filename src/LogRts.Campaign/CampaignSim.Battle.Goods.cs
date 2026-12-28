@@ -30,17 +30,21 @@ public sealed partial class CampaignSim
         // A side that leaves the field leaves its goods there. A raided side stays where it is, whoever won.
         bool attackerBeaten = result.Outcome is not (FightOutcome.Win or FightOutcome.DecisiveWin), defenderBeaten = result.Captured;
         float share = Data.Rules.Operations.Capture.Stock;
-        var target = State.Regions[op.Target].Stock;
+        var target = StockAt(defender.Nation, op.Target);
         if (result.Defenders.Find(s => s.Nation == defender.Nation) is not { } paying)
             result.Defenders.Add(paying = Side(defender.Nation, new(), new int[Data.Game.Units.Count], _ => 0)); // it had nobody there
         var paidThere = Pay(defender, paying, target, defenderBeaten);
-        Pay(attacker, result.Attacker, State.Regions[op.Region].Stock, attackerBeaten);
+        Pay(attacker, result.Attacker, StockAt(nation, op.Region), attackerBeaten);
         result.LeftoverGoods = attackerBeaten ? new float[goods] : attacker.Back;
 
+        // What lies in a region that is taken off the rail grid is its own: its share of the stock comes to it when it changes hands (Apply).
+        bool leaves = defenderBeaten && OnGrid(op.Target);
+        int regions = leaves ? GridOf(State.Regions[op.Target].Grid).Count() : 0;
         for (int g = 0; g < goods; g++)
         {
             // What the region has once the defender's side of the account is paid; the payment itself may still be to come.
-            float there = target[g] - paidThere[g], room = Storage(op.Target), add = 0;
+            float there = target[g] - paidThere[g], room = leaves ? Data.Rules.Storage.Region : Storage(defender.Nation, op.Target), add = 0;
+            if (leaves) there = ShareOf(there, regions);
             void Add(float amount) => add += Math.Clamp(amount, 0, Math.Max(0, room - there - add));
             if (defenderBeaten)
             {
@@ -54,7 +58,7 @@ public sealed partial class CampaignSim
                 Add(defender.Made[g]);
                 if (attackerBeaten) Add((attacker.Back[g] + attacker.Made[g]) * share);
             }
-            target[g] += add;
+            (leaves ? State.Regions[op.Target].Stock : target)[g] += add;
         }
     }
 

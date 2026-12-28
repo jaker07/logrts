@@ -43,7 +43,7 @@ public static partial class Tests
             foreach (var other in sim.State.Forces.Where(f => f.Nation == West && f.Region == from).ToList()) Array.Clear(other.Units);
             force.Units[tank] = 2;
             Give(sim, CampaignSim.Home, ("fuel", 9000), ("ammunition", 9000));
-            Give(sim, from, ("fuel", 0), ("ammunition", 0));
+            ByRoad(sim, "merrow"); // on the rail grid the goods are there already
             sim.State.Nations[West].Pool[tank] = 6;
             Check(sim.Give(West, new PlanOperation { Kind = kind, From = from, Target = At("ashfields"), Forces = new[] { force.Id } }) == null, "refused");
             var planned = sim.OperationNeeds(West, sim.Committed(kind, new[] { force }, 0));

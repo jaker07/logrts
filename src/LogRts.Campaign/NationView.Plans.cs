@@ -59,8 +59,7 @@ public sealed partial class NationView
         ?? Lines.FirstOrDefault(l => l.Place == place && l.Unit == unit)?.Share ?? 0;
 
     public float KeepOf(int place, int good) =>
-        WaitingFor<Keep>().LastOrDefault(o => o.Region == place && o.Good == good)?.Amount
-        ?? (place == CampaignSim.Home ? Own.Keep : _sim.State.Regions[place].Keep)[good];
+        WaitingFor<Keep>().LastOrDefault(o => SameStock(o.Region, place) && o.Good == good)?.Amount ?? _sim.KeepAt(Nation, place)[good];
 
     public PlanOperation? Planned => WaitingFor<PlanOperation>().LastOrDefault();
     public MoveForce? Moving(int force) => WaitingFor<MoveForce>().LastOrDefault(o => o.Force == force);
@@ -73,23 +72,24 @@ public sealed partial class NationView
 
     /// <summary>Home, then every region it holds.</summary>
     public IEnumerable<int> Places => Regions.Prepend(CampaignSim.Home);
-    /// <summary>The goods in one of its places; empty for any other.</summary>
-    public float[] StockOf(int place) => place == CampaignSim.Home ? Own.Goods : Region(place)?.Stock ?? Array.Empty<float>();
-    /// <summary>The goods in all its places, by good.</summary>
+    /// <summary>The goods in one of its places; empty for any other. Home and the regions on the rail grid all give the one stock they share.</summary>
+    public float[] StockOf(int place) => place == CampaignSim.Home || IsFriendly(place) ? _sim.StockAt(Nation, place) : Array.Empty<float>();
+    /// <summary>The goods in all its places, by good, the shared stock counted once.</summary>
     public float[] Total()
     {
         var total = new float[Data.Game.Goods.Count];
-        foreach (int place in Places)
+        foreach (int place in Stocks)
             for (int g = 0; g < total.Length; g++) total[g] += StockOf(place)[g];
         return total;
     }
     /// <summary>Facility levels in one of its places, by building.</summary>
     public int[] FacilitiesOf(int place) => place == CampaignSim.Home ? Own.Facilities : Region(place)?.Facilities ?? Array.Empty<int>();
-    public float Storage(int place) => place == CampaignSim.Home ? Data.Rules.Storage.Home : Data.Rules.Storage.Region;
+    public float Storage(int place) => _sim.Storage(Nation, place);
     public int PlantFor(int place, int unit) => _sim.PlantFor(Nation, place, unit);
     public int MaxFacilityLevel(int place, int building) => _sim.MaxFacilityLevel(Nation, place, building);
     public int LevelOf(int place, ProjectKind kind, int building) => _sim.LevelOf(Nation, place, kind, building);
-    public int TurnsFor(ProjectKind kind) => _sim.TurnsFor(kind);
+    /// <summary>A project as an order given now would start it: its level, its turns and, with <see cref="Instalment"/>, its price.</summary>
+    public Project AsProject(Build order) => _sim.Begin(Nation, order, _sim.BeingBuilt(Nation, order.Region, order));
     public float[] Instalment(Project project) => _sim.Instalment(project);
     public bool Unlocked(string id, bool building) => _sim.Unlocked(Nation, id, building);
     /// <summary>The fuel its working facilities burn for power in a turn.</summary>
@@ -139,7 +139,7 @@ public sealed partial class NationView
                     if (levels[b] > 0 && Data.Game.Buildings[b].Recipe is { } recipe && Data.Game.Recipe(recipe).Outputs.ContainsKey(Data.Game.Goods[s.Good].Id))
                         makers.Add(b);
             }
-            bool elsewhere = places.Any(p => p != s.Place && StockOf(p)[s.Good] - KeepOf(p, s.Good) >= 1);
+            bool elsewhere = places.Any(p => !SameStock(p, s.Place) && StockOf(p)[s.Good] - KeepOf(p, s.Good) >= 1);
             var lacking = mine.FirstOrDefault(r => r.Kind == ReportKind.Short && r.Good != s.Good && makers.Contains(r.Item));
             bool kept = StockOf(s.Place) is { Length: > 0 } here && here[s.Good] >= 1 && here[s.Good] <= KeepOf(s.Place, s.Good) + 1
                 && mine.Any(r => r.Kind == ReportKind.Short && r.Good == s.Good && r.Region == s.Place && r.Item >= 0 && Data.Game.Buildings[r.Item].Produces.Count > 0);

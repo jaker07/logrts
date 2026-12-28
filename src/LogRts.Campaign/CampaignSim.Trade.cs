@@ -65,7 +65,7 @@ public sealed partial class CampaignSim
             arrived = Import(network, a.Buyer, a.Seller, a.Good, want);
             a.Delivered += arrived;
             if (arrived < want - 0.5f)
-                why = Held(a.Seller).Sum(r => State.Regions[r].Stock[a.Good]) > Trifle ? "there is no way through" : "they have none to send";
+                why = StocksOf(a.Seller).Sum(r => StockAt(a.Seller, r)[a.Good]) > Trifle ? "there is no way through" : "they have none to send";
             ChangeMoney(a.Buyer, Math.Max(0, buyer.Money - arrived * a.Price) - buyer.Money, LedgerCause.Imports);
             ChangeMoney(a.Seller, arrived * a.Price, LedgerCause.Deliveries);
         }
@@ -114,7 +114,7 @@ public sealed partial class CampaignSim
         Report(ReportKind.AgreementEnded, told, good: a.Good);
     }
 
-    float SpareToSell(Network network, int seller, int good) => Held(seller).Prepend(Home).Sum(place => network.Spare(seller, place, good));
+    float SpareToSell(Network network, int seller, int good) => StocksOf(seller).Sum(place => network.Spare(seller, place, good));
 
     /// <summary>
     /// Takes goods from what a seller has to spare, at home or in its regions, to whichever of the buyer's regions can be
@@ -152,8 +152,8 @@ public sealed partial class CampaignSim
             float got = 0;
             while (wanted - got > Trifle)
             {
-                if (network.Route(buyer, to, place => place != Home && State.Regions[place].Stock[good] > Trifle, seller) is not { } route) break;
-                float moved = Carry(network, buyer, good, Math.Min(wanted - got, State.Regions[route.Source].Stock[good]), route);
+                if (network.Route(buyer, to, place => place != Home && StockAt(seller, place)[good] > Trifle, seller) is not { } route) break;
+                float moved = Carry(network, buyer, good, Math.Min(wanted - got, StockAt(seller, route.Source)[good]), route);
                 if (moved <= Trifle) break;
                 got += moved;
             }

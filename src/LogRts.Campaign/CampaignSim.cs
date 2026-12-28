@@ -19,6 +19,7 @@ public sealed partial class CampaignSim
     {
         Data = data;
         State = state;
+        _shipped = new float[data.Game.Goods.Count];
     }
 
     ResolvedStats[]? _stats;
@@ -82,25 +83,30 @@ public sealed partial class CampaignSim
                 state.Lines.Add(new ProductionLine { Nation = n, Place = Home, Unit = data.Game.Unit(unit), Share = share });
         state.Prices = Enumerable.Repeat(1f, goods).ToArray();
         var sim = new CampaignSim(data, state);
-        sim.StockTheater();
         for (int n = 0; n < data.Nations.Count; n++)
             foreach (var (region, units) in data.StartingForces(n)) sim.NewForce(n, region).Units = units;
+        sim.StockTheater();
+        sim.Settle();
         sim.MakeOffers();
         sim.Look();
         sim.Record();
         return sim;
     }
 
-    /// <summary>The theater's facilities begin with something to work on, before anything has been shipped to them.</summary>
+    /// <summary>The theater's facilities begin with something to work on, and forces off the rail grid with something to live on, before
+    /// anything has been sent to them.</summary>
     void StockTheater()
     {
         for (int r = 0; r < State.Regions.Count; r++)
+        {
+            var stock = State.Regions[r].Stock;
             foreach (var plan in Plans(State.Regions[r].Controller, r))
             {
-                var stock = State.Regions[r].Stock;
                 for (int g = 0; g < stock.Length; g++) stock[g] += plan.Inputs[g] * Data.Rules.StartingStockTurns;
                 stock[Data.FuelGood] += plan.Fuel * Data.Rules.StartingStockTurns;
             }
+            if (!JoinedTo(State.Regions[r].Controller).Contains(r)) Add(stock, UpkeepAt(State.Regions[r].Controller, r));
+        }
     }
 
     /// <summary>The day the turn to come begins.</summary>
@@ -132,6 +138,8 @@ public sealed partial class CampaignSim
         State.News.Clear();
         State.NewsTold = 0;
         _ran.Clear();
+        Array.Clear(_shipped);
+        Settle();
         Run(TurnStep.Orders, GiveAiOrders);
         Run(TurnStep.Production, Produce);
         Run(TurnStep.Research, Research);
@@ -147,6 +155,7 @@ public sealed partial class CampaignSim
     internal void PlayOwnTurn()
     {
         State.Reports.Clear();
+        Settle();
         Run(TurnStep.Orders, () => { });
         Run(TurnStep.Production, Produce);
         Run(TurnStep.Research, Research);
@@ -158,6 +167,8 @@ public sealed partial class CampaignSim
     /// <summary>What comes after the operations: once a battle is over, the turn goes on from here.</summary>
     void FinishTurn()
     {
+        Settle();
+        Arrive();
         Run(TurnStep.Control, Control);
         Run(TurnStep.Events, Events);
         State.Orders.Clear();

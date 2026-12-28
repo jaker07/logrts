@@ -43,6 +43,8 @@ public sealed class ConstructionRules
     public int Turns { get; set; }
     public int MaxLevel { get; set; }
     public WorksDef Road { get; set; } = new();
+    /// <summary>The first level of rail, which joins a region to the grid; <see cref="Rail"/> is for the others.</summary>
+    public WorksDef FirstRail { get; set; } = new();
     public WorksDef Rail { get; set; } = new();
     public WorksDef Port { get; set; } = new();
     public WorksDef Fortification { get; set; } = new();
@@ -50,10 +52,11 @@ public sealed class ConstructionRules
     /// <summary>Putting back all the fallen bridges of a region.</summary>
     public WorksDef Bridges { get; set; } = new();
 
-    public WorksDef Works(ProjectKind kind) => kind switch
+    /// <param name="level">The level it is raised to.</param>
+    public WorksDef Works(ProjectKind kind, int level) => kind switch
     {
         ProjectKind.Road => Road,
-        ProjectKind.Rail => Rail,
+        ProjectKind.Rail => level <= 1 ? FirstRail : Rail,
         ProjectKind.Port => Port,
         ProjectKind.Fortification => Fortification,
         ProjectKind.Lab => Lab,
@@ -116,6 +119,8 @@ public sealed class LinkRules
     public float[] EntryPort { get; set; } = Array.Empty<float>();
     /// <summary>The same by its rail level, for one at the edge of the map.</summary>
     public float[] EntryRail { get; set; } = Array.Empty<float>();
+    /// <summary>The share of all that which gets through with a region's bridges down.</summary>
+    public float BridgesOut { get; set; }
 }
 
 public sealed class RelationRules
@@ -313,7 +318,7 @@ public sealed partial class CampaignData
         }
         var construction = rules.Construction;
         if (!(construction.Factor > 0 && construction.Turns >= 1 && construction.MaxLevel >= 1)) throw Wrong(RulesFile, "construction needs a factor, turns and maxLevel above zero");
-        foreach (var works in new[] { construction.Road, construction.Rail, construction.Port, construction.Fortification, construction.Lab, construction.Bridges })
+        foreach (var works in new[] { construction.Road, construction.FirstRail, construction.Rail, construction.Port, construction.Fortification, construction.Lab, construction.Bridges })
         {
             if (works.Turns < 1) throw Wrong(RulesFile, "every work takes at least one turn");
             foreach (var id in works.Cost.Keys) Known(game.Good, id, what => Wrong(RulesFile, what));
@@ -325,6 +330,8 @@ public sealed partial class CampaignData
         foreach (var (what, levels) in new[] { ("road", rules.Links.Road), ("rail", rules.Links.Rail), ("sea", rules.Links.Sea),
             ("entryPort", rules.Links.EntryPort), ("entryRail", rules.Links.EntryRail) })
             if (levels is not { Length: 4 } || levels.Any(v => !(v >= 0))) throw Wrong(RulesFile, $"links.{what} needs four figures, for levels 0 to 3");
+
+        if (!(rules.Links.BridgesOut is >= 0 and <= 1)) throw Wrong(RulesFile, "links.bridgesOut must be from 0 to 1");
 
         for (int i = 0; i < nations.Count; i++)
             if (string.IsNullOrEmpty(nations[i].Id) || !_nation.TryAdd(nations[i].Id, i))

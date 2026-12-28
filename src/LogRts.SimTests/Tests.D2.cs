@@ -31,7 +31,7 @@ public static partial class Tests
     {
         var sim = Plant(1000);
         var line = Line(sim, "main_battle_tank");
-        Give(sim, CampaignSim.Home, ("fuel", 1000), ("steel", 100), ("parts", 50), ("electronics", 20));
+        Give(sim, CampaignSim.Home, ("fuel", 9000), ("steel", 100), ("parts", 50), ("electronics", 20)); // the force lives on the same fuel
         Army(sim, West, "ironmoor", 100);
         var west = sim.State.Nations[West];
         west.Money = 50 * Pay;

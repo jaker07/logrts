@@ -11,9 +11,14 @@ public sealed partial class CampaignSim
     /// <param name="Fuel">Burned for power, apart from what the recipe takes.</param>
     /// <param name="Depth">How far down the chain it is: what makes a thing comes before what takes it.</param>
     /// <param name="FuelChain">It makes fuel or what fuel is made of, so it never stops for want of it.</param>
-    internal readonly record struct FacilityPlan(int Building, Priority Priority, float Fuel, float[] Inputs, float[] Outputs, int Depth, bool FuelChain);
+    /// <param name="Place">Where it stands.</param>
+    internal readonly record struct FacilityPlan(int Building, Priority Priority, float Fuel, float[] Inputs, float[] Outputs, int Depth, bool FuelChain, int Place);
 
-    internal float[] StockAt(int nation, int place) => place == Home ? State.Nations[nation].Goods : State.Regions[place].Stock;
+    /// <summary>The goods in a place. All places on a nation's rail grid share its home's.</summary>
+    internal float[] StockAt(int nation, int place) =>
+        place == Home ? State.Nations[nation].Goods : State.Regions[place].Grid is >= 0 and var grid ? State.Nations[grid].Goods : State.Regions[place].Stock;
+    /// <summary>What a stock is told to keep back.</summary>
+    internal float[] KeepAt(int nation, int place) => StockPlace(place) == Home ? State.Nations[nation].Keep : State.Regions[place].Keep;
     int[] FacilitiesAt(int nation, int place) => place == Home ? State.Nations[nation].Facilities : State.Regions[place].Facilities;
     Priority[] PrioritiesAt(int nation, int place) => place == Home ? State.Nations[nation].Priorities : State.Regions[place].Priorities;
     /// <summary>The part of a facility that isn't working: wrecked, or not yet running for a new controller.</summary>
@@ -24,7 +29,6 @@ public sealed partial class CampaignSim
         var rules = Data.Rules.Operations.Capture;
         return region.Unsettled <= 0 ? 1 : 1 - (1 - rules.Yield) * region.Unsettled / Math.Max(1, rules.Turns);
     }
-    float Storage(int place) => place == Home ? Data.Rules.Storage.Home : Data.Rules.Storage.Region;
 
     float TurnSeconds => Data.Rules.TurnMinutes * 60;
 
@@ -45,9 +49,19 @@ public sealed partial class CampaignSim
             float bonus = place == Home && State.Nations[nation].Level is { } level ? 1 + Data.Ai.Levels[level].Goods : 1;
             plans.Add(new FacilityPlan(b, priority, working * PowerFuel(nation, b, place),
                 building.Inputs.Select(a => a * cycles).ToArray(), building.Outputs.Select(a => a * cycles * bonus).ToArray(),
-                Data.Depth(building.Recipe.Id), Data.IsFuelChain(building.Recipe.Id)));
+                Data.Depth(building.Recipe.Id), Data.IsFuelChain(building.Recipe.Id), place));
         }
         return plans.OrderBy(p => p.Depth).ThenBy(p => p.Building).ToList();
+    }
+
+    /// <summary>The working facilities that share a stock: those of one place off the grid, or of home and the grid together.</summary>
+    List<FacilityPlan> PlansSharing(int nation, int place)
+    {
+        if (StockPlace(place) != Home) return Plans(nation, place);
+        var all = GridOf(nation).SelectMany(r => Plans(nation, r));
+        // Local nations have no home.
+        if (Data.Nations[nation].Def.Major) all = Plans(nation, Home).Concat(all);
+        return all.OrderBy(p => p.Depth).ThenBy(p => p.Building).ThenBy(p => p.Place).ToList();
     }
 
     /// <summary>

@@ -9,7 +9,7 @@ public sealed partial class CampaignSim
         for (int n = 0; n < State.Nations.Count; n++)
             if (Data.Nations[n].Def.Major) ProduceAt(n, Home);
         for (int r = 0; r < State.Regions.Count; r++)
-            ProduceAt(State.Regions[r].Controller, r);
+            if (!OnGrid(r)) ProduceAt(State.Regions[r].Controller, r);
         LoseOverflow();
     }
 
@@ -38,13 +38,17 @@ public sealed partial class CampaignSim
     /// <summary>The money a major nation takes in each turn.</summary>
     public float IncomeOf(int nation) => Data.Rules.Money.Home + Data.Rules.Money.PerPopulation * PeopleOf(nation);
 
-    /// <summary>Runs a place's facilities: power first, then what each takes, down the chain.</summary>
-    void ProduceAt(int nation, int place)
+    /// <summary>Runs the facilities that share a stock, for home those of the whole rail grid: power first, then what each takes, down the chain.</summary>
+    void ProduceAt(int nation, int place) => Work(nation, PlansSharing(nation, place), StockAt(nation, place), true);
+
+    /// <param name="tell">False only to see what would come of it, on a copy of the stock.</param>
+    void Work(int nation, List<FacilityPlan> plans, float[] stock, bool tell)
     {
-        var plans = Plans(nation, place);
         if (plans.Count == 0) return;
-        var stock = StockAt(nation, place);
-        var ratio = Burn(nation, place, plans, stock);
+        var ratio = Burn(plans, stock);
+        if (tell)
+            for (int i = 0; i < plans.Count; i++)
+                if (OnGrid(plans[i].Place)) _shipped[Data.FuelGood] += plans[i].Fuel * ratio[i];
 
         // Once to see what each could get, then again so that nobody is kept goods it couldn't use for want of another.
         var first = Supplied((float[])stock.Clone(), plans, ratio, null);
@@ -61,9 +65,9 @@ public sealed partial class CampaignSim
                     run = got.Alloc[i][g] / plan.Inputs[g];
                     lacking = g;
                 }
-            if (run < 0.999f)
+            if (run < 0.999f && tell)
                 if (Data.Nations[nation].Def.Major)
-                    Report(ReportKind.Short, nation, place, lacking >= 0 ? lacking : Data.FuelGood, run, item: plan.Building);
+                    Report(ReportKind.Short, nation, plan.Place, lacking >= 0 ? lacking : Data.FuelGood, run, item: plan.Building);
             for (int g = 0; g < stock.Length; g++)
                 stock[g] += got.Alloc[i][g] - plan.Inputs[g] * run + plan.Outputs[g] * run;
         }
@@ -74,7 +78,7 @@ public sealed partial class CampaignSim
     /// Takes each facility's fuel for power and says how much of its work that allows. The fuel chain goes first and runs
     /// whatever there is, so that a shortage can never stop what would end it.
     /// </summary>
-    float[] Burn(int nation, int place, List<FacilityPlan> plans, float[] stock)
+    float[] Burn(List<FacilityPlan> plans, float[] stock)
     {
         int fuel = Data.FuelGood;
         var ratio = new float[plans.Count];
@@ -158,8 +162,7 @@ public sealed partial class CampaignSim
                         stock[g] = room;
                     }
             }
-            Trim(State.Nations[n].Goods, Storage(Home));
-            foreach (var region in State.Regions.Where(r => r.Controller == n)) Trim(region.Stock, Storage(0));
+            foreach (int place in StocksOf(n)) Trim(StockAt(n, place), Storage(n, place));
             for (int g = 0; g < lost.Length; g++)
                 if (lost[g] >= 1 && Data.Nations[n].Def.Major) Report(ReportKind.Lost, n, good: g, amount: lost[g]);
         }

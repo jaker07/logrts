@@ -64,7 +64,7 @@ public sealed partial class CampaignSim
 
     /// <summary>The goods an operation really has: what was asked for, as far as they are in the region it starts from. The
     /// battle, the fight that is worked out and the forecast all go by this.</summary>
-    float[] BroughtTo(OperationStore op) => State.Regions[op.Region].Stock.Select((v, g) => Math.Min(v, op.Goods.Length > g ? op.Goods[g] : 0)).ToArray();
+    float[] BroughtTo(OperationStore op) => StockAt(State.Regions[op.Region].Controller, op.Region).Select((v, g) => Math.Min(v, op.Goods.Length > g ? op.Goods[g] : 0)).ToArray();
 
     float[] ByGood(Dictionary<string, float> goods)
     {
@@ -76,6 +76,7 @@ public sealed partial class CampaignSim
     /// <summary>
     /// What a side of the battle the turn has stopped for is supplied with. The attacker is fed through the region it starts from,
     /// by that region's roads, rail and port, the defender through the neighbors of the region it holds. Both have what the turn's own supply left.
+    /// On the rail grid the goods are the nation's one stock, and the levels of rail and road set only how fast they come.
     /// </summary>
     public BattleSupply SupplyOfBattle(bool attacker)
     {
@@ -84,7 +85,8 @@ public sealed partial class CampaignSim
         var defenders = DefendersOf(op);
         int nation = FeederOf(attacker, defenders), place = attacker ? op.Region : op.Target, goods = Data.Game.Goods.Count;
         float minutes = BattleMinutes(op), turn = Data.Rules.TurnMinutes;
-        var stock = State.Regions[place].Stock;
+        var stock = StockAt(nation, place);
+        int own_ = StockPlace(place);
         var reserved = new Dictionary<(int Place, int Good), (float Starts, float Arrives)>();
 
         if (SupplyShare is { } share) return GivenSupply(share, attacker, nation, op, place);
@@ -99,11 +101,11 @@ public sealed partial class CampaignSim
             float wanted = usual[g] + needs[g], had = MathF.Floor(Math.Min(wanted, stock[g]));
             start[g] = Math.Max(had, MathF.Ceiling(wanted * rules.LeastSupply - 0.001f));
             startFree[g] = start[g] - had;
-            if (had > 0) reserved[(place, g)] = (had, 0);
+            if (had > 0) reserved[(own_, g)] = (had, 0);
         }
 
         // What goes on arriving. The goods share the room in small steps, each by what is usual of it.
-        var network = new Network(this, afterSupply: true);
+        var network = new Network(this, battle: true);
         var normal = ByGood(rules.Supply);
         var rate = new float[goods];
         var taken = new Dictionary<(int Place, int Good), float>(); // by the minute
@@ -111,7 +113,8 @@ public sealed partial class CampaignSim
         float crossing = attacker ? LinksToFront(nation, op.Region, op.Target).Total / turn : float.MaxValue, roads = own.Road / turn;
         float Left(int from, int g)
         {
-            float there = from == place ? stock[g] - reserved.GetValueOrDefault((from, g)).Starts : network.Spare(nation, from, g);
+            from = StockPlace(from);
+            float there = from == own_ ? stock[g] - reserved.GetValueOrDefault((from, g)).Starts : network.Spare(nation, from, g);
             return there / minutes - taken.GetValueOrDefault((from, g));
         }
         const float little = 0.001f;
@@ -125,7 +128,7 @@ public sealed partial class CampaignSim
                     float room = Math.Min(wanted, crossing), here = Math.Min(room, Left(place, g));
                     // In the region itself: an attacker has it at the border, a defender moves it on the region's own roads.
                     if (!attacker) here = Math.Min(here, roads);
-                    int from = place;
+                    int from = own_;
                     if (here > little)
                     {
                         if (!attacker) roads -= here;
@@ -133,7 +136,7 @@ public sealed partial class CampaignSim
                     else
                     {
                         if (room <= little || network.Route(nation, place, p => p != place && Left(p, g) > little) is not { } route) break;
-                        from = route.Source;
+                        from = StockPlace(route.Source);
                         here = Math.Min(room, Math.Min(route.Room / turn, Left(from, g)));
                         if (here <= little / 10) break;
                         network.Use(route, here * turn);
@@ -150,7 +153,7 @@ public sealed partial class CampaignSim
         for (int g = 0; g < goods; g++)
         {
             if (normal[g] <= 0) continue;
-            float came = rate[g], paid = MathF.Floor(came + 0.05f);
+            float came = rate[g], paid = MathF.Floor(came + 0.015f); // over a battle less than one more than there is
             rate[g] = Math.Max(paid, MathF.Ceiling(normal[g] * rules.LeastSupply - 0.001f));
             // Below the floor even a fraction that got through counts: only the rest is free.
             paid = Math.Max(Math.Min(paid, rate[g]), Math.Min(rate[g], came));
@@ -176,7 +179,7 @@ public sealed partial class CampaignSim
         var needs = OperationNeeds(nation, attacker ? going : meeting, place);
         var start = usual.Select((u, g) => MathF.Ceiling((u + needs[g]) * share - 0.001f)).ToArray();
         var rate = ByGood(Data.Rules.Operations.Battle.Supply).Select(n => MathF.Ceiling(n * share - 0.001f)).ToArray();
-        var entries = Entries(attacker ? new[] { LinksToFront(nation, op.Region, op.Target) } : LinksInto(nation, place, new Network(this)));
+        var entries = Entries(attacker ? new[] { LinksToFront(nation, op.Region, op.Target) } : LinksInto(nation, place, new Network(this, battle: true)));
         return new BattleSupply { Nation = nation, Start = start, StartFree = start, Rate = rate, RateFree = rate, By = Spread(entries, rate), Entries = entries };
     }
 
@@ -186,7 +189,7 @@ public sealed partial class CampaignSim
     {
         var tech = Stats(nation).Campaign;
         var state = State.Regions[from];
-        return LinkBetween(Data.Theater.Regions[from], Data.Theater.Regions[target], state.Road, state.Rail, state.Port, tech.Road, tech.Rail, tech.Port) * (1 - state.TransportDamage);
+        return LinkBetween(Data.Theater.Regions[from], Data.Theater.Regions[target], state.Road, state.Rail, state.Port, tech.Road, tech.Rail, tech.Port) * NotWrecked(from);
     }
 
     /// <summary>The links into a region a nation holds or helps to hold, with what the turn has left of them.</summary>
@@ -194,7 +197,7 @@ public sealed partial class CampaignSim
     {
         foreach (int from in Enumerable.Range(0, State.Regions.Count).Prepend(Home))
         {
-            if (from == region || Capacity(nation, region, from) is not (> 0 and var all)) continue;
+            if (from == region || BattleCapacity(nation, region, from) is not (> 0 and var all)) continue;
             yield return LinksOf(nation, region, from) * Math.Clamp(network.RoomLeft(nation, region, from) / all, 0, 1);
         }
     }

@@ -340,12 +340,13 @@ public partial class CampaignScreen
             int coming = V.LevelsComing(Place, kind, b);
             var at = Cell(row, coming > 0 ? $"level {level} → {level + coming}" : $"level {level}", 90, coming > 0 ? Ui.Accent : Ui.Dim, 14);
             at.Name = $"Level_{id}";
-            var cost = V.Instalment(new Project { Nation = Me, Place = Place, Kind = kind, Building = b }).Select(a => a * V.TurnsFor(kind)).ToArray();
+            var order = new Build { Region = Place, Kind = kind, Building = b };
+            var planned = V.AsProject(order);
+            var cost = V.Instalment(planned).Select(a => a * planned.TurnsLeft).ToArray();
             var goods = Goods(cost, g => have[g] < cost[g], 14);
             goods.CustomMinimumSize = new Vector2(170, 0);
             row.AddChild(goods);
-            Cell(row, $"{V.TurnsFor(kind)} turns", 60, Ui.Dim, 14);
-            var order = new Build { Region = Place, Kind = kind, Building = b };
+            Cell(row, $"{planned.TurnsLeft} turns", 60, Ui.Dim, 14);
             row.AddChild(Act($"Build_{id}", "Build", "plus", () => Give(order), $"Raise the {name.ToLowerInvariant()} to the next level", V.Refusal(order)));
         }
         int groups = options.Select(o => GroupOf(o.Kind, o.Building)).Distinct().Count();

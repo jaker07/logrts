@@ -9,15 +9,16 @@ public static partial class Tests
     static float CaptureShare => Campaign.Rules.Operations.Capture.Stock;
 
     /// <summary>At a battle like <see cref="AtBattle"/>, with so much everywhere and such good links that nothing is for free.</summary>
-    static CampaignSim Plenty(OperationKind kind = OperationKind.Offensive, float amount = 1000)
+    /// <param name="grid">All on the rail grid, with one stock for each side; otherwise every region has its own.</param>
+    static CampaignSim Plenty(OperationKind kind = OperationKind.Offensive, float amount = 1000, bool grid = false)
     {
         var sim = AtBattle(kind);
-        foreach (var nation in sim.State.Nations) Array.Fill(nation.Goods, amount);
-        foreach (var region in sim.State.Regions)
-        {
-            Array.Fill(region.Stock, amount);
-            (region.Road, region.Rail, region.TransportDamage) = (3, 3, 0);
-        }
+        foreach (var region in sim.State.Regions) (region.Road, region.Rail, region.TransportDamage) = (3, 3, 0);
+        // With no rail over the map's edge, that in the theater leads nowhere and brings goods only to a battle.
+        if (!grid) foreach (var region in Campaign.Theater.Regions.Where(r => r.Entry >= 0)) sim.State.Regions[region.Index].Rail = 0;
+        sim.Settle();
+        foreach (var nation in sim.State.Nations) Array.Fill(nation.Goods, grid ? 10 * amount : amount);
+        foreach (var region in sim.State.Regions) Array.Fill(region.Stock, region.Grid >= 0 ? 0 : amount);
         return sim;
     }
 

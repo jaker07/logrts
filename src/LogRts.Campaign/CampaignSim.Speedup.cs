@@ -19,11 +19,7 @@ public sealed partial class CampaignSim
             if (pending.Nation != nation) continue;
             if (pending.Order is CancelProject cancel) projects.RemoveAll(p => p.Id == cancel.Project);
             else if (pending.Order is Build build && build.Region == region)
-                projects.Add(new Project
-                {
-                    Nation = nation, Place = region, Kind = build.Kind, Building = build.Kind == ProjectKind.Facility ? build.Building : -1,
-                    TurnsLeft = TurnsFor(build.Kind),
-                });
+                projects.Add(Begin(nation, build, projects));
         }
         return projects;
     }

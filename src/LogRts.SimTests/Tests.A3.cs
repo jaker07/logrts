@@ -11,12 +11,15 @@ public static partial class Tests
     static float Floor(float usual) => MathF.Ceiling(usual * BattleFigures.LeastSupply - 0.001f);
 
     /// <summary>At the player's attack from Merrow Plain on Ashfields, with so much of everything in Merrow Plain and nothing anywhere else.</summary>
-    static CampaignSim Stocked(float amount)
+    /// <param name="change">What is changed in the regions first; it decides whether Merrow Plain is on the rail grid.</param>
+    static CampaignSim Stocked(float amount, Action<CampaignSim>? change = null)
     {
         var sim = AtBattle();
+        change?.Invoke(sim);
+        sim.Settle();
         foreach (var nation in sim.State.Nations) Array.Clear(nation.Goods);
         foreach (var region in sim.State.Regions) Array.Clear(region.Stock);
-        Array.Fill(sim.State.Regions[At("merrow")].Stock, amount);
+        Array.Fill(sim.StockAt(West, At("merrow")), amount);
         return sim;
     }
 
@@ -25,8 +28,7 @@ public static partial class Tests
         float before = 0, paidBefore = -1;
         foreach (int level in new[] { 0, 1, 2, 3 })
         {
-            var sim = Stocked(5000);
-            foreach (string region in new[] { "merrow", "ashfields" }) (sim.State.Regions[At(region)].Road, sim.State.Regions[At(region)].Rail) = (level, 0);
+            var sim = Stocked(5000, s => { foreach (string region in new[] { "merrow", "ashfields" }) (s.State.Regions[At(region)].Road, s.State.Regions[At(region)].Rail) = (level, 0); });
             var supply = sim.SupplyOfBattle(attacker: true);
             float all = supply.Rate.Sum(), paid = all - supply.RateFree.Sum();
             Check(paid > paidBefore + 5 || level == 0 && paid == 0, $"road level {level} brings {paid} a minute from the stocks, one less {paidBefore}");
@@ -62,9 +64,10 @@ public static partial class Tests
         // The defender: nothing in the region, and none of its neighbors its own.
         var sim = AtBattle();
         int target = At("ashfields");
-        Array.Clear(sim.State.Regions[target].Stock);
         foreach (int r in Campaign.Theater.Regions[target].Neighbors) sim.State.Regions[r].Controller = West;
         sim.State.Regions[target].Port = 0;
+        sim.Settle();
+        Array.Clear(sim.State.Regions[target].Stock);
         var cut = sim.SupplyOfBattle(attacker: false);
         foreach (var (good, usual) in BattleFigures.Supply)
         {
@@ -83,7 +86,7 @@ public static partial class Tests
     public static void SupplyComesOutOfTheStocks()
     {
         var sim = Stocked(100);
-        var stocked = sim.State.Regions[At("merrow")].Stock;
+        var stocked = sim.StockAt(West, At("merrow"));
         var small = sim.SupplyOfBattle(true);
         Check(small.Start[Good("steel")] == Floor(BattleFigures.Goods["steel"]) && small.StartFree[Good("steel")] == small.Start[Good("steel")] - 100, "the floor fills up what the stock lacks");
         stocked[Good("steel")] = 1000;
@@ -185,7 +188,7 @@ public static partial class Tests
             sim.EndTurn();
             var op = sim.BattleOperation!;
             var needs = sim.OperationNeeds(West, sim.Committed(op.Kind, forces, 0));
-            float fuel = Math.Min(op.Goods[Good("fuel")], sim.State.Regions[from].Stock[Good("fuel")]);
+            float fuel = Math.Min(op.Goods[Good("fuel")], sim.StockAt(West, from)[Good("fuel")]);
             var supply = sim.SupplyOfBattle(true);
             Check(supply.Start[Good("fuel")] >= MathF.Floor(fuel) && supply.Reserved.Where(r => r.Good == Good("fuel")).Sum(r => r.Starts) >= MathF.Floor(fuel), $"{fuel} fuel was brought and {supply.Start[Good("fuel")]} is there");
             Check(fuel <= needs[Good("fuel")] + 0.5f, "more was brought than it takes");
@@ -196,7 +199,7 @@ public static partial class Tests
         string known = Known();
         foreach (string region in new[] { "ashfields", "corvin", "mallow" })
         {
-            Array.Fill(battle.State.Regions[At(region)].Stock, 4000);
+            Array.Fill(battle.StockAt(East, At(region)), 4000);
             (battle.State.Regions[At(region)].Road, battle.State.Regions[At(region)].TransportDamage) = (3, 0.4f);
         }
         battle.State.Nations[East].Techs.Add(Tech("composite_armor"));
