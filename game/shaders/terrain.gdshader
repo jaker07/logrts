@@ -109,8 +109,13 @@ void fragment() {
 	if (shore > 0.0) color = mix(color, texture(gravel_tex, world.xz / 9.0).rgb * vec3(0.3, 0.26, 0.2), shore * 0.85);
 	// Wet ground darkens toward the water.
 	color *= mix(0.55, 1.0, smoothstep(-0.3, 1.2, world.y));
-	// A ford's bed is pale gravel, which shows through the shallow water.
-	if (ford > 0.0) color = mix(color, texture(gravel_tex, world.xz / 7.0).rgb * vec3(0.95, 0.86, 0.66), ford);
+	// A ford is a stretch of light, shallow water: pale gravel seen through it, in patches, with a ragged edge.
+	if (ford > 0.0) {
+		float shoal = smoothstep(0.25, 0.75, ford + 0.7 * (noise(world.xz / 6.0) - 0.5));
+		float patches = noise(world.xz / 13.0) * 0.6 + noise(world.xz / 4.0) * 0.4;
+		vec3 bed = texture(gravel_tex, world.xz / 7.0).rgb * mix(vec3(0.16, 0.30, 0.31), vec3(0.42, 0.56, 0.52), patches);
+		color = mix(color, bed, shoal * 0.92);
+	}
 
 	// Higher ground is a little drier and paler than the valley bottoms.
 	color *= mix(vec3(0.86, 0.9, 0.9), vec3(1.14, 1.08, 0.98), smoothstep(4.0, 34.0, world.y));
