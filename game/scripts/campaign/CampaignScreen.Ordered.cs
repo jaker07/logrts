@@ -46,8 +46,6 @@ public partial class CampaignScreen
         GiveGift o => $"Giving {NationName(o.To)} {(o.Good < 0 ? $"{o.Money:N0} money" : $"{o.Amount:N0} {Lower(o.Good)}")}",
         SignTreaty o => $"Signing a treaty with {NationName(o.Nation)}",
         Embargo o => o.Lift ? $"Lifting the embargo on {NationName(o.Nation)}" : $"An embargo on {NationName(o.Nation)}",
-        Send { Amount: > 0 } o => $"Sending {o.Amount:N0} {Lower(o.Good)} from {NameOf(o.From)} to {NameOf(o.To)}{(o.Repeat ? ", every turn" : "")}",
-        Send o => $"Stopping the {Lower(o.Good)} from {NameOf(o.From)} to {NameOf(o.To)}",
         SendVehicles o => $"Sending {o.Count} × {Data.Game.Units[o.Unit].Name} to {NameOf(o.Region)}",
         FormForce o => $"A new force of {Forces(o.Units.Sum())} in {NameOf(o.Region)}",
         ReinforceForce o => $"Reinforcing with {o.Count} × {Data.Game.Units[o.Unit].Name}"
@@ -61,7 +59,9 @@ public partial class CampaignScreen
         StopResearch o => $"Setting {Data.Game.Techs[o.Tech].Name} aside",
         SetLine o => $"Production of {Data.Game.Units[o.Unit].Name} in {NameOf(o.Region)}",
         SetPriority o => $"{Data.Game.Buildings[o.Building].Name} in {NameOf(o.Region)} served {PriorityNames[Array.IndexOf(PriorityOrder, o.Priority)]}",
-        Keep o => $"Keeping {o.Amount:N0} {Lower(o.Good)} in {NameOf(o.Region)}",
+        SetUseOrder o => o.Order == null ? $"{GoodName(o.Good)} served in the usual order" : $"A new order for who gets {Lower(o.Good)} first",
+        SetProjectPriority o when V.Projects.FirstOrDefault(p => p.Id == o.Project) is { } p =>
+            $"{WorkName(p.Kind, p.Building)} in {NameOf(p.Place)} served {PriorityNames[Array.IndexOf(PriorityOrder, o.Priority)]}",
         ChooseEvent o when V.Events.FirstOrDefault(e => e.Id == o.Event) is { } e => $"{Data.Events[e.Event].Title}: {Data.Events[e.Event].Choices[o.Choice].Text}",
         _ => "An order",
     };

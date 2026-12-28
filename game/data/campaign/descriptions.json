@@ -81,7 +81,7 @@
   },
   // What the "?" of a window says.
   "windows": {
-    "SendWindow": "Goods don't move by themselves. Send them from a place that has too much to one that runs short. They leave when the turn ends and travel by road, rail or sea, as far as there is room. With Every turn the order repeats until you take it back.",
+    "SendWindow": "Vehicles from your reserves leave for a region of yours when the turn ends, as far as road, rail or sea has room. Goods need no orders: they go where they are wanted.",
     "BuildWindow": "Works take several turns and are paid for a part each turn, so they stop when a good runs out. Speed up construction, in Military, makes all works in one region go faster, but it uses the turn's operation.",
     "ProductionWindow": "Each vehicle plant divides its time among the vehicles by their shares. A share of 2 gets twice the time of a share of 1. Finished vehicles go into your reserves. Send them to the front with New force or Reinforce, in Military.",
     "MarketWindow": "Here you buy and sell goods. What you buy at once arrives home when the turn ends. Agreements deliver every turn until they run out. Prices move with what everybody buys and sells. Offers of vehicles lapse if you don't take them.",

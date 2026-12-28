@@ -7,16 +7,15 @@ using LogRts.Sim;
 
 namespace LogRts.Game;
 
-// Economy mode: a place's stocks, facilities, production lines and works in the bar; the windows for sending goods,
+// Economy mode: a place's stocks, facilities, production lines and works in the bar; the windows for sending vehicles,
 // building, the world market, and what is short and why.
 public partial class CampaignScreen
 {
     Sheet _send = null!, _build = null!, _market = null!, _shortages = null!;
     /// <summary>Where the send window sends to.</summary>
     int _to = CampaignSim.Home;
-    readonly Dictionary<int, float> _sendAmounts = new(), _tradeAmounts = new();
+    readonly Dictionary<int, float> _tradeAmounts = new();
     readonly Dictionary<int, int> _vehicleAmounts = new();
-    bool _repeat;
 
     bool Mine(int place) => place == CampaignSim.Home || V.Controller(place) == Me;
 
@@ -36,13 +35,7 @@ public partial class CampaignScreen
         bool mine = Mine(Place);
         string? notYours = mine ? null : $"{NameOf(Place)} isn't yours";
         var here = Group(into, "This place");
-        here.AddChild(Act("CampaignSend", "Send", "route", () =>
-            {
-                // Somewhere with a stock of its own: on the rail grid there is nothing to send.
-                _to = V.Stocks.Where(p => !V.SameStock(p, Place)).DefaultIfEmpty(Place == CampaignSim.Home ? V.Regions.DefaultIfEmpty(CampaignSim.Home).First() : CampaignSim.Home).First();
-                _send.Show();
-            },
-            Data.Descriptions.Orders.GetValueOrDefault("send", ""), notYours));
+        here.AddChild(Act("CampaignSend", "Send vehicles", "route", () => _send.Show(), Data.Descriptions.Orders.GetValueOrDefault("sendVehicles", ""), notYours));
         here.AddChild(Act("CampaignBuild", "Build", "wrench", () => _build.Show(), Data.Descriptions.Orders.GetValueOrDefault("build", ""), notYours));
         here.AddChild(Act("CampaignProduction", "Production", "bld_factory", () => ShowProduction(Place), "What the vehicle plants make, and what holds it up",
             notYours ?? (V.Production(Place).Count == 0 ? "No vehicle plant here" : null)));
@@ -75,7 +68,7 @@ public partial class CampaignScreen
             cell.MouseFilter = Control.MouseFilterEnum.Stop;
             float taken = stock[g] - free[g], bought = Place == CampaignSim.Home ? V.Incoming(g) : 0;
             cell.TooltipText = $"{GoodName(g)}: {stock[g]:N0} of {V.Storage(Place):N0}" + (taken >= 0.5f ? $", {taken:N0} of it ordered away this turn" : "")
-                + (bought >= 0.5f ? $", {bought:N0} bought and on the way" : "") + (V.KeepOf(Place, g) > 0 ? $", {V.KeepOf(Place, g):N0} kept back" : "");
+                + (bought >= 0.5f ? $", {bought:N0} bought and on the way" : "");
             cell.AddChild(Widgets.GoodPicture(Data.Game.Goods[g], 15));
             cell.AddChild(Ui.Text(Left(free[g], taken, bought), 14, taken >= 0.5f || bought >= 0.5f ? Ui.Accent : stock[g] < 0.5f ? Ui.Faint : Colors.White));
             grid.AddChild(cell);
@@ -173,74 +166,16 @@ public partial class CampaignScreen
 
     void SendContent(VBoxContainer into)
     {
-        Title(into, "route", $"Send from {NameOf(Place)}", _send);
-        Intro(into, "Moves goods and vehicles to another of your places when the turn ends, as far as road, rail or sea can carry them. "
-            + "Goods that don't fit stay here. \"Keep here\" holds an amount back: it isn't sent away or used by vehicle plants.", 760);
-        var places = V.Places.Where(p => p != Place).ToList();
-        if (places.Count == 0 || !Mine(Place)) { into.AddChild(Ui.Text("There is nowhere to send to", 16, Ui.Dim)); return; }
-        if (!places.Contains(_to)) _to = places[0];
+        Title(into, "route", "Send vehicles", _send);
+        Intro(into, "Moves vehicles from your reserves to a region of yours when the turn ends, as far as road, rail or sea can carry them. Goods move by themselves.", 760);
+        var places = V.Regions.ToList();
+        if (places.Count == 0) { into.AddChild(Ui.Text("You hold no region", 16, Ui.Dim)); return; }
+        if (!places.Contains(_to)) _to = places.Contains(Place) ? Place : places[0];
 
         var head = Ui.Spaced(new HBoxContainer(), 10);
         into.AddChild(head);
         head.AddChild(Ui.Text("To", 16, Ui.Dim));
         head.AddChild(Places("SendTo", places, NameOf, _to, p => { _to = p; Changed(); }));
-        var repeat = Ui.Button("Every turn", () => { }, "Send the same amount each turn until you stop it", toggle: true);
-        repeat.Name = "SendRepeat";
-        repeat.ButtonPressed = _repeat;
-        repeat.Toggled += on => _repeat = on;
-        head.AddChild(repeat);
-
-        var table = Ui.Spaced(new VBoxContainer(), 2);
-        into.AddChild(table);
-        var heading = Ui.Spaced(new HBoxContainer(), 10);
-        table.AddChild(heading);
-        Cell(heading, "", 160);
-        Cell(heading, "here", 120, Ui.Dim, 13, true);
-        Cell(heading, "keep here", 140, Ui.Dim, 13).HorizontalAlignment = HorizontalAlignment.Center;
-        Cell(heading, "send", 140, Ui.Dim, 13).HorizontalAlignment = HorizontalAlignment.Center;
-        float[] stock = V.StockOf(Place), left = V.StockFree(Place);
-        for (int g = 0; g < stock.Length; g++)
-        {
-            int good = g;
-            var def = Data.Game.Goods[g];
-            var row = Ui.Spaced(new HBoxContainer(), 10);
-            table.AddChild(row);
-            var name = Ui.Spaced(new HBoxContainer(), 6);
-            name.CustomMinimumSize = new Vector2(160, 0);
-            name.AddChild(Widgets.GoodPicture(def, 16));
-            name.AddChild(Ui.Text(def.Name, 15));
-            row.AddChild(name);
-            var here = Cell(row, Left(StockMath.Shown(left[g]), stock[g] - left[g]), 120, stock[g] - left[g] >= 0.5f ? Ui.Accent : null, 15, true);
-            here.Name = $"SendHere_{def.Id}";
-            here.MouseFilter = Control.MouseFilterEnum.Stop;
-            here.TooltipText = $"{stock[g]:N0} here, {left[g]:N0} left after this turn's orders";
-            var keep = Ui.Spaced(new HBoxContainer(), 2);
-            keep.CustomMinimumSize = new Vector2(140, 0);
-            row.AddChild(keep);
-            Widgets.AmountControls(keep, "Keep{0}_" + def.Id, "Kept back here: not sent away or used by vehicle plants", () => V.KeepOf(Place, good), amount =>
-            {
-                amount = Math.Max(0, amount);
-                if (amount == V.KeepOf(Place, good)) return;
-                Withdraw<Keep>(o => o.Region == Place && o.Good == good);
-                Give(new Keep { Region = Place, Good = good, Amount = amount });
-                V = Sim.View(Me);
-            }, 100);
-            var send = Ui.Spaced(new HBoxContainer(), 2);
-            send.CustomMinimumSize = new Vector2(140, 0);
-            row.AddChild(send);
-            var edit = Widgets.AmountControls(send, "Send{0}_" + def.Id, "How much to send", () => _sendAmounts.GetValueOrDefault(good), amount =>
-            {
-                _sendAmounts[good] = Math.Max(0, amount);
-                Changed();
-            }, 100);
-            Typed(edit, n => _sendAmounts[good] = n);
-            row.AddChild(Act($"Send_{def.Id}", "Send", "arrow", () =>
-            {
-                int from = Place, to = _to;
-                if (Replace(o => o.From == from && o.To == to && o.Good == good && o.Repeat == _repeat,
-                    new Send { From = from, To = to, Good = good, Amount = _sendAmounts.GetValueOrDefault(good), Repeat = _repeat })) _sendAmounts.Remove(good);
-            }, $"Send to {NameOf(_to)}", V.SameStock(Place, _to) ? "Both are on the rail grid and share one stock" : null));
-        }
 
         VehiclesToSend(into);
         Standing(into);
@@ -248,7 +183,7 @@ public partial class CampaignScreen
 
     void VehiclesToSend(VBoxContainer into)
     {
-        if (_to == CampaignSim.Home || Enumerable.Range(0, Data.Game.Units.Count).All(u => V.PoolFree(u) == 0)) return;
+        if (Enumerable.Range(0, Data.Game.Units.Count).All(u => V.PoolFree(u) == 0)) { into.AddChild(Ui.Text("No vehicles in reserve", 16, Ui.Dim)); return; }
         into.AddChild(Ui.Text($"Vehicles from the reserves to {NameOf(_to)}", 16, Ui.Dim));
         var row = Ui.Spaced(new HFlowContainer(), 10);
         into.AddChild(row);
@@ -276,28 +211,13 @@ public partial class CampaignScreen
         }
     }
 
-    /// <summary>What has been ordered sent and hasn't gone, and what goes every turn.</summary>
+    /// <summary>Vehicles ordered sent that haven't gone.</summary>
     void Standing(VBoxContainer into)
     {
         var list = Ui.Spaced(new VBoxContainer(), 0);
-        foreach (var order in V.WaitingFor<Send>().Where(o => o.Amount > 0).ToList())
-            list.AddChild(Row($"Waiting{list.GetChildCount()}", "close", Ui.Accent,
-                $"{order.Amount:N0} {GoodName(order.Good)}: {NameOf(order.From)} → {NameOf(order.To)}{(order.Repeat ? ", every turn" : "")}  (at the end of the turn)",
-                () => { Sim.Withdraw(Me, order); Changed(); }, "Take this order back"));
         foreach (var order in V.WaitingFor<SendVehicles>().ToList())
             list.AddChild(Row($"Waiting{list.GetChildCount()}", "close", Ui.Accent, $"{order.Count} {Data.Game.Units[order.Unit].Name} → {NameOf(order.Region)}  (at the end of the turn)",
                 () => { Sim.Withdraw(Me, order); Changed(); }, "Take this order back"));
-        foreach (var s in V.Shipments.Where(s => s.Repeat).ToList())
-        {
-            // One that is being changed is in the list already.
-            var change = V.WaitingFor<Send>().LastOrDefault(o => o.Repeat && o.From == s.From && o.To == s.To && o.Good == s.Good);
-            if (change is { Amount: > 0 }) continue;
-            if (change != null)
-                list.AddChild(Row($"Stopping{list.GetChildCount()}", "close", Ui.Accent, $"{GoodName(s.Good)}: {NameOf(s.From)} → {NameOf(s.To)} stops at the end of the turn",
-                    () => { Sim.Withdraw(Me, change); Changed(); }, "Let it go on"));
-            else list.AddChild(Row($"Standing{list.GetChildCount()}", "close", Colors.White, $"{s.Amount:N0} {GoodName(s.Good)}: {NameOf(s.From)} → {NameOf(s.To)}, every turn",
-                () => Give(new Send { From = s.From, To = s.To, Good = s.Good, Amount = 0, Repeat = true }), "Stop this at the end of the turn"));
-        }
         if (list.GetChildCount() == 0) return;
         into.AddChild(Ui.Text("Orders (press to take back)", 14, Ui.Dim));
         into.AddChild(Scroll(list, Math.Min(5, list.GetChildCount()) * 30));

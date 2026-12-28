@@ -219,7 +219,7 @@ public partial class CampaignScreen
         ReportKind.FacilityWrecked or ReportKind.BridgesWrecked or ReportKind.BunkersWrecked or ReportKind.StockBurned or ReportKind.LabWrecked => 1,
         ReportKind.OrderDropped or ReportKind.CrewsUnpaid => 2,
         ReportKind.TreatyWarned or ReportKind.TreatyEnded or ReportKind.SentHome => 2,
-        ReportKind.Short or ReportKind.Unsupplied or ReportKind.SentShort or ReportKind.ProjectWaits or ReportKind.NoCrews or ReportKind.DeliveryShort or ReportKind.Lost or ReportKind.VehiclesLeft => 3,
+        ReportKind.Short or ReportKind.Unsupplied or ReportKind.ProjectWaits or ReportKind.NoCrews or ReportKind.DeliveryShort or ReportKind.Lost or ReportKind.VehiclesLeft => 3,
         ReportKind.Researched or ReportKind.Completed or ReportKind.ArmsOffered or ReportKind.AllyVehicles => 4,
         _ => 5,
     };
@@ -281,7 +281,6 @@ public partial class CampaignScreen
             ReportKind.Short => (GoodIcon(r.Good), Ui.Alarm, $"{place}: short of {Good()}, {(r.Item >= 0 ? Data.Game.Buildings[r.Item].Name.ToLowerInvariant() : "work")} at {r.Amount * 100:0}%"),
             ReportKind.Unsupplied => (GoodIcon(r.Good), Ui.Alarm, $"{place}: forces got {r.Amount * 100:0}% of their {Good()}"),
             ReportKind.Lost => (GoodIcon(r.Good), Ui.Warn, $"No room for {r.Amount:0} {Good()}"),
-            ReportKind.SentShort => (GoodIcon(r.Good), Ui.Warn, $"{place}: only {r.Amount:0} {Good()} arrived"),
             ReportKind.VehiclesSent => (UnitIcon(r.Item), Colors.White, $"{place}: {r.Amount:0} × {Unit()} arrived"),
             ReportKind.VehiclesLeft => (UnitIcon(r.Item), Ui.Warn, $"{place}: no room on the way for {r.Amount:0} × {Unit()}"),
             ReportKind.Built => (UnitIcon(r.Item), Ui.Health, $"{place}: {r.Amount:0.#} × {Unit()} finished"),

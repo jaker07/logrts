@@ -259,7 +259,7 @@ public partial class CampaignScreen
         var total = V.Total();
         float left = V.TotalFree()[good];
         DropHead(GoodIcon(good), GoodColor(good), GoodName(good), $"{total[good]:N0} in stock" + (total[good] - left >= 0.5f ? $", {left:N0} left" : ""), GoodWidth);
-        OrderedRows(into, V.GoodsOrdered().Where(o => o.Order is not Send && o.Goods[good] >= 0.5f).Select(o => (o.Order, -o.Goods[good]))
+        OrderedRows(into, V.GoodsOrdered().Where(o => o.Goods[good] >= 0.5f).Select(o => (o.Order, -o.Goods[good]))
             .Concat(V.WaitingFor<BuyGoods>().Where(o => o.Good == good).Select(o => ((CampaignOrder)o, o.Amount))).ToList());
         var (makes, takes) = V.Industry();
         var comes = new List<(string, float)>();
@@ -307,10 +307,9 @@ public partial class CampaignScreen
 
     string WhyShort(Shortage s) => s.Why switch
     {
-        ShortWhy.Kept => "Kept back: what is left is reserved. Lower \"keep here\" in Send",
         ShortWhy.NoFacility => "No facility of yours makes it: build one, or buy it",
         ShortWhy.NoInput => $"No input: what makes it lacked {GoodName(s.Input).ToLowerInvariant()}",
-        ShortWhy.NoWay => "No capacity on the way: you have it elsewhere. Send it, or raise road, rail or port",
+        ShortWhy.NoWay => "No capacity on the way: you have it elsewhere. Raise road, rail or port",
         _ => "Too little is made: raise the facilities, or buy more",
     };
 

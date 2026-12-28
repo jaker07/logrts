@@ -217,7 +217,6 @@ public partial class CampaignScreen
         Part(V.WaitingFor<FormForce>().Sum(o => o.Units.Sum()) + V.WaitingFor<ReinforceForce>().Sum(o => o.Count) + V.WaitingFor<SendVehicles>().Sum(o => o.Count), "vehicle sent", "vehicles sent");
         Part(V.WaitingFor<Build>().Count(), "building", "buildings");
         Part(V.WaitingFor<CancelProject>().Count(), "work given up", "works given up");
-        Part(V.WaitingFor<Send>().Count(), "shipment", "shipments");
         Part(V.WaitingFor<BuyGoods>().Count() + V.WaitingFor<SellGoods>().Count() + V.WaitingFor<AcceptOffer>().Count() + V.WaitingFor<CancelAgreement>().Count(), "trade", "trades");
         Part(V.WaitingFor<GiveGift>().Count(), "gift", "gifts");
         Part(V.WaitingFor<SignTreaty>().Count(), "treaty", "treaties");
@@ -225,7 +224,7 @@ public partial class CampaignScreen
         Part(V.WaitingFor<StartResearch>().Count() + V.WaitingFor<StopResearch>().Count(), "change in research", "changes in research");
         Part(V.WaitingFor<SetLine>().Count(), "production share", "production shares");
         Part(V.WaitingFor<SetPriority>().Count(), "facility priority", "facility priorities");
-        Part(V.WaitingFor<Keep>().Count(), "amount kept back", "amounts kept back");
+        Part(V.WaitingFor<SetUseOrder>().Count() + V.WaitingFor<SetProjectPriority>().Count(), "priority change", "priority changes");
         Part(V.WaitingFor<ChooseEvent>().Count(), "decision", "decisions");
         return parts;
     }

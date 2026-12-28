@@ -45,7 +45,7 @@ public sealed partial class InputTest
         Check(!Mine().WaitingFor<BuyGoods>().Any() && Figure("CampaignMoney") == $"Money  {3000:N0}", $"it is taken back from the money's dropdown ({Figure("CampaignMoney")})");
         await Press(Key.Escape);
 
-        // A level ordered shows as one coming, and a shipment is off the stock where it leaves.
+        // A level ordered shows as one coming.
         await ClickNamed("CampaignBuild");
         var build = screen.FindChildren("Build_*", "Button", true, false).OfType<Button>().First(b => !b.Disabled && b.IsVisibleInTree());
         string id = build.Name.ToString()["Build_".Length..];
@@ -54,14 +54,7 @@ public sealed partial class InputTest
         await Snap("campaign_ordered_build");
         await ClickNamed("Queued0");
         await Press(Key.Escape);
-        await ClickNamed("CampaignSend");
-        await ClickNamed("SendUp_steel");
-        await ClickNamed("Send_steel");
-        Check(Says("SendHere_steel") == $"{1400:N0}  –600", $"a shipment is off the stock here ({Says("SendHere_steel")})");
-        await Snap("campaign_ordered_send");
-        await Press(Key.Escape);
-
-        foreach (var order in Mine().Waiting.Where(o => o is SellGoods or Send or BuyGoods or Build).ToList()) sim.Withdraw(sim.State.PlayerNation, order);
+        foreach (var order in Mine().Waiting.Where(o => o is SellGoods or BuyGoods or Build).ToList()) sim.Withdraw(sim.State.PlayerNation, order);
         (nation.Money, nation.Goods[steel]) = (money, had);
     }
 }

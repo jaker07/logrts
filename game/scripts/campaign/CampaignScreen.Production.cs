@@ -67,8 +67,8 @@ public partial class CampaignScreen
         int place = _productionPlace;
         Title(into, "bld_factory", $"Production in {NameOf(place)}", _production);
         Intro(into, "The vehicle plants share their time by the figures below. Each vehicle takes goods from this place's stock and crews from your manpower; "
-            + "goods kept back in Send aren't used. A new share counts when the turn ends. Finished vehicles go into the reserves at home: "
-            + "send them to a region from Send, or put them in a force from Military.", 1150);
+            + "other uses may take them first. A new share counts when the turn ends. Finished vehicles go into the reserves at home: "
+            + "send them to a region with Send vehicles, or put them in a force from Military.", 1150);
         var rows = V.Production(place);
         if (!Mine(place) || rows.Count == 0) { into.AddChild(Ui.Text("No vehicle plant here", 15, Ui.Dim)); return; }
 
@@ -98,7 +98,7 @@ public partial class CampaignScreen
             _to = place == CampaignSim.Home ? places[0] : place;
             GoTo(CampaignSim.Home);
             _send.Show();
-        }, "Opens Send with the vehicles in reserve", places.Count == 0 ? "You hold no region" : V.Reserves == 0 ? "Nothing is in reserve" : null));
+        }, "Opens Send vehicles", places.Count == 0 ? "You hold no region" : V.Reserves == 0 ? "Nothing is in reserve" : null));
         foot.AddChild(Ui.Text($"Manpower {Left(V.ManpowerFree, V.Own.Manpower - V.ManpowerFree)}", 14, Ui.Dim));
     }
 
