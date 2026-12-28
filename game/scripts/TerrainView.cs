@@ -146,6 +146,7 @@ public partial class TerrainView : Node3D
         arrays[(int)Mesh.ArrayType.Index] = indices;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        GC.KeepAlive(arrays); // the engine still reads it when nothing here refers to it any more
         mesh.SurfaceSetMaterial(0, _material);
         return mesh;
     }
