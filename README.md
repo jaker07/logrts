@@ -27,7 +27,7 @@ Needs the .NET 10 SDK, and Godot 4.8 (.NET edition) unpacked to `..\tools\godot-
 | Tab, or click Build or Fight | Switch the bar between build mode and fight mode; selecting something switches it too |
 | Click or drag on the minimap | Move the camera; right-click there to send the selected units, or to set the selected building's rally point |
 | R, C | Build a road (while placing a building: turn it), create a convoy route |
-| Delete | Demolish the selected building, after a question that shows what you get back; delete the selected supply line or cancel the selected planned road |
+| Delete | Demolish the selected building, after a question that shows what you get back; delete the selected supply line, or call off the selected planned road or bridge on order |
 | Click a material in the top bar | List the buildings that hold it; click one to go there |
 | Campaign: the marks under a region's name | Deposits: 1/3 is a mine of level 1 on a deposit of size 3, and a green plus is where you can build or raise a mine. The deposit button at the lower right hides them |
 | Campaign: click a figure in the top bar | What adds to it and takes from it, and past turns |

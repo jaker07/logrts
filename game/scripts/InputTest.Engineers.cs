@@ -75,6 +75,7 @@ public sealed partial class InputTest
         _main.Paused = false;
         if (Looking) await EngineersAtWork(second, site);
         await Repair(second);
+        await Bridges(second);
     }
 
     /// <summary>Only to be looked at: a building and a road going up, then the status badges.</summary>
@@ -230,7 +231,7 @@ public sealed partial class InputTest
         }
         await Frames(30); // the panels only update a few times a second
         await Snap("bridge_down");
-        Check(_main.Hud.AlertText.Contains("Bridge"), $"a fallen bridge raises an alert ('{_main.Hud.AlertText}')");
+        Check(_main.Hud.AlertText.StartsWith("Steel bridge destroyed, "), $"a fallen bridge raises an alert ('{_main.Hud.AlertText}')");
 
         int engineer = Sim.State.Units[Sim.AddUnit(Sim.Data.Unit("engineering_vehicle"), Owners.Player, Bank(middle + toHq * 60), 0)].Id;
         _main.Input.Select(0);

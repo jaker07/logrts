@@ -50,7 +50,7 @@ public partial class Hud
         var alerts = _main.Alerts;
         while (alerts.Sounds.TryDequeue(out var voice)) AudioDirector.Current?.Alert(voice);
         bool fresh = alerts.Last != null && NewsIsFresh;
-        _alert.Text = fresh ? alerts.Text : "";
+        _alert.Text = !fresh ? "" : alerts.Placed && alerts.Last is { } spot ? $"{alerts.Text}, {Where(spot)}" : alerts.Text;
         _alert.Visible = fresh;
         // A factory that can't grow to its next level for want of room: it waits, and says where.
         var room = _sim.State.Alerts.Where(a => a.Kind == "upgrade-no-room" && a.Owner == LogRts.Sim.Owners.Player).ToList();
