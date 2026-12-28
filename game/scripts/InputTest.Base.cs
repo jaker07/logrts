@@ -24,7 +24,7 @@ public sealed partial class InputTest
         rail.Stock[steel] = 17;
         _main.Input.Select(0);
         await Frames(20);
-        string total = $"{home + 30:0}";
+        string total = $"{StockMath.Shown(home + 30):0}";
         Check(_main.Hud.TopBarPlace == "All bases" && _main.Hud.TopBarAmount(steel) == total, $"with nothing selected the top bar totals the bases ({_main.Hud.TopBarPlace}, {_main.Hud.TopBarAmount(steel)} of {total})");
         string tip = _main.Hud.TopBarTooltip(steel);
         Check(tip.Contains("Headquarters:") && tip.Contains("Forward Operating Base: 30") && tip.IndexOf("entry points") > 0 && tip.IndexOf("South rail: 17") > tip.IndexOf("entry points"),
