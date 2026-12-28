@@ -128,7 +128,7 @@ public static partial class Tests
         var depot = EnemyDepot(sim, HqCell(sim) + 40);
         var hq = Hq(sim);
         int steel = Data.Good("steel"), mine = Gate(sim, hq) + sim.Map.Size, theirs = Gate(sim, depot);
-        Check(sim.BuildRoad(mine, mine + 6 * sim.Map.Size, Owners.Player) == null && sim.BuildRoad(theirs, theirs + 6 * sim.Map.Size, Owners.Enemy) == null, "couldn't plan");
+        Check(sim.BuildRoad(mine, mine - 6, Owners.Player) == null && sim.BuildRoad(theirs, theirs + 6, Owners.Enemy) == null, "couldn't plan");
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(mine));
         Add(sim, "engineering_vehicle", Owners.Enemy, sim.Map.Center(theirs));
         float ours = hq.Stock[steel], enemys = depot.Stock[steel];
@@ -148,7 +148,7 @@ public static partial class Tests
     {
         var sim = Equal();
         int from = Gate(sim, Hq(sim)) + sim.Map.Size;
-        Check(sim.BuildRoad(from, from + 4 * sim.Map.Size, Owners.Player) == null, "couldn't plan");
+        Check(sim.BuildRoad(from, from + 4, Owners.Player) == null, "couldn't plan");
         int cells = sim.PlannedRoad(Owners.Player).Count;
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(from));
         Run(sim, 30);
@@ -426,8 +426,8 @@ public static partial class Tests
     {
         string[] expected =
         {
-            "8951126951DF8F62", "2707453D772FF7A4", "F7CAB24CD693EF26", "FFDFE13A0B6CA37B", "35527AB5157A89A6",
-            "E7ECC953DA6D3093", "2E34772F8807BD5C", "84290478C9AB6B0B", "6C4742A330279C86", "D6A9E73B78156ECA",
+            "176E26514DA63574", "5121E28E6D66D13C", "CF591C90E98F986C", "95B5DA00199D45B5", "11920E82D1684B01",
+            "C62E0965F4457BCB", "9B64039BDE583728", "B4208F8352CF4ED8", "1F4E9A00B57A23AE", "80F7C94D8289966D",
         };
         var got = Enumerable.Range(1, 10).Select(MapHash).ToArray();
         Check(got.SequenceEqual(expected), string.Join(", ", got.Select(h => $"\"{h}\"")));
@@ -1517,7 +1517,7 @@ public static partial class Tests
 
     public static void AnAssaultIsCalledOffWhenTheDefenseHasGrown()
     {
-        var sim = Mustering(exact: true);
+        var sim = Survey(Mustering(exact: true)); // no deposit left for its scout car to go and look for
         ClearTrees(sim); // it sees what stands in the open
         var home = HomeOf(sim, Owners.Enemy);
         var depot = ShownDepot(sim, 750);
@@ -1526,7 +1526,7 @@ public static partial class Tests
         var op = AssaultOn(sim, depot, 4);
         Until(sim, 300, () => op.Phase == OperationPhase.Approach, $"never set out: {OpText(sim, op)}");
         // While it is on its way, the depot gets a guard twice its strength, in sight of where it will look from.
-        Several(sim, "main_battle_tank", 8, Toward(sim, depot.Center, op.Waypoints[^1], 110), Owners.Player);
+        Several(sim, "main_battle_tank", 8, Toward(sim, depot.Center, op.Waypoints[^1], 85), Owners.Player);
         Until(sim, 300, () => op.Phase >= OperationPhase.Strike, $"never got there: {OpText(sim, op)}");
         Check(op.Phase == OperationPhase.Withdraw && CommanderOf(sim).Assaults[^1].Outcome == AssaultOutcome.CalledOff, $"went in: {OpText(sim, op)}");
         Check(LogText(sim).Contains("called off"), "the reason wasn't written down");

@@ -7,9 +7,10 @@ namespace LogRts.SimTests;
 // Deposits are known only once their ground has been explored, for both sides.
 public static partial class Tests
 {
-    static BattleSim DepositBattle(bool commander = false)
+    static BattleSim DepositBattle(bool commander = false, int seed = 0)
     {
         var setup = Setup("base_vs_base");
+        if (seed > 0) setup.Region.Seed = seed;
         if (!commander) { setup.Commanders.Clear(); setup.Forces.Clear(); }
         var sim = BattleSim.New(Data, setup);
         sim.Tick();
@@ -24,7 +25,10 @@ public static partial class Tests
             var map = sim.Map;
             int other = Owners.Other(owner);
             var view = new SideView(sim, owner);
-            int cell = Enumerable.Range(0, map.DepositGood.Length).First(i => map.DepositGood[i] != 0 && !sim.CellExplored(i, owner) && !sim.CellExplored(i, other));
+            // With nothing explored round it either, or a building there would touch ground that is known.
+            bool Unseen(int i) => Enumerable.Range(0, 81).All(k => !map.InBounds(i % map.Size + k % 9 - 4, i / map.Size + k / 9 - 4)
+                || !sim.CellExplored(map.Index(i % map.Size + k % 9 - 4, i / map.Size + k / 9 - 4), owner));
+            int cell = Enumerable.Range(0, map.DepositGood.Length).First(i => map.DepositGood[i] != 0 && Unseen(i) && !sim.CellExplored(i, other));
             int good = map.DepositGood[cell] - 1, x = cell % map.Size, z = cell / map.Size;
             int mine = Data.Buildings.ToList().FindIndex(b => b.Recipe != null && Data.Recipe(b.Recipe).Deposit == Data.Goods[good].Id);
             int store = Data.Building("warehouse");
@@ -69,13 +73,19 @@ public static partial class Tests
 
     public static void ADepositsGoodIsLookedForWhenNoneIsKnown()
     {
-        var sim = DepositBattle(commander: true);
-        var view = sim.Commanders[0].View;
+        // The first map where it doesn't know from the start every good it digs for: it must go and find each.
+        BattleSim sim = null!;
+        SideView view = null!;
+        var unknown = new List<int>();
+        for (int seed = 1; seed <= 10 && unknown.Count == 0; seed++)
+        {
+            sim = DepositBattle(commander: true, seed);
+            view = sim.Commanders[0].View;
+            unknown = new[] { "copper", "rare_earths" }.Select(Data.Good)
+                .Where(g => !Enumerable.Range(0, sim.Map.DepositGood.Length).Any(i => view.Deposit(i) == g)).ToList();
+        }
         var map = sim.Map;
-        // What it doesn't know yet of the goods it digs for: it must go and find each.
-        var unknown = new[] { "copper", "rare_earths" }.Select(Data.Good)
-            .Where(g => !Enumerable.Range(0, map.DepositGood.Length).Any(i => view.Deposit(i) == g)).ToList();
-        Check(unknown.Count > 0, "this map shows it everything from the start");
+        Check(unknown.Count > 0, "every map shows it everything from the start");
         for (int minute = 1; unknown.Count > 0; minute++)
         {
             Check(minute <= 10, $"after ten minutes it still knows no {string.Join(" or ", unknown.Select(g => Data.Goods[g].Id))}");

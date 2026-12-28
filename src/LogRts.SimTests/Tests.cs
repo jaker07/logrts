@@ -372,7 +372,7 @@ public static partial class Tests
         var (sim, line) = SteelLine(("cargo_truck", 2), ("main_battle_tank", 1));
         for (int t = 0; t < 3000 && Members(sim, line).All(u => u.Job != TruckJob.ToDestination); t++) sim.Tick();
         Check(Members(sim, line).Count(u => u.Job == TruckJob.ToDestination) == 3, "didn't leave together");
-        Run(sim, 400); // to the nearest bridge and on
+        Run(sim, 200);
         Check(line.Delivered >= 40, $"delivered {line.Delivered}");
     }
 
@@ -407,7 +407,7 @@ public static partial class Tests
         Check(fled, $"no truck turned back (they were {before:0} m off)");
         Check(sim.UnitIndex(enemy) < 0, "the attacker survived two tanks");
         float delivered = line.Delivered;
-        Run(sim, 450);
+        Run(sim, 240);
         Check(line.Delivered > delivered && !line.Convoys[0].Threatened, $"the convoy didn't carry on: {line.Delivered}, {line.Status}");
     }
 

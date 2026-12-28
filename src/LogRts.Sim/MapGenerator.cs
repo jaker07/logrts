@@ -425,9 +425,10 @@ public static partial class MapGenerator
             }
         }
 
-        /// <summary>Whether neither side has much farther to drive than the other, to any deposit or entry point.</summary>
+        /// <summary>Whether neither side has much farther to drive than the other, to any deposit or entry point, and what should be close to them is.</summary>
         public bool Fair()
         {
+            if (_placed.Any(p => p.Spec.Place == "close" && Cells(p.X, p.Z, Start(p.Spec.Owner)) > CloseMax)) return false;
             var first = new FlowField();
             var second = new FlowField();
             first.Build(_m, _m.Index(_m.StartX, _m.StartZ));
@@ -610,8 +611,8 @@ public static partial class MapGenerator
         }
 
         /// <summary>Water is only crossed on the bridges there are, unless there is no other way. On a <paramref name="bank"/>, not even
-        /// there.</summary>
-        void LayRoad(int from, ICollection<int> goals, bool bank = false)
+        /// there. With <paramref name="orNone"/> no road is laid if the bank has no way.</summary>
+        void LayRoad(int from, ICollection<int> goals, bool bank = false, bool orNone = false)
         {
             int[]? Find(Func<int, float> price)
             {
@@ -620,6 +621,7 @@ public static partial class MapGenerator
             }
             bool planned = _bridges.Count > 0;
             var path = planned && bank ? Find(c => _m.GroundAt(c) == Ground.Water ? -1 : RoadCost(c)) : null;
+            if (path == null && orNone) return;
             path ??= planned ? Find(c => _m.GroundAt(c) == Ground.Water && _m.RoadCells[c] == 0 ? -1 : RoadCost(c)) : null;
             path ??= Find(RoadCost);
             if (path == null) return;
@@ -653,6 +655,10 @@ public static partial class MapGenerator
         void ConnectRoads()
         {
             _m.SetRoad(RoadStart, RoadKind.Existing);
+            // Supplies come in the shortest way: laid after the roads to the bridges, these would join one that runs far along the river.
+            if (_bridges.Count > 0)
+                foreach (var e in _m.EntryPoints)
+                    LayRoad(_m.Index(e.X, e.Z + 2), Connected(Even && e.Owner == Owners.Enemy ? EnemyRoadStart : RoadStart, bank: true), bank: true, orNone: true);
             if (_bridges.Count > 0) JoinBridges(RoadStart, Even ? EnemyRoadStart : _m.Index(_m.EnemyX, _m.EnemyZ));
             // Always join to the part of the network that already reaches the base.
             foreach (var e in _m.EntryPoints) LayRoad(_m.Index(e.X, e.Z + 2), Connected(RoadStart));
