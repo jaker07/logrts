@@ -216,7 +216,8 @@ public sealed class Staging
     /// been seen there against the force that will use it, and not where one couldn't be begun lately. Null if there
     /// is no such place.
     /// </summary>
-    public Vector2? ForwardSite(IReadOnlyList<Vector2> way, Vector2 target, float guard)
+    /// <param name="reached">Whether engineers and trucks can get to a place before any pontoon bridge is laid.</param>
+    public Vector2? ForwardSite(IReadOnlyList<Vector2> way, Vector2 target, float guard, Func<Vector2, bool>? reached = null)
     {
         int type = _view.Data.Building("depot");
         long since = _view.Tick - (long)(Rules.FailedSiteMinutes * 60 * 10);
@@ -229,7 +230,7 @@ public sealed class Staging
             foreach (var (at, bonus) in places)
             {
                 float d = Vector2.Distance(at, target);
-                if (d < Rules.DepotShort * near || d > Rules.DepotShort * far || !_view.Crossable(_view.CellAt(at))) continue;
+                if (d < Rules.DepotShort * near || d > Rules.DepotShort * far || !_view.Crossable(_view.CellAt(at)) || reached != null && !reached(at)) continue;
                 if (_view.EnemyBuildings.Any(b => Vector2.Distance(b.Center, at) < clear)) continue;
                 if (_state.FailedSites.Exists(f => Vector2.Distance(f.At, at) < Rules.FailedSiteMeters)) continue;
                 float off = way.Count == 0 ? 0 : way.Min(p => Vector2.Distance(p, at));

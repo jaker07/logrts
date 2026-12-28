@@ -28,7 +28,7 @@ public sealed class AssaultHandler : IOperationHandler
     readonly Quartermaster _quartermaster;
     readonly Scouts _scouts;
     readonly FeintHandler _feints;
-    readonly Func<MapAnalysis> _map;
+    readonly Crossings _crossings;
     readonly OperationRunner _runner;
     readonly Repairs _repairs;
     readonly ElectronicWarfare _electronic;
@@ -37,7 +37,7 @@ public sealed class AssaultHandler : IOperationHandler
     const string FeintWaiting = "its feint goes ahead of it";
 
     public AssaultHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Targets targets,
-        Staging staging, DangerMap danger, Quartermaster quartermaster, Scouts scouts, FeintHandler feints, Func<MapAnalysis> map, OperationRunner runner, Repairs repairs, ElectronicWarfare electronic)
+        Staging staging, DangerMap danger, Quartermaster quartermaster, Scouts scouts, FeintHandler feints, OperationRunner runner, Repairs repairs, ElectronicWarfare electronic, Crossings crossings)
     {
         _electronic = electronic;
         _repairs = repairs;
@@ -53,7 +53,7 @@ public sealed class AssaultHandler : IOperationHandler
         _danger = danger;
         _quartermaster = quartermaster;
         _scouts = scouts;
-        _map = map;
+        _crossings = crossings;
         _runner = runner;
     }
 
@@ -67,8 +67,8 @@ public sealed class AssaultHandler : IOperationHandler
 
     bool Launcher(int type) => _view.OwnStats.Units[type].DroneCapacity > 0;
     bool Post(int type) => _view.OwnStats.Units[type].Network > 0 && !_squads.Armed(type);
-    /// <summary>Those that go: the armed, the command post, the maintenance vehicle, and jammers and detectors. Tankers and supply trucks run the supply line.</summary>
-    bool Goes(in Unit u) => _squads.Armed(u) || Post(u.Type) || _repairs.Mends(u.Type) && !u.Resupplying || _electronic.Uses(u);
+    /// <summary>Those that go: the armed, the command post, the maintenance vehicle, engineers it was given for a crossing, and jammers and detectors. Tankers and supply trucks run the supply line.</summary>
+    bool Goes(in Unit u) => _squads.Armed(u) || Post(u.Type) || _repairs.Mends(u.Type) && !u.Resupplying || _crossings.Engineer(u) || _electronic.Uses(u);
     /// <summary>The line: armed vehicles that shoot, launchers and the command post apart.</summary>
     bool Front(in Unit u) => _squads.Armed(u) && !Launcher(u.Type);
 
@@ -159,12 +159,13 @@ public sealed class AssaultHandler : IOperationHandler
             Need = plan.Need, Base = hub.Id, Why = plan.Why, What = target.What,
         };
         op.Staging = Gathering(hub, target.At);
-        var way = Route(op, op.Staging);
+        var way = Route(op, op.Staging, out var reached);
         // Far off: a depot on the way first, to fill up at and fall back on.
-        if (Staging.Length(way) > Rules.ForwardMeters && Mission.Role.Forward)
+        if (!op.NoWay && Staging.Length(way) > Rules.ForwardMeters && Mission.Role.Forward)
         {
-            op.DepotSite = _staging.ForwardSite(way, target.At, _strength.Of(force));
-            if (op.DepotSite == null) op.Waiting = "no place for a forward operating base";
+            op.DepotSite = _staging.ForwardSite(way, target.At, _strength.Of(force), reached);
+            // With water still to be bridged there may be no place short of it: it goes from home.
+            if (op.DepotSite == null && op.Pontoon == null) op.Waiting = "no place for a forward operating base";
         }
         if (!target.Looked) _scouts.Request(target.At, "to look before an assault");
         _runner.Start(op);
@@ -182,26 +183,52 @@ public sealed class AssaultHandler : IOperationHandler
 
     /// <summary>
     /// The way from a place to the target round danger and round the ways that failed before, as waypoints: one every
-    /// so many meters, and the last a look-out short of the target. Returns the whole way, for a forward depot site.
+    /// so many meters, and the last a look-out short of the target. Returns the whole way, for a forward depot site,
+    /// and what of it can be reached before any pontoon bridge is laid. Where one is needed, it stops at the bank and draws up again on the other side.
     /// </summary>
-    List<Vector2> Route(Operation op, Vector2 from)
+    List<Vector2> Route(Operation op, Vector2 from) => Route(op, from, out _);
+
+    List<Vector2> Route(Operation op, Vector2 from, out Func<Vector2, bool>? reached)
     {
         var failed = _state.Assaults.Where(a => a.Outcome is AssaultOutcome.Failed or AssaultOutcome.CalledOff && a.Way.Count > 1).Select(a => a.Way).ToList();
         float Cost(Vector2 p) => _danger.Cost(p) + (failed.Exists(w => Near(w, p, Rules.FailedWayMeters)) ? Rules.FailedWayCost : 0);
-        var way = _map().QuietWay(from, op.Target, Cost)?.ToList() ?? new List<Vector2> { from, op.Target };
+        var plan = _crossings.Plan(from, op.Target, Cost, _crossings.Could(op));
+        reached = plan?.Reached;
+        op.NoWay = plan == null && _view.Decks.Any(d => d.Down);
+        var way = plan?.Points ?? new List<Vector2> { from, op.Target };
+        op.Over = plan == null ? new() : _crossings.Over(way);
+        op.Pontoon = plan is { Bank: >= 0 } ? new PontoonPlan { From = plan.From, To = plan.To, AskedAt = op.Pontoon?.AskedAt ?? 0 } : null;
         op.Waypoints.Clear();
         op.NextWaypoint = 0;
         int look = way.Count - 1;
         while (look > 0 && Vector2.Distance(way[look], op.Target) < Rules.LookMeters) look--;
-        float walked = 0;
-        for (int i = 1; i < look; i++)
+        int hold = -1, beyond = -1;
+        if (op.Pontoon != null)
         {
+            var banks = (Near: way[plan!.Bank], Far: way[plan.Bank + 1]);
+            hold = plan.Bank;
+            while (hold > 0 && Vector2.Distance(way[hold], banks.Near) < _view.Rules.Crossings.BankMeters) hold--;
+            beyond = plan.Bank + 1;
+            while (beyond < way.Count - 1 && Vector2.Distance(way[beyond], banks.Far) < _view.Rules.Crossings.BeyondMeters) beyond++;
+            look = Math.Max(look, beyond);
+        }
+        float walked = 0;
+        for (int i = 0; i < look; i++)
+        {
+            if (i == hold || i == beyond)
+            {
+                op.Waypoints.Add(way[i]);
+                if (i == hold) op.Pontoon!.Waypoint = op.Waypoints.Count - 1;
+                walked = 0;
+                continue;
+            }
+            if (i == 0 || i > hold && i < beyond) continue;
             walked += Vector2.Distance(way[i - 1], way[i]);
             if (walked < Rules.WaypointMeters) continue;
             op.Waypoints.Add(way[i]);
             walked = 0;
         }
-        if (op.Waypoints.Count == 0 || Vector2.Distance(op.Waypoints[^1], way[look]) > Rules.Reached) op.Waypoints.Add(way[look]);
+        if (op.Waypoints.Count == 0 || op.Pontoon?.Waypoint == op.Waypoints.Count - 1 || Vector2.Distance(op.Waypoints[^1], way[look]) > Rules.Reached) op.Waypoints.Add(way[look]);
         return way;
     }
 
@@ -304,11 +331,22 @@ public sealed class AssaultHandler : IOperationHandler
             _runner.Advance(op, OperationPhase.Done, "nobody is left to go");
             return;
         }
+        if (_crossings.Cut(op) && !op.FollowUp)
+        {
+            Route(op, op.Staging);
+            if (!op.NoWay) _log.Write($"Assault {op.Id}: a bridge on its way has fallen; it will take another", op.Staging);
+        }
         if (op.FollowUp)
         {
             op.Units = Ids(going.Where(u => op.Units.Contains(u.Id)));
             _runner.Advance(op, OperationPhase.Approach, $"{op.Units.Count} go on");
             OrderOn(op, Going(op));
+            return;
+        }
+        if (op.NoWay)
+        {
+            Note(op, AssaultOutcome.NotReady);
+            _runner.Advance(op, OperationPhase.Done, "it knows of no way over the water");
             return;
         }
         float limit = op.DepotSite != null ? Rules.DepotSeconds : Rules.ReadySeconds;
@@ -331,6 +369,15 @@ public sealed class AssaultHandler : IOperationHandler
                 MoveUp(op, forward, going);
                 return;
             }
+        }
+
+        // Water on its way that has to be bridged: it takes engineers, or if none can be had another way.
+        if (_crossings.Engineers(op) is { } engineer)
+        {
+            op.Waiting = engineer;
+            if (op.NoEngineers) Route(op, op.Staging);
+            Regather(op, going);
+            return;
         }
 
         // Those at repairs come back whole: a short wait for them is worth it, and then it goes without them.
@@ -356,6 +403,12 @@ public sealed class AssaultHandler : IOperationHandler
         var ready = going.Where(u => Vector2.Distance(u.Pos, op.Staging) <= near).ToList();
         // A side with little time goes with what it has once it has waited long enough.
         if (ready.Count == 0) { Regather(op, going); return; }
+        if (op.Pontoon != null && !ready.Exists(u => _crossings.Engineer(u)))
+        {
+            op.Waiting = "its engineers to come up";
+            Regather(op, going);
+            return;
+        }
         bool goes = Mission.AllIn || Mission.Role.ReadySeconds > 0 && seconds >= Mission.Role.ReadySeconds;
         if (!goes && _staging.Lacks(op, ready, headquarters) is { } lack)
         {
@@ -508,6 +561,14 @@ public sealed class AssaultHandler : IOperationHandler
         // Waiting at the look-out for more groups to come up.
         if (op.WaitSince > 0) { WaitForMore(op, going); return; }
 
+        if (op.NoWay) { BeginWithdraw(op, going, "it knows of no way over the water", AssaultOutcome.NotReady); return; }
+        if (_crossings.Cut(op))
+        {
+            _crossings.Sunk(op);
+            Reroute(op, going, "a bridge on its way has fallen");
+            return;
+        }
+
         var to = op.Waypoints[op.NextWaypoint];
         var present = Squads.Present(front);
         float room = Mission.Room(present.Count), reached = Rules.Reached * room;
@@ -516,6 +577,20 @@ public sealed class AssaultHandler : IOperationHandler
         bool halted = present.All(u => u.Mode != UnitMode.Moving && !u.Engaged) && _view.SecondsSince(op.OrderedAt) > 15;
         // A large force that has come to a stop around the place is there: ordering it on again would only start the wait anew.
         bool stands = halted && present.Count > 0 && Mission.Role.CrowdFrom > 0 && Squads.Gathered(present, to, reached * 2) >= 0.5f;
+        if (op.Pontoon is { } pontoon && op.NextWaypoint == pontoon.Waypoint && (pontoon.Since > 0 || there || late || stands))
+        {
+            switch (_crossings.Lay(op))
+            {
+                case Crossings.Work.Stands:
+                    op.NextWaypoint++;
+                    OrderOn(op, going);
+                    break;
+                case Crossings.Work.Failed:
+                    Reroute(op, going, "it couldn't cross there");
+                    break;
+            }
+            return;
+        }
         if (there || late || stands)
         {
             if (op.NextWaypoint < op.Waypoints.Count - 1)
@@ -526,7 +601,27 @@ public sealed class AssaultHandler : IOperationHandler
             // An attacker with a goal doesn't stand there under fire until a scout has been, and a raider has no time for it at all.
             else if (Mission.ToTheEnd || Mission.Raids || Mission.Attacks && front.Any(u => u.Engaged) || LookedAgain(op)) Look(op, going);
         }
+        // It ended up short of the place because there is no way on: a bridge must be down, and it goes to see which.
+        else if (halted && op.Over.Count > 0 && _view.NoWay(Ids(present), to)) LookAtBridge(op, present);
         else if (halted) OrderOn(op, Squads.Present(going));
+    }
+
+    void LookAtBridge(Operation op, List<Unit> present)
+    {
+        var centre = Squads.Centre(present);
+        var bridge = op.Over.Select(_view.Center).MinBy(c => Vector2.DistanceSquared(c, centre));
+        _log.Again($"Assault {op.Id}: there is no way on; it goes to look at the bridge", bridge);
+        Order(op, () => _orders.AttackMove(Ids(present), bridge, Formation.Column));
+    }
+
+    /// <summary>Another way to the target from where it is, by the bridges it now knows to stand.</summary>
+    void Reroute(Operation op, List<Unit> going, string why)
+    {
+        op.Staging = Squads.Centre(going.Where(u => Front(u)).ToList());
+        Route(op, op.Staging);
+        if (op.NoWay) { BeginWithdraw(op, going, $"{why}, and it knows of no other way", AssaultOutcome.NotReady); return; }
+        _log.Write($"Assault {op.Id}: {why}; it takes another way{(op.Pontoon != null ? ", over a pontoon bridge" : "")}", op.Staging);
+        OrderOn(op, going);
     }
 
     /// <summary>
@@ -691,6 +786,14 @@ public sealed class AssaultHandler : IOperationHandler
         Rest(op, front, going);
         var fighting = Squads.Present(front).Where(u => !op.Resting.Contains(u.Id)).ToList();
         bool idle = fighting.Any(u => u.Mode != UnitMode.Moving && !u.Engaged && u.Order == UnitOrder.None);
+        // Water still between it and the target, and the last bridge is down. It breaks off, and the next assault finds another way over.
+        if (op.Over.Count > 0 && fighting.Count > 0 && _view.SecondsSince(op.OrderedAt) > 15 && fighting.All(u => u.Mode != UnitMode.Moving && !u.Engaged)
+            && _view.NoWay(Ids(fighting), op.Target))
+        {
+            if (_crossings.Cut(op)) BeginWithdraw(op, going, "a bridge on its way has fallen, and there is no way on", AssaultOutcome.NotReady);
+            else LookAtBridge(op, fighting);
+            return;
+        }
         if (fighting.Count > 0 && _view.SecondsSince(op.OrderedAt) >= 4)
         {
             // Defenders first, then what supplies the place, then the target and the rest.

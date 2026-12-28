@@ -478,6 +478,21 @@ A coarse grid (64 m squares). Losses add to the squares around them, and the fig
 minutes. Routes through high squares cost more, so it stops walking into the same ambush. A raid that
 went well leaves a low figure there, so it comes back.
 
+### Crossings
+
+Code: `Ai/Crossings.cs`; figures: `crossings` and `danger.engineerAtCrossing` in `ai.json`.
+
+- **What it knows:** the map's bridges stand until one of its own vehicles has seen one down. A bridge the player built counts once it has been seen.
+- **Which way:** the usual one, unless a bridge on it is known to be down or strongly watched (enemies worth 150 or more within 200 m). Else another bridge or the ford, if that costs at most
+  1.5 times as much; else a pontoon bridge; else the long way round. With none of these the assault is called off.
+- **On the way** it plans again when it sees that a bridge ahead has fallen. If the last one falls while it is going in, it breaks off. Raids do the same, without pontoons.
+- **Engineers:** up to two go along, behind the fighting vehicles, only when the way needs a pontoon. The force stops 40 m short of the bank, and work begins once no armed enemy has been
+  seen within 250 m for 10 seconds.
+- **Giving a crossing up:** an engineer lost there, or the bank not held for 90 seconds (180 once work has begun). That place is left alone for 10 minutes. After two pontoons shot down
+  the assault lays no more.
+- **An engineer lost by the water** counts 120 in the danger map. Above 60, or with an armed enemy near, none is sent there, also not for mending or roads.
+- **Limit:** a force already across doesn't lay a bridge to get home.
+
 ## 10. Reading the map
 
 Worked out once, at the start, from geography both sides know:
