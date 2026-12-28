@@ -307,10 +307,10 @@ public partial class CampaignScreen
 
     string WhyShort(Shortage s) => s.Why switch
     {
-        ShortWhy.NoFacility => "No facility of yours makes it: build one, or buy it",
+        ShortWhy.NoFacility => "No facility of yours makes it",
         ShortWhy.NoInput => $"No input: what makes it lacked {GoodName(s.Input).ToLowerInvariant()}",
-        ShortWhy.NoWay => "No capacity on the way: you have it elsewhere. Raise road, rail or port",
-        _ => "Too little is made: raise the facilities, or buy more",
+        ShortWhy.NoWay => "You have it elsewhere, and not enough gets through",
+        _ => "Less is made than is used",
     };
 
     // ---- Drawing ----

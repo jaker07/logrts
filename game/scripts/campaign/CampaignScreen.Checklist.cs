@@ -172,12 +172,16 @@ public partial class CampaignScreen
 
     void ShortagesRow(Container into)
     {
-        var goods = V.Shortages().GroupBy(s => s.Good).ToList();
+        // Short in the turn to come, all places added up, and short last turn somewhere off the rail grid.
+        var account = Accounts().Where(a => a.Short).ToList();
+        var places = V.Shortages().Where(s => s.Place != CampaignSim.Home && !V.OnGrid(s.Place)).ToList();
+        var goods = account.Select(a => a.Good).Union(places.Select(s => s.Good)).Order().ToList();
         if (goods.Count == 0) { Done(into, "TurnShortages", "Nothing is short"); return; }
-        var lines = goods.Select(g => $"Short of {GoodName(g.Key).ToLowerInvariant()}: {string.Join(", ", g.Select(s => NameOf(s.Place)))}").ToList();
-        Open(into, "TurnShortages", GoodIcon(goods[0].Key), Ui.Alarm,
-            goods.Count == 1 ? lines[0] : $"Short of {goods.Count} goods: {string.Join(", ", goods.Select(g => GoodName(g.Key).ToLowerInvariant()))}",
-            () => _shortages.Show(), string.Join("\n", lines));
+        var lines = account.Select(a => $"{GoodName(a.Good)}: {a.Uses.Sum(u => u.Asks):N0} needed, {a.Used:N0} there is")
+            .Concat(places.Select(s => $"{NameOf(s.Place)}: {Lower(s.Good)} {Percent(s.Got)} met last turn")).ToList();
+        Open(into, "TurnShortages", GoodIcon(goods[0]), Ui.Alarm,
+            goods.Count == 1 ? $"Short of {Lower(goods[0])}" : $"Short of {goods.Count} goods: {string.Join(", ", goods.Select(Lower))}",
+            () => _goods.Show(), string.Join("\n", lines));
     }
 
     void OffersRow(Container into)

@@ -45,7 +45,7 @@ public sealed partial class InputTest
         Check(screen.FindChildren("*Window", "", true, false).Select(w => w.Name.ToString()).Where(n => n is not ("TourWindow" or "NewsWindow" or "SoundWindow" or "CampaignMenuWindow" or "CampaignStartWindow" or "CampaignEndWindow")).All(explained.ContainsKey),
             "every window that asks for a decision or lists something has an explanation");
         await ClickNamed("ModeEconomy");
-        foreach (var (button, window) in new[] { ("CampaignSend", "SendWindow"), ("CampaignBuild", "BuildWindow"), ("CampaignProduction", "ProductionWindow"), ("CampaignMarket", "MarketWindow"), ("CampaignDiplomacy", "DiplomacyWindow"), ("CampaignShortages", "ShortageWindow") })
+        foreach (var (button, window) in new[] { ("CampaignBuild", "BuildWindow"), ("CampaignProduction", "ProductionWindow"), ("CampaignMarket", "MarketWindow"), ("CampaignDiplomacy", "DiplomacyWindow"), ("CampaignSupplies", "SuppliesWindow") })
         {
             await ClickNamed(button);
             await ClickNamed(window + "Help");
@@ -55,5 +55,12 @@ public sealed partial class InputTest
             await ClickNamed(window + "Help");
             await Press(Key.Escape);
         }
+        await ClickNamed("ModeMilitary");
+        await ClickNamed("CampaignSend");
+        await ClickNamed("SendWindowHelp");
+        await Frames(5);
+        Check(screen.FindChildren("WindowHelp", "Label", true, false).OfType<Label>().Any(l => l.IsVisibleInTree() && l.Text.Length > 60), "the question mark of SendWindow explains it");
+        await ClickNamed("SendWindowHelp");
+        await Press(Key.Escape);
     }
 }
