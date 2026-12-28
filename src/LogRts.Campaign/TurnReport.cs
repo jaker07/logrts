@@ -91,6 +91,8 @@ public enum ReportKind
     AllyVehicles,
     /// <summary>A force marched home from land it may no longer be in. Amount is its vehicles.</summary>
     SentHome,
+    /// <summary>A battle brought down all the bridges of a region, which took it, or one behind it, off the rail grid.</summary>
+    OffTheGrid,
 }
 
 /// <summary>One thing that happened in a turn, for the interface and the logs.</summary>

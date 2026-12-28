@@ -80,8 +80,9 @@ public sealed partial class BattleSim
             bridge.Health = spec.Down ? Math.Clamp(spec.Health, 0, 0.99f) : Math.Clamp(spec.Health, 0.05f, 1);
             bridge.Down = spec.Down;
             if (bridge.Down) sim.SetDeck(bridge, MapState.FallenDeck);
-            // The player knows how it was left.
-            state.Memory(Owners.Player).Bridges.Add(new BridgeMemory { Id = bridge.Id, Health = bridge.Health, Down = bridge.Down });
+            // Both sides know how it was left.
+            foreach (int owner in Sides)
+                state.Memory(owner).Bridges.Add(new BridgeMemory { Id = bridge.Id, Health = bridge.Health, Down = bridge.Down });
         }
         // A point on the line from the headquarters (0) to the enemy's corner (1), or off to one side of it.
         Vector2 Along(float at, float side)

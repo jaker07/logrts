@@ -17,6 +17,7 @@ public sealed partial class CampaignSim
             setup.Structures.Add(new StructureSpec { Owner = Owners.Player, Type = b.Type, Tag = StructureSpec.RestoredTag, X = b.X, Z = b.Z, Turn = b.Turn, Health = b.Health, Level = b.Level });
         setup.Roads.AddRange(State.Regions[region].BuiltRoads);
         setup.Bridges.AddRange(State.Regions[region].BuiltBridges);
+        setup.Bridges.AddRange(State.Regions[region].Bridges);
     }
 
     /// <summary>After an operation, whether it was fought as a battle or worked out.</summary>
@@ -40,6 +41,27 @@ public sealed partial class CampaignSim
         region.BuiltRoads.AddRange(played.Roads.Where(c => c.Owner == Owners.Player && known.Add((c.X, c.Z))).Select(c => new CellSpec { X = c.X, Z = c.Z }));
         region.BuiltBridges = played.Bridges.Where(b => b.Built && (b.Down || b.Health < 1))
             .Select(b => new BridgeSpec { X = b.X, Z = b.Z, Health = b.Health, Down = b.Down }).ToList();
+        Settle(); // bridges have fallen, or been mended
+    }
+
+    /// <summary>
+    /// How a played battle left the map's own bridges. With all of them down the region is off the rail grid until they are rebuilt.
+    /// This is done before the fight is settled, so a region taken in it doesn't join the taker's grid for a moment.
+    /// </summary>
+    /// <param name="own">The map's own bridges as the battle left them; none where the map has none.</param>
+    void KeepBridges(OperationResult result, List<BridgeResult> own)
+    {
+        var region = State.Regions[result.Target];
+        int holder = region.Controller;
+        var before = JoinedTo(holder);
+        region.Bridges = own.Where(b => b.Down || b.Health < 1)
+            .Select(b => new BridgeSpec { X = b.X, Z = b.Z, Health = b.Health, Down = b.Down }).ToList();
+        region.BridgesOut = own.Count > 0 && own.All(b => b.Down);
+        var after = JoinedTo(holder);
+        // What a taken region's loss cuts off behind it is not the bridges' doing.
+        foreach (int cut in before.Except(after).Where(r => r == result.Target || !result.Captured).Order())
+            foreach (int nation in result.Defenders.Select(d => d.Nation).Append(result.Attacker.Nation).Append(holder).Distinct())
+                Report(ReportKind.OffTheGrid, nation, cut);
     }
 
     void Raided(RegionState region)

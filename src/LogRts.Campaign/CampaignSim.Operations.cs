@@ -308,7 +308,7 @@ public sealed partial class CampaignSim
         var region = State.Regions[result.Target];
         // A building repaired in a battle takes damage off.
         for (int b = 0; b < result.Damage.Length; b++) region.Damage[b] = Math.Clamp(region.Damage[b] + result.Damage[b], 0, 1);
-        region.TransportDamage = Math.Min(1, region.TransportDamage + result.TransportDamage);
+        region.TransportDamage = Math.Clamp(region.TransportDamage + result.TransportDamage, 0, 1);
         if (region.Lab > 0) region.LabDamage = Math.Clamp(region.LabDamage + result.LabDamage, 0, 1);
         // On the rail grid only the region's share of the stock is there to burn, or to be taken.
         if (result.Captured) LeaveGrid(result.Target);

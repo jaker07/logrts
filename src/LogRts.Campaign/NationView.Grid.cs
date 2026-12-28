@@ -9,6 +9,8 @@ public sealed partial class NationView
     public bool OnGrid(int region) => region != CampaignSim.Home && Controller(region) == Nation && _sim.OnGrid(region);
     /// <summary>The regions that would come onto the grid if one of its own had rail, itself among them; empty when it wouldn't help.</summary>
     public IReadOnlyList<int> JoinsWithRail(int region) => Controller(region) == Nation ? _sim.JoinsWithRail(Nation, region) : Array.Empty<int>();
+    /// <summary>All the map's bridges there are down, until somebody rebuilds them.</summary>
+    public bool BridgesOut(int region) => _sim.State.Regions[region].BridgesOut;
     /// <summary>The same if its fallen bridges were rebuilt.</summary>
     public IReadOnlyList<int> JoinsWithBridges(int region) => Controller(region) == Nation ? _sim.JoinsWithBridges(Nation, region) : Array.Empty<int>();
 

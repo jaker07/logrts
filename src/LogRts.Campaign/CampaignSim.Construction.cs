@@ -89,7 +89,8 @@ public sealed partial class CampaignSim
             var cost = Data.Game.Amounts(Data.Rules.Construction.Lab.Cost);
             for (int g = 0; g < needs.Length; g++) needs[g] += cost[g] * lab;
         }
-        float transport = Math.Min(region.TransportDamage, rules.PerTurn);
+        // With all the bridges down nothing is mended: they have to be rebuilt by order.
+        float transport = region.BridgesOut ? 0 : Math.Min(region.TransportDamage, rules.PerTurn);
         if (transport > 0)
         {
             var cost = Data.Game.Amounts(rules.Transport);
@@ -104,6 +105,7 @@ public sealed partial class CampaignSim
         for (int r = 0; r < State.Regions.Count; r++)
         {
             var region = State.Regions[r];
+            if (region.TransportDamage <= 0 && !region.BridgesOut) region.Bridges.Clear();
             if (region.TransportDamage <= 0 && region.LabDamage <= 0 && region.Damage.All(d => d <= 0)) continue;
             var needs = RepairNeeds(region.Controller, r);
             float[] stock = StockAt(region.Controller, r), free = FreeAt(region.Controller, r, SupplyUse.Repairs);
@@ -115,9 +117,28 @@ public sealed partial class CampaignSim
             for (int g = 0; g < needs.Length; g++) TakeFrom(stock, r, g, needs[g] * part);
             float step = Data.Rules.Repair.PerTurn;
             for (int b = 0; b < region.Damage.Length; b++) region.Damage[b] = Math.Max(0, region.Damage[b] - Math.Min(region.Damage[b], step) * part);
-            region.TransportDamage = Math.Max(0, region.TransportDamage - Math.Min(region.TransportDamage, step) * part);
+            if (!region.BridgesOut) MendTransport(region, Math.Min(region.TransportDamage, step) * part);
             region.LabDamage = Math.Max(0, region.LabDamage - Math.Min(region.LabDamage, step) * part);
         }
+    }
+
+    /// <summary>All the map's bridges are whole again, and the damage their fall did to the roads is gone.</summary>
+    void RebuildBridges(RegionState region)
+    {
+        region.BridgesOut = false;
+        region.Bridges.Clear();
+        region.TransportDamage = Math.Max(0, region.TransportDamage - Data.Rules.Operations.Played.Bridges);
+    }
+
+    /// <summary>Mends some of the damage to roads, rail and port, and the map's fallen and damaged bridges by the same share.</summary>
+    static void MendTransport(RegionState region, float amount)
+    {
+        if (region.TransportDamage <= 0) return;
+        float left = Math.Max(0, region.TransportDamage - amount) / region.TransportDamage;
+        region.TransportDamage *= left;
+        foreach (var bridge in region.Bridges) bridge.Health = 1 - (1 - bridge.Health) * left;
+        // One that is down stays so until it is whole.
+        region.Bridges.RemoveAll(b => b.Health >= 0.995f);
     }
 
     /// <summary>Each project takes a turn's goods and goes forward, or waits for them.</summary>
@@ -160,7 +181,7 @@ public sealed partial class CampaignSim
                 else if (project.Kind == ProjectKind.Rail) region.Rail++;
                 else if (project.Kind == ProjectKind.Port) region.Port++;
                 else if (project.Kind == ProjectKind.Lab) (region.Lab, region.LabDamage) = (1, 0);
-                else if (project.Kind == ProjectKind.Bridges) { region.BridgesOut = false; region.Bridges.Clear(); }
+                else if (project.Kind == ProjectKind.Bridges) RebuildBridges(region);
                 else region.Fortification++;
             }
             Report(ReportKind.Completed, project.Nation, project.Place, item: project.Building, note: project.Kind.ToString());

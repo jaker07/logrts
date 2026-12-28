@@ -43,11 +43,13 @@ public sealed partial class CampaignSim
         if (region.Lab > 0)
             result.LabDamage = Math.Max(labLeast, works.Count == 0 ? 0 : Math.Clamp(works.Average(b => Math.Max(0, result.Damage[b])), 0, 1 - region.LabDamage));
 
-        // Neither entry roads nor road cells can be destroyed, so what shows the damage to the roads is the map's own bridges.
+        // Neither entry roads nor road cells can be destroyed, so what shows the damage to the roads is the map's own bridges. They are
+        // kept between battles, so only what this battle added counts (or took away, by mending).
         var bridges = played.Bridges.Where(b => !b.Built).ToList();
-        float broken = bridges.Count == 0 ? 0 : bridges.Average(b => b.Down ? 1 : Math.Clamp(1 - b.Health, 0, 1));
-        result.TransportDamage = broken * rules.Bridges;
-        result.BridgesDestroyed = bridges.Count(b => b.Down);
+        float broken = bridges.Count == 0 ? 0 : bridges.Average(b => Broken(b.Down, b.Health));
+        float before = bridges.Count == 0 ? 0 : region.Bridges.Sum(b => Broken(b.Down, b.Health)) / bridges.Count;
+        result.TransportDamage = (broken - before) * rules.Bridges;
+        result.BridgesDestroyed = Math.Max(0, bridges.Count(b => b.Down) - region.Bridges.Count(b => b.Down));
 
         result.BunkersDestroyed = played.Structures.Count(s => s.Tag == BunkerTag && s.Health <= 0);
         result.FortificationLost = Math.Min(region.Fortification, result.BunkersDestroyed / BunkersPerLevel);
@@ -57,11 +59,14 @@ public sealed partial class CampaignSim
 
         for (int b = 0; b < buildings.Count; b++)
             if (least.Item1[b] > 0) result.Damage[b] = Math.Max(result.Damage[b], Math.Min(least.Item1[b], 1 - region.Damage[b]));
-        result.TransportDamage = Math.Max(result.TransportDamage, least.Item2);
+        if (least.Item2 > 0) result.TransportDamage = Math.Max(result.TransportDamage, least.Item2);
         result.StockLost = Math.Max(result.StockLost, least.Item3);
 
         TellDamage(result);
+        KeepBridges(result, bridges);
     }
+
+    static float Broken(bool down, float health) => down ? 1 : Math.Clamp(1 - health, 0, 1);
 
     /// <summary>The player was raided and retreated from the battle.</summary>
     bool LeftToRaiders(OperationResult result, BattleResult played) =>
