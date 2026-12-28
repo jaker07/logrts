@@ -139,6 +139,7 @@ public sealed partial class BattleSim
         // The buildings above are new to the simulation made earlier.
         if (setup.Buildings.Count > 0 || setup.Structures.Count > 0) sim = new BattleSim(data, state);
         foreach (int cell in roads) sim.LearnRoad(cell, Owners.Player);
+        foreach (var bridge in state.Bridges.Where(b => b.Kind == BridgeKind.Built)) sim.NoteBridge(bridge, Owners.Player);
         // The road to a site was there before the battle: like the map's others, both sides know it.
         foreach (int cell in spurs)
             foreach (int owner in Sides) sim.LearnRoad(cell, owner);

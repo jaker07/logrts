@@ -99,6 +99,7 @@ public sealed partial class BattleSim
         TickRepairs();
         TickVehicleRepairs();
         TickBridges();
+        TickBridgeWorks();
         TickRoads();
         TickEconomy();
         TickConvoys();
@@ -238,7 +239,8 @@ public sealed partial class BattleSim
     }
 
     /// <summary>Waiting to be built by this side. The other side's plans are never looked at, so a refusal can't give them away.</summary>
-    bool Planned(int cell, int owner) => State.RoadWorks.Exists(r => r.Owner == owner && r.Queue.Contains(cell));
+    bool Planned(int cell, int owner) => State.RoadWorks.Exists(r => r.Owner == owner && r.Queue.Contains(cell))
+        || State.BridgeWorks.Exists(w => w.Owner == owner && w.Line.Contains(cell));
 
     /// <summary>True for a cell that a diagonal road passes beside; building on it could cut the road.</summary>
     bool IsRoadCorner(int x, int z, int owner)
@@ -376,28 +378,39 @@ public sealed partial class BattleSim
         RefreshNetworks();
     }
 
-    float RoadPlanCost(int i, int owner)
+    /// <summary>What crossing water where there is no bridge counts for against a way round, for each cell of it.</summary>
+    const float NewBridge = 20;
+
+    /// <summary>What a cell adds to a road that is being planned, or -1 where none can go. Water stops one, unless bridges are to be built with it.</summary>
+    float RoadPlanCost(int i, int owner, bool bridges = false)
     {
         if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0) return -1;
         if (KnownRoad(i, owner)) return 0.4f;
         int x = i % Map.Size, z = i / Map.Size;
         if (x < 1 || z < 1 || x >= Map.Size - 1 || z >= Map.Size - 1) return -1;
         if (DepositKnown(i, owner)) return 4;
-        return Map.GroundAt(i) switch { Ground.Rock => -1, Ground.Water => 4, Ground.Forest => 1.4f, _ => 1 };
+        return Map.GroundAt(i) switch { Ground.Rock or Ground.Ford => -1, Ground.Water => bridges ? NewBridge : -1, Ground.Forest => 1.4f, _ => 1 };
     }
 
     /// <summary>The route a road between two cells would take, or null if there is none. It makes use of the roads
-    /// that the side knows of.</summary>
-    public int[]? PlanRoad(int from, int to, int owner = Owners.Player)
+    /// that the side knows of, bridges included, and stops at water that has none.</summary>
+    /// <param name="bridges">Let it cross water where a permanent bridge can be built.</param>
+    public int[]? PlanRoad(int from, int to, int owner = Owners.Player, bool bridges = false)
     {
-        float Cost(int c) => RoadPlanCost(c, owner);
-        if (Cost(from) < 0 || Cost(to) < 0) return null;
+        if (RoadPlanCost(from, owner) < 0 || RoadPlanCost(to, owner) < 0) return null;
+        if (bridges && FindRoadPath(from, to, owner, true) is { } over && Bridgeable(over, owner)) return over;
+        return FindRoadPath(from, to, owner, false);
+    }
+
+    int[]? FindRoadPath(int from, int to, int owner, bool bridges)
+    {
+        float Cost(int c) => RoadPlanCost(c, owner, bridges);
         bool Open(int c) => Map.Occupant[c] == 0 && Map.Blocked[c] == 0;
         var path = _search.Find(Map.Size, new[] { from }, new[] { to }, Cost, diagonals: true, corner: Open);
         // A straight run at whatever angle, unless going round is clearly cheaper.
         var line = Line(from, to);
         return path != null && line.All(c => Cost(c) >= 0) && Enumerable.Range(1, line.Length - 1).All(i =>
-            Open(Map.Index(line[i] % Map.Size, line[i - 1] / Map.Size)) && Open(Map.Index(line[i - 1] % Map.Size, line[i] / Map.Size))) && PathCost(line, owner) <= PathCost(path, owner) * 1.15f ? line : path;
+            Open(Map.Index(line[i] % Map.Size, line[i - 1] / Map.Size)) && Open(Map.Index(line[i - 1] % Map.Size, line[i] / Map.Size))) && PathCost(line, owner, bridges) <= PathCost(path, owner, bridges) * 1.15f ? line : path;
     }
 
     /// <summary>The cells a straight line crosses, one step along its longer axis at a time.</summary>
@@ -417,10 +430,10 @@ public sealed partial class BattleSim
     /// <summary>1 for a step to the side, more for a step corner to corner.</summary>
     float StepLength(int a, int b) => a % Map.Size != b % Map.Size && a / Map.Size != b / Map.Size ? 1.41421f : 1;
 
-    float PathCost(int[] cells, int owner)
+    float PathCost(int[] cells, int owner, bool bridges)
     {
         float cost = 0;
-        for (int i = 1; i < cells.Length; i++) cost += RoadPlanCost(cells[i], owner) * StepLength(cells[i - 1], cells[i]);
+        for (int i = 1; i < cells.Length; i++) cost += RoadPlanCost(cells[i], owner, bridges) * StepLength(cells[i - 1], cells[i]);
         return cost;
     }
 
@@ -436,21 +449,24 @@ public sealed partial class BattleSim
         return Road(1, 1) || Road(-1, 1) || Road(1, -1) || Road(-1, -1) ? 1.41421f : 1;
     }
 
-    float RoadCellCostFactor(int cell) => Map.GroundAt(cell) == Ground.Water ? Data.Rules.Road.BridgeCostMultiplier : 1;
-
-    /// <summary>Goods needed for the cells of a planned road that aren't road yet, as far as the side knows.</summary>
+    /// <summary>Goods needed for the cells of a planned road that aren't road yet, as far as the side knows, and for the bridges on it.</summary>
     public float[] RoadCost(int[] cells, int owner = Owners.Player)
     {
         float factor = 0;
         for (int i = 0; i < cells.Length; i++)
-            if (!KnownRoad(cells[i], owner)) factor += RoadCellCostFactor(cells[i]) * (i == 0 ? 1 : StepLength(cells[i - 1], cells[i]));
-        return _roadCost.Select(a => a * factor).ToArray();
+            if (!KnownRoad(cells[i], owner) && Map.GroundAt(cells[i]) != Ground.Water) factor += i == 0 ? 1 : StepLength(cells[i - 1], cells[i]);
+        var cost = _roadCost.Select(a => a * factor).ToArray();
+        foreach (var (from, to) in Crossings(cells, owner))
+            foreach (var (need, g) in PlanBridge(BridgeKind.Built, from, to, owner, paid: false).Cost.Select((v, g) => (v, g))) cost[g] += need;
+        return cost;
     }
 
     /// <summary>Orders a road, as a job of its own. A cell it shares with another job is in both, and paid for by whichever gets there first.</summary>
-    public string? BuildRoad(int from, int to, int owner)
+    /// <param name="bridges">Build the permanent bridges it needs too, which are paid for at once. Otherwise it stays on its side of the water.</param>
+    public string? BuildRoad(int from, int to, int owner, bool bridges = false)
     {
-        if (PlanRoad(from, to, owner) is not { } path) return "No way to build a road there";
+        if (PlanRoad(from, to, owner, bridges) is not { } path) return NoRoad(from, to, owner);
+        if (bridges && Crossings(path, owner).Count > 0) return BuildRoadWithBridges(path, owner);
         var queue = path.Where(c => !KnownRoad(c, owner)).ToList();
         var planned = PlannedRoad(owner);
         // Nothing that isn't on order already.
@@ -459,6 +475,11 @@ public sealed partial class BattleSim
         RoadQueueVersion++;
         return null;
     }
+
+    /// <summary>Why no road can be built between two cells: often because there is water in between.</summary>
+    public string NoRoad(int from, int to, int owner) =>
+        Map.GroundAt(to) is Ground.Water or Ground.Ford || RoadPlanCost(from, owner) >= 0 && RoadPlanCost(to, owner) >= 0 && FindRoadPath(from, to, owner, true) != null
+            ? "A road stops at the water: build a bridge there" : "No way to build a road there";
 
     /// <summary>Calls off one road job; the others go on.</summary>
     public void CancelRoad(int id, int owner)
@@ -546,7 +567,7 @@ public sealed partial class BattleSim
             {
                 // Someone has to be there to lay it.
                 if (!Workers(cell, road)) break;
-                float factor = RoadCellCostFactor(cell) * RoadStretch(cell);
+                float factor = RoadStretch(cell);
                 if (!PayFromNearestHub(Map.Center(cell), road.Owner, _roadCost, factor)) { road.Stalled = true; road.Progress = 1; break; }
                 Map.SetRoad(cell, RoadKind.Built);
                 LearnRoad(cell, road.Owner);

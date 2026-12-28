@@ -151,6 +151,13 @@ public struct Unit
     public int JoinUnit;
     public Vector2 JoinTo;
 
+    // Pontoon bridges: the one it is going over and how far it has got with that; since when it has waited at one (0 if it
+    // doesn't), or for one that may go, since when it may; and whether it goes round by another way rather than wait.
+    public int Pontoon;
+    public PontoonStep PontoonStep;
+    public long PontoonSince;
+    public bool Detour;
+
     public int Salvo;
     public Vector2 StrikeAt;
 
@@ -165,6 +172,9 @@ public struct Unit
     public int[]? Path;
     public int PathPos;
 }
+
+/// <summary>May drive onto a pontoon bridge, is on it, or has just left it and is getting clear of its end.</summary>
+public enum PontoonStep : byte { None, Entering, Crossing, Leaving }
 
 public enum BuildingStatus : byte
 {
@@ -188,12 +198,34 @@ public sealed class Bridge
     /// <summary>The steel for the repair in hand has been paid.</summary>
     public bool Funded { get; set; }
     public bool Stalled { get; set; }
+    /// <summary>For one built in the battle: the cells it runs over, from bank to bank, both banks included.</summary>
+    public List<int> Line { get; set; } = new();
+    /// <summary>A pontoon's traffic: the end (0 or 1 for the first or last of <see cref="Line"/>) that vehicles come from just now,
+    /// and how many have gone since the turn changed.</summary>
+    public int Side { get; set; }
+    public int Passed { get; set; }
     /// <summary>As the player last saw it. Derived from their <see cref="SideMemory"/>, for the views.</summary>
     [JsonIgnore] public float SeenHealth = 1;
     [JsonIgnore] public bool SeenDown;
+    /// <summary>The player knows of it: one the enemy has built has to be seen first.</summary>
+    [JsonIgnore] public bool Known = true;
 }
 
-/// <summary>A bridge as one side last saw it. One it has no note of counts as whole.</summary>
+/// <summary>A bridge that engineers are to build or are building. It is paid for when it is ordered.</summary>
+public sealed class BridgeWork
+{
+    public int Id { get; set; }
+    public int Owner { get; set; }
+    public BridgeKind Kind { get; set; }
+    /// <summary>From bank to bank, both banks included.</summary>
+    public List<int> Line { get; set; } = new();
+    /// <summary>From 0 to 1.</summary>
+    public float Progress { get; set; }
+    /// <summary>The base that paid.</summary>
+    public int PaidFrom { get; set; }
+}
+
+/// <summary>A bridge as one side last saw it. One of the map's that it has no note of counts as whole; one that was built, as unknown.</summary>
 public sealed class BridgeMemory
 {
     public int Id { get; set; }
@@ -433,6 +465,8 @@ public sealed class RoadWork
     [JsonPropertyName("Order")] public int Id { get; set; }
     /// <summary>Meters to be laid when it was ordered; 0 if that isn't known.</summary>
     public float Length { get; set; }
+    /// <summary>The bridge that has to be built before engineers get to it, or 0.</summary>
+    public int AfterBridge { get; set; }
 }
 
 /// <summary>Goods a commander was given to get its economy going again. Kept here, beside the goods, so that the
@@ -499,6 +533,7 @@ public sealed class BattleState
     public List<ConvoyRoute> Routes { get; set; } = new();
     /// <summary>Each side's planned roads.</summary>
     public List<RoadWork> RoadWorks { get; set; } = new();
+    public List<BridgeWork> BridgeWorks { get; set; } = new();
     /// <summary>What each AI commander remembers. Only the commander itself reads or changes it.</summary>
     public List<CommanderState> Commanders { get; set; } = new();
     public List<RescueGrant> Rescued { get; set; } = new();

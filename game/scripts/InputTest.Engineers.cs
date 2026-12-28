@@ -187,6 +187,7 @@ public sealed partial class InputTest
         var map = Sim.Map;
         var bridge = Sim.State.Bridges.MinBy(b => System.Numerics.Vector2.Distance(Sim.BridgeCenter(b), Sim.Hubs[0].Center));
         var middle = Sim.BridgeCenter(bridge);
+        bridge.Health = 0.25f; // three tanks would need minutes for all of it
         // Dry land near a point, for putting vehicles on.
         System.Numerics.Vector2 Bank(System.Numerics.Vector2 near) => map.Center(map.Nearest(map.CellAt(near), 30, c => map.Passable(c) && map.Deck[c] == 0));
         var toHq = System.Numerics.Vector2.Normalize(Sim.Hubs[0].Center - middle);

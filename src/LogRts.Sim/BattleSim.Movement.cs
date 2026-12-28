@@ -111,6 +111,7 @@ public sealed partial class BattleSim
         bool together = pace > 0 && units.Count > 1;
         int march = together ? State.NextId++ : 0;
         var (shape, spread) = ShapeOf(units);
+        ChooseWay(units, goal, pace);
         foreach (var (i, slot) in Arrange(units, target, forward, shape, spread, together))
         {
             State.Units[i].Shape = shape;
@@ -225,6 +226,7 @@ public sealed partial class BattleSim
     {
         Fields.BeginTick();
         BuildHash();
+        TickPontoons();
         UpdateMarches();
         int n = State.UnitCount;
         for (int i = 0; i < n; i++)
@@ -262,9 +264,13 @@ public sealed partial class BattleSim
         var p = u.Pos + delta;
         // A unit already inside a blocked cell (a building was placed on it) may always move, so it can get out.
         // A truck on a road follows its lane: where a road runs corner to corner, the lane can clip the cell beside it.
-        if (u.Mode == UnitMode.Road || Map.PassableAt(p) || !Map.PassableAt(u.Pos)) { }
-        else if (Map.PassableAt(new Vector2(p.X, u.Pos.Y))) p.Y = u.Pos.Y;
-        else if (Map.PassableAt(new Vector2(u.Pos.X, p.Y))) p.X = u.Pos.X;
+        // A pontoon bridge out of turn is as good as blocked, for all of them.
+        var alongX = new Vector2(p.X, u.Pos.Y);
+        var alongZ = new Vector2(u.Pos.X, p.Y);
+        bool free = u.Mode == UnitMode.Road || !Map.PassableAt(u.Pos);
+        if ((free || Map.PassableAt(p)) && !KeptOff(u, p)) { }
+        else if ((free || Map.PassableAt(alongX)) && !KeptOff(u, alongX)) p = alongX;
+        else if ((free || Map.PassableAt(alongZ)) && !KeptOff(u, alongZ)) p = alongZ;
         else return;
         float max = Map.WorldSize - 1;
         u.Pos = new Vector2(Math.Clamp(p.X, 1, max), Math.Clamp(p.Y, 1, max));
@@ -285,16 +291,22 @@ public sealed partial class BattleSim
             dir = Vector2.Normalize(Map.Center(exit) - u.Pos);
             return true;
         }
-        if (dist < DirectRange && Map.LineClear(u.Pos, u.Slot)) { dir = toSlot / dist; return true; }
+        if (GoesStraight(u)) { dir = toSlot / dist; return true; }
         if (HoldPlace(u, out dir)) return true;
 
-        if (Fields.Get(Map, u.GoalCell) is not { } field) return false; // waiting for the field to be built
-        if (!field.Reaches(cell)) { u.Mode = UnitMode.Idle; return false; }
+        if (WayOf(u) is not { } field) return false; // waiting for the field to be built
+        if (!field.Reaches(cell))
+        {
+            // The way round is gone: whatever there is now will do.
+            if (u.Detour) { u.Detour = false; return false; }
+            u.Mode = UnitMode.Idle;
+            return false;
+        }
         if (cell == u.GoalCell) { dir = toSlot / dist; return true; }
         // Aim for the farthest visible cell along the field, which rounds off the grid's zigzags.
         int c1 = field.Next[cell], c2 = field.Next[c1], c4 = field.Next[field.Next[c2]], c8 = c4;
         for (int k = 0; k < 4; k++) c8 = field.Next[c8];
-        int aim = Map.LineClear(u.Pos, Map.Center(c8)) ? c8 : Map.LineClear(u.Pos, Map.Center(c4)) ? c4 : Map.LineClear(u.Pos, Map.Center(c2)) ? c2 : c1;
+        int aim = OpenLine(u, Map.Center(c8)) ? c8 : OpenLine(u, Map.Center(c4)) ? c4 : OpenLine(u, Map.Center(c2)) ? c2 : c1;
         var d = Map.Center(aim) - u.Pos;
         dir = d.LengthSquared() < 0.01f ? toSlot / dist : Vector2.Normalize(d);
         return true;
@@ -312,7 +324,10 @@ public sealed partial class BattleSim
             u.Stuck = 0;
         }
         var dir = Vector2.Zero;
-        bool moving = u.Mode == UnitMode.Moving && !u.Engaged && !u.HoldsBack && FindHeading(ref u, out dir);
+        // At a pontoon bridge the traffic there decides.
+        float most = float.MaxValue;
+        bool led = _pontoons.Count > 0 && FollowPontoon(ref u, index, out dir, out most), over = u.PontoonStep != PontoonStep.None;
+        bool moving = led ? most > 0 : u.Mode == UnitMode.Moving && !u.Engaged && !u.HoldsBack && FindHeading(ref u, out dir);
         var steer = Vector2.Zero;
         var push = Vector2.Zero;
         var right = RightOf(dir);
@@ -332,10 +347,10 @@ public sealed partial class BattleSim
                     {
                         // Exactly overlapping units still need a direction to part in.
                         var away = dist > 0.01f ? -d / dist : Direction(index * 2.4f);
-                        // Trucks keep to their lane, so the other vehicle does all the yielding.
-                        push += away * (reach - dist) * (o.Mode == UnitMode.Road ? 0.9f : 0.45f);
+                        // Trucks keep to their lane, and those on or at a pontoon bridge have to get over, so the other vehicle does all the yielding.
+                        push += away * (reach - dist) * (over ? 0 : o.Mode == UnitMode.Road || o.PontoonStep != PontoonStep.None ? 0.9f : 0.45f);
                     }
-                    if (!moving || Vector2.Dot(dir, d) <= 0) continue;
+                    if (!moving || led || Vector2.Dot(dir, d) <= 0) continue;
                     float side = Vector2.Dot(right, d);
                     if (MathF.Abs(side) > reach + 1) continue;
                     bool sameWay = o.Speed > u.Speed * 0.7f && Vector2.Dot(Direction(o.Heading), dir) > 0.7f;
@@ -348,11 +363,10 @@ public sealed partial class BattleSim
             var wanted = dir + steer;
             if (wanted.LengthSquared() > 0.01f) dir = Vector2.Normalize(wanted);
             int cell = Map.CellAt(u.Pos);
-            float speed = MarchSpeed(u, s.Speed) * SpeedFactor(u) * (IsJamming(u) ? Data.Units[u.Type].Jammer!.SpeedFactor : 1) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) == Ground.Forest ? 0.7f : 1);
-            float toSlot = Vector2.Distance(u.Pos, u.Slot);
-            speed = MathF.Min(speed, 1 + toSlot * 0.8f);
+            float speed = (led ? s.Speed : MarchSpeed(u, s.Speed)) * SpeedFactor(u) * (IsJamming(u) ? Data.Units[u.Type].Jammer!.SpeedFactor : 1) * (Map.RoadCells[cell] != 0 ? 1 : s.OffRoadFactor) * (Map.GroundAt(cell) switch { Ground.Forest => 0.7f, Ground.Ford => Data.Rules.FordSpeed, _ => 1 });
+            speed = MathF.Min(speed, led ? most : 1 + Vector2.Distance(u.Pos, u.Slot) * 0.8f);
             Advance(ref u, s, dir, speed);
-            _wanted[index] = speed;
+            if (!led) _wanted[index] = speed;
         }
         else if (u.Arrayed && u.Mode == UnitMode.Idle && u.Speed <= 0 && !u.Engaged && u.OrderTarget == 0)
         {
@@ -393,6 +407,8 @@ public sealed partial class BattleSim
     void StepRoad(ref Unit u, int index)
     {
         ref readonly var s = ref StatsOf(u);
+        float most = float.MaxValue;
+        if (_pontoons.Count > 0 && FollowPontoonByRoad(ref u, ref most, out var dir)) { Advance(ref u, s, dir, s.Speed * SpeedFactor(u)); return; }
         if (u.Path == null || u.PathPos >= u.Path.Length) { u.Speed = 0; return; }
         var target = LanePoint(u.Path, u.PathPos);
         while (Vector2.DistanceSquared(u.Pos, target) < 5 * 5)
@@ -402,7 +418,7 @@ public sealed partial class BattleSim
         }
 
         var forward = Direction(u.Heading);
-        float speed = s.Speed * SpeedFactor(u);
+        float speed = MathF.Min(most, s.Speed * SpeedFactor(u));
         // A convoy drives together, until its carriers have to get away.
         if (u.Pace > 0 && !u.Retreating && !(u.Convoy != 0 && ConvoyThreatened(u.Route, u.Convoy))) speed = MathF.Min(speed, u.Pace);
         int hx = (int)(u.Pos.X / HashCell), hz = (int)(u.Pos.Y / HashCell);

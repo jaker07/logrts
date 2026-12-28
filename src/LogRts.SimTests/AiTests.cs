@@ -128,7 +128,8 @@ public static partial class Tests
         var depot = EnemyDepot(sim, HqCell(sim) + 40);
         var hq = Hq(sim);
         int steel = Data.Good("steel"), mine = Gate(sim, hq) + sim.Map.Size, theirs = Gate(sim, depot);
-        Check(sim.BuildRoad(mine, mine + 6 * sim.Map.Size, Owners.Player) == null && sim.BuildRoad(theirs, theirs + 6 * sim.Map.Size, Owners.Enemy) == null, "couldn't plan");
+        int end = sim.Map.Nearest(theirs + 6 * sim.Map.Size, 12, c => Vector2.Distance(sim.Map.Center(c), sim.Map.Center(theirs)) > 40 && sim.PlanRoad(theirs, c, Owners.Enemy) != null);
+        Check(sim.BuildRoad(mine, mine + 6 * sim.Map.Size, Owners.Player) == null && sim.BuildRoad(theirs, end, Owners.Enemy) == null, "couldn't plan");
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(mine));
         Add(sim, "engineering_vehicle", Owners.Enemy, sim.Map.Center(theirs));
         float ours = hq.Stock[steel], enemys = depot.Stock[steel];
