@@ -22,7 +22,7 @@ Points marked **(user)** are the user's decisions; the rest are defaults to be j
 | [ ] **C4** The computer crosses | Other crossings, engineers with the army, pontoons | `src/LogRts.Sim/Ai/`, `ai.json` | Opus | C1, C2 |
 | [x] **R1** One stock on the grid | The shared pool, automatic delivery by road, who is cut off | `CampaignSim.Network.cs`, `.Supply.cs`, `.Battle.Supply.cs`, `.Battle.Goods.cs`, everything that reads a place's stock | Opus | P0 |
 | [x] **R2** Priorities | The order in which uses are served when a good is short; an account of each shortage | `CampaignOrders.cs`, `CampaignSim.Upkeep.cs`, `NationView.Plans.cs`, `.Ordered.cs` | Sonnet | R1 |
-| [ ] **R3** Starting rails and texts | Rails in `theater.json`, descriptions, help texts | `theater.json`, `descriptions.json`, tests that name rail levels | Haiku | R1 |
+| [x] **R3** Starting rails and texts | Rails in `theater.json`, descriptions, help texts | `theater.json`, `descriptions.json`, tests that name rail levels | Haiku | R1 |
 | [ ] **R4** The Supplies window | Replaces Send, Keep and Shortages; the build window tells the truth | `CampaignScreen.Economy.cs`, `.Bar.cs`, `.Figures.cs`, `.Checklist.cs`, `.Ordered.cs` | Sonnet | R2 |
 | [ ] **R5** The grid on the map | Rails, who is on the grid, cut-off regions, broken bridges | `TheaterView*.cs` | Sonnet | R1 |
 | [ ] **R6** Bridges cut the grid | Fallen bridges stay down between battles, cut a region off, and are rebuilt by order | `CampaignSim.Battle.Damage.cs`, `.Battle.Structures.cs`, `.Construction.cs`, `CampaignOrders.Construction.cs` | Sonnet | C1, R2 |
