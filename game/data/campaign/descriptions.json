@@ -1,7 +1,7 @@
 // One plain sentence for each region, facility type and order, for the campaign's tooltips (PHASE4.md, E1).
 {
   "regions": {
-    "cadmere": "Open farmland where the western railway brings goods in from home.",
+    "cadmere": "Open farmland on the western railway, which joins it to the rail grid and its shared stock.",
     "averil": "The western harbor, with a refinery beside the quays and goods coming in by sea.",
     "norvale": "Thick forest on the western flank, with a little iron and few roads.",
     "brackenford": "The largest western city, a road and rail junction that works parts.",
@@ -10,7 +10,7 @@
     "merrow": "Flat oil country on the way to the front.",
     "tarn": "An industrial crossing with a small harbor, the western gate to the middle of the theater.",
     "gullstrand": "A thinly settled shore with a harbor and a little oil.",
-    "dunmarrow": "Open farmland where the eastern railway brings goods in from home.",
+    "dunmarrow": "Open farmland on the eastern railway, which joins it to the rail grid and its shared stock.",
     "ysolde": "The eastern harbor, with a refinery beside the quays and goods coming in by sea.",
     "eskar": "Thick forest on the eastern flank, with a little iron and few roads.",
     "vantor": "The largest eastern city, a road and rail junction that works parts.",
@@ -46,8 +46,8 @@
     "solar_field": "Gives this region's industry power and charges electric vehicles here, without any fuel."
   },
   "infrastructure": {
-    "road": "Lets trucks and vehicles cross the region, and adds to what its cities and farms can bring in.",
-    "rail": "Carries far more than a road, and forces move along it faster.",
+    "road": "Lets vehicles cross the region. A region off the rail grid gets its goods by road, a turn ahead: up to 1,000 a turn at level 1, 2,500 at level 2, 4,500 at level 3.",
+    "rail": "Joins a region to the rail grid, which shares one stock of goods with home. Rail that doesn't lead home brings no goods. Forces move along it faster, and higher levels speed supply in battles there.",
     "port": "Lets goods come in and out by sea; only on the coast.",
     "fortification": "Gives cover to whoever defends the region, so attackers take losses.",
     "lab": "Adds a tenth of your home research points. One a region; damage lowers it, and it goes with the region.",
@@ -88,7 +88,7 @@
     "DiplomacyWindow": "Good relations open treaties. A trade treaty gives better prices, right of passage lets you cross their land, and an ally sends vehicles for your reserves. Gifts and deliveries warm relations. Attacks and embargoes cool them.",
     "ShortageWindow": "What didn't get all it needed last turn, and why. A plant that is short makes less, and forces that are short fight worse.",
     "TreeWindow": "Two technologies can be researched at once. Points can't be saved: with nothing chosen, the turn's points are lost. A technology needs the ones that its lines come from.",
-    "UnitsWindow": "Vehicles come from your reserves at home. They arrive before the turn's battles, but fuel and ammunition have to follow by road or rail.",
+    "UnitsWindow": "Vehicles come from your reserves at home. They arrive before the turn's battles, but fuel and ammunition have to follow by road, rail or sea.",
     "OperationWindow": "You have one operation a turn: an attack takes a region, a raid damages it, and Speed up construction helps your own works. The battle opens when you end the turn. Until then you can call it off.",
     "BattleWindow": "The turn stops here for every battle of yours and every attack on your land. Fight it yourself, or let the computer decide it: that goes by strength, supply and the ground. Help sent to a region under attack arrives some time after the battle has begun, so what stands there has to hold until then.",
     "ResultWindow": "Every fight of the last turn, the small ones along the front too: who won, what each side lost and what it used up.",
