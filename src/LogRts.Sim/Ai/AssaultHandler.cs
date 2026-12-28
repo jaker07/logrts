@@ -602,14 +602,16 @@ public sealed class AssaultHandler : IOperationHandler
             else if (Mission.ToTheEnd || Mission.Raids || Mission.Attacks && front.Any(u => u.Engaged) || LookedAgain(op)) Look(op, going);
         }
         // It ended up short of the place because there is no way on: a bridge must be down, and it goes to see which.
-        else if (halted && op.Over.Count > 0 && _view.NoWay(Ids(present), to))
-        {
-            var centre = Squads.Centre(present);
-            var bridge = op.Over.Select(_view.Center).MinBy(c => Vector2.DistanceSquared(c, centre));
-            _log.Again($"Assault {op.Id}: there is no way on; it goes to look at the bridge", bridge);
-            Order(op, () => _orders.AttackMove(Ids(present), bridge, Formation.Column));
-        }
+        else if (halted && op.Over.Count > 0 && _view.NoWay(Ids(present), to)) LookAtBridge(op, present);
         else if (halted) OrderOn(op, Squads.Present(going));
+    }
+
+    void LookAtBridge(Operation op, List<Unit> present)
+    {
+        var centre = Squads.Centre(present);
+        var bridge = op.Over.Select(_view.Center).MinBy(c => Vector2.DistanceSquared(c, centre));
+        _log.Again($"Assault {op.Id}: there is no way on; it goes to look at the bridge", bridge);
+        Order(op, () => _orders.AttackMove(Ids(present), bridge, Formation.Column));
     }
 
     /// <summary>Another way to the target from where it is, by the bridges it now knows to stand.</summary>
@@ -784,6 +786,14 @@ public sealed class AssaultHandler : IOperationHandler
         Rest(op, front, going);
         var fighting = Squads.Present(front).Where(u => !op.Resting.Contains(u.Id)).ToList();
         bool idle = fighting.Any(u => u.Mode != UnitMode.Moving && !u.Engaged && u.Order == UnitOrder.None);
+        // Water still between it and the target, and the last bridge is down. It breaks off, and the next assault finds another way over.
+        if (op.Over.Count > 0 && fighting.Count > 0 && _view.SecondsSince(op.OrderedAt) > 15 && fighting.All(u => u.Mode != UnitMode.Moving && !u.Engaged)
+            && _view.NoWay(Ids(fighting), op.Target))
+        {
+            if (_crossings.Cut(op)) BeginWithdraw(op, going, "a bridge on its way has fallen, and there is no way on", AssaultOutcome.NotReady);
+            else LookAtBridge(op, fighting);
+            return;
+        }
         if (fighting.Count > 0 && _view.SecondsSince(op.OrderedAt) >= 4)
         {
             // Defenders first, then what supplies the place, then the target and the rest.
