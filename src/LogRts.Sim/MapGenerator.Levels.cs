@@ -38,7 +38,7 @@ public static partial class MapGenerator
         Math.Max(Math.Abs(x - map.StartX), Math.Abs(z - map.StartZ)), Math.Max(Math.Abs(x - map.EnemyX), Math.Abs(z - map.EnemyZ)));
 
     /// <summary>How many times as far one side drives as the other, at worst: to its own entry points and deposits against the other's
-    /// like them, and to what lies in the middle.</summary>
+    /// like them, to what lies in the middle, and to the crossings of a river.</summary>
     static float Unfairness(MapState map)
     {
         map.RebuildCosts();
@@ -64,13 +64,13 @@ public static partial class MapGenerator
             foreach (var (mine, theirs) in own[0].Zip(own[1])) Compare(mine, theirs);
             foreach (int shared in places.Except(own[0]).Except(own[1])) Compare(shared, shared);
         }
-        return worst;
+        return MathF.Max(worst, CrossingUnfairness(map, fields));
     }
 
     // ---- Roads ----
 
-    /// <summary>Level 1 leaves the main roads: from the entry points to each headquarters and from one to the other. Level 0 leaves only
-    /// the first. Streets, bridges with the ends of their roads, and ways cut through rock stay: without them parts of the map would be cut off.</summary>
+    /// <summary>Level 1 leaves the main roads: from the entry points to each headquarters and from one to the other. Level 0 leaves
+    /// the first, and one road that joins them to both ends of each bridge. Streets, bridges with the ends of their roads, and ways cut through rock stay: without them parts of the map would be cut off.</summary>
     static void ThinRoads(MapState map, int level, float worst)
     {
         int n = map.Size;
@@ -82,6 +82,14 @@ public static partial class MapGenerator
         }
         foreach (var e in map.EntryPoints) Keep(map.Index(e.X, e.Z + 2), Gate(map, e.Owner));
         if (level > 0) Keep(Gate(map, Owners.Player), Gate(map, Owners.Enemy));
+        foreach (var end in BridgeEnds(map))
+        {
+            // From each end along its own bank: at level 1 all the way to a headquarters, at level 0 to the nearest road that stays.
+            var gates = new[] { Gate(map, Owners.Player), Gate(map, Owners.Enemy) };
+            ICollection<int> goals = level > 0 ? gates : keep.Concat(gates).ToHashSet();
+            int[]? Along(bool bank) => search.Find(n, new[] { end }, goals, c => map.RoadCells[c] != 0 && map.Cost[c] != 0 && !(bank && map.Deck[c] != MapState.NoDeck) ? 1 : -1, diagonals: true, corner: map.Passable);
+            if ((Along(true) ?? Along(false)) is { } path) keep.UnionWith(path);
+        }
         bool Needed(int c)
         {
             if (map.GroundAt(c) is Ground.Urban or Ground.Rock) return true;
@@ -116,7 +124,7 @@ public static partial class MapGenerator
             int x = c % n, z = c / n;
             if (x < 2 || z < 2 || x >= n - 2 || z >= n - 2 || map.Cost[c] == 0 || FromHeadquarters(map, x, z) <= 2 || map.DepositGood[c] != 0) return -1;
             if (map.EntryPoints.Any(e => Math.Abs(x - e.X) <= 1 && Math.Abs(z - e.Z) <= 1)) return -1;
-            if (map.GroundAt(c) == Ground.Water || map.HeightAt(map.Center(c)) < MapState.WaterLevel + 1) return -1;
+            if (map.GroundAt(c) is Ground.Water or Ground.Ford || map.HeightAt(map.Center(c)) < MapState.WaterLevel + 1) return -1;
             return (map.GroundAt(c) == Ground.Forest ? 1.4f : 1) + map.Steepness(x, z) * 0.4f;
         });
         float Cost(int c, float existing)
@@ -148,6 +156,15 @@ public static partial class MapGenerator
             if (Unfairness(map) <= worst) continue;
             foreach (int c in road) map.RoadCells[c] = (byte)RoadKind.None;
         }
+    }
+
+    /// <summary>The cells of road where each bridge comes ashore.</summary>
+    internal static List<int> BridgeEnds(MapState map)
+    {
+        int n = map.Size;
+        bool Bridge(int c) => map.RoadCells[c] != 0 && map.GroundAt(c) == Ground.Water;
+        return Enumerable.Range(0, n * n).Where(c => map.RoadCells[c] != 0 && !Bridge(c) && c % n > 0 && c % n < n - 1 && c / n > 0 && c / n < n - 1
+            && new[] { 1, -1, n, -n }.Any(d => Bridge(c + d))).ToList();
     }
 
     /// <summary>The deposits, each as its cells.</summary>
@@ -196,6 +213,7 @@ public static partial class MapGenerator
             float cost = map.GroundAt(c) switch { Ground.Water => 5, Ground.Rock => 12, _ => 1 + map.Steepness(x, z) * 0.6f };
             if (map.RoadCells[c] != 0) cost += 1.5f; // across a road, but not along it
             if (map.DepositGood[c] != 0) cost += 20;
+            if (map.GroundAt(c) == Ground.Ford || map.Deck[c] != MapState.NoDeck) cost += 60; // clear of the fords and the road's bridges
             return FromHeadquarters(map, x, z) <= 16 ? cost * 6 : cost; // round a base, not through it
         });
         var path = new GridSearch().Find(n, new[] { Beside(heads[0]) }, new[] { Beside(heads[1]) }, costs, diagonals: true, corner: c => map.Blocked[c] == 0);
@@ -215,7 +233,7 @@ public static partial class MapGenerator
                 {
                     if (!map.InBounds(x, e.Z + row)) continue;
                     int c = map.Index(x, e.Z + row);
-                    if (map.Blocked[c] == 0 && map.RoadCells[c] == 0 && map.DepositGood[c] == 0 && !line.Contains(c) && map.GroundAt(c) is not (Ground.Water or Ground.Rock))
+                    if (map.Blocked[c] == 0 && map.RoadCells[c] == 0 && map.DepositGood[c] == 0 && !line.Contains(c) && map.GroundAt(c) is not (Ground.Water or Ground.Ford or Ground.Rock))
                         map.Neutrals.Add(new NeutralStructure { Kind = "rail", X = x, Z = e.Z + row, Height = 0.4f });
                 }
     }

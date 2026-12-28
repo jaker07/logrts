@@ -38,7 +38,11 @@ public static partial class Tests
     {
         var map = sim.Map;
         for (int z = 0; z < map.Size; z++)
-            for (int k = 0; k < 3; k++) map.GroundCells[map.Index((int)(x / MapState.CellSize) + k, z)] = (byte)Ground.Water;
+            for (int k = 0; k < 3; k++)
+            {
+                int c = map.Index((int)(x / MapState.CellSize) + k, z);
+                (map.GroundCells[c], map.RoadCells[c], map.Deck[c]) = ((byte)Ground.Water, 0, MapState.NoDeck);
+            }
         map.RebuildCosts();
     }
 
@@ -47,12 +51,13 @@ public static partial class Tests
         var sim = Bare();
         var tanks = Enumerable.Range(0, 3).Select(k => Put(sim, "main_battle_tank", FromHq(sim, 200, k * 14))).ToList();
         sim.FormCompany(1, tanks, Owners.Player);
-        Flood(sim, FromHq(sim, 400, 0).X);
+        float shore = FromHq(sim, 400, 0).X;
+        Flood(sim, shore);
         var to = FromHq(sim, 600, 0);
         Check(sim.NoWayTo(tanks, to) && !sim.NoWayTo(tanks, FromHq(sim, 300, 0)), "it doesn't know where there is a way");
         Check(sim.MoveUnits(tanks, to, Owners.Player) == null, "refused");
         for (int k = 0; k < 40 && tanks.Any(id => Get(sim, id).Mode == UnitMode.Moving); k++) Run(sim, 10);
-        Check(tanks.All(id => Get(sim, id).Pos.X is var x && x > FromHq(sim, 340, 0).X && x < FromHq(sim, 400, 0).X), "they didn't go up to the water");
+        Check(tanks.All(id => Get(sim, id).Pos.X is var x && x > FromHq(sim, 340, 0).X && x < shore), "they didn't go up to the water");
     }
 
     public static void SupportVehiclesKeepOutOfFireBehindTheirCompany()
@@ -64,7 +69,7 @@ public static partial class Tests
         sim.FormCompany(1, tanks.Append(tanker).ToList(), Owners.Player);
         Run(sim, 1);
         var home = Get(sim, tanker).Pos;
-        int enemy = Add(sim, "main_battle_tank", Owners.Enemy, Open(sim, FromHq(sim, 620, 16)));
+        int enemy = Add(sim, "main_battle_tank", Owners.Enemy, Open(sim, FromHq(sim, 600, 16)));
         sim.NoDeaths = true;
         Run(sim, 20);
         var foe = Get(sim, enemy).Pos;

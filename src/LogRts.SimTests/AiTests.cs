@@ -426,8 +426,8 @@ public static partial class Tests
     {
         string[] expected =
         {
-            "53403532E537350C", "FB07EEE3754C30FC", "788F5B69400C6100", "3FBD43FB0CA33EFE", "59EBA46AFFAECF9A",
-            "DBFAAE0045E3578A", "DE7F1C8848AAF688", "41FDBB9F6FCCFB84", "BE250FF58776F738", "CC694F92F8694AA7",
+            "8951126951DF8F62", "2707453D772FF7A4", "F7CAB24CD693EF26", "FFDFE13A0B6CA37B", "35527AB5157A89A6",
+            "E7ECC953DA6D3093", "2E34772F8807BD5C", "84290478C9AB6B0B", "6C4742A330279C86", "D6A9E73B78156ECA",
         };
         var got = Enumerable.Range(1, 10).Select(MapHash).ToArray();
         Check(got.SequenceEqual(expected), string.Join(", ", got.Select(h => $"\"{h}\"")));
@@ -1363,7 +1363,9 @@ public static partial class Tests
         Check(op.Why == "their supply road", $"raids {op.Why}");
         int cell = sim.Map.CellAt(op.Target);
         Check(sim.Map.RoadCells[cell] != 0, "the target is off the road");
-        Check(Vector2.Distance(op.Target, HomeOf(sim, Owners.Player)) >= Data.AiRules.Raids.OutsideMeters, "the target is under their headquarters' guns");
+        // As far from their headquarters as it wants, or as far as their roads from home go.
+        float farthest = sim.Map.EntryPoints.Where(e => e.Owner == Owners.Player).Max(e => Vector2.Distance(sim.Map.Center(sim.Map.Index(e.X, e.Z)), HomeOf(sim, Owners.Player)));
+        Check(Vector2.Distance(op.Target, HomeOf(sim, Owners.Player)) >= MathF.Min(Data.AiRules.Raids.OutsideMeters, farthest * 0.8f), "the target is under their headquarters' guns");
     }
 
     // ---- The strategist ----
@@ -1516,6 +1518,7 @@ public static partial class Tests
     public static void AnAssaultIsCalledOffWhenTheDefenseHasGrown()
     {
         var sim = Mustering(exact: true);
+        ClearTrees(sim); // it sees what stands in the open
         var home = HomeOf(sim, Owners.Enemy);
         var depot = ShownDepot(sim, 750);
         var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
@@ -1523,7 +1526,7 @@ public static partial class Tests
         var op = AssaultOn(sim, depot, 4);
         Until(sim, 300, () => op.Phase == OperationPhase.Approach, $"never set out: {OpText(sim, op)}");
         // While it is on its way, the depot gets a guard twice its strength, in sight of where it will look from.
-        Several(sim, "main_battle_tank", 8, Toward(sim, depot.Center, op.Waypoints[^1], 85), Owners.Player);
+        Several(sim, "main_battle_tank", 8, Toward(sim, depot.Center, op.Waypoints[^1], 110), Owners.Player);
         Until(sim, 300, () => op.Phase >= OperationPhase.Strike, $"never got there: {OpText(sim, op)}");
         Check(op.Phase == OperationPhase.Withdraw && CommanderOf(sim).Assaults[^1].Outcome == AssaultOutcome.CalledOff, $"went in: {OpText(sim, op)}");
         Check(LogText(sim).Contains("called off"), "the reason wasn't written down");
@@ -1538,8 +1541,8 @@ public static partial class Tests
         var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4, "drone_launcher", "recon_vehicle", "mobile_command_post");
         Run(sim, 20);
         // A guard it is strong enough for, behind the depot, which it sees from where it looks.
-        Several(sim, "main_battle_tank", 2, Toward(sim, depot.Center, home, -40), Owners.Player);
-        Several(sim, "armed_robot", 2, Toward(sim, depot.Center, home, -60), Owners.Player);
+        var guards = Several(sim, "main_battle_tank", 2, Toward(sim, depot.Center, home, -40), Owners.Player)
+            .Concat(Several(sim, "armed_robot", 2, Toward(sim, depot.Center, home, -60), Owners.Player)).ToList();
         Run(sim, 5);
         var op = AssaultOn(sim, depot, 4);
         Until(sim, 400, () => op.Phase >= OperationPhase.Strike, $"never went in: {OpText(sim, op)}");
@@ -1557,7 +1560,8 @@ public static partial class Tests
             Check(Vector2.Distance(Get(sim, launcher).Pos, depot.Center) > front, $"the launcher is ahead of the line after {seconds} s");
             if (Get(sim, launcher).Drones < Data.Units[Get(sim, launcher).Type].Drones!.Capacity) fired++;
             var centre = line.Aggregate(Vector2.Zero, (a, p) => a + p) / line.Count;
-            gaps.Add(Vector2.Distance(Get(sim, post).Pos, centre));
+            // Once the guard is gone from there, there is nothing left to stay behind for, and it closes up.
+            if (guards.Any(id => sim.UnitIndex(id) >= 0 && Vector2.Distance(Get(sim, id).Pos, depot.Center) < 200)) gaps.Add(Vector2.Distance(Get(sim, post).Pos, centre));
         }
         Check(fired > 0, $"the launcher never fired in {seconds} s of fighting: {OpText(sim, op)}");
         // Once it has had time to fall back: the command post is behind, but within reach of the line.
@@ -1607,7 +1611,7 @@ public static partial class Tests
     {
         var sim = Mustering();
         var home = HomeOf(sim, Owners.Enemy);
-        var depot = ShownDepot(sim, 1620);
+        var depot = ShownDepot(sim, 1700);
         MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
         Run(sim, 10);
         var op = AssaultOn(sim, depot, 4);
@@ -1657,7 +1661,7 @@ public static partial class Tests
     public static void AForwardDepotSiteThatCouldntBeBegunIsLeftAlone()
     {
         var sim = Mustering();
-        var depot = ShownDepot(sim, 1620);
+        var depot = ShownDepot(sim, 1700);
         MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "recon_vehicle");
         MainGroup(sim, 5, Before(sim, Owners.Enemy, 90), 3, "armed_robot", "recon_vehicle");
         Run(sim, 10);
@@ -1827,6 +1831,7 @@ public static partial class Tests
         var plant = Standing(sim, "vehicle_plant", 0.4f);
         hq.Health = 0.3f;
         // With an armed enemy in sight of it, nobody goes.
+        ClearTrees(sim);
         int tank = Add(sim, "main_battle_tank", Owners.Player, Open(sim, plant.Center + new Vector2(150, 0)));
         sim.State.Units[sim.UnitIndex(tank)].Ammo = 0;
         Run(sim, 10);

@@ -18,9 +18,8 @@ public static partial class MapGenerator
         region.RoadLevel = region.RailLevel = null;
         if (!data.Terrain.ContainsKey(region.Terrain)) throw new InvalidDataException($"Unknown terrain type '{region.Terrain}'");
         if (region.Size < 128 || region.Size % 32 != 0) throw new InvalidDataException("Map size must be a multiple of 32, at least 128");
-        if (region.Layout == "frontier") return new Builder(region, data).Run();
-        if (region.Layout != "even") throw new InvalidDataException($"Unknown map layout '{region.Layout}'");
-        // An even map has to be fair. A seed that isn't gets a few variations, always in the same order.
+        if (region.Layout is not ("frontier" or "even")) throw new InvalidDataException($"Unknown map layout '{region.Layout}'");
+        // A river needs room for its crossings, and an even map has to be fair. A seed that isn't gets a few variations, always in the same order.
         MapState? first = null;
         InvalidDataException? failed = null;
         for (int k = 0; k < Variations; k++)
@@ -29,17 +28,19 @@ public static partial class MapGenerator
             {
                 var builder = new Builder(region.Variation(k * 100003), data);
                 var map = builder.Run();
-                if (builder.Fair()) return map;
+                if (!builder.FordHolds()) continue;
+                if (region.Layout == "frontier" || builder.Fair()) return map;
                 first ??= map;
             }
             catch (InvalidDataException e) { failed = e; }
         }
+        if (first == null && region.Layout == "frontier") return new Builder(region, data) { AnyCrossings = true }.Run();
         return first ?? throw failed!;
     }
 
-    const int Variations = 8;
+    const int Variations = 24;
 
-    sealed class Builder
+    sealed partial class Builder
     {
         readonly RegionSpec _r;
         readonly GameData _data;
@@ -91,6 +92,7 @@ public static partial class MapGenerator
             if (!Even) PlaceDeposits();
             ClassifyGround();
             BuildTownsAndIndustry();
+            PlaceCrossings();
             _m.RebuildCosts();
             ConnectRoads();
             PlantTrees();
@@ -127,12 +129,14 @@ public static partial class MapGenerator
         void CarveRiver()
         {
             if (_r.Water < 0.2f) return;
-            bool vertical = _rng.Chance(0.5f);
+            bool vertical = _riverRunsDown = _rng.Chance(0.5f);
+            _river = new float[_w];
             float middle = _n * _rng.Range(0.42f, 0.58f), width = 2.2f + 2.5f * _r.Water;
             int phase = _rng.Int(0, 1000);
             for (int t = 0; t < _w; t++)
             {
                 float c = middle + (Noise.Fbm(t / 45f, phase, _r.Seed + 77, 3) - 0.5f) * _n * 0.4f;
+                _river[t] = c;
                 // Far enough out that the valley sides reach the surrounding country without a cliff.
                 for (int s = Math.Max(0, (int)c - 40); s <= Math.Min(_n, (int)c + 40); s++)
                 {
@@ -236,7 +240,7 @@ public static partial class MapGenerator
         {
             for (int dz = -1; dz <= 0; dz++)
                 for (int dx = -1; dx <= 0; dx++)
-                    if (_m.InBounds(x + dx, z + dz) && _m.GroundAt(_m.Index(x + dx, z + dz)) == Ground.Water) return true;
+                    if (_m.InBounds(x + dx, z + dz) && _m.GroundAt(_m.Index(x + dx, z + dz)) is Ground.Water or Ground.Ford) return true;
             return false;
         }
 
@@ -356,7 +360,7 @@ public static partial class MapGenerator
                 {
                     if (!_m.InBounds(x, z)) return false;
                     int i = _m.Index(x, z);
-                    if (_m.Blocked[i] != 0 || _m.RoadCells[i] != 0 || _m.GroundAt(i) is Ground.Water or Ground.Rock) return false;
+                    if (_m.Blocked[i] != 0 || _m.RoadCells[i] != 0 || _m.GroundAt(i) is Ground.Water or Ground.Ford or Ground.Rock) return false;
                 }
             return true;
         }
@@ -447,7 +451,7 @@ public static partial class MapGenerator
             foreach (var kind in _m.EntryPoints.GroupBy(e => e.Kind))
                 if (kind.Where(e => e.Owner == Owners.Player).Zip(kind.Where(e => e.Owner != Owners.Player))
                     .Any(t => !Level(_m.Index(t.First.X, t.First.Z), Owners.Player, _m.Index(t.Second.X, t.Second.Z), Owners.Enemy))) return false;
-            return true;
+            return CrossingUnfairness(_m, new[] { first, second }) <= CrossingLimit;
         }
 
         // ---- Ground and structures ----
@@ -587,6 +591,7 @@ public static partial class MapGenerator
         {
             if (_m.Blocked[i] != 0) return -1;
             if (_m.RoadCells[i] != 0) return 0.25f;
+            if (_fordside.Contains(i)) return -1;
             int x = i % _n, z = i / _n;
             if (x < 2 || z < 2 || x >= _n - 2 || z >= _n - 2) return -1;
             // Keep the headquarters and entry point sites clear.
@@ -604,9 +609,19 @@ public static partial class MapGenerator
             };
         }
 
-        void LayRoad(int from, ICollection<int> goals)
+        /// <summary>Water is only crossed on the bridges there are, unless there is no other way. On a <paramref name="bank"/>, not even
+        /// there.</summary>
+        void LayRoad(int from, ICollection<int> goals, bool bank = false)
         {
-            var path = _search.Find(_n, new[] { from }, goals, RoadCost, diagonals: true, corner: c => RoadCost(c) >= 0);
+            int[]? Find(Func<int, float> price)
+            {
+                var cost = Once(_m, price);
+                return _search.Find(_n, new[] { from }, goals, cost, diagonals: true, corner: c => cost(c) >= 0);
+            }
+            bool planned = _bridges.Count > 0;
+            var path = planned && bank ? Find(c => _m.GroundAt(c) == Ground.Water ? -1 : RoadCost(c)) : null;
+            path ??= planned ? Find(c => _m.GroundAt(c) == Ground.Water && _m.RoadCells[c] == 0 ? -1 : RoadCost(c)) : null;
+            path ??= Find(RoadCost);
             if (path == null) return;
             foreach (int c in path)
                 if (_m.RoadCells[c] == 0) _m.SetRoad(c, RoadKind.Existing);
@@ -638,6 +653,7 @@ public static partial class MapGenerator
         void ConnectRoads()
         {
             _m.SetRoad(RoadStart, RoadKind.Existing);
+            if (_bridges.Count > 0) JoinBridges(RoadStart, Even ? EnemyRoadStart : _m.Index(_m.EnemyX, _m.EnemyZ));
             // Always join to the part of the network that already reaches the base.
             foreach (var e in _m.EntryPoints) LayRoad(_m.Index(e.X, e.Z + 2), Connected(RoadStart));
             foreach (var t in _towns) LayRoad(_m.Index(t.X, t.Z), Connected(RoadStart));
@@ -647,7 +663,8 @@ public static partial class MapGenerator
             LayRoad(EnemyRoadStart, joined);
         }
 
-        HashSet<int> Connected(int start)
+        /// <summary>The roads joined to a cell, or only those that are without a <paramref name="bank"/> being left over a bridge.</summary>
+        HashSet<int> Connected(int start, bool bank = false)
         {
             var seen = new HashSet<int> { start };
             var queue = new Queue<int>(seen);
@@ -659,7 +676,7 @@ public static partial class MapGenerator
                     int nx = x + k % 3 - 1, nz = z + k / 3 - 1;
                     if (!_m.InBounds(nx, nz)) continue;
                     int i = _m.Index(nx, nz);
-                    if (_m.RoadCells[i] != 0 && seen.Add(i)) queue.Enqueue(i);
+                    if (_m.RoadCells[i] != 0 && !(bank && _m.Deck[i] != MapState.NoDeck) && seen.Add(i)) queue.Enqueue(i);
                 }
             }
             return seen;

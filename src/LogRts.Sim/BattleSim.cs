@@ -195,6 +195,7 @@ public sealed partial class BattleSim
                 int i = Map.Index(x, z);
                 if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0) return "Something is in the way";
                 if (Map.RoadCells[i] != 0 || Planned(i, owner) || IsRoadCorner(x, z, owner)) return "A road is in the way";
+                if (Map.GroundAt(i) == Ground.Ford) return "Can't build on a ford";
                 if (Map.GroundAt(i) is Ground.Water or Ground.Rock) return "Can't build on water or steep ground";
                 // A deposit this side hasn't found doesn't count: the answer must not give it away.
                 if (DepositKnown(i, owner))

@@ -7,7 +7,7 @@ public sealed class FlowField
 {
     static readonly int[] Dx = { 1, -1, 0, 0, 1, 1, -1, -1 };
     static readonly int[] Dz = { 0, 0, 1, -1, 1, -1, 1, -1 };
-    const int Buckets = 32; // must exceed the largest step cost
+    const int Buckets = 64; // must exceed the largest step cost: corner to corner in a ford
 
     public int Goal;
     public int NavVersion = -1;

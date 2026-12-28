@@ -15,6 +15,7 @@ public sealed partial class InputTest
     async Task Engineers()
     {
         await Start("sandbox");
+        await Fords();
         await Bridge();
         var hq = Sim.Hubs[0];
         var map = Sim.Map;

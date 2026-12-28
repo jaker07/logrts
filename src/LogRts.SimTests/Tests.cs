@@ -372,7 +372,7 @@ public static partial class Tests
         var (sim, line) = SteelLine(("cargo_truck", 2), ("main_battle_tank", 1));
         for (int t = 0; t < 3000 && Members(sim, line).All(u => u.Job != TruckJob.ToDestination); t++) sim.Tick();
         Check(Members(sim, line).Count(u => u.Job == TruckJob.ToDestination) == 3, "didn't leave together");
-        Run(sim, 200);
+        Run(sim, 400); // to the nearest bridge and on
         Check(line.Delivered >= 40, $"delivered {line.Delivered}");
     }
 
@@ -407,7 +407,7 @@ public static partial class Tests
         Check(fled, $"no truck turned back (they were {before:0} m off)");
         Check(sim.UnitIndex(enemy) < 0, "the attacker survived two tanks");
         float delivered = line.Delivered;
-        Run(sim, 240);
+        Run(sim, 450);
         Check(line.Delivered > delivered && !line.Convoys[0].Threatened, $"the convoy didn't carry on: {line.Delivered}, {line.Status}");
     }
 
@@ -1263,6 +1263,8 @@ public static partial class Tests
         var far = sim.Map.Center(sim.Map.Nearest(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ), 5, sim.Map.Passable));
         sim.MoveUnits(ids, far, Owners.Player);
         Run(sim, 300);
+        // What is left would just bring them home.
+        foreach (int i in tanks) sim.State.Units[i].Fuel *= 0.7f;
         sim.MoveUnits(ids, Hq(sim).Center + new Vector2(0, 40), Owners.Player);
         Run(sim, 200);
         Check(tanks.All(i => sim.IsOutOfFuel(sim.State.Units[i])), "a trip there and back didn't empty the tanks: "

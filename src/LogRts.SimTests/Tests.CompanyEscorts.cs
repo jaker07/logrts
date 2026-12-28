@@ -38,7 +38,7 @@ public static partial class Tests
         Run(sim, 2);
         var line = sim.CompanyLine(1)!;
         // Out in the field and running low, so that the convoy has somewhere to go.
-        var field = Open(sim, Hq(sim).Center + new Vector2(600, 0));
+        var field = Open(sim, Hq(sim).Center + new Vector2(-450, 0));
         for (int k = 0; k < members.Count; k++)
         {
             ref var u = ref sim.State.Units[sim.UnitIndex(members[k])];
