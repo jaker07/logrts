@@ -7,7 +7,8 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
-/// <summary>Steel truss bridges, built in code along the roads that cross water. A fallen one lies broken in the river.</summary>
+/// <summary>Steel truss bridges, built in code along the roads that cross water; a fallen one lies broken in the river. A pontoon is
+/// floats and a narrow deck, one cell wide. Bridges on order show as a faint span that fills as they are built.</summary>
 public partial class BridgesView : Node3D
 {
     /// <summary>Half the deck's width: a little short of the decked cells vehicles can use.</summary>
@@ -16,8 +17,19 @@ public partial class BridgesView : Node3D
     static readonly StandardMaterial3D Steel = new() { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.55f, Metallic = 0.45f };
     static readonly Color Girder = Color.FromHtml("#6E757C"), Rust = Color.FromHtml("#77584A"), Plate = Color.FromHtml("#4A4D50"), Pier = Color.FromHtml("#8E8A80");
 
+    // A pontoon: dark floats with a pale deck of planks, so that it is told from a steel bridge from above.
+    static readonly Color Float = Color.FromHtml("#3D4434"), Plank = Color.FromHtml("#B39B6B"), Curb = Color.FromHtml("#6E5B3D");
+    static readonly StandardMaterial3D Planned = new()
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(Color.FromHtml(Palette.Hazard), 0.3f),
+    };
+    static readonly StandardMaterial3D Laid = new()
+    {
+        ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(Color.FromHtml(Palette.Hazard), 0.8f),
+    };
+
     readonly BattleSim _sim = null!;
-    (int Roads, int Decks, int Down) _seen = (-1, -1, -1);
+    (int Roads, int Decks, int Down, int Works) _seen = (-1, -1, -1, -1);
 
     public BridgesView() { }
     public BridgesView(BattleSim sim) => _sim = sim;
@@ -28,10 +40,64 @@ public partial class BridgesView : Node3D
         // Drawn as last seen: a span that falls out of sight looks whole until someone looks.
         int down = 0;
         foreach (var bridge in _sim.State.Bridges) down = down * 31 + (bridge.SeenDown ? 2 : 1);
-        if (_seen == (_sim.KnownVersion, map.DeckVersion, down)) return;
-        _seen = (_sim.KnownVersion, map.DeckVersion, down);
-        foreach (var old in GetChildren()) old.QueueFree();
-        foreach (var bridge in _sim.State.Bridges) AddChild(new MeshInstance3D { Mesh = Build(bridge) });
+        int works = 0;
+        foreach (var work in _sim.State.BridgeWorks)
+            if (work.Owner == Owners.Player) works = works * 31 + work.Id * 64 + (int)(work.Progress * 40);
+        if (_seen == (_sim.KnownVersion, map.DeckVersion, down, works)) return;
+        _seen = (_sim.KnownVersion, map.DeckVersion, down, works);
+        foreach (var old in GetChildren()) { RemoveChild(old); old.QueueFree(); }
+        foreach (var bridge in _sim.State.Bridges)
+        {
+            bool pontoon = bridge.Kind == BridgeKind.Pontoon;
+            if (pontoon && !bridge.Known) continue;
+            AddChild(new MeshInstance3D { Mesh = pontoon ? BuildPontoon(bridge) : Build(bridge), Name = $"Span_{bridge.Id}" });
+        }
+        foreach (var work in _sim.State.BridgeWorks)
+            if (work.Owner == Owners.Player) ShowWork(work);
+    }
+
+    /// <summary>The whole span faintly, and as much of it from the start as is built in full color.</summary>
+    void ShowWork(BridgeWork work)
+    {
+        var (a, b) = (_sim.Map.Center(work.Line[0]), _sim.Map.Center(work.Line[^1]));
+        float width = work.Kind == BridgeKind.Pontoon ? 6 : Half * 2;
+        void Slab(Vec2 to, float height, Material material, string name)
+        {
+            float length = Vec2.Distance(a, to);
+            if (length < 0.5f) return;
+            var mid = (a + to) / 2;
+            AddChild(new MeshInstance3D
+            {
+                Name = name, Mesh = new BoxMesh { Size = new Vector3(length, height, width) }, MaterialOverride = material,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Position = new Vector3(mid.X, MapState.DeckHeight - 0.3f, mid.Y), Rotation = new Vector3(0, -Mathf.Atan2(to.Y - a.Y, to.X - a.X), 0),
+            });
+        }
+        Slab(b, 0.3f, Planned, $"Work_{work.Id}");
+        Slab(Vec2.Lerp(a, b, work.Progress), 0.5f, Laid, $"Work_{work.Id}_built");
+    }
+
+    ArrayMesh BuildPontoon(Bridge bridge)
+    {
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        var (a, b) = (_sim.Map.Center(bridge.Line[0]), _sim.Map.Center(bridge.Line[^1]));
+        Vector3 from = new(a.X, MapState.DeckHeight - 0.2f, a.Y), to = new(b.X, MapState.DeckHeight - 0.2f, b.Y);
+        var along = (to - from).Normalized();
+        var side = along.Cross(Vector3.Up).Normalized();
+        float length = from.DistanceTo(to);
+        Beam(st, from, to, 6, 0.4f, Plank);
+        foreach (float s in new[] { -1f, 1f }) Beam(st, from + side * (s * 3.2f) + Vector3.Up * 0.35f, to + side * (s * 3.2f) + Vector3.Up * 0.35f, 0.5f, 0.5f, Curb);
+        // Floats lie across under the deck, sticking out either side; the banks are dry, so they start a little in.
+        for (float d = MapState.CellSize; d <= length - MapState.CellSize * 0.7f; d += 5.5f)
+        {
+            var at = from + along * d - Vector3.Up * 1;
+            Beam(st, at - side * 5, at + side * 5, 3, 1.4f, Float);
+        }
+        st.GenerateNormals();
+        var mesh = st.Commit();
+        mesh.SurfaceSetMaterial(0, Steel);
+        return mesh;
     }
 
     ArrayMesh Build(Bridge bridge)

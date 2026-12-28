@@ -27,7 +27,7 @@ public partial class Hud
             {
                 if (_category != id) _described = -1;
                 _category = id;
-                if (_input.BuildingId != 0 || _input.RouteId != 0 || _input.DepositCell >= 0 || _input.RoadId != 0) _input.Select(0);
+                if (_input.BuildingId != 0 || _input.RouteId != 0 || _input.DepositCell >= 0 || _input.RoadId != 0 || _input.BridgeId != 0 || _input.BridgeWorkId != 0) _input.Select(0);
                 _nextUpdate = 0;
             }, name, toggle: true);
             _toolButtons.Add((b, () => _category == id && _buildPane.Key.StartsWith("palette")));
@@ -46,16 +46,21 @@ public partial class Hud
         _sidePane.Box = Ui.Spaced(new HBoxContainer(), 0);
         _sidePane.Box.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         column.AddChild(_sidePane.Box);
-        var tools = Ui.Spaced(new HBoxContainer(), 8);
+        var tools = Ui.Spaced(new HBoxContainer(), 4);
         tools.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
         column.AddChild(tools);
         void AddTool(string name, string icon, Tool tool, string tip, string key, Func<bool> active)
         {
-            var b = Ui.Glyph(name, icon, 30, () => _input.SetTool(active() ? Tool.None : tool), tip, toggle: true, key);
+            var b = Ui.Glyph(name, icon, 26, () => _input.SetTool(active() ? Tool.None : tool), tip, toggle: true, key);
             _toolButtons.Add((b, active));
             tools.AddChild(b);
         }
         AddTool("ToolRoad", "road", Tool.Road, "Build a road (R)", "R", () => _input.Tool == Tool.Road);
+        var rules = _sim.Data.Rules.Bridge;
+        AddTool("ToolPontoon", "pontoon", Tool.Pontoon, $"Build a pontoon bridge: cheap and quick, over up to {rules.Pontoon.MaxMeters:0} m of water,\n"
+            + $"{rules.Pontoon.Vehicles} vehicles at a time, easily sunk, gone after the battle", "", () => _input.Tool == Tool.Pontoon);
+        AddTool("ToolBridge", "bridge", Tool.Bridge, $"Build a permanent bridge: over up to {rules.Built.MaxMeters:0} m of water,\n"
+            + "slow and expensive, stays for later battles", "", () => _input.Tool == Tool.Bridge);
         AddTool("ToolRoute", "route", Tool.RouteFrom, "Set up a convoy route (C)", "C", () => _input.Tool is Tool.RouteFrom or Tool.RouteTo);
         AddTool("ToolDemolish", "bulldozer", Tool.Demolish, "Demolish. Or select a building and press Delete", "", () => _input.Tool == Tool.Demolish);
     }

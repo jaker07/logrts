@@ -109,6 +109,16 @@ public partial class Hud
                 _buildPane.Show($"road {road.Id}", into => ShowRoad(into, road.Id));
                 _sidePane.Show("none", _ => () => { });
             }
+            else if (b == null && _sim.FindBridgeWork(_input.BridgeWorkId) is { } work)
+            {
+                _buildPane.Show($"work {work.Id}", into => ShowBridgeWork(into, work.Id));
+                _sidePane.Show("none", _ => () => { });
+            }
+            else if (b == null && _sim.FindBridge(_input.BridgeId) is { } bridge)
+            {
+                _buildPane.Show($"bridge {bridge.Id}", into => ShowBridge(into, bridge.Id));
+                _sidePane.Show("none", _ => () => { });
+            }
             else if (_input.DepositCell >= 0)
             {
                 _buildPane.Show($"deposit {_input.DepositCell}", ShowDeposit);
