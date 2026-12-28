@@ -103,8 +103,8 @@ public sealed class SideView
     public bool RoadConnected(Building a, Building b) => _sim.RoadConnected(a, b);
     /// <summary>The road cells one of its routes runs along, or null.</summary>
     public int[]? RouteCells(ConvoyRoute route) => _sim.RouteCells(route);
-    /// <summary>Road cells its engineers still have to lay.</summary>
-    public int RoadsPlanned => _sim.Roads(Owner).Sum(r => r.Queue.Count);
+    /// <summary>Cells of road and bridge its engineers still have to lay.</summary>
+    public int RoadsPlanned => _sim.Roads(Owner).Sum(r => r.Queue.Count) + _sim.State.BridgeWorks.Where(w => w.Owner == Owner).Sum(w => w.Line.Count);
     /// <summary>Why another convoy can't be put on one of its lines just now, or null.</summary>
     public string? ConvoyShortfall(ConvoyRoute route) => _sim.ConvoyShortfall(route);
     /// <summary>Bridges that have fallen, as it last saw them.</summary>
@@ -166,7 +166,7 @@ public sealed class SideView
     public bool Crossable(int cell) => Map.Blocked[cell] == 0 && (Map.Deck[cell] != MapState.NoDeck || OldRoad(cell) || Map.GroundAt(cell) is not (Ground.Water or Ground.Rock))
         && !Reshaped.Contains(cell);
     /// <summary>How slow it is to cross, 1 for open ground.</summary>
-    public float GroundCost(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing ? 0.7f : Map.GroundAt(cell) == Ground.Forest ? 1.8f : 1;
+    public float GroundCost(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing ? 0.7f : Map.GroundAt(cell) switch { Ground.Forest => 1.8f, Ground.Ford => 3, _ => 1 };
     /// <summary>A road that was there before the battle.</summary>
     public bool OldRoad(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing;
     /// <summary>A bridge that was there before the battle. Those that were built are for the other side to find.</summary>
@@ -187,7 +187,8 @@ public sealed class SideView
     // ---- Roads as this side knows them ----
 
     public bool Road(int cell) => _sim.KnownRoad(cell, Owner);
-    public int[]? PlanRoad(int from, int to) => _sim.PlanRoad(from, to, Owner);
+    /// <summary>With bridges wherever it meets water; <see cref="RoadCost"/> counts them.</summary>
+    public int[]? PlanRoad(int from, int to) => _sim.PlanRoad(from, to, Owner, bridges: true);
     public float[] RoadCost(int[] cells) => _sim.RoadCost(cells, Owner);
 
     /// <summary>Keeps its own list right after a vehicle has changed groups, until the next look.</summary>

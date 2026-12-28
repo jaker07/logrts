@@ -43,6 +43,8 @@ public sealed class Alerts
     /// <summary>Where the latest news other than a fight was, for jumping there.</summary>
     public Vec2? Last { get; private set; }
     public string Text { get; private set; } = "";
+    /// <summary>The latest news is to be told with where it happened.</summary>
+    public bool Placed { get; private set; }
     public long Tick { get; private set; }
     /// <summary>What the announcer has still to say: keys of the announcer lines in data/voices.json, or "" for the tone alone.</summary>
     public Queue<string> Sounds { get; } = new();
@@ -86,7 +88,9 @@ public sealed class Alerts
                     News(e.Pos, $"Your help has arrived: {e.Type} vehicles", "");
                     break;
                 case BattleEventKind.BridgeDestroyed when _sim.InSight(e.Pos):
-                    News(e.Pos, "Bridge destroyed", "bridge_destroyed");
+                    // A pontoon that is sunk is gone by now; the others lie where they fell.
+                    var fallen = _sim.BridgeAt(_sim.Map.CellAt(e.Pos));
+                    News(e.Pos, $"{Hud.BridgeName(fallen?.Kind ?? BridgeKind.Pontoon)} destroyed", "bridge_destroyed", placed: true);
                     break;
                 // Only the player's vehicles and buildings are reported as hit.
                 case BattleEventKind.UnitHit or BattleEventKind.BuildingHit:
@@ -100,8 +104,9 @@ public sealed class Alerts
         Seat();
     }
 
-    void News(Vec2 at, string text, string voice)
+    void News(Vec2 at, string text, string voice, bool placed = false)
     {
+        Placed = placed;
         Last = at;
         Text = text;
         Tick = _sim.State.Tick;

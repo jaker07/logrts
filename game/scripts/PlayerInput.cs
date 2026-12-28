@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -6,7 +7,7 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace LogRts.Game;
 
-public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike, LineTo, Rally, Gather }
+public enum Tool { None, Build, Road, RouteFrom, RouteTo, Demolish, AttackMove, Strike, LineTo, Rally, Gather, Pontoon, Bridge }
 
 /// <summary>Turns mouse and keyboard input into selection and orders, and draws the placement previews.</summary>
 public partial class PlayerInput : Node3D
@@ -87,6 +88,7 @@ public partial class PlayerInput : Node3D
         AddChild(_chosenRoad);
         AddChild(_roadPreview);
         AddChild(_places);
+        AddChild(_span);
         _rig.WheelTaken = () => Placing;
     }
 
@@ -102,6 +104,7 @@ public partial class PlayerInput : Node3D
         BuildType = buildType;
         _roadFrom = -1;
         _hoverCell = -1;
+        StopAimingBridge();
         if (tool == Tool.RouteFrom && SelectedBuilding is { Owner: Owners.Player } b && _sim.CanStartLine(b)) { _routeFrom = b.Id; Tool = Tool.RouteTo; }
         _ghost.Visible = tool == Tool.Build;
         _maxOutline.Visible = false;
@@ -109,7 +112,7 @@ public partial class PlayerInput : Node3D
         _roadPreview.Mesh = null;
         Hint = tool == Tool.Gather ? GatherHint : "";
         if (tool != Tool.Gather) _gathering = null; // another tool calls it off
-        _main.Terrain.ShowGrid = tool is Tool.Build or Tool.Road;
+        _main.Terrain.ShowGrid = tool is Tool.Build or Tool.Road || IsBridgeTool(tool);
         if (tool is Tool.AttackMove or Tool.Strike or Tool.Gather) _main.Hud.Mode = HudMode.Fight;
         else if (tool != Tool.None) _main.Hud.Mode = HudMode.Build;
     }
@@ -118,7 +121,7 @@ public partial class PlayerInput : Node3D
     void FollowSelection()
     {
         if (Units.Count > 0 || SelectedBuilding is { Owner: not Owners.Player }) _main.Hud.Mode = HudMode.Fight;
-        else if (BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0) _main.Hud.Mode = HudMode.Build;
+        else if (BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0 || BridgeId != 0 || BridgeWorkId != 0) _main.Hud.Mode = HudMode.Build;
     }
 
     /// <summary>The supply line selected, or 0.</summary>
@@ -168,6 +171,7 @@ public partial class PlayerInput : Node3D
         RouteId = 0;
         DepositCell = -1;
         RoadId = 0;
+        BridgeId = BridgeWorkId = 0;
         Units.Clear();
         BuildingId = building;
     }
@@ -329,7 +333,7 @@ public partial class PlayerInput : Node3D
                 else if (_main.Hud.ListOpen) _main.Hud.CloseList();
                 else if (Tool == Tool.Gather) FormGathering(null);
                 else if (Tool != Tool.None) SetTool(Tool.None);
-                else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0) Select(0);
+                else if (Units.Count > 0 || BuildingId != 0 || RouteId != 0 || DepositCell >= 0 || RoadId != 0 || BridgeId != 0 || BridgeWorkId != 0) Select(0);
                 else _main.Hud.ToggleMenu();
                 break;
             case Key.R when Tool == Tool.Build: BuildTurn = (BuildTurn + 1) % 4; Sound("ui_click"); break;
@@ -346,6 +350,7 @@ public partial class PlayerInput : Node3D
                 if (SelectedBuilding != null) AskDemolish(BuildingId);
                 else if (RouteId != 0) DeleteLine(RouteId);
                 else if (RoadId != 0) { _sim.CancelRoad(RoadId, Owners.Player); Sound("ui_confirm"); }
+                else if (BridgeWorkId != 0) CancelBridgeWork(BridgeWorkId);
                 break;
         }
     }
@@ -420,6 +425,9 @@ public partial class PlayerInput : Node3D
                     Sound("place_road");
                 }
                 _hoverCell = -1;
+                break;
+            case Tool.Pontoon or Tool.Bridge:
+                ClickBridge(p, shift);
                 break;
             case Tool.RouteFrom or Tool.RouteTo:
                 ClickRoute(_sim.FindBuilding(_sim.Map.Occupant[cell]));
@@ -500,15 +508,18 @@ public partial class PlayerInput : Node3D
 
     void SelectAt(Vector2 screen, int cell, Vec2 ground, bool add)
     {
-        int line = RouteId, chosen = RoadId;
+        int line = RouteId, chosen = RoadId, bridge = BridgeId;
         RouteId = 0;
         DepositCell = -1;
         RoadId = 0;
+        BridgeId = BridgeWorkId = 0;
         int best = OwnUnitAt(screen) is not 0 and var own ? own : -1;
         if (!add) Units.Clear();
         BuildingId = best < 0 && _sim.FindBuilding(_sim.Map.Occupant[cell]) is { } at && _sim.InSight(at) ? at.Id : 0;
         if (best >= 0 && !Units.Add(best)) Units.Remove(best);
-        // Nothing else there: perhaps a planned road. Where two cross, clicking again takes the other.
+        // Nothing else there: perhaps a bridge on order.
+        if (best < 0 && BuildingId == 0 && Units.Count == 0 && PickBridgeWork(ground)) return;
+        // Or a planned road. Where two cross, clicking again takes the other.
         if (best < 0 && BuildingId == 0 && Units.Count == 0 && _sim.RoadsAt(ground, Owners.Player) is { Count: > 0 } roads)
         {
             RoadId = roads[(roads.FindIndex(r => r.Id == chosen) + 1) % roads.Count].Id;
@@ -516,6 +527,8 @@ public partial class PlayerInput : Node3D
             Sound("ui_click");
             return;
         }
+        // Or a standing or fallen bridge; a second click goes on to the supply line over it.
+        if (best < 0 && BuildingId == 0 && Units.Count == 0 && PickBridge(cell, bridge)) return;
         // Or a supply line.
         if (best < 0 && BuildingId == 0 && Units.Count == 0 && (RouteId = _main.Lines.Pick(ground, line)) != 0)
         {
@@ -529,10 +542,6 @@ public partial class PlayerInput : Node3D
             Sound("ui_click");
         }
         FollowSelection();
-        if (best < 0 && BuildingId == 0 && _sim.BridgeAt(cell) is { } bridge)
-            _main.Hud.Message(bridge.SeenHealth >= 1 ? "Steel bridge. To destroy it, select your vehicles, press F and click it"
-                : bridge.SeenDown ? $"Bridge down: {_sim.RepairCost(bridge):0} steel for engineers to repair it (right-click it with one)"
-                : $"Bridge at {bridge.SeenHealth:P0}: {_sim.RepairCost(bridge):0} steel to repair");
         if (best >= 0) Selected();
     }
 
@@ -543,6 +552,7 @@ public partial class PlayerInput : Node3D
         RouteId = 0;
         DepositCell = -1;
         RoadId = 0;
+        BridgeId = BridgeWorkId = 0;
         var engineers = new List<int>();
         for (int i = 0; i < _sim.State.UnitCount; i++)
         {
@@ -558,6 +568,7 @@ public partial class PlayerInput : Node3D
     void RightClick(Vector2 at)
     {
         if (Tool == Tool.Road && _roadFrom >= 0) { _roadFrom = -1; _hoverCell = -1; return; }
+        if (IsBridgeTool(Tool) && _bridgeFrom >= 0) { _bridgeFrom = -1; return; }
         if (Tool == Tool.Gather) { FormGathering(null); return; }
         if (Tool != Tool.None) { SetTool(Tool.None); return; }
         if (_rig.MapPoint(at) is not { } p) return;
@@ -577,6 +588,16 @@ public partial class PlayerInput : Node3D
             }
             movers = movers.Except(engineers).ToList();
             if (movers.Count == 0) return;
+        }
+        else if (engineers.Count > 0 && SentToBridgeWork(engineers, p, out string? refused))
+        {
+            if (ReportOrder(refused))
+            {
+                Sound("move_order");
+                Say("work", engineers);
+                movers = movers.Except(engineers).ToList();
+                if (movers.Count == 0) return;
+            }
         }
         else if (engineers.Count > 0)
         {
@@ -802,6 +823,7 @@ public partial class PlayerInput : Node3D
         if (Tool == Tool.Rally && !MakesVehicles) SetTool(Tool.None);
         if (Tool == Tool.LineTo && !_sim.State.Routes.Exists(r => r.Id == _retarget)) SetTool(Tool.None);
         if (RoadId != 0 && _sim.FindRoad(RoadId) == null) RoadId = 0; // laid or called off
+        DropLostBridges();
         UpdateChosenRoad();
         var mouse = TestMouse ?? GetViewport().GetMousePosition();
         UpdateStrikeRings(mouse);
@@ -827,6 +849,7 @@ public partial class PlayerInput : Node3D
                 Hint = error ?? $"Place {def.Name} (R to turn; hold Shift to place several)";
                 break;
             case Tool.Road: PreviewRoad(_sim.Map.CellAt(p)); break;
+            case Tool.Pontoon or Tool.Bridge: PreviewBridge(p); break;
             case Tool.RouteFrom: Hint = "Convoy route: click where the goods are loaded"; break;
             case Tool.RouteTo: Hint = "Convoy route: click where the goods go"; break;
             case Tool.Demolish: Hint = "Click a building to demolish it"; break;
@@ -846,6 +869,7 @@ public partial class PlayerInput : Node3D
     void UpdateStrikeRings(Vector2 mouse)
     {
         foreach (var c in _strike.GetChildren()) c.QueueFree();
+        if (ChosenBridgeRing() is { } ring) _strike.AddChild(ring);
         if (DepositCell >= 0 && _sim.DepositAt(DepositCell) is { } deposit)
             _strike.AddChild(new MeshInstance3D
             {
@@ -902,6 +926,21 @@ public partial class PlayerInput : Node3D
         _range.Mesh = LogisticsOverlay.Ring(_sim.Map, wanted.Center, wanted.Radius);
     }
 
+    /// <summary>What a road across water would cost with the bridge it needs, or else why there is none.</summary>
+    string WhyNoRoad(int from, int to)
+    {
+        if (_sim.PlanRoad(from, to, Owners.Player, bridges: true) is { } over)
+            return $"A road stops at the water: build a bridge there first. Road and bridge together cost {_main.Hud.CostText(_sim.RoadCost(over).Select(MathF.Ceiling).ToArray())}";
+        return _sim.NoRoad(from, to, Owners.Player);
+    }
+
+    /// <summary>Where a new bridge would make a road less than half as long: what both would cost. The road tool itself goes round.</summary>
+    string ShorterWithBridge(int[] round)
+    {
+        if (_sim.PlanRoad(round[0], round[^1], Owners.Player, bridges: true) is not { } over || _sim.RoadLength(over) * 2 > _sim.RoadLength(round)) return "";
+        return $". With a new bridge {_sim.RoadLength(over):0} m, together {_main.Hud.CostText(_sim.RoadCost(over).Select(MathF.Ceiling).ToArray())}";
+    }
+
     void PreviewRoad(int cell)
     {
         if (cell == _hoverCell) return;
@@ -911,7 +950,7 @@ public partial class PlayerInput : Node3D
         // A single cell (the start not yet chosen) shows as a short stub.
         if (line.Length == 1) line = new[] { line[0] - new Vec2(3.5f, 0), line[0] + new Vec2(3.5f, 0) };
         _roadPreview.Mesh = line.Length > 1 ? LogisticsOverlay.Ribbon(_sim.Map, line, 7) : null;
-        Hint = _roadFrom < 0 ? "Road: click the start, then the end" : path == null ? "No way to build a road there"
-            : $"Road: {_sim.RoadLength(path):0} m, costs {_main.Hud.CostText(_sim.RoadCost(path))} (hold Shift to continue)";
+        Hint = _roadFrom < 0 ? "Road: click the start, then the end" : path == null ? WhyNoRoad(_roadFrom, cell)
+            : $"Road: {_sim.RoadLength(path):0} m, costs {_main.Hud.CostText(_sim.RoadCost(path))} (hold Shift to continue){ShorterWithBridge(path)}";
     }
 }

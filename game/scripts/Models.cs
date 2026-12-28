@@ -66,6 +66,7 @@ public sealed class MeshBuilder
         arrays[(int)Mesh.ArrayType.Index] = _indices.ToArray();
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        System.GC.KeepAlive(arrays); // as in TerrainView: the engine still reads it
         mesh.SurfaceSetMaterial(0, material);
         return mesh;
     }

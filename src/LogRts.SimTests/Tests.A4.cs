@@ -119,7 +119,9 @@ public static partial class Tests
                 int rails = map.Neutrals.Count(s => s.Kind.StartsWith("railway"));
                 if (level == 0 ? rails > 0 : rails < map.Size) bad.Add($"{name}: {rails} cells of rail at level {level}");
             }
-            if (!(roads[0] <= roads[1] && roads[1] < roads[2] && roads[2] < roads[3])) bad.Add($"{name}: roads {string.Join(", ", roads)}");
+            // In a city the streets stay at every level, and what leads out of it may all be needed for the bridges.
+            bool city = ground.Terrain == "urban";
+            if (!(roads[0] <= roads[1] && (roads[1] < roads[2] || city && roads[1] == roads[2]) && roads[2] < roads[3])) bad.Add($"{name}: roads {string.Join(", ", roads)}");
         });
         Check(bad.IsEmpty, $"{bad.Count} problems: " + string.Join("; ", bad.OrderBy(b => b).Take(12)));
 

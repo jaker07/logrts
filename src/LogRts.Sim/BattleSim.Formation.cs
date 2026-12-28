@@ -30,7 +30,7 @@ public sealed partial class BattleSim
     internal void FindWaysAgain()
     {
         for (int i = 0; i < State.UnitCount; i++)
-            if (State.Units[i].Mode == UnitMode.Moving) Fields.Get(Map, State.Units[i].GoalCell, force: true);
+            if (State.Units[i].Mode == UnitMode.Moving) Fields.Get(Map, State.Units[i].GoalCell, force: true, State.Units[i].Detour ? _pontoonCells : null);
     }
 
     /// <summary>Works out how far each marching vehicle still has to go, and so who is waiting for whom.</summary>
@@ -56,8 +56,9 @@ public sealed partial class BattleSim
         UpdateGuides();
     }
 
-    /// <summary>Whether the others hold back for it: not if its way isn't known, it is wedged, or it crawls along empty.</summary>
-    bool WaitedFor(in Unit u) => u.ToGo >= 0 && u.Stuck <= GiveUpOn && SpeedFactor(u) >= 1;
+    /// <summary>Whether the others hold back for it: not if its way isn't known, it is wedged, it crawls along empty, or
+    /// it is a drone launcher that has stopped to launch.</summary>
+    bool WaitedFor(in Unit u) => u.ToGo >= 0 && !u.HoldsBack && u.Stuck <= GiveUpOn && SpeedFactor(u) >= 1;
 
     /// <summary>A point on the last stretch of the route from a place to a goal cell.</summary>
     Vector2 ApproachFrom(Vector2 from, int goal)
@@ -76,7 +77,7 @@ public sealed partial class BattleSim
     {
         float straight = Vector2.Distance(u.Pos, u.Slot);
         if (straight < DirectRange && Map.LineClear(u.Pos, u.Slot)) return straight + (u.Convoy != 0 ? u.Depth : 0); // a convoy's vehicles share one place
-        if (Fields.Get(Map, u.GoalCell) is not { } field || !field.Reaches(Map.CellAt(u.Pos))) return -1;
+        if (WayOf(u) is not { } field || !field.Reaches(Map.CellAt(u.Pos))) return -1;
         return MathF.Max(0, field.Meters(Map, Map.CellAt(u.Pos)) + u.Depth);
     }
 

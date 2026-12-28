@@ -52,7 +52,7 @@ public sealed partial class BattleSim
         {
             int i = Map.Index(x, z);
             if (Map.Occupant[i] != 0 || Map.Blocked[i] != 0 || Map.RoadCells[i] != 0 || Planned(i, b.Owner) || IsRoadCorner(x, z, b.Owner)) return false;
-            if (Map.GroundAt(i) is Ground.Water or Ground.Rock) return false;
+            if (Map.GroundAt(i) is Ground.Water or Ground.Ford or Ground.Rock) return false;
         }
         return true;
     }

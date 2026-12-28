@@ -15,6 +15,7 @@ public sealed partial class InputTest
     async Task Engineers()
     {
         await Start("sandbox");
+        await Fords();
         await Bridge();
         var hq = Sim.Hubs[0];
         var map = Sim.Map;
@@ -74,6 +75,7 @@ public sealed partial class InputTest
         _main.Paused = false;
         if (Looking) await EngineersAtWork(second, site);
         await Repair(second);
+        await Bridges(second);
     }
 
     /// <summary>Only to be looked at: a building and a road going up, then the status badges.</summary>
@@ -187,6 +189,7 @@ public sealed partial class InputTest
         var map = Sim.Map;
         var bridge = Sim.State.Bridges.MinBy(b => System.Numerics.Vector2.Distance(Sim.BridgeCenter(b), Sim.Hubs[0].Center));
         var middle = Sim.BridgeCenter(bridge);
+        bridge.Health = 0.25f; // three tanks would need minutes for all of it
         // Dry land near a point, for putting vehicles on.
         System.Numerics.Vector2 Bank(System.Numerics.Vector2 near) => map.Center(map.Nearest(map.CellAt(near), 30, c => map.Passable(c) && map.Deck[c] == 0));
         var toHq = System.Numerics.Vector2.Normalize(Sim.Hubs[0].Center - middle);
@@ -228,7 +231,7 @@ public sealed partial class InputTest
         }
         await Frames(30); // the panels only update a few times a second
         await Snap("bridge_down");
-        Check(_main.Hud.AlertText.Contains("Bridge"), $"a fallen bridge raises an alert ('{_main.Hud.AlertText}')");
+        Check(_main.Hud.AlertText.StartsWith("Steel bridge destroyed, "), $"a fallen bridge raises an alert ('{_main.Hud.AlertText}')");
 
         int engineer = Sim.State.Units[Sim.AddUnit(Sim.Data.Unit("engineering_vehicle"), Owners.Player, Bank(middle + toHq * 60), 0)].Id;
         _main.Input.Select(0);

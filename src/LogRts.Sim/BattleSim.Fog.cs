@@ -205,6 +205,7 @@ public sealed partial class BattleSim
             var seen = State.Memory(Owners.Player).Bridges.Find(m => m.Id == bridge.Id);
             bridge.SeenHealth = seen?.Health ?? 1;
             bridge.SeenDown = seen?.Down ?? false;
+            bridge.Known = seen != null || KnowsBridge(bridge, Owners.Player);
         }
     }
 }

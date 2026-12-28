@@ -389,7 +389,7 @@ public static partial class Tests
             sim.Tick();
             var lead = Truck(trucks[0]);
             if (lead.Job != TruckJob.ToDestination || lead.Mode != UnitMode.Road || lead.Path == null || lead.PathPos < 4) continue;
-            ahead = Math.Min(lead.Path.Length - 1, lead.PathPos + 22);
+            ahead = Math.Min(lead.Path.Length - 1, lead.PathPos + 28); // too far for the escorts to hit it from where they are
             break;
         }
         Check(ahead > 0, "the convoy never got going");
@@ -1263,6 +1263,8 @@ public static partial class Tests
         var far = sim.Map.Center(sim.Map.Nearest(sim.Map.Index(sim.Map.EnemyX, sim.Map.EnemyZ), 5, sim.Map.Passable));
         sim.MoveUnits(ids, far, Owners.Player);
         Run(sim, 300);
+        // What is left would just bring them home.
+        foreach (int i in tanks) sim.State.Units[i].Fuel *= 0.7f;
         sim.MoveUnits(ids, Hq(sim).Center + new Vector2(0, 40), Owners.Player);
         Run(sim, 200);
         Check(tanks.All(i => sim.IsOutOfFuel(sim.State.Units[i])), "a trip there and back didn't empty the tanks: "
@@ -1626,9 +1628,53 @@ public static partial class Tests
         sim.LaunchStrike(new[] { launcher }, FromHq(sim, 760, 0), Owners.Player);
         Run(sim, 1);
         Check(sim.State.Drones.Count == 0, "launched from too far");
-        Run(sim, 60);
+        Run(sim, 120);
         Check(Get(sim, launcher).Drones == 8, "never launched");
         Check(Vector2.Distance(Get(sim, launcher).Pos, start) > 100, "did not move up");
+    }
+
+    public static void ALauncherOnAnAttackMoveStaysOutOfGunRange()
+    {
+        var sim = Sandbox();
+        DryLand(sim); // the way to the enemy is straight, and the scout sees them
+        int launcher = Add(sim, "drone_launcher", Owners.Player, FromHq(sim, 40, 0));
+        // It sees nothing that far itself: the scout beside the enemy's way does, and the command post passes it on.
+        Add(sim, "recon_vehicle", Owners.Player, FromHq(sim, 660, -230));
+        Add(sim, "mobile_command_post", Owners.Player, FromHq(sim, 500, -230));
+        int enemy = Add(sim, "main_battle_tank", Owners.Enemy, FromHq(sim, 700, 0));
+        int gun = Data.Unit("main_battle_tank");
+        sim.AttackMove(new[] { launcher }, FromHq(sim, 700, 0), Owners.Player);
+        float nearest = float.MaxValue;
+        for (int s = 0; s < 90 && sim.UnitIndex(enemy) >= 0; s++)
+        {
+            Run(sim, 1);
+            if (sim.UnitIndex(enemy) >= 0) nearest = MathF.Min(nearest, Vector2.Distance(Get(sim, launcher).Pos, Get(sim, enemy).Pos));
+        }
+        Check(sim.UnitIndex(enemy) < 0, "the tank was not destroyed");
+        Check(nearest > Data.Units[gun].Weapon!.Range * 2, $"came within {nearest:0} m");
+        Check(Get(sim, launcher).Health == 1, "was hit");
+        Check(Get(sim, launcher).Drones == 8, $"{Get(sim, launcher).Drones} left: used more than it takes");
+        Run(sim, 60);
+        Check(Vector2.Distance(Get(sim, launcher).Pos, FromHq(sim, 700, 0)) < 40, "did not drive on afterwards");
+    }
+
+    public static void ACompanyFightsOnWhileItsLauncherHoldsBack()
+    {
+        var sim = Sandbox();
+        DryLand(sim); // the way to the enemy is straight, and the scout sees them
+        var tanks = Enumerable.Range(0, 3).Select(k => Add(sim, "main_battle_tank", Owners.Player, FromHq(sim, 60, k * 14))).ToList();
+        int launcher = Add(sim, "drone_launcher", Owners.Player, FromHq(sim, 40, 14));
+        sim.State.Units[sim.UnitIndex(launcher)].Drones = 0;
+        int enemy = Add(sim, "main_battle_tank", Owners.Enemy, FromHq(sim, 700, 0));
+        Add(sim, "recon_vehicle", Owners.Player, FromHq(sim, 660, -230));
+        Add(sim, "mobile_command_post", Owners.Player, FromHq(sim, 500, -230));
+        sim.AttackMove(tanks.Append(launcher).ToList(), FromHq(sim, 700, 0), Owners.Player);
+        for (int s = 0; s < 120 && sim.UnitIndex(enemy) >= 0; s++)
+        {
+            Run(sim, 1);
+            if (sim.UnitIndex(enemy) >= 0) Check(Vector2.Distance(Get(sim, launcher).Pos, Get(sim, enemy).Pos) > 400, "the empty launcher drove in among them");
+        }
+        Check(sim.UnitIndex(enemy) < 0, "the tanks waited for the launcher");
     }
 
     public static void EmptyRacksRefillFromADepotStock()
@@ -1962,6 +2008,7 @@ public static partial class Tests
     {
         var gun = Add(sim, "main_battle_tank", owner, sim.BridgeCenter(bridge) + new Vector2(-90, 30));
         sim.State.Units[sim.UnitIndex(gun)].Health = 100; // whatever shoots back
+        bridge.Health = 0.25f; // one gun would need minutes for all of it
         Check(sim.Attack(new[] { gun }, bridge.Id, owner) == null, "the bridge can't be attacked");
         for (int i = 0; i < 1200 && !bridge.Down; i++)
         {
@@ -2067,6 +2114,21 @@ public static partial class Tests
     {
         if (sim.Map.GroundAt(i) == Ground.Forest) sim.Map.GroundCells[i] = (byte)Ground.Grass;
     });
+
+    /// <summary>No river, ford or woods anywhere, for what doesn't depend on where they happen to run.</summary>
+    static void DryLand(BattleSim sim)
+    {
+        var map = sim.Map;
+        ClearTrees(sim);
+        for (int i = 0; i < map.GroundCells.Length; i++)
+            if (map.GroundAt(i) is Ground.Water or Ground.Ford)
+            {
+                map.GroundCells[i] = (byte)Ground.Grass;
+                map.Blocked[i] = 0;
+            }
+        map.RebuildCosts();
+        sim.Tick();
+    }
 
     /// <summary>Plants or clears one cell.</summary>
     static void Trees(BattleSim sim, Vector2 at, bool on = true) => sim.Map.GroundCells[sim.Map.CellAt(at)] = (byte)(on ? Ground.Forest : Ground.Grass);

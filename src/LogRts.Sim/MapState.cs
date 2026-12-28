@@ -192,6 +192,43 @@ public sealed class MapState
         RoadVersion++;
     }
 
+    /// <summary>Floats a single lane from bank to bank. The banks are the first and last cell, and become road.</summary>
+    public void LayPontoon(IReadOnlyList<int> line)
+    {
+        _building = true;
+        foreach (int c in line.Skip(1).SkipLast(1))
+        {
+            RoadCells[c] = (byte)RoadKind.Built;
+            Span(c % Size, c / Size);
+            RefreshCost(c);
+        }
+        for (int i = 1; i < line.Count; i++)
+        {
+            // Units don't cut between blocked corners, so a step corner to corner opens both of them.
+            int a = line[i - 1], b = line[i];
+            if (a % Size == b % Size || a / Size == b / Size) continue;
+            Open(a % Size, b / Size, true);
+            Open(b % Size, a / Size, true);
+        }
+        foreach (int bank in new[] { line[0], line[^1] })
+            if (RoadCells[bank] == 0) SetRoad(bank, RoadKind.Built);
+            else BuildAbutment(bank);
+        RoadVersion++;
+    }
+
+    /// <summary>Takes a bridge's deck and the road on it away. The banks stay as they are.</summary>
+    public void RemoveDeck(IEnumerable<int> cells)
+    {
+        foreach (int c in cells)
+        {
+            Deck[c] = NoDeck;
+            RoadCells[c] = 0;
+            RefreshCost(c);
+        }
+        DeckVersion++;
+        RoadVersion++;
+    }
+
     void Open(int x, int z, bool bridging)
     {
         var ground = (Ground)GroundCells[Index(x, z)];
@@ -235,7 +272,7 @@ public sealed class MapState
         int i = Index(x, z);
         if (Deck[i] != NoDeck) return;
         Deck[i] = StandingDeck;
-        if (_building) Reshaped.Add(i);
+        if (_building && !Reshaped.Contains(i)) Reshaped.Add(i);
         DeckVersion++;
         RefreshCost(i);
     }

@@ -92,6 +92,7 @@ public partial class Hud : CanvasLayer
         BuildWarnings(root);
         BuildSupplyPanel(root);
         BuildBar(root);
+        BuildStockPanel(root);
         BuildMinimap(root);
 
         var lines = Ui.Spaced(new VBoxContainer(), 2);
@@ -542,6 +543,7 @@ public partial class Hud : CanvasLayer
         UpdateAlert();
         foreach (var row in _supplyRows) row();
         UpdateBar();
+        UpdateStockPanel();
         UpdateStores();
         UpdateList();
         UpdateDemolish();

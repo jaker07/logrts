@@ -47,12 +47,15 @@ public sealed partial class BattleSim
         float best = float.MaxValue;
         foreach (var road in State.RoadWorks)
         {
-            if (road.Owner != u.Owner || road.Queue.Count == 0) continue;
+            if (road.Owner != u.Owner || road.Queue.Count == 0 || Waits(road)) continue;
             float d = Vector2.DistanceSquared(u.Pos, Map.Center(road.Queue[0]));
             if (d < best) { nearest = road; best = d; }
         }
         return nearest;
     }
+
+    /// <summary>A road beyond a bridge that isn't built yet.</summary>
+    bool Waits(RoadWork road) => road.AfterBridge != 0 && FindBridgeWork(road.AfterBridge) != null;
 
     /// <summary>One side's engineers that are on a job and close enough to work on it.</summary>
     public int Builders(int job, int owner)
@@ -67,11 +70,13 @@ public sealed partial class BattleSim
         return Math.Min(n, Data.Rules.Construction.MaxBuilders);
     }
 
-    /// <summary>Sends engineers to work on a construction site, a damaged building or bridge, or one road job.</summary>
+    /// <summary>Sends engineers to work on a construction site, a damaged building or bridge, a bridge on order, or one road job.</summary>
     public string? AssignBuild(IReadOnlyList<int> unitIds, int buildingId, int owner)
     {
         if (FindBridge(buildingId) is { } bridge)
             return FullSide(owner) && bridge.Health < 1 ? Assign(unitIds, bridge.Id, owner) : "That bridge isn't damaged";
+        if (FindBridgeWork(buildingId) is { } work)
+            return work.Owner == owner ? Assign(unitIds, work.Id, owner) : "That isn't a bridge of yours";
         if (FindRoad(buildingId) is { } road)
             return road.Owner == owner ? Assign(unitIds, road.Id, owner) : "That isn't a road of yours";
         if (FindBuilding(buildingId) is not { } b || b.Owner != owner) return "That isn't a construction site of yours";
@@ -141,6 +146,13 @@ public sealed partial class BattleSim
             range = rules.RoadRange;
             return true;
         }
+        if (FindBridgeWork(u.BuildJob) is { } work)
+        {
+            Vector2 one = Map.Center(work.Line[0]), other = Map.Center(work.Line[^1]);
+            at = Vector2.DistanceSquared(u.Pos, one) <= Vector2.DistanceSquared(u.Pos, other) ? one : other;
+            range = rules.RoadRange;
+            return true;
+        }
         if (FindBuilding(u.BuildJob) is not { } b) return false;
         // A construction job ends when the building stands; a repair when it is whole again.
         if (u.Repairing ? b.Owner != u.Owner || !b.Complete || b.Health >= 1 || RepairSteel(b) <= 0 : b.Complete && b.UpgradeTo == 0) return false;
@@ -156,7 +168,13 @@ public sealed partial class BattleSim
     void DriveToJob(ref Unit u)
     {
         if (!JobSite(u, out var at, out _)) return;
-        if (RoadOf(u) == null)
+        if (BridgeBanks(u.BuildJob) is { } banks)
+        {
+            // The nearer bank may be the one there is no way to.
+            var (here, there) = Vector2.DistanceSquared(u.Pos, Map.Center(banks.A)) <= Vector2.DistanceSquared(u.Pos, Map.Center(banks.B)) ? banks : (banks.B, banks.A);
+            at = Map.Center(Reachable(u, here) || !Reachable(u, there) ? here : there);
+        }
+        else if (RoadOf(u) == null)
         {
             // Pull up just outside the walls, on the side it is coming from.
             var away = u.Pos - at;
@@ -167,6 +185,30 @@ public sealed partial class BattleSim
         u.Arrayed = false;
         Chase(ref u, at);
     }
+
+    /// <summary>The land at either end of a bridge that is on order or stands, or null if the job is no bridge or its ends aren't known.</summary>
+    (int A, int B)? BridgeBanks(int job)
+    {
+        if (job <= 0) return null;
+        if (FindBridgeWork(job) is { } work) return (work.Line[0], work.Line[^1]);
+        if (FindBridge(job) is not { } bridge) return null;
+        if (bridge.Line.Count > 0) return (bridge.Line[0], bridge.Line[^1]);
+        // Where the road comes ashore.
+        var span = bridge.Cells.ToHashSet();
+        var ends = new List<int>();
+        foreach (int c in bridge.Cells)
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (Map.RoadCells[c] != 0 && Map.InBounds(c % Map.Size + dx, c / Map.Size + dz) && c + dz * Map.Size + dx is var n
+                        && !span.Contains(n) && Map.RoadCells[n] != 0 && Map.Passable(n)) ends.Add(n);
+        if (ends.Count < 2) return null;
+        int a = ends[0], b = ends.MaxBy(e => Vector2.DistanceSquared(Map.Center(e), Map.Center(a)));
+        return (a, b);
+    }
+
+    /// <summary>Whether a vehicle can drive to a cell; true as long as that hasn't been worked out.</summary>
+    bool Reachable(in Unit u, int cell) =>
+        Fields.Get(Map, cell) is not { } way || Map.Nearest(Map.CellAt(u.Pos), 20, Map.Passable) is not (>= 0 and var from) || way.Reaches(from);
 
     void TickEngineers()
     {
@@ -184,8 +226,10 @@ public sealed partial class BattleSim
         if (State.Tick % AssignTicks != 0) return;
         foreach (var b in State.Buildings)
             if ((!b.Complete || b.UpgradeTo > 0) && FullSide(b.Owner)) SendFreeEngineer(b.Owner, b.Id, b.Center);
+        foreach (var work in State.BridgeWorks)
+            if (FullSide(work.Owner)) SendFreeEngineer(work.Owner, work.Id, Map.Center(work.Line[0]));
         foreach (var road in State.RoadWorks)
-            if (road.Queue.Count > 0 && FullSide(road.Owner)) SendFreeEngineer(road.Owner, road.Id, Map.Center(road.Queue[0]), road);
+            if (road.Queue.Count > 0 && !Waits(road) && FullSide(road.Owner)) SendFreeEngineer(road.Owner, road.Id, Map.Center(road.Queue[0]), road);
     }
 
     const float NoSteel = 0.01f;

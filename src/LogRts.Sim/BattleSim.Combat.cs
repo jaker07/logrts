@@ -49,8 +49,8 @@ public sealed partial class BattleSim
     {
         int t = UnitIndex(targetId);
         var building = t < 0 ? FindBuilding(targetId) : null;
-        // A bridge is nobody's, and everyone knows where it is.
-        if (t >= 0 || building != null || FindBridge(targetId) is not { Health: > 0 })
+        // A bridge is nobody's, and everyone knows where the map's are.
+        if (t >= 0 || building != null || FindBridge(targetId) is not { Health: > 0 } bridge || !KnowsBridge(bridge, owner))
         {
             if (t >= 0 ? State.Units[t].Owner == owner : building == null || building.Owner == owner || !CanBeAttacked(building))
                 return "That can't be attacked";
@@ -222,6 +222,7 @@ public sealed partial class BattleSim
         int goal = Map.Nearest(Map.CellAt(at), 12, Map.Passable);
         if (goal < 0) return;
         u.Mode = UnitMode.Moving;
+        u.Detour = false;
         u.GoalCell = goal;
         u.Slot = goal == Map.CellAt(at) ? at : Map.Center(goal);
         u.Stuck = 0;

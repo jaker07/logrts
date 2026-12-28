@@ -348,11 +348,34 @@ public sealed class SupplyRules
 
 public sealed class BridgeRules
 {
-    public float Health { get; set; } = 900;
+    public float Health { get; set; } = 3600;
     public float Armor { get; set; } = 6;
-    public float RepairSteelPerCell { get; set; } = 12;
+    public float RepairSteelPerCell { get; set; } = 8;
     /// <summary>One engineer's time to put back a fallen bridge, per cell of road on it.</summary>
     public float RepairSecondsPerCell { get; set; } = 4;
+    /// <summary>What engineers build to stay, priced and timed for each 8 m of water.</summary>
+    public BridgeBuildRules Built { get; set; } = new();
+    /// <summary>What engineers lay for this battle, priced and timed for the longest there can be.</summary>
+    public PontoonRules Pontoon { get; set; } = new();
+}
+
+public class BridgeBuildRules
+{
+    /// <summary>The widest water it spans.</summary>
+    public float MaxMeters { get; set; } = 160;
+    public Dictionary<string, float> Cost { get; set; } = new();
+    /// <summary>One engineer's time.</summary>
+    public float Seconds { get; set; } = 10;
+}
+
+public sealed class PontoonRules : BridgeBuildRules
+{
+    public float Health { get; set; } = 150;
+    /// <summary>Mending all of it, as a share of the steel and the time that laying it takes.</summary>
+    public float RepairShare { get; set; } = 0.5f;
+    /// <summary>Vehicles on it at a time, and how many go over one way while others wait at the far end.</summary>
+    public int Vehicles { get; set; } = 2;
+    public int Turn { get; set; } = 6;
 }
 
 public sealed class CombatRules
@@ -379,7 +402,6 @@ public sealed class ConstructionRules
 public sealed class RoadRules
 {
     public Dictionary<string, float> Cost { get; set; } = new();
-    public float BridgeCostMultiplier { get; set; } = 4;
     public float CellsPerSecond { get; set; } = 3;
 }
 
@@ -436,6 +458,8 @@ public sealed class RulesDef
     /// <summary>Vehicles are drawn, and take up room, at this multiple of their true size, so they can be told apart.</summary>
     public float VehicleScale { get; set; } = 1.5f;
     public BridgeRules Bridge { get; set; } = new();
+    /// <summary>The share of its speed a vehicle keeps in a ford.</summary>
+    public float FordSpeed { get; set; } = 0.35f;
     public VehicleRepairRules VehicleRepair { get; set; } = new();
     public FetchRules Fetch { get; set; } = new();
     public ConstructionRules Construction { get; set; } = new();

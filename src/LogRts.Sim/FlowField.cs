@@ -7,9 +7,12 @@ public sealed class FlowField
 {
     static readonly int[] Dx = { 1, -1, 0, 0, 1, 1, -1, -1 };
     static readonly int[] Dz = { 0, 0, 1, -1, 1, -1, 1, -1 };
-    const int Buckets = 32; // must exceed the largest step cost
+    const int Buckets = 64; // must exceed the largest step cost: 42, from corner to corner in a ford
 
     public int Goal;
+    internal int Key;
+    /// <summary>What it costs from a cell to the goal: 10 for each cell of open ground, 7 on a road.</summary>
+    public int CostFrom(int cell) => _dist[cell];
     public int NavVersion = -1;
     public long LastUsed;
     /// <summary>Next cell on the way to the goal; -1 when unreachable (the goal points to itself).</summary>
@@ -20,7 +23,7 @@ public sealed class FlowField
 
     /// <summary>Bucketed Dijkstra (Dial's algorithm) outward from the goal.</summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)] // skip the slow first-run compile, which stuttered early orders
-    public void Build(MapState map, int goal)
+    public void Build(MapState map, int goal, IReadOnlyCollection<int>? closed = null)
     {
         int size = map.Size, n = size * size;
         if (Next.Length != n) { Next = new int[n]; _dist = new int[n]; }
@@ -29,6 +32,11 @@ public sealed class FlowField
         Goal = goal;
         NavVersion = map.NavVersion;
         var cost = map.Cost;
+        if (closed is { Count: > 0 })
+        {
+            cost = (byte[])cost.Clone();
+            foreach (int c in closed) cost[c] = 0;
+        }
         if (cost[goal] == 0) return;
 
         _dist[goal] = 0;
@@ -106,10 +114,12 @@ public sealed class FlowFieldCache
     /// The field for a goal, or null if it must wait for build budget. A stale field (the map changed) keeps
     /// being used until its turn to rebuild comes.
     /// </summary>
-    public FlowField? Get(MapState map, int goal, bool force = false)
+    /// <param name="closed">Cells to keep off, always the same ones as long as the map doesn't change.</param>
+    public FlowField? Get(MapState map, int goal, bool force = false, IReadOnlyCollection<int>? closed = null)
     {
+        int key = closed is { Count: > 0 } ? ~goal : goal;
         _clock++;
-        bool found = _fields.TryGetValue(goal, out var f);
+        bool found = _fields.TryGetValue(key, out var f);
         if (found) f!.LastUsed = _clock;
         if (found && f!.NavVersion == map.NavVersion) return f;
         if (_budget <= 0 && !force) return found ? f : null;
@@ -119,14 +129,15 @@ public sealed class FlowFieldCache
             if (_fields.Count >= Capacity)
             {
                 var oldest = _fields.Values.MinBy(v => v.LastUsed)!;
-                _fields.Remove(oldest.Goal);
+                _fields.Remove(oldest.Key);
                 f = oldest;
             }
             else f = new FlowField();
-            _fields[goal] = f;
+            _fields[key] = f;
+            f.Key = key;
             f.LastUsed = _clock;
         }
-        f!.Build(map, goal);
+        f!.Build(map, goal, closed);
         return f;
     }
 }

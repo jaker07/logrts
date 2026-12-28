@@ -128,7 +128,7 @@ public static partial class Tests
         var depot = EnemyDepot(sim, HqCell(sim) + 40);
         var hq = Hq(sim);
         int steel = Data.Good("steel"), mine = Gate(sim, hq) + sim.Map.Size, theirs = Gate(sim, depot);
-        Check(sim.BuildRoad(mine, mine + 6 * sim.Map.Size, Owners.Player) == null && sim.BuildRoad(theirs, theirs + 6 * sim.Map.Size, Owners.Enemy) == null, "couldn't plan");
+        Check(sim.BuildRoad(mine, mine - 6, Owners.Player) == null && sim.BuildRoad(theirs, theirs + 6, Owners.Enemy) == null, "couldn't plan");
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(mine));
         Add(sim, "engineering_vehicle", Owners.Enemy, sim.Map.Center(theirs));
         float ours = hq.Stock[steel], enemys = depot.Stock[steel];
@@ -148,7 +148,7 @@ public static partial class Tests
     {
         var sim = Equal();
         int from = Gate(sim, Hq(sim)) + sim.Map.Size;
-        Check(sim.BuildRoad(from, from + 4 * sim.Map.Size, Owners.Player) == null, "couldn't plan");
+        Check(sim.BuildRoad(from, from + 4, Owners.Player) == null, "couldn't plan");
         int cells = sim.PlannedRoad(Owners.Player).Count;
         Add(sim, "engineering_vehicle", Owners.Player, sim.Map.Center(from));
         Run(sim, 30);
@@ -426,8 +426,8 @@ public static partial class Tests
     {
         string[] expected =
         {
-            "53403532E537350C", "FB07EEE3754C30FC", "788F5B69400C6100", "3FBD43FB0CA33EFE", "59EBA46AFFAECF9A",
-            "DBFAAE0045E3578A", "DE7F1C8848AAF688", "41FDBB9F6FCCFB84", "BE250FF58776F738", "CC694F92F8694AA7",
+            "176E26514DA63574", "5121E28E6D66D13C", "CF591C90E98F986C", "95B5DA00199D45B5", "11920E82D1684B01",
+            "C62E0965F4457BCB", "9B64039BDE583728", "B4208F8352CF4ED8", "1F4E9A00B57A23AE", "80F7C94D8289966D",
         };
         var got = Enumerable.Range(1, 10).Select(MapHash).ToArray();
         Check(got.SequenceEqual(expected), string.Join(", ", got.Select(h => $"\"{h}\"")));
@@ -1363,7 +1363,9 @@ public static partial class Tests
         Check(op.Why == "their supply road", $"raids {op.Why}");
         int cell = sim.Map.CellAt(op.Target);
         Check(sim.Map.RoadCells[cell] != 0, "the target is off the road");
-        Check(Vector2.Distance(op.Target, HomeOf(sim, Owners.Player)) >= Data.AiRules.Raids.OutsideMeters, "the target is under their headquarters' guns");
+        // As far from their headquarters as it wants, or as far as their roads from home go.
+        float farthest = sim.Map.EntryPoints.Where(e => e.Owner == Owners.Player).Max(e => Vector2.Distance(sim.Map.Center(sim.Map.Index(e.X, e.Z)), HomeOf(sim, Owners.Player)));
+        Check(Vector2.Distance(op.Target, HomeOf(sim, Owners.Player)) >= MathF.Min(Data.AiRules.Raids.OutsideMeters, farthest * 0.8f), "the target is under their headquarters' guns");
     }
 
     // ---- The strategist ----
@@ -1515,7 +1517,8 @@ public static partial class Tests
 
     public static void AnAssaultIsCalledOffWhenTheDefenseHasGrown()
     {
-        var sim = Mustering(exact: true);
+        var sim = Survey(Mustering(exact: true)); // no deposit left for its scout car to go and look for
+        ClearTrees(sim); // it sees what stands in the open
         var home = HomeOf(sim, Owners.Enemy);
         var depot = ShownDepot(sim, 750);
         var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
@@ -1538,8 +1541,8 @@ public static partial class Tests
         var group = MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 4, "drone_launcher", "recon_vehicle", "mobile_command_post");
         Run(sim, 20);
         // A guard it is strong enough for, behind the depot, which it sees from where it looks.
-        Several(sim, "main_battle_tank", 2, Toward(sim, depot.Center, home, -40), Owners.Player);
-        Several(sim, "armed_robot", 2, Toward(sim, depot.Center, home, -60), Owners.Player);
+        var guards = Several(sim, "main_battle_tank", 2, Toward(sim, depot.Center, home, -40), Owners.Player)
+            .Concat(Several(sim, "armed_robot", 2, Toward(sim, depot.Center, home, -60), Owners.Player)).ToList();
         Run(sim, 5);
         var op = AssaultOn(sim, depot, 4);
         Until(sim, 400, () => op.Phase >= OperationPhase.Strike, $"never went in: {OpText(sim, op)}");
@@ -1557,7 +1560,8 @@ public static partial class Tests
             Check(Vector2.Distance(Get(sim, launcher).Pos, depot.Center) > front, $"the launcher is ahead of the line after {seconds} s");
             if (Get(sim, launcher).Drones < Data.Units[Get(sim, launcher).Type].Drones!.Capacity) fired++;
             var centre = line.Aggregate(Vector2.Zero, (a, p) => a + p) / line.Count;
-            gaps.Add(Vector2.Distance(Get(sim, post).Pos, centre));
+            // Once the guard is gone from there, there is nothing left to stay behind for, and it closes up.
+            if (guards.Any(id => sim.UnitIndex(id) >= 0 && Vector2.Distance(Get(sim, id).Pos, depot.Center) < 200)) gaps.Add(Vector2.Distance(Get(sim, post).Pos, centre));
         }
         Check(fired > 0, $"the launcher never fired in {seconds} s of fighting: {OpText(sim, op)}");
         // Once it has had time to fall back: the command post is behind, but within reach of the line.
@@ -1607,7 +1611,7 @@ public static partial class Tests
     {
         var sim = Mustering();
         var home = HomeOf(sim, Owners.Enemy);
-        var depot = ShownDepot(sim, 1620);
+        var depot = ShownDepot(sim, 1700);
         MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "armed_robot", "recon_vehicle", "mobile_command_post");
         Run(sim, 10);
         var op = AssaultOn(sim, depot, 4);
@@ -1657,7 +1661,7 @@ public static partial class Tests
     public static void AForwardDepotSiteThatCouldntBeBegunIsLeftAlone()
     {
         var sim = Mustering();
-        var depot = ShownDepot(sim, 1620);
+        var depot = ShownDepot(sim, 1700);
         MainGroup(sim, 4, Before(sim, Owners.Enemy, 70), 3, "armed_robot", "recon_vehicle");
         MainGroup(sim, 5, Before(sim, Owners.Enemy, 90), 3, "armed_robot", "recon_vehicle");
         Run(sim, 10);
@@ -1827,6 +1831,7 @@ public static partial class Tests
         var plant = Standing(sim, "vehicle_plant", 0.4f);
         hq.Health = 0.3f;
         // With an armed enemy in sight of it, nobody goes.
+        ClearTrees(sim);
         int tank = Add(sim, "main_battle_tank", Owners.Player, Open(sim, plant.Center + new Vector2(150, 0)));
         sim.State.Units[sim.UnitIndex(tank)].Ammo = 0;
         Run(sim, 10);

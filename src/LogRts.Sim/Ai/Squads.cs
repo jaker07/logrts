@@ -63,17 +63,22 @@ public sealed class Squads
     }
 
     /// <summary>The nearest open ground to a place that is neither road nor under or beside a building.</summary>
-    public Vector2 OffRoad(Vector2 at)
+    /// <param name="room">Cells all round it that are to be free of roads as well, if there is such a place.</param>
+    public Vector2 OffRoad(Vector2 at, int room = 0)
     {
         bool Good(int c)
         {
             if (!_view.Crossable(c) || _view.Road(c)) return false;
             int x = c % _view.MapSize, z = c / _view.MapSize;
+            for (int dz = -room; dz <= room; dz++)
+                for (int dx = -room; dx <= room; dx++)
+                    if ((uint)(x + dx) < (uint)_view.MapSize && (uint)(z + dz) < (uint)_view.MapSize && _view.Road((z + dz) * _view.MapSize + x + dx)) return false;
             foreach (var b in _view.OwnBuildings)
                 if (x >= b.X - 1 && x <= b.X + b.W && z >= b.Z - 1 && z <= b.Z + b.H) return false;
             return true;
         }
         int cell = _view.Nearest(_view.CellAt(Inside(at)), 16, Good);
+        if (cell < 0 && room > 0) return OffRoad(at);
         return cell < 0 ? Inside(at) : _view.Center(cell);
     }
 
@@ -86,7 +91,7 @@ public sealed class Squads
         var forward = Vector2.Normalize(_view.EnemyHome - at);
         var side = new Vector2(-forward.Y, forward.X);
         float across = (index % 2 == 0 ? 1 : -1) * ((index + 1) / 2) * _view.Rules.Forces.PostSpacing;
-        return OffRoad(at + forward * _view.Rules.Forces.PostMeters + side * across);
+        return OffRoad(at + forward * _view.Rules.Forces.PostMeters + side * across, room: 2);
     }
 
     /// <summary>The place to wait by the base nearest to somewhere.</summary>

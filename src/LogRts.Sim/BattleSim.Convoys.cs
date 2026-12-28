@@ -332,7 +332,7 @@ public sealed partial class BattleSim
     int[]? RoadPath(IEnumerable<int> starts, Building to)
     {
         var goals = RoadAccess(to);
-        return goals.Count == 0 ? null : _search.Find(Map.Size, starts, goals, i => Drivable(i) ? 1 : -1, diagonals: true);
+        return goals.Count == 0 ? null : _search.Find(Map.Size, starts, goals, i => Drivable(i) ? 1 + QueueCells(i) : -1, diagonals: true);
     }
 
     /// <summary>The road cells a route's trucks drive, or null if the two ends aren't connected.</summary>

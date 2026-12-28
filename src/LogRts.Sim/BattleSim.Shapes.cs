@@ -29,7 +29,7 @@ public sealed partial class BattleSim
 
     enum Station { Front, Flank, Fire, Center, Rear }
 
-    readonly Dictionary<int, (Vector2 Sum, int Count, int Goal)> _middles = new();
+    readonly Dictionary<int, (Vector2 Sum, int Count, int Goal, bool Detour)> _middles = new();
     /// <summary>For each company marching in line or wedge: a point on the way ahead of its middle, and the way it runs there.</summary>
     readonly Dictionary<int, (Vector2 At, Vector2 Way)> _guides = new();
 
@@ -370,13 +370,13 @@ public sealed partial class BattleSim
             ref var u = ref State.Units[i];
             if (u.Mode != UnitMode.Moving || !Holds(u) || !WaitedFor(u)) continue;
             var m = _middles.GetValueOrDefault(u.March);
-            _middles[u.March] = (m.Sum + u.Pos, m.Count + 1, u.GoalCell);
+            _middles[u.March] = (m.Sum + u.Pos, m.Count + 1, u.GoalCell, u.Detour);
         }
         foreach (var (march, m) in _middles)
         {
             var middle = m.Sum / m.Count;
             int cell = Map.CellAt(middle);
-            if (m.Count < 2 || Fields.Get(Map, m.Goal) is not { } way || !way.Reaches(cell)) continue;
+            if (m.Count < 2 || Fields.Get(Map, m.Goal, closed: m.Detour ? _pontoonCells : null) is not { } way || !way.Reaches(cell)) continue;
             int near = cell;
             for (int k = 0; k < 4; k++) near = way.Next[near];
             int far = near;

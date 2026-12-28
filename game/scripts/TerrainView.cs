@@ -10,11 +10,11 @@ namespace LogRts.Game;
 /// <summary>Draws the ground, water, roads and neutral scenery from the simulation's map.</summary>
 public partial class TerrainView : Node3D
 {
-    static readonly string[] GroundColors = { "#69704A", "#8A8158", "#77654E", "#475236", "#77736A", "#6E6A63", "#5A5A4C" }; // order of Ground
+    static readonly string[] GroundColors = { "#69704A", "#8A8158", "#77654E", "#475236", "#77736A", "#6E6A63", "#5A5A4C", "#A39A80" }; // order of Ground
     /// <summary>Which photo texture each kind of ground uses, and how many meters one tile covers. Water shows its bed.</summary>
     static readonly (string Name, float Meters)[] Layers =
     {
-        ("grass", 14), ("dry_grass", 14), ("dirt", 12), ("forest_floor", 11), ("concrete", 16), ("rock", 18), ("bare_earth", 14),
+        ("grass", 14), ("dry_grass", 14), ("dirt", 12), ("forest_floor", 11), ("concrete", 16), ("rock", 18), ("bare_earth", 14), ("dirt", 9),
     };
     static Texture2DArray? _albedo, _normal;
     static Vector3[] _averages = Array.Empty<Vector3>();
@@ -146,6 +146,7 @@ public partial class TerrainView : Node3D
         arrays[(int)Mesh.ArrayType.Index] = indices;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        GC.KeepAlive(arrays); // the engine still reads it when nothing here refers to it any more
         mesh.SurfaceSetMaterial(0, _material);
         return mesh;
     }
@@ -300,6 +301,21 @@ public partial class TerrainView : Node3D
             else (s.Kind == "factory" ? factories : houses).Add(Basis.FromScale(new Vector3(s.W * cell * 0.82f, s.Height, s.H * cell * 0.82f)), at, default);
         }
 
+        // Stones in a ford, some of them just out of the water. Low enough to drive over.
+        var stones = Batch(new MeshBuilder().Box(0, -0.5f, 0, 1, 1, 0.8f, "#A29C8D").Box(0.1f, -0.35f, 0.05f, 0.7f, 0.95f, 1.1f, "#8F897B").Build(Models.Instanced));
+        for (int i = 0; i < _map.GroundCells.Length; i++)
+        {
+            if (_map.GroundAt(i) != Ground.Ford) continue;
+            var rng = new Rng((ulong)i + 9_000_000);
+            for (int k = rng.Int(3, 7); k > 0; k--)
+            {
+                var p = _map.Center(i) + new Vec2(rng.Range(-4f, 4f), rng.Range(-4f, 4f));
+                float size = rng.Range(0.5f, 1.5f);
+                var basis = new Basis(Vector3.Up, rng.Range(0, Mathf.Tau)) * new Basis(Vector3.Right, rng.Range(-0.35f, 0.35f)) * Basis.FromScale(new Vector3(size, size * 0.6f, size));
+                stones.Add(basis, new Vector3(p.X, Mathf.Max(_map.HeightAt(p), MapState.WaterLevel - 0.3f) + size * 0.12f, p.Y), default);
+            }
+        }
+
         var trestles = Batch(new MeshBuilder().Box(0, -0.9f, 0, 1, 0.9f, 1, "#6E6A62").Box(0, -7, 0, 0.16f, 6.2f, 0.7f, "#57534D").Build(Models.Instanced));
         LayRailway(rails, trestles);
 
@@ -310,7 +326,7 @@ public partial class TerrainView : Node3D
             TreeMeshes.Bush(6, TreeMeshes.Shrub),
         };
         _trees = kinds.Select(Batch).ToArray();
-        foreach (var b in new[] { houses, factories, rails, trestles }.Concat(_trees)) b.End();
+        foreach (var b in new[] { houses, factories, rails, trestles, stones }.Concat(_trees)) b.End();
     }
 
     /// <summary>The region's rail line, one or two tracks along a smooth curve through its cells, on a trestle wherever the ground

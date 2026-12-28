@@ -12,7 +12,7 @@ namespace LogRts.Game;
 /// </summary>
 public partial class Minimap : Control
 {
-    static readonly string[] GroundColors = { "#4A5136", "#5E5A3E", "#574B3C", "#2F3B25", "#5C5A54", "#56534E", "#24404F" }; // order of Ground
+    static readonly string[] GroundColors = { "#4A5136", "#5E5A3E", "#574B3C", "#2F3B25", "#5C5A54", "#56534E", "#24404F", "#7FA9AC" }; // order of Ground
     static readonly Color RoadColor = Color.FromHtml("#C9C6BC"), TownColor = Color.FromHtml("#8F8B80");
 
     Main _main = null!;
@@ -24,6 +24,9 @@ public partial class Minimap : Control
     bool _held;
     readonly Control _view = new() { MouseFilter = MouseFilterEnum.Ignore };
     double _wait;
+    /// <summary>The way across each ford, from bank to bank.</summary>
+    readonly List<(Vec2 From, Vec2 To)> _fords = new();
+    public int FordsMarked => _fords.Count;
 
     /// <summary>Whether ore and oil are marked.</summary>
     public bool Deposits { get; set; } = true;
@@ -40,6 +43,7 @@ public partial class Minimap : Control
         _pixels = new byte[map.Size * map.Size * 3];
         _land = new Color[map.Size * map.Size];
         for (int i = 0; i < _land.Length; i++) _land[i] = Land(i);
+        FindFords();
         _ground = ImageTexture.CreateFromImage(Picture());
         AddChild(_view);
         _view.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -55,7 +59,29 @@ public partial class Minimap : Control
         var ground = _sim.SeenGround(i);
         // Lit from the northwest, so that hills show.
         float slope = map.Heights[corner + w + 1] - map.Heights[corner];
-        return Color.FromHtml(GroundColors[(int)ground]) * (ground == Ground.Water ? 1 : Mathf.Clamp(1 - slope * 0.12f, 0.7f, 1.35f));
+        return Color.FromHtml(GroundColors[(int)ground]) * (ground is Ground.Water or Ground.Ford ? 1 : Mathf.Clamp(1 - slope * 0.12f, 0.7f, 1.35f));
+    }
+
+    void FindFords()
+    {
+        var map = _sim.Map;
+        var seen = new HashSet<int>();
+        for (int start = 0; start < _land.Length; start++)
+        {
+            if (map.GroundAt(start) != Ground.Ford || !seen.Add(start)) continue;
+            var cells = new List<int> { start };
+            for (int k = 0; k < cells.Count; k++)
+                for (int step = 0; step < 9; step++)
+                {
+                    int x = cells[k] % map.Size + step % 3 - 1, z = cells[k] / map.Size + step / 3 - 1;
+                    if (map.InBounds(x, z) && map.GroundAt(map.Index(x, z)) == Ground.Ford && seen.Add(map.Index(x, z))) cells.Add(map.Index(x, z));
+                }
+            float west = cells.Min(c => map.Center(c).X), east = cells.Max(c => map.Center(c).X), north = cells.Min(c => map.Center(c).Y), south = cells.Max(c => map.Center(c).Y);
+            var middle = new Vec2(west + east, north + south) / 2;
+            // Rivers are wider than their fords are, so the way across is the longer one.
+            var half = east - west > south - north ? new Vec2((east - west) / 2 + 12, 0) : new Vec2(0, (south - north) / 2 + 12);
+            _fords.Add((middle - half, middle + half));
+        }
     }
 
     float PerMeter => Size.X / _sim.Map.WorldSize;
@@ -95,6 +121,14 @@ public partial class Minimap : Control
     public override void _Draw()
     {
         DrawTextureRect(_ground, new Rect2(Vector2.Zero, Size), false);
+        // A ford: a row of stepping stones from bank to bank.
+        foreach (var (from, to) in _fords)
+            for (int k = 0; k < 4; k++)
+            {
+                var at = At(Vec2.Lerp(from, to, k / 3f));
+                DrawCircle(at, 2.1f, Colors.Black with { A = 0.7f });
+                DrawCircle(at, 1.4f, Colors.White);
+            }
         if (_main.Network.Visible)
         {
             void Jammed(Vec2 at, float radius, Color color)
