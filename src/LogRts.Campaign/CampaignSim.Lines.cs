@@ -118,7 +118,7 @@ public sealed partial class CampaignSim
                 var line = lines[i];
                 var cost = stats.UnitCosts[line.Unit];
                 float made = make[i] * part[i];
-                for (int g = 0; g < stock.Length; g++) Note(nation, SupplyUse.Plants, g, cost[g] * make[i], cost[g] * made);
+                for (int g = 0; g < stock.Length; g++) Note(nation, SupplyUse.Plants, g, cost[g] * make[i], cost[g] * made, cost[g] > 0 && free[g] < wanted[g] - 0.01f);
                 for (int g = 0; g < stock.Length; g++) stock[g] = Math.Max(0, stock[g] - cost[g] * made);
 
                 line.Progress += made;

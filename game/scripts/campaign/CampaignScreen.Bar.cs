@@ -134,11 +134,12 @@ public partial class CampaignScreen
         if (region.Coastal) Figure(levels, "map_port", $"Port {state.Port}", "Port level: goods by sea");
         if (V.StandingOf(Place) is { } standing)
         {
-            var supply = Line("", SupplyStatus(Place), standing.Way == SupplyWay.CutOff ? Ui.Alarm : standing.Way == SupplyWay.Road ? Ui.Warn : Ui.Health, 270, 13);
+            var line = Line("", SupplyStatus(Place), standing.Way == SupplyWay.CutOff ? Ui.Alarm : standing.Way == SupplyWay.Road ? Ui.Warn : Ui.Health, 220, 13);
+            var supply = line.GetChild<Label>(0);
             supply.Name = "PlaceSupply";
             supply.MouseFilter = Control.MouseFilterEnum.Stop;
             supply.TooltipText = SupplyDetail(Place);
-            _info.AddChild(supply);
+            _info.AddChild(line);
         }
         var deposits = Ui.Spaced(new HFlowContainer(), 4);
         _info.AddChild(deposits);

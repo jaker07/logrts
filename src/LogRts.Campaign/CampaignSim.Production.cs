@@ -92,7 +92,9 @@ public sealed partial class CampaignSim
                 if (!tell || Account?.Nation != nation) continue;
                 Account.Made[g] += plan.Outputs[g] * run;
                 float fuel = g == Data.FuelGood ? plan.Fuel : 0;
-                Note(nation, SupplyUse.Factories, g, plan.Inputs[g] + fuel, plan.Inputs[g] * run + fuel * ratio[i]);
+                // What the first try could not get of it: a facility held back by another good takes less of this one too.
+                Note(nation, SupplyUse.Factories, g, plan.Inputs[g] + fuel, plan.Inputs[g] * run + fuel * ratio[i],
+                    first.Alloc[i][g] < plan.Inputs[g] * ratio[i] - 0.01f || fuel > 0 && ratio[i] < 0.999f);
             }
         }
         for (int g = 0; g < stock.Length; g++) stock[g] = Math.Max(0, stock[g]); // no more than rounding

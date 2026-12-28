@@ -101,7 +101,12 @@ public partial class CampaignScreen
             bool asks = share.Asks >= 0.5f, less = share.Gets < share.Asks - 0.5f;
             Cell(row, UseName(share.Use), 140, asks ? null : Ui.Faint, 14);
             Cell(row, asks ? $"asks {share.Asks:N0}" : "—", 100, asks ? Ui.Dim : Ui.Faint, 14, true);
-            Cell(row, asks ? $"gets {share.Gets:N0}" : "", 100, less ? Ui.Alarm : null, 14, true);
+            var gets = Cell(row, asks ? $"gets {share.Gets:N0}" : "", 100, share.Lacks ? Ui.Alarm : less ? Ui.Warn : null, 14, true);
+            if (less && !share.Lacks)
+            {
+                gets.MouseFilter = Control.MouseFilterEnum.Stop;
+                gets.TooltipText = "Held back by another good it needs, not by this one";
+            }
             row.AddChild(MoveUse($"Up_{id}_{share.Use}", "↑", good, at, -1, i == 0 ? "It is served first already" : null,
                 $"Serve {UseName(share.Use).ToLowerInvariant()} before the one above"));
             row.AddChild(MoveUse($"Down_{id}_{share.Use}", "↓", good, at, 1, i == a.Uses.Count - 1 ? "It is served last already" : null,
@@ -217,7 +222,7 @@ public partial class CampaignScreen
         var first = uses.TakeWhile(u => u.Use != SupplyUse.Construction).Where(u => u.Gets >= 0.5f)
             .Select(u => $"{UseName(u.Use).ToLowerInvariant()} ({u.Gets:N0})").ToList();
         if (uses.First(u => u.Use == SupplyUse.Construction).Gets >= 0.5f) return "other works get what is left first";
-        if (first.Count > 0) return $"{string.Join(" and ", first)} {(first.Count == 1 ? "is" : "are")} served first";
+        if (first.Count > 0) return $"served before it: {string.Join(", ", first)}";
         return $"there isn't enough: {Accounts()[good].Made:N0} made a turn";
     }
 

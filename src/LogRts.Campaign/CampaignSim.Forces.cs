@@ -175,7 +175,7 @@ public sealed partial class CampaignSim
                 if (needs[g] > 0) part = Math.Min(part, free[g] / needs[g]);
             // Local nations look after their own: they have no industry for it in the campaign.
             if (!Data.Nations[here.Key.Nation].Def.Major) part = 1;
-            else for (int g = 0; g < needs.Length; g++) Note(here.Key.Nation, SupplyUse.Repairs, g, needs[g], needs[g] * part);
+            else for (int g = 0; g < needs.Length; g++) Note(here.Key.Nation, SupplyUse.Repairs, g, needs[g], needs[g] * part, free[g] < needs[g] - 0.01f);
             if (Data.Nations[here.Key.Nation].Def.Major) for (int g = 0; g < needs.Length; g++) TakeFrom(stock, here.Key.Region, g, needs[g] * part);
             foreach (var force in here)
             {

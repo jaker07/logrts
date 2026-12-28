@@ -110,7 +110,7 @@ public sealed partial class CampaignSim
             float part = 1;
             for (int g = 0; g < needs.Length; g++)
                 if (needs[g] > 0) part = Math.Min(part, free[g] / needs[g]);
-            for (int g = 0; g < needs.Length; g++) Note(region.Controller, SupplyUse.Repairs, g, needs[g], needs[g] * Math.Max(0, part));
+            for (int g = 0; g < needs.Length; g++) Note(region.Controller, SupplyUse.Repairs, g, needs[g], needs[g] * Math.Max(0, part), free[g] < needs[g] - 0.01f);
             if (part <= 0) continue;
             for (int g = 0; g < needs.Length; g++) TakeFrom(stock, r, g, needs[g] * part);
             float step = Data.Rules.Repair.PerTurn;
@@ -142,7 +142,7 @@ public sealed partial class CampaignSim
                 (needs, pace) = (OneTurn(project), 1);
                 lacking = Lacking();
             }
-            for (int g = 0; g < needs.Length; g++) Note(project.Nation, SupplyUse.Construction, g, needs[g], lacking < 0 ? needs[g] : 0);
+            for (int g = 0; g < needs.Length; g++) Note(project.Nation, SupplyUse.Construction, g, needs[g], lacking < 0 ? needs[g] : 0, free[g] < needs[g] - 0.01f);
             if (lacking >= 0)
             {
                 Report(ReportKind.ProjectWaits, project.Nation, project.Place, lacking, item: project.Building, note: project.Kind.ToString());
