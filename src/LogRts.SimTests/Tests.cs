@@ -1962,6 +1962,7 @@ public static partial class Tests
     {
         var gun = Add(sim, "main_battle_tank", owner, sim.BridgeCenter(bridge) + new Vector2(-90, 30));
         sim.State.Units[sim.UnitIndex(gun)].Health = 100; // whatever shoots back
+        bridge.Health = 0.25f; // one gun would need minutes for all of it
         Check(sim.Attack(new[] { gun }, bridge.Id, owner) == null, "the bridge can't be attacked");
         for (int i = 0; i < 1200 && !bridge.Down; i++)
         {

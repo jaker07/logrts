@@ -95,7 +95,8 @@ public sealed partial class BattleSim
         }
         foreach (var road in State.RoadsLaid)
             result.Roads.Add(new RoadCellResult { X = road.Cell % Map.Size, Z = road.Cell / Map.Size, Owner = road.Owner });
-        foreach (var bridge in State.Bridges)
+        // A pontoon bridge is taken up again when the battle ends.
+        foreach (var bridge in State.Bridges.Where(b => b.Kind != BridgeKind.Pontoon))
         {
             int middle = Map.CellAt(BridgeCenter(bridge));
             result.Bridges.Add(new BridgeResult
