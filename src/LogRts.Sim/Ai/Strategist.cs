@@ -56,6 +56,11 @@ public sealed class Strategist
 
     // ---- Losses, every second ----
 
+    /// <summary>An engineer lost at a crossing counts for much more than its strength, which is none: the next is to go elsewhere.</summary>
+    float Counts(Vehicle v) => _view.Data.Units[v.Type].Role == "engineer"
+        && _view.Nearest(_view.CellAt(v.At), (int)(_view.Rules.Danger.CrossingMeters / _view.CellSize), c => _view.GroundAt(c) is Ground.Water or Ground.Ford) >= 0
+        ? _view.Rules.Danger.EngineerAtCrossing : v.Strength;
+
     /// <summary>Notes the vehicles it has lost since the last look, and where.</summary>
     public void Watch()
     {
@@ -63,7 +68,7 @@ public sealed class Strategist
         foreach (var u in _view.Own) alive.Add(u.Id);
         foreach (var v in _state.Army)
             if (!alive.Contains(v.Id))
-                _state.Losses.Add(new Loss { Tick = _view.Tick, Type = v.Type, Strength = v.Strength, Armed = _squads.Armed(v.Type), At = v.At });
+                _state.Losses.Add(new Loss { Tick = _view.Tick, Type = v.Type, Strength = Counts(v), Armed = _squads.Armed(v.Type), At = v.At });
         float keep = MathF.Max(_view.Rules.Danger.ForgetMinutes, Rules.LossMinutes) * 60;
         _state.Losses.RemoveAll(l => _view.SecondsSince(l.Tick) > keep);
         // The vehicles are kept and changed in place: this runs every second.

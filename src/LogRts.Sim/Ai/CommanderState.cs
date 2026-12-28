@@ -95,6 +95,9 @@ public sealed class CommanderState
     /// <summary>Forward depot sites that couldn't be begun, and when: chosen again only after a while.</summary>
     public List<FailedSite> FailedSites { get; set; } = new();
 
+    // Crossings: places where a pontoon bridge couldn't be laid or was shot down
+    public List<FailedSite> FailedCrossings { get; set; } = new();
+
     // Reaction: what it has noticed, and when it will have had time to react to it; and the errors it makes in
     // judging enemy groups (section 12)
     public List<Noticed> Noticed { get; set; } = new();

@@ -181,6 +181,62 @@ public sealed class SideView
             return _reshaped;
         }
     }
+    // ---- Bridges as this side knows them ----
+
+    /// <summary>A bridge it knows of. Built: by engineers in this battle or an earlier one. The ends are the banks of one built in this
+    /// battle, and otherwise empty.</summary>
+    public sealed record KnownDeck(int Id, bool Built, bool Down, Vector2 Center, IReadOnlyList<int> Cells, IReadOnlyList<int> Line)
+    {
+        public bool Ends(int a, int b) => Line.Count > 0 && (Line[0] == a && Line[^1] == b || Line[0] == b && Line[^1] == a);
+    }
+
+    readonly List<KnownDeck> _decks = new();
+    readonly HashSet<int> _fallen = new(), _laid = new(), _pontoons = new();
+    long _decksAt = -1;
+
+    /// <summary>Every bridge it knows of, down or not as it last saw it.</summary>
+    public IReadOnlyList<KnownDeck> Decks
+    {
+        get
+        {
+            if (_decksAt == Tick) return _decks;
+            _decksAt = Tick;
+            _decks.Clear();
+            _fallen.Clear();
+            _laid.Clear();
+            _pontoons.Clear();
+            var seen = _sim.State.Memory(Owner).Bridges;
+            foreach (var b in _sim.State.Bridges)
+            {
+                if (!_sim.KnowsBridge(b, Owner)) continue;
+                bool down = seen.Find(m => m.Id == b.Id)?.Down ?? false;
+                _decks.Add(new KnownDeck(b.Id, b.Kind != BridgeKind.Steel, down, _sim.BridgeCenter(b), b.Cells, b.Line));
+                if (down) _fallen.UnionWith(b.Cells);
+                else if (b.Kind != BridgeKind.Steel) { _laid.UnionWith(b.Cells); _laid.UnionWith(b.Line); }
+                if (b.Kind == BridgeKind.Pontoon) _pontoons.UnionWith(b.Cells);
+            }
+            return _decks;
+        }
+    }
+
+    /// <summary>Ground a vehicle can cross as far as this side knows: not over a bridge it has seen fallen, but over one it has
+    /// built, or seen built.</summary>
+    public bool Passable(int cell)
+    {
+        _ = Decks;
+        return !_fallen.Contains(cell) && (Crossable(cell) || _laid.Contains(cell));
+    }
+    /// <summary>The deck of a pontoon bridge it knows of, which few vehicles cross at a time.</summary>
+    public bool Laid(int cell) { _ = Decks; return _pontoons.Contains(cell); }
+
+    /// <summary>A pontoon bridge between two banks as it would be laid, or why it can't be.</summary>
+    public BridgePlan PlanPontoon(int from, int to) => _sim.PlanBridge(BridgeKind.Pontoon, from, to, Owner);
+    /// <summary>Its own bridges on order, the pontoons and the permanent ones of its roads.</summary>
+    public IEnumerable<BridgeWork> PontoonWorks => _sim.State.BridgeWorks.Where(w => w.Owner == Owner && w.Kind == BridgeKind.Pontoon);
+    public IEnumerable<BridgeWork> RoadBridges => _sim.State.BridgeWorks.Where(w => w.Owner == Owner && w.Kind != BridgeKind.Pontoon);
+    /// <summary>Whether an order to go there would end somewhere else for want of a way: what the interface shows while a player aims.</summary>
+    public bool NoWay(IReadOnlyList<int> units, Vector2 to) => _sim.NoWayTo(units, to);
+
     /// <summary>Neutral houses, works and tracks.</summary>
     public IReadOnlyList<NeutralStructure> Towns => Map.Neutrals;
 

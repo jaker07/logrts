@@ -65,6 +65,18 @@ public sealed class Operation
     /// <summary>How many set out, for the account of how it went.</summary>
     public int SetOut { get; set; }
 
+    // Crossings, for assaults and raids
+    /// <summary>A cell of each bridge on its way: when one has fallen it looks for another way.</summary>
+    public List<int> Over { get; set; } = new();
+    /// <summary>The pontoon bridge it has to lay first, or null; one it has laid, by a cell of its deck; and how many were shot down.</summary>
+    public PontoonPlan? Pontoon { get; set; }
+    public int Laid { get; set; }
+    public int Sunk { get; set; }
+    /// <summary>It waited for engineers in vain.</summary>
+    public bool NoEngineers { get; set; }
+    /// <summary>There is no way over the water that it knows of.</summary>
+    public bool NoWay { get; set; }
+
     // Feints
     /// <summary>For an assault, the feint that goes ahead of it; for a feint, the assault it is for. 0 for neither.</summary>
     public int Partner { get; set; }

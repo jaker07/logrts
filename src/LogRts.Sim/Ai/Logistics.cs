@@ -15,10 +15,12 @@ public sealed class Logistics
     readonly CommanderLog _log;
     readonly Quartermaster _quartermaster;
     readonly DangerMap _danger;
+    readonly Crossings _crossings;
 
-    public Logistics(CommanderState state, SideView view, Orders orders, CommanderLog log, Quartermaster quartermaster, DangerMap danger)
+    public Logistics(CommanderState state, SideView view, Orders orders, CommanderLog log, Quartermaster quartermaster, DangerMap danger, Crossings crossings)
     {
         _danger = danger;
+        _crossings = crossings;
         _state = state;
         _view = view;
         _orders = orders;
@@ -209,6 +211,13 @@ public sealed class Logistics
     /// for comes first.</summary>
     void Roads(Building hq)
     {
+        foreach (var work in _view.RoadBridges.ToList())
+        {
+            var at = _view.Center(work.Line[work.Line.Count / 2]);
+            if (_danger.At(at) < _view.Rules.Crossings.EngineersAvoid) continue;
+            _orders.CancelBridge(work.Id);
+            _log.Write("Calls off a bridge: engineers were lost there", at);
+        }
         if (_view.RoadsPlanned > 0) return;
         int from = _view.Nearest(Gate(hq), 16, _view.Road);
         if (from < 0) return;
@@ -229,6 +238,12 @@ public sealed class Logistics
                     if (d < best) { best = d; beside = z * _view.MapSize + x; }
                 }
             if (beside < 0 || _view.PlanRoad(from, beside) is not { } path) continue;
+            // Where engineers were lost at the water, the next aren't sent after them.
+            if (path.Any(c => _view.GroundAt(c) == Ground.Water && !_view.Road(c) && !_crossings.Safe(_view.Center(c))))
+            {
+                _log.Again($"The road to the {_view.Data.Buildings[b.Type].Name.ToLowerInvariant()} waits: its crossing is too dangerous for engineers", b.Center);
+                continue;
+            }
             var cost = _view.RoadCost(path);
             if (cost.Where((need, g) => need > _quartermaster.Unreserved(hq, g)).Any())
             {
@@ -247,6 +262,7 @@ public sealed class Logistics
         int steel = _view.Data.Good("steel");
         foreach (var (id, center) in _view.FallenBridges.OrderBy(b => Vector2.DistanceSquared(b.Center, _view.Home)).ToList())
         {
+            if (!_crossings.Safe(center)) continue;
             if (_view.RepairCost(id) > _quartermaster.Unreserved(hq, steel)) continue;
             var free = _view.Own.Where(u => _view.Data.Units[u.Type].Role == "engineer" && u.BuildJob == 0 && u.Company == 0 && u.RepairAt == 0)
                 .OrderBy(u => Vector2.DistanceSquared(u.Pos, center)).Select(u => u.Id).Take(1).ToList();

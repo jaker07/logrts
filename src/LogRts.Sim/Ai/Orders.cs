@@ -37,6 +37,10 @@ public sealed class Orders
     public string? CancelQueued(int building, int index) => Try("cancel a vehicle", _sim.CancelQueued(building, index, Owner));
     /// <summary>The permanent bridges on its way are ordered with it.</summary>
     public string? BuildRoad(int from, int to) => Try("build a road", _sim.BuildRoad(from, to, Owner, bridges: true), _sim.Map.Center(to));
+    /// <summary>A pontoon bridge from one bank to the other.</summary>
+    public string? LayPontoon(int from, int to) => Try("lay a pontoon bridge", _sim.BuildBridge(BridgeKind.Pontoon, from, to, Owner), _sim.Map.Center(from));
+    /// <summary>All that was paid comes back. The road beyond a permanent one is called off with it.</summary>
+    public void CancelBridge(int id) => _sim.CancelBridge(id, Owner);
     public void CancelRoads() => _sim.CancelRoads(Owner);
     /// <summary>Sends engineers to a site, or to a damaged building or bridge. Free ones go to sites and roads by themselves.</summary>
     public string? AssignBuild(IReadOnlyList<int> engineers, int target) => Try("send engineers", _sim.AssignBuild(engineers, target, Owner));

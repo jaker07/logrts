@@ -47,7 +47,11 @@
   // Sections 9 and 11: assaults, their supply check, withdrawal and follow-up
   "assaults": { "odds": 1.7, "pullBack": 0.4, "fewLeft": 0.25, "homeGuard": 300, "forwardMeters": 1800, "fullShare": 0.9, "baseFuel": 150, "baseAmmunition": 60,
     "failedSiteMeters": 150, "failedSiteMinutes": 10, "depotGuardRadii": 1.5, "depotShort": 800 },
-  "danger": { "square": 64, "halfLifeSeconds": 300 },
+  "danger": { "square": 64, "halfLifeSeconds": 300, "engineerAtCrossing": 120 },
+  // Section 9, Crossings: when a bridge counts as strongly watched, how long a way round will do, the engineers that lay a pontoon
+  // bridge and how clear of the enemy the bank must be, and the danger from which no engineer is sent to a crossing
+  "crossings": { "watchMeters": 200, "watchStrength": 150, "watchCost": 10, "detour": 1.5, "engineers": 2, "engineerSeconds": 120,
+    "clearMeters": 250, "clearSeconds": 10, "bankSeconds": 90, "failedMeters": 150, "failedMinutes": 10, "mostSunk": 2, "engineersAvoid": 60 },
   // Section 11, Goals: what changes for a side when the battle has a goal. What a role leaves out stays as in an even battle.
   // The levels count on top: firstAssault and assaultGap are shares of theirs. A last assault begins prepare, drive and strike before the limit.
   "roles": {
