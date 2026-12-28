@@ -270,7 +270,8 @@ public sealed partial class BattleSim
         foreach (var (a, b) in crossings)
             foreach (var (need, g) in PlanBridge(BridgeKind.Built, a, b, owner, paid: false).Cost.Select((v, g) => (v, g))) total[g] += need;
         if (FullSide(owner) && NearestBase(Map.Center(path[0]), owner, h => CanPay(h, total, 1)) == null) return ShortEverywhere(total, owner) ?? "No base to pay for it";
-        int start = 0, after = 0;
+        int start = 0, after = 0, before = State.NextId;
+        var ordered = new List<int>();
         void Lay(IEnumerable<int> cells)
         {
             var planned = PlannedRoad(owner);
@@ -283,7 +284,13 @@ public sealed partial class BattleSim
         foreach (var (a, b) in crossings)
         {
             var line = Line(a, b);
-            if (BuildBridge(BridgeKind.Built, a, b, owner, out var work) is { } error) return error;
+            if (BuildBridge(BridgeKind.Built, a, b, owner, out var work) is { } error)
+            {
+                foreach (int id in ordered) CancelBridge(id, owner);
+                foreach (var road in Roads(owner).Where(r => r.Id >= before).ToList()) EndRoad(road);
+                return error;
+            }
+            ordered.Add(work!.Id);
             int near = Array.IndexOf(path, a, start);
             Lay(landing.Concat(path[start..(near + 1)]).Concat(line.TakeWhile(c => c != work!.Line[0])));
             landing = line.SkipWhile(c => c != work!.Line[^1]).Skip(1);
