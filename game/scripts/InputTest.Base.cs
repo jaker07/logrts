@@ -293,6 +293,7 @@ public sealed partial class InputTest
         Sim.DeleteRoute(dry.Id, Owners.Player);
 
         await TopBarTotals(hq, depot);
+        await StockPanel(hq, depot);
 
         if (Looking)
         {

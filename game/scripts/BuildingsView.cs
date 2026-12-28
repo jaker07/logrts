@@ -32,6 +32,15 @@ public partial class BuildingsView : Node3D
         _ => "idle",
     };
 
+    /// <summary>What stops a building, in a few words that name the good it lacks, or null when nothing does.</summary>
+    public static string? Trouble(BattleSim sim, Building b)
+    {
+        if (!b.Complete || b.Paused) return null;
+        var lacks = sim.LacksOf(b);
+        if (lacks.Count > 0) return "no " + string.Join(" or ", lacks.Select(g => sim.Data.Goods[g].Name.ToLowerInvariant()));
+        return IsProblem(b.Status) && b.Status != BuildingStatus.MissingInputs ? StatusText(b.Status) : null;
+    }
+
     static bool IsProblem(BuildingStatus s) => s is not (BuildingStatus.Working or BuildingStatus.Idle or BuildingStatus.Constructing or BuildingStatus.Paused);
 
     public void Refresh(int selected)
@@ -77,7 +86,7 @@ public partial class BuildingsView : Node3D
             if (b.Owner == Owners.Enemy) name = "Enemy " + name.ToLowerInvariant();
             if (_sim.RaidTarget(b) is { } counts) name += counts ? "\n(raid target)" : "\n(not a raid target)";
             string text = !b.Complete ? (b.Status == BuildingStatus.Constructing ? $"{name}\n{b.Progress * 100:0}%" : $"{name}\n{StatusText(b.Status)}") : IsProblem(b.Status) && b.Owner == Owners.Player
-                ? $"{name}\n{(def.Repair != null && b.Status == BuildingStatus.MissingInputs ? "waiting for steel or parts" : StatusText(b.Status))}" : name;
+                ? $"{name}\n{Trouble(_sim, b) ?? StatusText(b.Status)}" : name;
             if (!_sim.InSight(b)) text += "\n(last seen)";
             if (node.Label.Text != text) node.Label.Text = text;
             node.Label.Modulate = b.Id == selected ? new Color(0.65f, 0.85f, 1) : b.Owner == Owners.Enemy ? new Color(1, 0.55f, 0.55f) : IsProblem(b.Status) ? new Color(1, 0.83f, 0.4f) : new Color(0.92f, 0.92f, 0.9f);
