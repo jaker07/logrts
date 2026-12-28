@@ -934,6 +934,13 @@ public partial class PlayerInput : Node3D
         return _sim.NoRoad(from, to, Owners.Player);
     }
 
+    /// <summary>Where a new bridge would make a road less than half as long: what both would cost. The road tool itself goes round.</summary>
+    string ShorterWithBridge(int[] round)
+    {
+        if (_sim.PlanRoad(round[0], round[^1], Owners.Player, bridges: true) is not { } over || _sim.RoadLength(over) * 2 > _sim.RoadLength(round)) return "";
+        return $". With a new bridge {_sim.RoadLength(over):0} m, together {_main.Hud.CostText(_sim.RoadCost(over).Select(MathF.Ceiling).ToArray())}";
+    }
+
     void PreviewRoad(int cell)
     {
         if (cell == _hoverCell) return;
@@ -944,6 +951,6 @@ public partial class PlayerInput : Node3D
         if (line.Length == 1) line = new[] { line[0] - new Vec2(3.5f, 0), line[0] + new Vec2(3.5f, 0) };
         _roadPreview.Mesh = line.Length > 1 ? LogisticsOverlay.Ribbon(_sim.Map, line, 7) : null;
         Hint = _roadFrom < 0 ? "Road: click the start, then the end" : path == null ? WhyNoRoad(_roadFrom, cell)
-            : $"Road: {_sim.RoadLength(path):0} m, costs {_main.Hud.CostText(_sim.RoadCost(path))} (hold Shift to continue)";
+            : $"Road: {_sim.RoadLength(path):0} m, costs {_main.Hud.CostText(_sim.RoadCost(path))} (hold Shift to continue){ShorterWithBridge(path)}";
     }
 }

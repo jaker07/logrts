@@ -178,20 +178,13 @@ public sealed partial class InputTest
         _main.Input.Select(0);
     }
 
-    /// <summary>With the map's bridges down, a road to the other bank says it needs one, and what both cost.</summary>
+    /// <summary>A road that goes a long way round says what a new bridge would save. With no way over the map's bridges, it says that it
+    /// needs one, and what both cost.</summary>
     async Task RoadNeedingBridge(System.Collections.Generic.List<int> water)
     {
         var map = Sim.Map;
-        var decks = Enumerable.Range(0, map.Size * map.Size).Where(c => map.Deck[c] == MapState.StandingDeck).ToList();
-        void Set(byte state)
-        {
-            foreach (int c in decks) { map.Deck[c] = state; map.RefreshCost(c); }
-        }
-        Set(MapState.FallenDeck);
-        BridgePlan? across = water.Select(c => Sim.PlanBridge(BridgeKind.Built, map.Center(c))).FirstOrDefault(p => p.Refusal == null
-            && Sim.PlanRoad(p.From, p.To) == null && Sim.PlanRoad(p.From, p.To, Owners.Player, bridges: true) != null);
-        Check(across != null, "there are two banks with no road between them but by a new bridge");
-        if (across != null)
+        var plans = water.Select(c => Sim.PlanBridge(BridgeKind.Built, map.Center(c))).Where(p => p.Refusal == null).ToList();
+        async Task<string> Aimed(BridgePlan across)
         {
             var (a, b) = (map.Center(across.From), map.Center(across.To));
             _main.Rig.LookAtPoint(new Vector2((a.X + b.X) / 2, (a.Y + b.Y) / 2));
@@ -201,12 +194,31 @@ public sealed partial class InputTest
             await Click(OnScreen(a));
             _main.Input.TestMouse = OnScreen(b);
             await Frames(10);
-            var hint = _main.Input.Hint;
-            Check(hint.Contains("build a bridge there first") && hint.Contains("parts"), $"and the road says so, with the cost ('{hint}')");
+            string hint = _main.Input.Hint;
             await Snap("road_needs_bridge");
             _main.Input.TestMouse = null;
             await Press(Key.Escape);
+            return hint;
         }
-        Set(MapState.StandingDeck);
+
+        var saves = plans.FirstOrDefault(p => Sim.PlanRoad(p.From, p.To) is { } round && Sim.PlanRoad(p.From, p.To, Owners.Player, bridges: true) is { } over
+            && Sim.RoadLength(over) * 2 < Sim.RoadLength(round));
+        Check(saves != null, "there are two banks with a long way round between them");
+        if (saves != null)
+        {
+            string hint = await Aimed(saves);
+            Check(hint.StartsWith("Road: ") && hint.Contains("With a new bridge ") && hint.EndsWith("parts"), $"a road round says what a new bridge would save, with the cost ('{hint}')");
+        }
+
+        var decks = Enumerable.Range(0, map.Size * map.Size).Where(c => map.Deck[c] != MapState.NoDeck).Select(c => (Cell: c, Was: map.Blocked[c])).ToList();
+        foreach (var (c, _) in decks) map.Blocked[c] = 1;
+        var needs = plans.FirstOrDefault(p => Sim.PlanRoad(p.From, p.To) == null && Sim.PlanRoad(p.From, p.To, Owners.Player, bridges: true) != null);
+        Check(needs != null, "without the map's bridges, there are two banks with no road between them but by a new one");
+        if (needs != null)
+        {
+            string hint = await Aimed(needs);
+            Check(hint.Contains("build a bridge there first") && hint.Contains("parts"), $"and the road says so, with the cost ('{hint}')");
+        }
+        foreach (var (c, was) in decks) map.Blocked[c] = was;
     }
 }

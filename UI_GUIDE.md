@@ -66,7 +66,8 @@ Rules for modes:
   vehicles on it and a button to cancel it. Vehicles and buildings go before it, and it goes before supply lines and deposits.
 - **Bridges.** Both bridge tools aim the same way: pointing at water draws the shortest span over it, and a click orders it; a click on a bank
   picks one end, and the other bank is picked next (right click starts again). The span is green where it can be built and red where not, with its
-  water width, price and time, or the reason, in the hint line. A road aimed across water says it needs a bridge and what both cost.
+  water width, price and time, or the reason, in the hint line. A road aimed across water says it needs a bridge and what both cost;
+  where there is a way round more than twice as long, the road takes it and the hint adds the length and cost with a new bridge.
 - A bridge is selected like a planned road. One on order shows its progress, what was paid, the engineering vehicles on it and a button to call it off
   (Delete), with all goods back; it shows on the map as a faint span that fills. A standing one shows its kind, health, how many vehicles may be on it
   and what mending costs. It comes after planned roads and before supply lines; a second click goes on to the line over it.
