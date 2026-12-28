@@ -132,6 +132,14 @@ public partial class CampaignScreen
         Figure(levels, "road", $"Road {state.Road}", "Road level: what trucks can carry through it");
         Figure(levels, "rail", $"Rail {state.Rail}", "Rail level: carries far more than road, and forces move along it");
         if (region.Coastal) Figure(levels, "map_port", $"Port {state.Port}", "Port level: goods by sea");
+        if (V.StandingOf(Place) is { } standing)
+        {
+            var supply = Line("", SupplyStatus(Place), standing.Way == SupplyWay.CutOff ? Ui.Alarm : standing.Way == SupplyWay.Road ? Ui.Warn : Ui.Health, 270, 13);
+            supply.Name = "PlaceSupply";
+            supply.MouseFilter = Control.MouseFilterEnum.Stop;
+            supply.TooltipText = SupplyDetail(Place);
+            _info.AddChild(supply);
+        }
         var deposits = Ui.Spaced(new HFlowContainer(), 4);
         _info.AddChild(deposits);
         for (int g = 0; g < region.Deposits.Length; g++)

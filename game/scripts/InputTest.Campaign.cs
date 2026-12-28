@@ -123,9 +123,11 @@ public sealed partial class InputTest
         await ClickNamed("CampaignBuild");
         await Snap("campaign_build");
         await Press(Key.Escape);
+        await ClickNamed("ModeMilitary");
         await ClickNamed("CampaignSend");
         await Snap("campaign_send");
         await Press(Key.Escape);
+        await ClickNamed("ModeEconomy");
 
         await WhatIsOrdered(screen);
 
@@ -257,9 +259,7 @@ public sealed partial class InputTest
         await Dropdowns(screen);
         await LabInARegion(screen);
         await ClickNamed("ModeEconomy");
-        await ClickNamed("CampaignShortages");
-        await Snap("campaign_shortages");
-        await Press(Key.Escape);
+        await Supplies(screen);
 
         // An event's choice, a new force from the reserves, and a force on the march.
         if (Mine().Unanswered.FirstOrDefault() is { } pending)

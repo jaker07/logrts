@@ -151,7 +151,7 @@ public partial class CampaignScreen
     {
         if (kind == ReportKind.Researched) _tree.Show();
         else if (kind is ReportKind.CrewsUnpaid or ReportKind.Delivered or ReportKind.DeliveryShort or ReportKind.AgreementEnded or ReportKind.ArmsOffered or ReportKind.ArmsBought) _market.Show();
-        else if (kind is ReportKind.Short or ReportKind.Lost or ReportKind.Unsupplied) _shortages.Show();
+        else if (kind is ReportKind.Short or ReportKind.Lost or ReportKind.Unsupplied) _goods.Show();
         else
         {
             GoTo(CampaignSim.Home);

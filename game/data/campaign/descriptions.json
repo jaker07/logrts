@@ -81,12 +81,12 @@
   },
   // What the "?" of a window says.
   "windows": {
-    "SendWindow": "Vehicles from your reserves leave for a region of yours when the turn ends, as far as road, rail or sea has room. Goods need no orders: they go where they are wanted.",
+    "SendWindow": "Vehicles from your reserves leave for a region of yours when the turn ends, as far as road, rail or sea has room.",
     "BuildWindow": "Works take several turns and are paid for a part each turn, so they stop when a good runs out. Speed up construction, in Military, makes all works in one region go faster, but it uses the turn's operation.",
     "ProductionWindow": "Each vehicle plant divides its time among the vehicles by their shares. A share of 2 gets twice the time of a share of 1. Finished vehicles go into your reserves. Send them to the front with New force or Reinforce, in Military.",
     "MarketWindow": "Here you buy and sell goods. What you buy at once arrives home when the turn ends. Agreements deliver every turn until they run out. Prices move with what everybody buys and sells. Offers of vehicles lapse if you don't take them.",
     "DiplomacyWindow": "Good relations open treaties. A trade treaty gives better prices, right of passage lets you cross their land, and an ally sends vehicles for your reserves. Gifts and deliveries warm relations. Attacks and embargoes cool them.",
-    "ShortageWindow": "What didn't get all it needed last turn, and why. A plant that is short makes less, and forces that are short fight worse.",
+    "SuppliesWindow": "A facility that is short makes less, forces that are short fight worse, and a work that is short waits. An order you change stays until you change it again, or press Usual order.",
     "TreeWindow": "Two technologies can be researched at once. Points can't be saved: with nothing chosen, the turn's points are lost. A technology needs the ones that its lines come from.",
     "UnitsWindow": "Vehicles come from your reserves at home. They arrive before the turn's battles, but fuel and ammunition have to follow by road, rail or sea.",
     "OperationWindow": "You have one operation a turn: an attack takes a region, a raid damages it, and Speed up construction helps your own works. The battle opens when you end the turn. Until then you can call it off.",

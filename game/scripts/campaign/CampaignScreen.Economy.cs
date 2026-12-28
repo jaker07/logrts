@@ -8,10 +8,10 @@ using LogRts.Sim;
 namespace LogRts.Game;
 
 // Economy mode: a place's stocks, facilities, production lines and works in the bar; the windows for sending vehicles,
-// building, the world market, and what is short and why.
+// building and the world market. Supplies are in CampaignScreen.Supplies.cs.
 public partial class CampaignScreen
 {
-    Sheet _send = null!, _build = null!, _market = null!, _shortages = null!;
+    Sheet _send = null!, _build = null!, _market = null!;
     /// <summary>Where the send window sends to.</summary>
     int _to = CampaignSim.Home;
     readonly Dictionary<int, float> _tradeAmounts = new();
@@ -35,7 +35,6 @@ public partial class CampaignScreen
         bool mine = Mine(Place);
         string? notYours = mine ? null : $"{NameOf(Place)} isn't yours";
         var here = Group(into, "This place");
-        here.AddChild(Act("CampaignSend", "Send vehicles", "route", () => _send.Show(), Data.Descriptions.Orders.GetValueOrDefault("sendVehicles", ""), notYours));
         here.AddChild(Act("CampaignBuild", "Build", "wrench", () => _build.Show(), Data.Descriptions.Orders.GetValueOrDefault("build", ""), notYours));
         here.AddChild(Act("CampaignProduction", "Production", "bld_factory", () => ShowProduction(Place), "What the vehicle plants make, and what holds it up",
             notYours ?? (V.Production(Place).Count == 0 ? "No vehicle plant here" : null)));
@@ -44,8 +43,8 @@ public partial class CampaignScreen
         var nations = Group(side, "Trade and nations");
         nations.AddChild(Act("CampaignMarket", "Market", "money", () => _market.Show(), "The world market, offers and agreements"));
         nations.AddChild(Act("CampaignDiplomacy", "Diplomacy", "flag", () => ShowDiplomacy(HolderOf(Place)), "Other countries: relations, embargoes, gifts and treaties"));
-        var wrong = Group(side, "What is wrong");
-        wrong.AddChild(Act("CampaignShortages", "Shortages", "alert", () => _shortages.Show(), "What is short, and why"));
+        var wrong = Group(side, "Goods");
+        wrong.AddChild(Act("CampaignSupplies", "Supplies", "bld_depot", () => _goods.Show(), "What is short, and who gets it"));
         foreach (var group in new[] { here, nations, wrong })
         {
             group.AddThemeConstantOverride("separation", 2);
@@ -144,10 +143,10 @@ public partial class CampaignScreen
     void BuildEconomyWindows()
     {
         _send = new Sheet(this, "SendWindow", 760, SendContent);
-        _build = new Sheet(this, "BuildWindow", 700, BuildContent);
+        _build = new Sheet(this, "BuildWindow", 760, BuildContent);
         _market = new Sheet(this, "MarketWindow", 1180, MarketContent);
         _diplomacy = new Sheet(this, "DiplomacyWindow", 1120, DiplomacyContent);
-        _shortages = new Sheet(this, "ShortageWindow", 900, ShortageContent);
+        _goods = new Sheet(this, "SuppliesWindow", 1100, SuppliesContent);
         _production = new Sheet(this, "ProductionWindow", 1150, ProductionContent);
     }
 
@@ -167,7 +166,7 @@ public partial class CampaignScreen
     void SendContent(VBoxContainer into)
     {
         Title(into, "route", "Send vehicles", _send);
-        Intro(into, "Moves vehicles from your reserves to a region of yours when the turn ends, as far as road, rail or sea can carry them. Goods move by themselves.", 760);
+        Intro(into, "Moves vehicles from your reserves to a region of yours when the turn ends, as far as road, rail or sea can carry them.", 760);
         var places = V.Regions.ToList();
         if (places.Count == 0) { into.AddChild(Ui.Text("You hold no region", 16, Ui.Dim)); return; }
         if (!places.Contains(_to)) _to = places.Contains(Place) ? Place : places[0];
@@ -226,9 +225,12 @@ public partial class CampaignScreen
     void BuildContent(VBoxContainer into)
     {
         Title(into, "wrench", $"Build in {NameOf(Place)}", _build);
-        Intro(into, "Raises one level. The goods shown are the whole cost, taken from this place's stock a part each turn, from the end of this turn. "
-            + "A work waits when they are missing. Cancelling loses what has gone in.", 700);
+        Intro(into, "Raises one level. The goods shown are the whole cost, a part taken each turn from the end of this turn. "
+            + "A work waits when they are missing. Cancelling loses what has gone in.", 760);
         if (!Mine(Place)) return;
+        var from = Ui.Text(GoodsFrom(Place), 14, Ui.Dim);
+        from.Name = "BuildFrom";
+        into.AddChild(from);
         var list = Ui.Spaced(new VBoxContainer(), 4);
         var options = Enumerable.Range(0, Data.Game.Buildings.Count)
             .Where(b => Data.Game.Buildings[b] is { Buildable: true } && Data.IsFacility(b) && V.MaxFacilityLevel(Place, b) > 0)
@@ -271,25 +273,18 @@ public partial class CampaignScreen
             var goods = Goods(cost, g => have[g] < cost[g], 14);
             goods.CustomMinimumSize = new Vector2(170, 0);
             row.AddChild(goods);
-            Cell(row, $"{planned.TurnsLeft} turns", 60, Ui.Dim, 14);
+            var outlook = V.OutlookIf(order);
+            var when = Cell(row, outlook == null ? Turns(planned.TurnsLeft) : Ready(outlook), 130, outlook is { Waits: >= 0 } ? Ui.Warn : Ui.Dim, 14);
+            when.Name = $"Ready_{id}";
+            when.MouseFilter = Control.MouseFilterEnum.Stop;
+            when.TooltipText = $"{Turns(planned.TurnsLeft)} of goods" + (outlook == null ? "" : $". If ordered now: {Ready(outlook)}")
+                + (HeldUp(outlook, Place) is { Length: > 0 } held ? $"\n{held}" : "");
             row.AddChild(Act($"Build_{id}", "Build", "plus", () => Give(order), $"Raise the {name.ToLowerInvariant()} to the next level", V.Refusal(order)));
         }
         int groups = options.Select(o => GroupOf(o.Kind, o.Building)).Distinct().Count();
         into.AddChild(Scroll(list, Math.Min(380, options.Count * 34 + groups * 24)));
 
-        var queued = Ui.Spaced(new VBoxContainer(), 0);
-        foreach (var order in V.WaitingFor<Build>().Where(o => o.Region == Place).ToList())
-            queued.AddChild(Row($"Queued{queued.GetChildCount()}", "close", Ui.Accent, $"{WorkName(order.Kind, order.Building)}: starts at the end of the turn",
-                () => { Sim.Withdraw(Me, order); Changed(); }, "Take this order back"));
-        foreach (var project in V.Projects.Where(p => p.Place == Place).ToList())
-            if (V.GivenUp(project.Id))
-                queued.AddChild(Row($"GivenUp{queued.GetChildCount()}", "close", Ui.Accent, $"{WorkName(project.Kind, project.Building)}: given up at the end of the turn",
-                    () => Withdraw<CancelProject>(o => o.Project == project.Id), "Go on with it"));
-            else queued.AddChild(Row($"Project{queued.GetChildCount()}", "close", Colors.White, $"{WorkName(project.Kind, project.Building)}: {project.TurnsLeft} turns of goods to go",
-                () => Give(new CancelProject { Project = project.Id }), "Give it up; what has gone into it is lost"));
-        if (queued.GetChildCount() == 0) return;
-        into.AddChild(Ui.Text("Under way (press to cancel)", 14, Ui.Dim));
-        into.AddChild(Scroll(queued, Math.Min(4, queued.GetChildCount()) * 30));
+        UnderWay(into);
     }
 
     /// <summary>The build window's group of an option: a facility's category, as in the battle palette; roads, rail, ports, fortifications and laboratories share Infrastructure.</summary>
@@ -414,51 +409,5 @@ public partial class CampaignScreen
         into.AddChild(heading);
         if (list.GetChildCount() == 0) into.AddChild(Ui.Text(selling ? "Nobody wants to buy now" : "Nothing is offered", 14, Ui.Faint));
         else into.AddChild(Scroll(list, Math.Min(6, list.GetChildCount()) * 28));
-    }
-
-    void ShortageContent(VBoxContainer into)
-    {
-        Title(into, "alert", "What is short, and why", _shortages);
-        Intro(into, "What went short in the last turn. Press a place to go there. Facilities set to \"first\" in the bar get scarce inputs before the others, "
-            + "\"last\" after them.", 900);
-        var shortages = V.Shortages();
-        var total = V.Total();
-        var home = V.StockOf(CampaignSim.Home);
-        var (makes, takes) = V.Industry();
-        var list = Ui.Spaced(new VBoxContainer(), 0);
-        if (shortages.Count == 0) into.AddChild(Ui.Text("Nothing went short last turn.", 16, Ui.Health));
-        foreach (var s in shortages)
-        {
-            var row = Ui.Spaced(new HBoxContainer(), 10);
-            list.AddChild(row);
-            row.AddChild(Widgets.GoodPicture(Data.Game.Goods[s.Good], 18));
-            Cell(row, GoodName(s.Good), 120);
-            int place = s.Place;
-            var go = Act($"Short{list.GetChildCount()}", NameOf(s.Place), "", () => GoTo(place), "Show it");
-            go.CustomMinimumSize = new Vector2(150, 0);
-            row.AddChild(go);
-            Cell(row, $"{s.Got:P0}".Replace(" %", "%") + " met", 80, Ui.Alarm, 14);
-            string why = WhyShort(s);
-            var reason = Cell(row, why, 500, null, 14);
-            reason.MouseFilter = Control.MouseFilterEnum.Stop;
-            reason.TooltipText = why;
-        }
-        if (shortages.Count > 0) into.AddChild(Scroll(list, Math.Min(9, shortages.Count) * 32));
-
-        into.AddChild(Ui.Text("Each turn", 14, Ui.Dim));
-        var grid = Ui.Spaced(new GridContainer { Columns = 3 }, 12);
-        into.AddChild(grid);
-        for (int g = 0; g < total.Length; g++)
-        {
-            var row = Ui.Spaced(new HBoxContainer(), 6);
-            row.CustomMinimumSize = new Vector2(280, 0);
-            row.MouseFilter = Control.MouseFilterEnum.Stop;
-            row.TooltipText = $"{GoodName(g)}: {home[g]:N0} at home, {total[g] - home[g]:N0} in the theater, {makes[g]:0} made and {takes[g]:0} used a turn";
-            row.AddChild(Widgets.GoodPicture(Data.Game.Goods[g], 15));
-            Cell(row, $"{total[g]:N0}", 66, null, 14, true);
-            Cell(row, $"+{makes[g]:0}", 60, Ui.Health, 14, true);
-            Cell(row, $"−{takes[g]:0}", 60, takes[g] > makes[g] ? Ui.Warn : Ui.Dim, 14, true);
-            grid.AddChild(row);
-        }
     }
 }

@@ -56,6 +56,11 @@ public partial class CampaignScreen
         raise.AddChild(BarAct("CampaignForm", "New force", "plus", () => OpenUnits(UnitsFor.Form),
             Data.Descriptions.Orders.GetValueOrDefault("form", "") + $"\nVehicles in reserve: {reserves}",
             home ? "Choose one of your regions" : V.Controller(Place) != Me ? $"{NameOf(Place)} isn't yours" : null));
+        raise.AddChild(BarAct("CampaignSend", "Send vehicles", "arrow", () =>
+        {
+            if (!home && V.Controller(Place) == Me) _to = Place;
+            _send.Show();
+        }, Data.Descriptions.Orders.GetValueOrDefault("sendVehicles", "") + $"\nVehicles in reserve: {reserves}", V.Regions.Any() ? null : "You hold no region"));
         var reports = Group(others, "Reports");
         reports.AddChild(BarAct("CampaignResults", "Last fights", "flag", () => _results.Show(), "What came of the fights of the last turn",
             V.Results.Any() ? null : "There was no fighting last turn"));
