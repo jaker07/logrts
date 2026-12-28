@@ -25,6 +25,8 @@ static class Campaigns
         public double Seconds;
         /// <summary>The longest run of turns that an essential good was at nothing at home, and that one was piled up.</summary>
         public int Empty, Piled;
+        /// <summary>The longest run of turns that one was at nothing while forces, factories or works went short of it, and not only the vehicle plants.</summary>
+        public int Starved;
         public string EmptyGood = "", PiledGood = "";
         /// <summary>The turn in which a force first had a kind of new vehicle.</summary>
         public Dictionary<string, int> FirstSeen = new();
@@ -125,6 +127,7 @@ static class Campaigns
         if (uneven.Count > 0) Line("Hard beats easy", Share(hard, 12), hard >= Of(12));
         int stocked = Count(g => g.Empty <= 5);
         Line("No essential good at nothing for more than 5 turns running", Share(stocked, 14), stocked >= Of(14));
+        Console.WriteLine($"      of these, not counting turns when only the vehicle plants went short: {Count(g => g.Starved <= 5)} of {even.Count}");
         int lean = Count(g => g.Piled <= 5);
         Line("No good piled up beyond 10 turns of use for more than 5 turns", Share(lean, 12), lean >= Of(12));
         int fuel = Tests.Data.Good("fuel"), fueled = Count(g => g.Shipped[fuel] > 0 && g.Shipped.Max() == g.Shipped[fuel]);
@@ -149,6 +152,7 @@ static class Campaigns
         using var log = logs == null ? null : new StreamWriter(Path.Combine(logs, $"campaign-{game.Seed}{(game.A == game.B ? "" : $"-{game.A}-{game.B}")}.log"));
         var clock = Stopwatch.StartNew();
         var empty = new Dictionary<(int, string), int>();
+        var starved = new Dictionary<(int, string), int>();
         var piled = new Dictionary<(int, int), int>();
         var idle = new int[2];
         game.Shipped = new float[data.Game.Goods.Count];
@@ -185,6 +189,10 @@ static class Campaigns
                 {
                     int run = empty[(n, good)] = goods[data.Game.Good(good)] < 1 ? empty.GetValueOrDefault((n, good)) + 1 : 0;
                     if (run > game.Empty) (game.Empty, game.EmptyGood) = (run, good);
+                    bool hurts = run > 0 && reports.Any(r => r.Nation == n && r.Good == data.Game.Good(good) && (r.Kind is ReportKind.Unsupplied or ReportKind.ProjectWaits
+                        || r.Kind == ReportKind.Short && r.Item >= 0 && data.Game.Buildings[r.Item].Produces.Count == 0));
+                    int lasting = starved[(n, good)] = hurts ? starved.GetValueOrDefault((n, good)) + 1 : 0;
+                    game.Starved = Math.Max(game.Starved, lasting);
                 }
                 var view = sim.View(n);
                 var (_, takes) = view.Industry();

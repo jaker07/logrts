@@ -24,6 +24,8 @@ public sealed partial class StrategicAi
         float held = _rules.Economy.PayTurns * Math.Max(0, outlook.Pay - outlook.Income - outlook.Recurring);
         _money = Math.Max(0, _view.Own.Money - _rules.Economy.Reserve - held) * _rules.Economy.Spend;
 
+        Rails();
+        SetUses();
         FixWorst();
         Solar();
         Laboratory();
@@ -192,9 +194,12 @@ public sealed partial class StrategicAi
     }
 
     /// <summary>Begins a project if there aren't too many and home has the goods for its first turns.</summary>
-    bool Start(Build order, string why)
+    /// <param name="atOnce">For rail onto the grid and bridges, which are counted by themselves: how many of them at once.</param>
+    bool Start(Build order, string why, int atOnce = -1)
     {
-        if (_view.Projects.Count() >= _rules.Economy.Projects) return false;
+        static bool OfGrid(ProjectKind kind) => kind is ProjectKind.Rail or ProjectKind.Bridges;
+        if (atOnce >= 0 ? _view.Projects.Count(p => OfGrid(p.Kind)) + _view.WaitingFor<Build>().Count(o => OfGrid(o.Kind)) >= atOnce
+            : _view.Projects.Count(p => !OfGrid(p.Kind)) >= _rules.Economy.Projects) return false;
         if (_view.Projects.Any(p => p.Kind == order.Kind && p.Place == order.Region && (order.Kind != ProjectKind.Facility || p.Building == order.Building))) return false;
         var cost = _view.Instalment(_view.AsProject(order));
         for (int g = 0; g < Goods; g++)

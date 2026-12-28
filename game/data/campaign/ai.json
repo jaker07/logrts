@@ -28,6 +28,13 @@
     // A research laboratory goes in a safe region while at least this many turns of war are left.
     "labTurns": 20
   },
+  "rails": {
+    // Rails laid at once, besides "projects" above; rebuilding bridges gets one place more.
+    "atOnce": 2,
+    // What a region on the rail grid is worth: for each deposit, each level of industry, next to an enemy, and where it
+    // gathers for an attack. "beyond" of the best that could come next counts too; below "least" it lays none.
+    "deposit": 2, "facility": 2, "front": 2, "gathers": 2, "beyond": 0.5, "least": 1
+  },
   "army": {
     // Strength in every entry and key region, front or not, and the share of the strongest enemy next door it answers with.
     "least": 250, "guard": 0.7,

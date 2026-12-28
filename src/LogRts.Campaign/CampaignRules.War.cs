@@ -242,6 +242,7 @@ public sealed class StrategicAiRules
 {
     public Dictionary<string, LevelRules> Levels { get; set; } = new();
     public EconomySection Economy { get; set; } = new();
+    public RailSection Rails { get; set; } = new();
     public ArmySection Army { get; set; } = new();
     public TargetSection Targets { get; set; } = new();
 
@@ -278,6 +279,23 @@ public sealed class StrategicAiRules
         public int GiftEvery { get; set; }
         /// <summary>No research laboratory is begun with fewer turns of war than this left.</summary>
         public int LabTurns { get; set; }
+    }
+
+    /// <summary>What it is worth to the computer to bring a region onto the rail grid.</summary>
+    public sealed class RailSection
+    {
+        /// <summary>Rails laid at once, besides its other works; bridges get one place more.</summary>
+        public int AtOnce { get; set; }
+        /// <summary>For each deposit, and each level of industry.</summary>
+        public float Deposit { get; set; }
+        public float Facility { get; set; }
+        /// <summary>Next to an enemy, and where it gathers for an attack.</summary>
+        public float Front { get; set; }
+        public float Gathers { get; set; }
+        /// <summary>The part that counts of the best region that could come next.</summary>
+        public float Beyond { get; set; }
+        /// <summary>Below this it lays no rail.</summary>
+        public float Least { get; set; }
     }
 
     public sealed class ArmySection
