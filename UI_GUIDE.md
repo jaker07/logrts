@@ -52,7 +52,7 @@ From left to right, separated by thin upright rules:
 1. **Mode switch.** Large buttons with icon and name, always in the same place. Tab switches too.
 2. **Groups** of the mode (in build mode: base, extraction, materials, arms), as a column of icons.
 3. **Main area:** either things to choose from, or the selection with its figures and actions.
-4. **Right end:** in build mode, the tools that need no selection (road, route, demolish) in a row
+4. **Right end:** in build mode, the tools that need no selection (road, pontoon bridge, permanent bridge, route, demolish) in a row
    along the bottom, and above them what goes with the main area: a queue, a recipe, a count. In fight
    mode, the orders and then the company cards. A card shows a small + while the selection could join that
    company, but not while a whole company is selected, so a slip can't merge two.
@@ -64,6 +64,13 @@ Rules for modes:
   lines go before it. What the enemy digs out of sight doesn't show until someone looks.
 - A planned road is selected the same way: a band along its plan, and in the bar its length left, what it still costs, the engineering
   vehicles on it and a button to cancel it. Vehicles and buildings go before it, and it goes before supply lines and deposits.
+- **Bridges.** Both bridge tools aim the same way: pointing at water draws the shortest span over it, and a click orders it; a click on a bank
+  picks one end, and the other bank is picked next (right click starts again). The span is green where it can be built and red where not, with its
+  water width, price and time, or the reason, in the hint line. A road aimed across water says it needs a bridge and what both cost.
+- A bridge is selected like a planned road. One on order shows its progress, what was paid, the engineering vehicles on it and a button to call it off
+  (Delete), with all goods back; it shows on the map as a faint span that fills. A standing one shows its kind, health, how many vehicles may be on it
+  and what mending costs. It comes after planned roads and before supply lines; a second click goes on to the line over it.
+- A pontoon is floats and a narrow pale deck, one cell wide, never a truss.
 - Selecting something switches to the mode that handles it. Clearing the selection doesn't switch.
 - Picking a tool switches to its mode. Switching mode keeps the selection.
 - New content goes into an existing part. If it doesn't fit, it needs a group, a tooltip or a window,
