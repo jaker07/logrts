@@ -724,7 +724,7 @@ public partial class Hud
 
     string StatusLine(Building b)
     {
-        string status = BuildingsView.StatusText(b.Status);
+        string status = BuildingsView.Trouble(_sim, b) is { } trouble ? $"stopped: {trouble}" : BuildingsView.StatusText(b.Status);
         status = char.ToUpperInvariant(status[0]) + status[1..];
         if (!b.Complete) return $"{status}, {b.Progress * 100:0}%";
         if (_sim.Def(b).Hub != null) return $"Holds up to {b.Capacity:0} of each good";
