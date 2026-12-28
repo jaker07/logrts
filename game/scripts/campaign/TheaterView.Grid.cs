@@ -58,8 +58,8 @@ public partial class TheaterView
     {
         foreach (int r in Joining)
         {
-            on.DrawColoredPolygon(ToScreen(_outlines[r]), Ui.Accent with { A = 0.22f });
-            Ring(on, r, Ui.Accent, 2);
+            on.DrawColoredPolygon(ToScreen(_outlines[r]), Ui.Accent with { A = 0.5f });
+            Ring(on, r, Ui.Accent, 4);
         }
     }
 

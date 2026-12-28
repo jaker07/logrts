@@ -299,11 +299,10 @@ public partial class CampaignScreen
     /// <summary>The build window's group of an option: a facility's category, as in the battle palette; roads, rail, ports, fortifications and laboratories share Infrastructure.</summary>
     string GroupOf(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Category : Infrastructure;
 
-    /// <summary>The options in the palette's group order, a new category from the data after them, and Infrastructure last.</summary>
+    /// <summary>Infrastructure first, as rail decides how a place is supplied; then the palette's group order, and a new category from the data last.</summary>
     IEnumerable<(ProjectKind Kind, int Building)> Grouped(List<(ProjectKind Kind, int Building)> options)
     {
-        var order = Hud.Categories.Select(c => c.Id).Concat(options.Select(o => GroupOf(o.Kind, o.Building))).Distinct()
-            .Where(g => g != Infrastructure).Append(Infrastructure).ToList();
+        var order = Hud.Categories.Select(c => c.Id).Prepend(Infrastructure).Concat(options.Select(o => GroupOf(o.Kind, o.Building))).Distinct().ToList();
         return options.OrderBy(o => order.IndexOf(GroupOf(o.Kind, o.Building)));
     }
 

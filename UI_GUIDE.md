@@ -309,7 +309,7 @@ Where things are (the places in section 2 stay):
 - **Deposits** are marked under a region's name with the good's icon: `1/3` is a mine of level 1 on a deposit of size 3, only the size on land of other
   sides, and a green plus where the player can build or raise a mine now. An overlay's own chips go below them.
 - **The rail grid:** rails of the player's grid are drawn strongly on a pale bed, all others thin and dim. In economy mode the regions on it carry a rail mark above their name. Regions that
-  rail or bridge works would bring onto it are lit in amber while the build window is open there, and while such a work is ordered or under way. The build window names them under the row.
+  rail or bridge works would bring onto it are lit in amber while the build window is open there, and while such a work is ordered or under way. The build window names them under the row; its infrastructure group comes first.
 - **Fallen bridges:** a region of the player's whose bridges are all down has a broken bridge under its name, in every mode: yellow with "down", amber with "ordered" or the turns left. Pressing it opens
   a window with how the region is supplied now, what rebuilding brings back, price and time, and *Rebuild bridges*. The build window offers the same.
 - **Every action explains itself.** A window opens with an `Intro` under its heading: what it does, what it costs, when it happens, what it
