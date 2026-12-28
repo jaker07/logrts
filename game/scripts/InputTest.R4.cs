@@ -20,6 +20,18 @@ public sealed partial class InputTest
         Label Text(string name) => (Label)screen.FindChild(name, true, false);
         string Held() => string.Join(" ", screen.FindChildren("WorkHeld*", "Label", true, false).OfType<Label>().Where(l => l.IsVisibleInTree()).Select(l => l.Text));
 
+        // At the size the interface is drawn for, then back as the test found the window.
+        var mode = DisplayServer.WindowGetMode();
+        var size = DisplayServer.WindowGetSize();
+        DisplayServer.WindowSetMode(DisplayServer.WindowMode.Windowed);
+        DisplayServer.WindowSetSize(new Vector2I(1920, 1080));
+        await Frames(10);
+        void Restore()
+        {
+            DisplayServer.WindowSetSize(size);
+            DisplayServer.WindowSetMode(mode);
+        }
+
         // No steel in stock and nothing that makes it: a work that needs it has to wait.
         int steel = data.Game.Good("steel");
         var mills = Enumerable.Range(0, data.Game.Buildings.Count)
@@ -81,17 +93,20 @@ public sealed partial class InputTest
         int grid = own.FirstOrDefault(Mine().OnGrid, -1);
         int road = own.FirstOrDefault(r => Mine().StandingOf(r)!.Way == SupplyWay.Road, -1);
         Check(grid >= 0 && road >= 0, "there is a region on the grid and one off it");
-        if (grid < 0 || road < 0) return;
+        if (grid < 0 || road < 0) { Restore(); return; }
         async Task<string> Look(int region)
         {
             screen.View.Select(-1);
             screen.View.GoTo(region);
             await Frames(10);
+            var bar = ((Control)screen.FindChild("CampaignBar", true, false)).GetGlobalRect();
+            Check(bar.Size.Y <= 200, $"the bar keeps its height ({bar.Size.Y:0})");
             return Text("PlaceSupply")?.Text ?? "";
         }
         Check(await Look(grid) == "On the rail grid", "a region on the grid says so");
         string said = await Look(road);
         Check(said.StartsWith("By ") && said.Contains("a turn, one turn on the way"), $"one off it says how much a turn brings ({said})");
+        await Snap("R4_road");
         var state = sim.State.Regions[road];
         var levels = (state.Road, state.Rail, state.Port);
         (state.Road, state.Rail, state.Port) = (0, 0, 0);
@@ -101,5 +116,7 @@ public sealed partial class InputTest
         (state.Road, state.Rail, state.Port) = levels;
         await Look(road);
         await ClickNamed("PlaceHome");
+        Restore();
+        await Frames(10);
     }
 }

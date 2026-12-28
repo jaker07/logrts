@@ -27,5 +27,10 @@ public static partial class Tests
         var road = view.OutlookIf(order);
         Check(road is { Turns: 0 } && road.Waits == Steel, $"a road not yet ordered: {road}");
         Check(!view.Waiting.Any() && sim.State.Projects.Count == 1, "asking ordered something");
+
+        // Only steel is short: what goes without its parts for want of steel doesn't make parts short.
+        var account = view.Account();
+        int parts = Data.Good("parts");
+        Check(account[Steel].Short && !account[parts].Short, $"parts: {string.Join(" ", account[parts].Uses)}");
     }
 }
