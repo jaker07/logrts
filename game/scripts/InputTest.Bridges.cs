@@ -18,6 +18,7 @@ public sealed partial class InputTest
         string Hint() => _main.Input.Hint;
         _main.Paused = true;
         _main.Input.Select(0);
+        _main.Hud.Mode = HudMode.Build;
         foreach (string id in new[] { "steel", "fuel", "parts" }) hq.Stock[Sim.Data.Good(id)] = hq.Capacity;
 
         // Two places on the river, well apart, where both kinds fit; and water too wide for a pontoon.
@@ -26,7 +27,8 @@ public sealed partial class InputTest
         BridgePlan Over(BridgeKind kind, int c) => Sim.PlanBridge(kind, map.Center(c));
         bool Fits(int c) => Over(BridgeKind.Pontoon, c).Refusal == null && Over(BridgeKind.Built, c).Refusal == null;
         int first = water.FirstOrDefault(Fits, -1);
-        int second = water.FirstOrDefault(c => Vec2.Distance(map.Center(c), map.Center(first)) > 150 && Fits(c), -1);
+        // A broad one, so that the pontoon's picture shows a real crossing.
+        int second = water.FirstOrDefault(c => Vec2.Distance(map.Center(c), map.Center(first)) > 150 && Fits(c) && Over(BridgeKind.Pontoon, c).Meters >= 30, -1);
         int wide = water.FirstOrDefault(c => Over(BridgeKind.Pontoon, c).Refusal?.Contains("too wide") == true, -1);
         Check(first >= 0 && second >= 0 && wide >= 0, $"the map has two places for a bridge and water too wide for a pontoon ({first}, {second}, {wide})");
 
@@ -44,15 +46,15 @@ public sealed partial class InputTest
         var plan = Over(BridgeKind.Built, first);
         var (near, far) = (map.Center(plan.From), map.Center(plan.To));
 
-        // The road tool says why it stops at the water, and what the road with its bridge would cost.
+        // The road tool says why it stops at the water.
         await Look((near + far) / 2);
         await ClickNamed("ToolRoad");
         await Click(OnScreen(near));
-        await Aim(far);
-        Check(Hint().Contains("build a bridge"), $"a road across water says it needs a bridge ('{Hint()}')");
-        await Snap("road_at_water");
+        await Aim(map.Center(first));
+        Check(Hint() == "A road stops at the water: build a bridge there", $"a road to the water says why it stops there ('{Hint()}')");
         _main.Input.TestMouse = null;
         await Press(Key.Escape);
+        await RoadNeedingBridge(water);
 
         await ClickNamed("ToolPontoon");
         Check(_main.Input.Tool == Tool.Pontoon, "the pontoon tool can be picked");
@@ -174,5 +176,37 @@ public sealed partial class InputTest
         Check(_main.Hud.AlertText.StartsWith("Pontoon bridge destroyed, "), $"the notice names which bridge ('{_main.Hud.AlertText}')");
         _main.Paused = true;
         _main.Input.Select(0);
+    }
+
+    /// <summary>With the map's bridges down, a road to the other bank says it needs one, and what both cost.</summary>
+    async Task RoadNeedingBridge(System.Collections.Generic.List<int> water)
+    {
+        var map = Sim.Map;
+        var decks = Enumerable.Range(0, map.Size * map.Size).Where(c => map.Deck[c] == MapState.StandingDeck).ToList();
+        void Set(byte state)
+        {
+            foreach (int c in decks) { map.Deck[c] = state; map.RefreshCost(c); }
+        }
+        Set(MapState.FallenDeck);
+        BridgePlan? across = water.Select(c => Sim.PlanBridge(BridgeKind.Built, map.Center(c))).FirstOrDefault(p => p.Refusal == null
+            && Sim.PlanRoad(p.From, p.To) == null && Sim.PlanRoad(p.From, p.To, Owners.Player, bridges: true) != null);
+        Check(across != null, "there are two banks with no road between them but by a new bridge");
+        if (across != null)
+        {
+            var (a, b) = (map.Center(across.From), map.Center(across.To));
+            _main.Rig.LookAtPoint(new Vector2((a.X + b.X) / 2, (a.Y + b.Y) / 2));
+            _main.Rig.Set(260, 0);
+            await Frames(10);
+            await ClickNamed("ToolRoad");
+            await Click(OnScreen(a));
+            _main.Input.TestMouse = OnScreen(b);
+            await Frames(10);
+            var hint = _main.Input.Hint;
+            Check(hint.Contains("build a bridge there first") && hint.Contains("parts"), $"and the road says so, with the cost ('{hint}')");
+            await Snap("road_needs_bridge");
+            _main.Input.TestMouse = null;
+            await Press(Key.Escape);
+        }
+        Set(MapState.StandingDeck);
     }
 }

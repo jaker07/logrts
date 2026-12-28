@@ -18,7 +18,7 @@ public partial class BridgesView : Node3D
     static readonly Color Girder = Color.FromHtml("#6E757C"), Rust = Color.FromHtml("#77584A"), Plate = Color.FromHtml("#4A4D50"), Pier = Color.FromHtml("#8E8A80");
 
     // A pontoon: dark floats with a pale deck of planks, so that it is told from a steel bridge from above.
-    static readonly Color Float = Color.FromHtml("#3D4434"), Plank = Color.FromHtml("#B39B6B"), Curb = Color.FromHtml("#6E5B3D");
+    static readonly Color Float = Color.FromHtml("#6B7556"), Plank = Color.FromHtml("#B39B6B"), Curb = Color.FromHtml("#6E5B3D");
     static readonly StandardMaterial3D Planned = new()
     {
         ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(Color.FromHtml(Palette.Hazard), 0.3f),
@@ -86,13 +86,14 @@ public partial class BridgesView : Node3D
         var along = (to - from).Normalized();
         var side = along.Cross(Vector3.Up).Normalized();
         float length = from.DistanceTo(to);
-        Beam(st, from, to, 6, 0.4f, Plank);
-        foreach (float s in new[] { -1f, 1f }) Beam(st, from + side * (s * 3.2f) + Vector3.Up * 0.35f, to + side * (s * 3.2f) + Vector3.Up * 0.35f, 0.5f, 0.5f, Curb);
-        // Floats lie across under the deck, sticking out either side; the banks are dry, so they start a little in.
-        for (float d = MapState.CellSize; d <= length - MapState.CellSize * 0.7f; d += 5.5f)
+        Beam(st, from, to, 5, 0.4f, Plank);
+        foreach (float s in new[] { -1f, 1f }) Beam(st, from + side * (s * 2.7f) + Vector3.Up * 0.35f, to + side * (s * 2.7f) + Vector3.Up * 0.35f, 0.5f, 0.5f, Curb);
+        // Floats lie across under the deck, well out either side; the banks are dry, so they start a little in.
+        for (float d = MapState.CellSize * 0.75f; d <= length - MapState.CellSize * 0.5f; d += 6)
         {
-            var at = from + along * d - Vector3.Up * 1;
-            Beam(st, at - side * 5, at + side * 5, 3, 1.4f, Float);
+            var at = from + along * d - Vector3.Up * 0.3f;
+            Beam(st, at - side * 6, at + side * 6, 3.4f, 1.2f, Float);
+            foreach (float s in new[] { -1f, 1f }) Beam(st, at + side * (s * 6), at + side * (s * 7.2f), 1.8f, 0.8f, Float);
         }
         st.GenerateNormals();
         var mesh = st.Commit();
