@@ -52,6 +52,7 @@ public partial class CampaignScreen : CanvasLayer
         View.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         View.SelectionChanged += SelectionChanged;
         View.Commanded += Command;
+        View.BridgesPressed += ShowBridges;
 
         BuildTop();
         BuildTurn();
@@ -103,6 +104,7 @@ public partial class CampaignScreen : CanvasLayer
         foreach (var sheet in _sheets)
             if (sheet.Open) sheet.Rebuild();
         if (_list.Open) FillDrop();
+        ShowGrid();
         View.Redraw();
     }
 
@@ -191,6 +193,7 @@ public partial class CampaignScreen : CanvasLayer
         readonly List<Sheet> _all;
         public string Name { get; }
         public bool Open => _shade.Visible;
+        public event Action? Closed;
 
         public Sheet(CampaignScreen screen, string name, float width, Action<VBoxContainer> build)
         {
@@ -215,7 +218,12 @@ public partial class CampaignScreen : CanvasLayer
             _build(_column);
         }
 
-        public void Close() => _shade.Visible = false;
+        public void Close()
+        {
+            if (!Open) return;
+            _shade.Visible = false;
+            Closed?.Invoke();
+        }
     }
 
     void CloseWindows()

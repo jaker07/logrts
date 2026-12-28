@@ -102,6 +102,8 @@ public partial class TheaterView : Control
         // A threat's chip belongs to its region even where it reaches past the border.
         foreach (var (region, box) in _threatBoxes)
             if (box.HasPoint(screen)) return region;
+        foreach (var (region, box) in BridgeBoxes)
+            if (box.HasPoint(screen)) return region;
         var p = ToMap(screen);
         for (int r = 0; r < _outlines.Length; r++)
             if (Geometry2D.IsPointInPolygon(p, _outlines[r])) return r;
@@ -140,6 +142,7 @@ public partial class TheaterView : Control
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp } wheel: ZoomAt(wheel.Position, 1.2f); break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown } wheel: ZoomAt(wheel.Position, 1 / 1.2f); break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click:
+                if (Pick == null && PressBridges(click.Position)) break;
                 if (Pick == null) Select(RegionAt(click.Position));
                 else Pick(RegionAt(click.Position));
                 break;
@@ -175,6 +178,7 @@ public partial class TheaterView : Control
         if (view.ForcesIn(r).Any()) lines.Add($"Your forces: {view.ForcesIn(r).Sum(f => f.Units.Sum())} vehicles, strength {view.StrengthIn(r):0}");
         else if (!view.IsFriendly(r)) lines.Add((view.Seen(r).Turn < 0 ? "Strength unknown" : $"Strength about {view.Seen(r).Strength:0}")
             + (view.Map(r).Neighbors.Any(n => view.StrengthIn(n) > 0) ? ". Right-click to attack" : ""));
+        lines.AddRange(GridLines(view, r));
         lines.AddRange(ThreatLines(view, r));
         if (region.Def.Key) lines.Add("Key region: hold enough of them to win");
         if (region.Entry >= 0) lines.Add($"Entry region of {_sim.Data.Nations[region.Entry].Def.Name}");
@@ -233,6 +237,7 @@ public partial class TheaterView : Control
                 on.DrawPolyline(ToScreen(points), Border with { A = nations ? 0.9f : 0.55f }, nations ? 3 : 1.5f, true);
             }
         }
+        DrawJoining(on);
         DrawWays(on);
     }
 
@@ -243,6 +248,7 @@ public partial class TheaterView : Control
     void DrawWays(Control on)
     {
         float grow = Mathf.Sqrt(_zoom);
+        var view = View;
         foreach (var region in _theater.Regions)
             foreach (int n in region.Neighbors)
             {
@@ -259,12 +265,7 @@ public partial class TheaterView : Control
                     on.DrawPolyline(line, Road with { A = road == 1 ? 0.35f : 0.7f }, (road == 1 ? 1.2f : 2) * grow, true);
                     continue;
                 }
-                on.DrawPolyline(line, Rail with { A = 0.75f }, 1.6f * grow, true);
-                for (int i = 2; i < line.Length - 1; i += 2)
-                {
-                    var across = (line[i + 1] - line[i - 1]).Normalized().Orthogonal() * 3 * grow;
-                    on.DrawLine(line[i] - across, line[i] + across, Rail with { A = 0.75f }, 1.2f * grow, true);
-                }
+                DrawRail(on, line, view.OnGrid(region.Index) && view.OnGrid(n), grow);
             }
     }
 
@@ -330,6 +331,7 @@ public partial class TheaterView : Control
             if (region.Def.Key) marks.Add("map_key");
             if (region.Entry >= 0) marks.Add("map_entry");
             if (region.Def.Port > 0) marks.Add("map_port");
+            if (_gridMarks && View.OnGrid(region.Index)) marks.Add("rail");
             var at = center + new Vector2(-marks.Count * (icon + 3) / 2f, -icon - 11);
             foreach (string mark in marks)
             {

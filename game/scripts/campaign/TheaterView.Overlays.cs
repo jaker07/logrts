@@ -72,6 +72,7 @@ public partial class TheaterView
     {
         var view = View;
         DepositBoxes.Clear();
+        BridgeBoxes.Clear();
         foreach (var region in _theater.Regions)
         {
             int r = region.Index;
@@ -83,6 +84,7 @@ public partial class TheaterView
                 DepositBoxes[r] = Chips(on, below, sites.SelectMany(d => DepositChips(d)));
                 below.Y += 25; // an overlay's own chips go under them
             }
+            if (DrawBridges(on, view, r, below)) below.Y += 25;
             if (_shown == Overlay.Industry && view.Region(r) is { } state)
                 Chips(on, below, Enumerable.Range(0, game.Buildings.Count).Where(b => state.Facilities[b] > 0)
                     .Select(b => (Ui.BuildingIcon(game.Buildings[b], game), Colors.White, $"{state.Facilities[b]}")));

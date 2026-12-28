@@ -260,6 +260,7 @@ public sealed partial class InputTest
         await LabInARegion(screen);
         await ClickNamed("ModeEconomy");
         await Supplies(screen);
+        await GridOnTheMap(screen);
 
         // An event's choice, a new force from the reserves, and a force on the march.
         if (Mine().Unanswered.FirstOrDefault() is { } pending)

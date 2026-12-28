@@ -35,7 +35,7 @@ public partial class CampaignScreen
         bool mine = Mine(Place);
         string? notYours = mine ? null : $"{NameOf(Place)} isn't yours";
         var here = Group(into, "This place");
-        here.AddChild(Act("CampaignBuild", "Build", "wrench", () => _build.Show(), Data.Descriptions.Orders.GetValueOrDefault("build", ""), notYours));
+        here.AddChild(Act("CampaignBuild", "Build", "wrench", () => { _build.Show(); Changed(); }, Data.Descriptions.Orders.GetValueOrDefault("build", ""), notYours));
         here.AddChild(Act("CampaignProduction", "Production", "bld_factory", () => ShowProduction(Place), "What the vehicle plants make, and what holds it up",
             notYours ?? (V.Production(Place).Count == 0 ? "No vehicle plant here" : null)));
         var side = Ui.Spaced(new VBoxContainer(), 4);
@@ -144,6 +144,8 @@ public partial class CampaignScreen
     {
         _send = new Sheet(this, "SendWindow", 760, SendContent);
         _build = new Sheet(this, "BuildWindow", 760, BuildContent);
+        _build.Closed += Changed; // the map no longer shows what rail would join
+        _bridges = new Sheet(this, "BridgesWindow", 620, BridgesContent);
         _market = new Sheet(this, "MarketWindow", 1180, MarketContent);
         _diplomacy = new Sheet(this, "DiplomacyWindow", 1120, DiplomacyContent);
         _goods = new Sheet(this, "SuppliesWindow", 1100, SuppliesContent);
@@ -237,6 +239,7 @@ public partial class CampaignScreen
             .Select(b => (Kind: ProjectKind.Facility, Building: b)).ToList();
         if (Place != CampaignSim.Home)
         {
+            if (V.BridgesOut(Place)) options.Add((ProjectKind.Bridges, -1));
             options.Add((ProjectKind.Road, -1));
             options.Add((ProjectKind.Rail, -1));
             if (V.Map(Place).Coastal) options.Add((ProjectKind.Port, -1));
@@ -256,7 +259,7 @@ public partial class CampaignScreen
             var def = facility ? Data.Game.Buildings[b] : null;
             string id = def?.Id ?? kind.ToString().ToLowerInvariant();
             string name = def?.Name ?? WorkName(kind, b);
-            string icon = def != null ? Ui.BuildingIcon(def, Data.Game) : kind switch { ProjectKind.Road => "road", ProjectKind.Rail => "rail", ProjectKind.Port => "map_port", ProjectKind.Lab => "lab", _ => "fort" };
+            string icon = def != null ? Ui.BuildingIcon(def, Data.Game) : kind switch { ProjectKind.Road => "road", ProjectKind.Rail => "rail", ProjectKind.Port => "map_port", ProjectKind.Lab => "lab", ProjectKind.Bridges => "bridge_broken", _ => "fort" };
             int level = V.LevelOf(Place, kind, b);
             var row = Ui.Spaced(new HBoxContainer(), 10);
             row.MouseFilter = Control.MouseFilterEnum.Stop;
@@ -265,7 +268,7 @@ public partial class CampaignScreen
             row.AddChild(Ui.Picture(icon, 22));
             Cell(row, name, 170);
             int coming = V.LevelsComing(Place, kind, b);
-            var at = Cell(row, coming > 0 ? $"level {level} → {level + coming}" : $"level {level}", 90, coming > 0 ? Ui.Accent : Ui.Dim, 14);
+            var at = Cell(row, coming > 0 ? kind == ProjectKind.Bridges ? "ordered" : $"level {level} → {level + coming}" : kind == ProjectKind.Bridges ? "down" : $"level {level}", 90, coming > 0 ? Ui.Accent : Ui.Dim, 14);
             at.Name = $"Level_{id}";
             var order = new Build { Region = Place, Kind = kind, Building = b };
             var planned = V.AsProject(order);
@@ -279,10 +282,16 @@ public partial class CampaignScreen
             when.MouseFilter = Control.MouseFilterEnum.Stop;
             when.TooltipText = $"{Turns(planned.TurnsLeft)} of goods" + (outlook == null ? "" : $". If ordered now: {Ready(outlook)}")
                 + (HeldUp(outlook, Place) is { Length: > 0 } held ? $"\n{held}" : "");
-            row.AddChild(Act($"Build_{id}", "Build", "plus", () => Give(order), $"Raise the {name.ToLowerInvariant()} to the next level", V.Refusal(order)));
+            row.AddChild(Act($"Build_{id}", "Build", "plus", () => Give(order), kind == ProjectKind.Bridges ? "Rebuild bridges" : $"Raise the {name.ToLowerInvariant()} to the next level", V.Refusal(order)));
+            if (GridEffect(kind, Place) is { Length: > 0 } effect)
+            {
+                var note = Ui.Text("        " + effect, 13, Ui.Dim);
+                note.Name = $"GridEffect_{id}";
+                list.AddChild(note);
+            }
         }
         int groups = options.Select(o => GroupOf(o.Kind, o.Building)).Distinct().Count();
-        into.AddChild(Scroll(list, Math.Min(380, options.Count * 34 + groups * 24)));
+        into.AddChild(Scroll(list, Math.Min(380, options.Count * 34 + groups * 24 + (Place == CampaignSim.Home ? 0 : 24))));
 
         UnderWay(into);
     }
@@ -311,7 +320,7 @@ public partial class CampaignScreen
 
     const string Infrastructure = "infrastructure";
 
-    string WorkName(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Name : kind == ProjectKind.Lab ? "Research lab" : kind.ToString();
+    string WorkName(ProjectKind kind, int building) => kind == ProjectKind.Facility ? Data.Game.Buildings[building].Name : kind == ProjectKind.Lab ? "Research lab" : kind == ProjectKind.Bridges ? "Bridge rebuilding" : kind.ToString();
 
     void MarketContent(VBoxContainer into)
     {

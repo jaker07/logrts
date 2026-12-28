@@ -298,7 +298,7 @@ public partial class CampaignScreen
             ReportKind.WarSupport => ("war_support", Ui.Dim, $"War support {r.Amount:0}{(string.IsNullOrEmpty(r.Note) ? "" : $" ({r.Note})")}"),
             ReportKind.FacilityWrecked => (Ui.BuildingIcon(Data.Game.Buildings[r.Item], Data.Game), Ui.Warn, $"{place}: {WreckedFacility(r)}"),
             ReportKind.BridgesWrecked => ("road", Ui.Warn, $"{place}: {WreckedBridges(r)}"),
-            ReportKind.OffTheGrid => ("road", Ui.Warn, $"{place} is off the rail grid"),
+            ReportKind.OffTheGrid => ("bridge_broken", Ui.Warn, $"{place} is off the rail grid"),
             ReportKind.LabWrecked => ("lab", Ui.Warn, $"{place}: research lab {r.Amount:P0} wrecked"),
             ReportKind.BunkersWrecked => ("fort", Ui.Warn, $"{place}: {WreckedBunkers(r)}"),
             ReportKind.StockBurned => ("alert", Ui.Warn, $"{place}: {r.Amount * 100:0}% of the stock burned"),

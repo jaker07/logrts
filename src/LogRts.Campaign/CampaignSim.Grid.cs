@@ -109,7 +109,7 @@ public sealed partial class CampaignSim
     /// Brings who shares which stock up to date with the rails, the bridges and who holds what. A region that leaves takes its share along,
     /// one that joins brings what it has. Changes nothing when nothing has changed.
     /// </summary>
-    internal void Settle()
+    public void Settle()
     {
         var joined = Enumerable.Range(0, State.Nations.Count).Select(n => JoinedTo(n)).ToArray();
         // One by one comes to the same share for each, whatever the order.
