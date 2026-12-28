@@ -272,6 +272,13 @@ public static partial class Tests
         foreach (string r in regions) Array.Clear(sim.State.Regions[At(r)].Stock);
     }
 
+    /// <summary>Sets the rail of some regions in a test's own setup. The start has rail in six regions only (CROSSINGS_AND_RAIL.md, R3).</summary>
+    static void Rails(CampaignSim sim, params (string Region, int Level)[] levels)
+    {
+        foreach (var (region, level) in levels) sim.State.Regions[At(region)].Rail = level;
+        sim.Settle();
+    }
+
     static void Build(CampaignSim sim, string building, int level = 1) => sim.State.Nations[West].Facilities[Data.Building(building)] = level;
 
     public static void AFacilityLevelMakesATurnsWorthOfItsBattleBuilding()
@@ -415,6 +422,7 @@ public static partial class Tests
     {
         var sim = Quiet();
         OnlyHolds(sim, "cadmere", "norvale", "brackenford", "stonefell");
+        Rails(sim, ("cadmere", 3), ("norvale", 1), ("brackenford", 3));
         // A mill takes more ore than that, and fuel for its power.
         Give(sim, CampaignSim.Home, ("fuel", 9000), ("iron_ore", 1500));
         float all = 1500 + sim.PowerFuel(West, Data.Building("steel_mill"));
@@ -462,6 +470,7 @@ public static partial class Tests
         var pool = Quiet();
         Mill(pool, "ironmoor");
         Give(pool, CampaignSim.Home, ("steel", 1000), ("parts", 1000));
+        Rails(pool, ("cadmere", 3), ("brackenford", 3), ("ironmoor", 2), ("merrow", 2));
         pool.State.Regions[At("ironmoor")].Damage[Data.Building("steel_mill")] = 0.5f;
         Want(pool, "merrow", "steel", 1000);
         pool.Upkeep();
@@ -511,6 +520,7 @@ public static partial class Tests
 
         // By rail along the grid all of them go.
         var rail = Quiet();
+        Rails(rail, ("cadmere", 3), ("brackenford", 3), ("merrow", 2));
         rail.State.Nations[West].Pool[tank] = 400;
         Order(rail, "merrow", 400);
         Check(Arrived(rail) == 400, $"{Arrived(rail)} of 400 went by rail");
@@ -1635,6 +1645,7 @@ public static partial class Tests
     public static void TheAiAttacksAWeakNeighbor()
     {
         var sim = Quiet();
+        Rails(sim, ("cadmere", 3), ("brackenford", 3), ("merrow", 2));
         var force = Army(sim, West, "merrow", 60);
         Army(sim, East, "ashfields", 3);
         Army(sim, Campaign.Nation("local_c"), "valdoro", 30);

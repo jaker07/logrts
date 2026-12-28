@@ -12,6 +12,7 @@ public static partial class Tests
     {
         var sim = Quiet();
         OnlyHolds(sim, "cadmere", "brackenford", "merrow", "tarn");
+        Rails(sim, ("cadmere", 3), ("brackenford", 3), ("merrow", 2), ("tarn", 1));
         sim.State.Nations[West].Goods[Steel] = steel;
         Check(new[] { "cadmere", "brackenford", "merrow", "tarn" }.All(r => sim.View(West).OnGrid(At(r))), "the line isn't on the grid");
         return sim;
@@ -64,6 +65,7 @@ public static partial class Tests
     {
         var sim = Quiet();
         var view = sim.View(West);
+        Rails(sim, ("merrow", 2), ("tarn", 1));
         sim.State.Nations[West].Goods[Steel] = 9000;
         Check(view.OnGrid(At("merrow")) && view.OnGrid(At("averil")), "both entries join it to home");
         sim.Take(At("cadmere"), East);
@@ -210,6 +212,7 @@ public static partial class Tests
         var sim = Quiet();
         int stonefell = At("stonefell"), norvale = At("norvale"), parts = Good("parts");
         var view = sim.View(West);
+        Rails(sim, ("norvale", 1));
         (float Steel, float Parts, int Turns) Price(int region)
         {
             var project = view.AsProject(new Build { Region = region, Kind = ProjectKind.Rail });

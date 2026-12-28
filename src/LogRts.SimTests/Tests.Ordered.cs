@@ -7,6 +7,7 @@ public static partial class Tests
     public static void WhatIsOrderedIsTakenOffWhatIsLeftToSpend()
     {
         var sim = Quiet();
+        Rails(sim, ("cadmere", 3), ("brackenford", 3), ("ironmoor", 2), ("merrow", 2), ("tarn", 1));
         var west = sim.State.Nations[West];
         var view = sim.View(West);
         int steel = Data.Good("steel"), parts = Data.Good("parts"), stonefell = At("stonefell"), mill = Data.Building("steel_mill");

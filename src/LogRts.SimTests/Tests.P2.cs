@@ -48,6 +48,7 @@ public static partial class Tests
         // A war that lasts longer than the account goes back.
         var sim = CampaignSim.New(Campaign, 36, "west", "normal");
         foreach (int n in new[] { West, East }) sim.State.Nations[n].Level = "normal";
+        Rails(sim, RailBeforeR3);
         var seen = new HashSet<LedgerCause>();
         string wrong = "";
         for (int t = 0; t < 36 && !sim.State.Over; t++)
