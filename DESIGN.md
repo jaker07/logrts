@@ -250,7 +250,7 @@ stored in a demolished building, and what the enemy destroys, are lost.
 **Engineers and roads.** Nothing is built without an engineering vehicle beside it. Each road ordered is a job of its own, paid for cell by cell as it is
 laid. A free engineering vehicle takes a building site or road that nobody is on; the player can send more to either by right-clicking it. One whose road
 is finished or called off goes on to the nearest of the others. Where two planned roads cross, the shared stretch is paid for once. Clicking a planned road
-shows how long it still is, what it will cost, who is on it, and a button to call it off.
+shows how long it still is, what it will cost, who is on it, and a button to call it off. A road stops at water: a bridge is ordered with its own tool (section 10).
 
 **Repairs.** Every building but the headquarters can be repaired by engineering vehicles the player sends to it (a right click). A repair from nothing
 to whole takes the building's `repairSteel` (`buildings.json`), never more than half its steel price, or rebuilding would be cheaper; less damage takes
@@ -376,6 +376,12 @@ and solar the smallest. This ties the energy transition into the near-future det
 - **Generated, not hand-built.** A campaign needs many battle maps, so maps come from a seeded generator that reads region data: terrain type, urbanization, resource deposits, existing infrastructure and industry, roads, rail, and coastline.
 - **Same region, same geography.** Each region has a fixed seed, so returning to it produces the same basic terrain. When the player returns, player-built structures are restored exactly and everything else is regenerated ([CAMPAIGN.md](CAMPAIGN.md), section 12).
 - **The ground comes first.** What a region's levels add (roads, rail, industry, bunkers) is laid on finished ground, so changing a level never moves the ground.
+- **Rivers and crossings.** A river is a barrier for ground vehicles. It has at least three bridges, spread over the map, and one ford, which can't be destroyed and is crossed at 35% of
+  normal speed; no road runs through a ford, so convoys can't use it. On an even map both sides have about as far to them.
+- **Building across water.** Engineering vehicles build two kinds. A **pontoon bridge** spans up to 60 m: at most 30 steel, 10 fuel and 25 seconds for one vehicle, 150 health. Two vehicles at a time
+  cross, in one direction; with some waiting at both ends six go, then it is the other end's turn. Shot down it is gone, and so it is after the battle. A **permanent bridge** spans up to 160 m
+  for 15 steel, 5 parts and 10 seconds every 8 m, and stays for later battles. Steel and permanent bridges have 3,600 health; mending costs 8 steel every 8 m.
+  A company compares the way over a pontoon, its queue included, with the way round.
 - **Deposits at the start.** Every base has one oil and one iron deposit in its headquarters' reach (128 m) and one more of each a short drive away (about 180 to 380 m, never over a third farther for one side on an even map). The generator adds what a region's list lacks; a map made by hand sets `"exactDeposits": true` in its region to have only what it lists.
 - **Deposits must be found.** A side knows a deposit only once it has explored its ground, the player and the computer alike; until then it shows nowhere (the ground, the minimap, a click, the answer on where a building can go), and known ones stay known. A base's own deposits are in sight from the start.
 - **Hand-tuned templates are allowed** where generation falls short (a key city, a capital), but they are the exception.

@@ -158,9 +158,15 @@ parts.
 - **Getting it to the theater:** Goods and equipment from home enter the theater through
   **entry regions**: ports, airfields, and border crossings. Each has a throughput limit set
   by its infrastructure and tech, reduced by damage, occupation, and blockades.
-- **Inside the theater:** Goods move over the region network by road, rail, sea, and air,
-  with throughput limits on each link. This decides how much supply reaches a battle: what the
-  turn's own supply leaves of the links' room, for goods that are really in stock (section 8).
+- **The rail grid** (built 2026-12-28): every region of a major nation that has rail, bridges that stand, and a chain of such neighbors to an entry region with rail
+  shares **one stock** with home, at once and without limit. It holds 15,000 of each good and 5,000 more for each region on the grid. The war begins with three regions a side on it.
+  The first level of rail costs 400 steel and 100 parts over 2 turns, each later one 800 and 200 over 4; those speed supply in battles and moves of forces.
+- **Off the grid** goods come by road or sea without being sent: 1,000, 2,500 or 4,500 a turn by the lesser road level on the way, one turn ahead of the need.
+  What is made there comes back the same way. Such a region holds 5,000 of each good. Local nations supply themselves like this.
+- **Leaving the grid** (taken, cut off, bridges down) a region takes its share of the stock along: the same for each region and for home. A raid burns 15% of that share only.
+- **Who goes first** when a good doesn't reach: the next operation, forces, repairs, factories, construction, vehicle plants. The player can change this for each good, and mark a
+  work as first or last among works. Vehicle plants may use a good up. There is no sending of goods and no minimum to keep any more.
+- **What reaches a battle** is what the turn's own supply leaves of the links' room, for goods that are really in stock (section 8).
 - **Hurting the enemy economy:** Capturing resource regions and entry regions, destroying
   theater industry in raids, and cutting supply links weaken the enemy's future battles.
 - **The account:** every change of money, manpower and war support is recorded by cause (and by region
@@ -347,6 +353,9 @@ player builds stays (section 12).
   proportion, and one repaired in the battle is repaired afterwards. The site's forward operating base and generators stand for nothing.
 - **Roads, rail and port:** only bridges can be destroyed in a battle, so they are what counts: the map's own, not those built during the battle. All
   of them down is 60% damage.
+- **All the map's own bridges down** also takes the region off the rail grid, with whatever is reached only through it, and its roads and port carry a quarter of the usual. This never mends
+  by itself: *Rebuild bridges* costs 400 steel and 100 parts and is done at the end of the next turn. With one still standing the rest is mended with the roads. Fights that are
+  worked out never bring this about.
 - **Fortification:** every two bunkers destroyed take a level. A taken region loses one level anyway, so only further ones count. Damaged bunkers are whole again.
 - **Retreating from an enemy raid** leaves the raiders the time to do what they came for: the region, and what you built there, suffers at least as in a raid that is worked out.
 - **Stock:** a won raid that left the industry alone burns 15% of the region's goods. A taken region's stock goes by the set share.
@@ -398,6 +407,8 @@ The turn report names what was destroyed, to both sides, and the region's panel 
     price and upkeep, with whatever is short counted dearer. While fuel is short it builds solar fields in regions where they save at least 40 fuel a turn.
   - **Vehicles without a weapon:** once it has the technologies, about two jammers and two signals-detection vehicles for every hundred that fight, and
     twelve battery carriers for every hundred electric ones. They go to the forces that lack them, where it gathers first.
+  - **Railways:** it lays up to two rails at once, besides its other works, to the regions that bring the most: deposits and industry, then the front and where it gathers. Bridges whose
+    fall cut its grid it rebuilds at once and first. A good whose lack stopped factories goes to them before repairs, as long as no force goes short of it.
   - **When it is attacked** it sends help if that makes the region at least 30% more likely to hold, and no more than it takes to be 60% sure: reserves
     first, then forces next door. A key region or a way in from home that is threatened itself keeps its guard. It judges the attacker by what it has seen.
   - **Before it attacks** it reckons with help for the enemy: half of the strength it has seen next door to the target and an allowance for reserves, at what
@@ -422,7 +433,7 @@ When the player returns to a region:
 
 - **Buildings:** the finished ones, where they were and as damaged as they were left, on their base's network, without goods. Supply lines, rally points and other
   settings aren't kept. They are kept only while the player's side holds the region: a lost region, a failed attack or a raid on enemy land leaves none.
-- **Roads and bridges** stay whoever holds the region. A bridge that was down is still down, and can be repaired. The enemy knows neither these nor the buildings until it sees them.
+- **Roads and bridges** stay whoever holds the region, the map's own bridges too. One that was down is still down, for both sides, and can be repaired; pontoons are gone. The enemy knows neither these nor the buildings until it sees them.
 - **Where something is in the way**, the saved building stays and the region's industry and bunkers go round it; industry that finds no room is left out of that battle,
   unharmed. Only an entry point that is open now and was closed before goes first: the building under it is left out of that battle, and kept.
 - **Left to the computer,** an enemy raid that gets through takes as much health from every saved building as from a facility (40%); one at nothing is gone.

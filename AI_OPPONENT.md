@@ -484,7 +484,7 @@ Worked out once, at the start, from geography both sides know:
 
 - two or three **approach routes** between the two headquarters: the best path, then the best path with
   the first made expensive, and again
-- **crossings**: the bridges on those routes (water can't be driven through)
+- **crossings**: the bridges on those routes (water can't be driven through, except slowly at the map's one ford)
 - **staging points**: open ground with trees or distance between it and the enemy, about a third and two
   thirds of the way
 - **sites**: each entry point and each deposit found so far (worked out again as more are), its distance to both sides, and whose side it is on

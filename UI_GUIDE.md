@@ -302,7 +302,7 @@ Where things are (the places in section 2 stay):
 | Bottom center | The bar: the three mode buttons with their names, what the chosen place is, then what the mode has there |
 | Right, above the bar | **This turn**: a checklist of what is open, what else is ordered, and **End turn**, the largest button on the screen |
 | Bottom right | Overlay switches, one above the other: supply, industry, intelligence; front lines and deposits are switches of their own, both on from the start |
-| Center | One window at a time: news of the turn, battle, turn report, send, build, production, market, diplomacy, shortages, technology tree, forces, operation, fights, menu, end of the war. Never the details of a figure at the top: those open under it |
+| Center | One window at a time: news of the turn, battle, turn report, supplies, send vehicles, build, fallen bridges, production, market, diplomacy, technology tree, forces, operation, fights, menu, end of the war. Never the details of a figure at the top: those open under it |
 
 - **Show facts and options, don't give advice.** The player rejected a list of suggested orders. The screen shows what can be done where it
   can be done: regions that can be attacked carry an "Attack" chip with the odds until an attack is ordered.
@@ -334,8 +334,8 @@ Where things are (the places in section 2 stay):
   to help on its way. In a raid it counts the raid targets; the bases that count are labeled "raid target", the others "not a raid target", and lost ones that don't count get a dim line of their own. The battle's menu offers nothing that would leave the campaign, and the result leads back to it.
 - **The first turn** has a tour: seven steps in a small panel beside the part of the screen each is about, framed in amber. It blocks nothing, can be skipped, comes by itself only
   once, and is in the menu as *Show me around*. *How the war is played* is there too.
-- **The bar by mode.** Buttons stand in groups under small headings. The campaign starts in *Military*: the operation of the turn, forces and reserves, reports, then the
-  chosen force's orders and the forces as cards. *Economy:* this place (Send, Build, Production), trade and nations (Market, Diplomacy), what is wrong (Shortages); the place's stock; its
+- **The bar by mode.** Buttons stand in groups under small headings. The campaign starts in *Military*: the operation of the turn, forces and reserves (with *Send vehicles*), reports, then the
+  chosen force's orders and the forces as cards. *Economy:* this place (Build, Production), trade and nations (Market, Diplomacy), goods (Supplies); the place's stock; its
   facilities as slots with their names (press to change who is served first); what its plants finish next turn. *Research:* the two projects. For a region that
   isn't on the player's side it says in words whether it can be attacked, from where, and with what chance. Nothing runs off the bar at 1920×1080.
 - **Production** is a window: a row for each vehicle by plant, with share, cost, next turn, reserves and what holds it up. **Market** is trade only; relations and embargoes are in Diplomacy.
@@ -360,8 +360,10 @@ Where things are (the places in section 2 stay):
   Never color alone: every bar has its group's heading and a signed figure.
 - **The turn report** opens after each turn, in sections by importance: battles and territory (a lost region first and red, a battle's losses under it), decisions,
   problems, other news. Rows lead to their place or window.
-- **Shortages** name the good, the place, how much was met and why: kept back, no facility, no input, no way there, or too
-  little made.
+- **Supplies** is one window about the turn to come, with the waiting orders. Each short good comes first: what is made and needed, the stock, and its six uses in the order they are served, with
+  what each asks and gets, arrows to move one up or down, and *Usual order*. Every other good has one line. Below stands what went short last turn at places off the rail grid.
+- **How a place is supplied** is said under its levels: *On the rail grid*, *By road: up to 1,000 a turn, one turn on the way*, or *Cut off* with the reason.
+- **A work says** where its goods come from, when it is finished, what it waits for and who has that instead. *First* and *Last* mark it among the works.
 - **The technology tree** is one window: a row for each branch, a column for each tier, lines for what needs what. Effects in
   tooltips are written from the figures.
 - **End turn** asks "Are you sure?" when something serious is open: a key region empty or outnumbered, unanswered decisions, crews that can't be paid, research standing idle, lapsing

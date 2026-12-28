@@ -24,7 +24,7 @@ public partial class CampaignScreen
         new("", "alert", "The front", "Your regions beside the enemy show your strength against what was seen next door. A warning sign means outnumbered, a cross means that nobody is there."),
         new("CampaignReserves", "reserves", "Reserves", "New vehicles wait here, at home, until you send them to a region. Press it to see what waits, what comes next turn and how to get more."),
         new("CampaignOperation", "attack_move", "One operation a turn", "Each turn you can attack a region, raid one, or speed up construction. Every window says first what it does and what it costs. You can also right-click an enemy region."),
-        new("ModeEconomy", "mode_economy", "Economy and research", "Economy is where you send goods, build, choose what your plants make, and trade. In Research you choose new technologies."),
+        new("ModeEconomy", "mode_economy", "Economy and research", "Economy is where you build, lay rail, choose what your plants make, trade, and see in Supplies what runs short. In Research you choose new technologies."),
         new("TurnPanel", "report", "This turn", "What is still open this turn. Press a row to go to its place. A tick means that it is settled."),
         new("CampaignEndTurn", "clock", "End turn", "Your orders are carried out and two weeks pass. If something serious is open you are asked first. If the enemy attacks, the turn stops and you decide how to answer."),
     };
