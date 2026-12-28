@@ -48,7 +48,6 @@ public static partial class Tests
         Check(Next().Any(n => n.Hold == LineHold.NoCrews && n.Count == 0), $"no crews: {string.Join(" ", Next())}");
         nation.Manpower = manpower;
         Array.Clear(nation.Goods);
-        foreach (var keep in new[] { nation.Keep }) Array.Fill(keep, 100000f);
         Check(Next().Any(n => n.Hold == LineHold.Short && n.Good >= 0), $"no goods: {string.Join(" ", Next())}");
     }
 }

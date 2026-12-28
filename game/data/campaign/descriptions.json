@@ -55,7 +55,6 @@
   },
   "orders": {
     "priority": "Says which facility gets its inputs first when there are not enough for all.",
-    "send": "Sends goods from one place to another, once or every turn.",
     "sendVehicles": "Sends vehicles from the reserves to a region.",
     "line": "Sets how much of a plant's time goes to one kind of vehicle.",
     "research": "Starts research on a technology, two at once at most.",
@@ -67,7 +66,8 @@
     "embargo": "Stops all trade with a nation and closes your lands to its goods.",
     "build": "Raises a facility, road, railway, port or fortification by one level.",
     "cancelProject": "Gives up a project and loses what has gone into it.",
-    "keep": "Holds back an amount of a good from being sent away.",
+    "useOrder": "Says who gets a good first when there is not enough of it.",
+    "projectPriority": "Puts one work first or last among those that want the same goods.",
     "form": "Forms a new force from the reserves. The vehicles arrive when you end the turn, before its fights.",
     "reinforce": "Sends vehicles from the reserves to a force. They arrive when you end the turn, before its fights.",
     "merge": "Joins two forces in one region, at once.",

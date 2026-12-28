@@ -10,7 +10,7 @@ public enum ReportKind
     Short,
     /// <summary>There was no room for this much of a good, over all of a nation's places.</summary>
     Lost,
-    /// <summary>Less than was ordered could be sent. Amount is what arrived.</summary>
+    /// <summary>No longer raised: goods aren't sent by hand. It stays, as saves hold these as numbers.</summary>
     SentShort,
     /// <summary>Vehicles reached a region. Item is the unit, Amount how many.</summary>
     VehiclesSent,

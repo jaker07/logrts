@@ -122,57 +122,33 @@ public sealed partial class CampaignSim
         return total;
     }
 
-    /// <summary>What repairs, projects and lines in a region take, on top of what its facilities do.</summary>
-    /// <param name="now">What they will use this turn is added to this, if given.</param>
-    /// <param name="next">What they will use next turn is added to this, off the rail grid; null on it.</param>
-    void AddWorks(int nation, int place, float[]? now, float[]? next, Priority[] rank)
+    /// <summary>What repairs, projects and lines in a region off the rail grid will take next turn, on top of what its facilities do.
+    /// Next turn's are sent for now, projects with enough to speed them up, as that is ordered when it is too late to send more.</summary>
+    void AddWorks(int nation, int place, Action<SupplyUse, int, float, Priority> want)
     {
-        void Add(int good, float amount)
-        {
-            if (now != null) now[good] += amount;
-            if (next != null) next[good] += amount;
-        }
         var stats = Stats(nation);
         var repairs = RepairNeeds(nation, place);
         var vehicles = ForceRepairNeeds(nation, place);
-        for (int g = 0; g < rank.Length; g++)
-        {
-            Add(g, repairs[g] + vehicles[g]);
-            if (vehicles[g] > 0 && rank[g] == Priority.Low) rank[g] = Priority.Normal;
-        }
+        for (int g = 0; g < repairs.Length; g++) want(SupplyUse.Repairs, g, repairs[g] + vehicles[g], Priority.Normal);
         var stock = StockAt(nation, place);
         foreach (var project in State.Projects.Where(p => p.Nation == nation && p.Place == place))
         {
-            var instalment = Instalment(project);
-            // Off the grid it goes forward this turn only if the goods are there already. There next turn's are sent for with enough
-            // to speed it up, as that is ordered when it is too late to send more.
-            bool goes = next == null || !instalment.Where((v, g) => stock[g] < v - 0.01f).Any();
+            // It goes forward this turn only if the goods are there already.
+            bool goes = !Instalment(project).Where((v, g) => stock[g] < v - 0.01f).Any();
             int left = project.TurnsLeft - (goes ? PaceOf(project) : 0);
             var speed = Data.Rules.Operations.Buildup;
             float ahead = left <= 1 ? left : Math.Max(1, Math.Min(left, speed.Speed) * speed.Cost);
             var one = OneTurn(project);
-            for (int g = 0; g < rank.Length; g++)
-            {
-                if (now != null && goes) now[g] += instalment[g];
-                if (next != null) next[g] += one[g] * ahead;
-                if (one[g] > 0 && rank[g] == Priority.Low) rank[g] = Priority.Normal;
-            }
+            for (int g = 0; g < one.Length; g++) want(SupplyUse.Construction, g, one[g] * ahead, project.Priority);
         }
-        if (next == null) return; // on the grid, lines get what is left, as they do at home
         foreach (var (plant, lines) in LinesAt(nation, place))
         {
             var priority = PrioritiesAt(nation, place)[plant];
-            void Need(int good, float amount)
-            {
-                if (amount <= 0) return;
-                Add(good, amount);
-                if (priority == Priority.High || priority == Priority.Normal && rank[good] == Priority.Low) rank[good] = priority;
-            }
-            Need(Data.FuelGood, FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant, place));
+            want(SupplyUse.Plants, Data.FuelGood, FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant, place), priority);
             var capacity = Capacity(nation, place, plant, lines);
             for (int i = 0; i < lines.Count; i++)
-                for (int g = 0; g < rank.Length; g++)
-                    Need(g, stats.UnitCosts[lines[i].Unit][g] * capacity[i]);
+                for (int g = 0; g < Data.Game.Goods.Count; g++)
+                    want(SupplyUse.Plants, g, stats.UnitCosts[lines[i].Unit][g] * capacity[i], priority);
         }
     }
 
@@ -190,7 +166,8 @@ public sealed partial class CampaignSim
             if (shares.TryGetValue(nation, out var known)) return known;
             var needs = new float[Data.Game.Goods.Count];
             foreach (int r in GridOf(nation)) Add(needs, UpkeepAt(nation, r));
-            return shares[nation] = needs.Select((v, g) => v > 0 ? Math.Min(1, State.Nations[nation].Goods[g] / v) : 1).ToArray();
+            var free = FreeAt(nation, Home, SupplyUse.Forces);
+            return shares[nation] = needs.Select((v, g) => v > 0 ? Math.Min(1, free[g] / v) : 1).ToArray();
         }
         foreach (var here in State.Forces.GroupBy(f => (f.Nation, f.Region)).OrderBy(g => g.Key.Region).ThenBy(g => g.Key.Nation))
         {
@@ -199,10 +176,12 @@ public sealed partial class CampaignSim
             var stock = StockAt(nation, region);
             bool held = MayEnter(nation, region);
             var share = State.Regions[region].Grid == nation ? ShareOnGrid(nation) : null;
+            var free = share == null && held ? FreeAt(nation, region, SupplyUse.Forces) : stock;
             var got = new float[needs.Length];
             for (int g = 0; g < needs.Length; g++)
             {
-                got[g] = needs[g] > 0 ? (held ? share?[g] ?? Math.Min(1, stock[g] / needs[g]) : 0) : 1;
+                got[g] = needs[g] > 0 ? (held ? share?[g] ?? Math.Min(1, free[g] / needs[g]) : 0) : 1;
+                Note(nation, SupplyUse.Forces, g, needs[g], needs[g] * got[g]);
                 if (needs[g] > 0 && held) TakeFrom(stock, region, g, needs[g] * got[g]);
                 if (got[g] < 0.999f) Report(ReportKind.Unsupplied, nation, region, g, got[g]);
             }
@@ -216,10 +195,14 @@ public sealed partial class CampaignSim
         RegrowGarrisons();
         Repair();
         Construct();
-        for (int n = 0; n < State.Nations.Count; n++)
-            if (Data.Nations[n].Def.Major && State.Nations[n].CrewsUnpaid == 0) ProduceLines(n, Home);
-        for (int r = 0; r < State.Regions.Count; r++)
-            if (State.Nations[State.Regions[r].Controller].CrewsUnpaid == 0) ProduceLines(State.Regions[r].Controller, r);
+        // Plants marked first take what they need before the others, wherever they stand.
+        foreach (var rank in new[] { Priority.High, Priority.Normal, Priority.Low })
+        {
+            for (int n = 0; n < State.Nations.Count; n++)
+                if (Data.Nations[n].Def.Major && State.Nations[n].CrewsUnpaid == 0) ProduceLines(n, Home, rank);
+            for (int r = 0; r < State.Regions.Count; r++)
+                if (State.Nations[State.Regions[r].Controller].CrewsUnpaid == 0) ProduceLines(State.Regions[r].Controller, r, rank);
+        }
         Settle(); // rail may have been finished
     }
 
@@ -228,12 +211,5 @@ public sealed partial class CampaignSim
     {
         stock[good] = Math.Max(0, stock[good] - amount);
         if (OnGrid(region)) _shipped[good] += amount;
-    }
-
-    /// <summary>What works in a place may use of its stock: all but what is set aside for the operation.</summary>
-    float[] FreeAt(int nation, int place)
-    {
-        var aside = SetAside(nation, place);
-        return StockAt(nation, place).Select((v, g) => Math.Max(0, v - aside[g])).ToArray();
     }
 }

@@ -21,6 +21,7 @@ public sealed partial class CampaignSim
     {
         ChangeMoney(nation, -Cost(good, amount), LedgerCause.MarketPurchases);
         State.Nations[nation].Goods[good] += amount;
+        if (Account?.Nation == nation) Account.Bought[good] += amount;
         State.Prices[good] = Moved(good, amount);
     }
 
@@ -64,6 +65,7 @@ public sealed partial class CampaignSim
             if (want < a.Amount - 0.5f) why = "not enough money";
             arrived = Import(network, a.Buyer, a.Seller, a.Good, want);
             a.Delivered += arrived;
+            if (Account?.Nation == a.Buyer) Account.Bought[a.Good] += arrived;
             if (arrived < want - 0.5f)
                 why = StocksOf(a.Seller).Sum(r => StockAt(a.Seller, r)[a.Good]) > Trifle ? "there is no way through" : "they have none to send";
             ChangeMoney(a.Buyer, Math.Max(0, buyer.Money - arrived * a.Price) - buyer.Money, LedgerCause.Imports);

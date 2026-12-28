@@ -3,8 +3,6 @@ namespace LogRts.Campaign;
 /// <summary>Why a place went short of a good in the last turn.</summary>
 public enum ShortWhy
 {
-    /// <summary>It is there, and the place is told to keep it back from its vehicle plants.</summary>
-    Kept,
     /// <summary>Nothing the nation holds makes it.</summary>
     NoFacility,
     /// <summary>What makes it went short of something itself.</summary>
@@ -58,15 +56,17 @@ public sealed partial class NationView
         WaitingFor<SetLine>().LastOrDefault(o => o.Region == place && o.Unit == unit)?.Share
         ?? Lines.FirstOrDefault(l => l.Place == place && l.Unit == unit)?.Share ?? 0;
 
-    public float KeepOf(int place, int good) =>
-        WaitingFor<Keep>().LastOrDefault(o => SameStock(o.Region, place) && o.Good == good)?.Amount ?? _sim.KeepAt(Nation, place)[good];
+    /// <summary>The order a good's uses are served in once the waiting orders are carried out.</summary>
+    public IReadOnlyList<SupplyUse> UseOrderOf(int good) =>
+        WaitingFor<SetUseOrder>().LastOrDefault(o => o.Good == good) is { } order ? order.Order ?? (IReadOnlyList<SupplyUse>)CampaignSim.DefaultUseOrder : _sim.UseOrderOf(Nation, good);
+    public Priority ProjectPriority(int project) =>
+        WaitingFor<SetProjectPriority>().LastOrDefault(o => o.Project == project)?.Priority
+        ?? _sim.State.Projects.FirstOrDefault(p => p.Id == project && p.Nation == Nation)?.Priority ?? Priority.Normal;
+
 
     public PlanOperation? Planned => WaitingFor<PlanOperation>().LastOrDefault();
     public MoveForce? Moving(int force) => WaitingFor<MoveForce>().LastOrDefault(o => o.Force == force);
     public bool Embargoes(int other) => WaitingFor<Embargo>().LastOrDefault(o => o.Nation == other) is { } order ? !order.Lift : Own.Embargoes[other];
-
-    /// <summary>Goods it has ordered from one place to another that haven't gone yet, or go every turn.</summary>
-    public IEnumerable<Shipment> Shipments => _sim.State.Shipments.Where(s => s.Nation == Nation);
 
     // ---- Its places ----
 
@@ -139,11 +139,9 @@ public sealed partial class NationView
                     if (levels[b] > 0 && Data.Game.Buildings[b].Recipe is { } recipe && Data.Game.Recipe(recipe).Outputs.ContainsKey(Data.Game.Goods[s.Good].Id))
                         makers.Add(b);
             }
-            bool elsewhere = places.Any(p => !SameStock(p, s.Place) && StockOf(p)[s.Good] - KeepOf(p, s.Good) >= 1);
+            bool elsewhere = places.Any(p => !SameStock(p, s.Place) && StockOf(p)[s.Good] >= 1);
             var lacking = mine.FirstOrDefault(r => r.Kind == ReportKind.Short && r.Good != s.Good && makers.Contains(r.Item));
-            bool kept = StockOf(s.Place) is { Length: > 0 } here && here[s.Good] >= 1 && here[s.Good] <= KeepOf(s.Place, s.Good) + 1
-                && mine.Any(r => r.Kind == ReportKind.Short && r.Good == s.Good && r.Region == s.Place && r.Item >= 0 && Data.Game.Buildings[r.Item].Produces.Count > 0);
-            var why = kept ? ShortWhy.Kept : elsewhere ? ShortWhy.NoWay : makers.Count == 0 ? ShortWhy.NoFacility : lacking != null ? ShortWhy.NoInput : ShortWhy.TooLittle;
+            var why = elsewhere ? ShortWhy.NoWay : makers.Count == 0 ? ShortWhy.NoFacility : lacking != null ? ShortWhy.NoInput : ShortWhy.TooLittle;
             return new Shortage(s.Good, s.Place, s.Got, why, why == ShortWhy.NoInput ? lacking!.Good : -1);
         }).OrderBy(s => s.Good).ThenBy(s => s.Place).ToList();
     }

@@ -11,7 +11,6 @@ public enum TurnStep { Orders, Production, Research, Trade, Supply, Upkeep, Move
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "order")]
 [JsonDerivedType(typeof(SetPriority), "priority")]
-[JsonDerivedType(typeof(Send), "send")]
 [JsonDerivedType(typeof(SendVehicles), "sendVehicles")]
 [JsonDerivedType(typeof(SetLine), "line")]
 [JsonDerivedType(typeof(StartResearch), "research")]
@@ -25,7 +24,8 @@ public enum TurnStep { Orders, Production, Research, Trade, Supply, Upkeep, Move
 [JsonDerivedType(typeof(SignTreaty), "treaty")]
 [JsonDerivedType(typeof(Build), "build")]
 [JsonDerivedType(typeof(CancelProject), "cancelProject")]
-[JsonDerivedType(typeof(Keep), "keep")]
+[JsonDerivedType(typeof(SetUseOrder), "useOrder")]
+[JsonDerivedType(typeof(SetProjectPriority), "projectPriority")]
 [JsonDerivedType(typeof(FormForce), "form")]
 [JsonDerivedType(typeof(ReinforceForce), "reinforce")]
 [JsonDerivedType(typeof(MergeForces), "merge")]
@@ -79,35 +79,6 @@ public sealed class SetPriority : CampaignOrder
         (Region == -1 ? sim.State.Nations[nation].Priorities : sim.State.Regions[Region].Priorities)[Building] = Priority;
 }
 
-/// <summary>Goods to be taken from one place to another, once or every turn. Zero stops a standing order.</summary>
-public sealed class Send : CampaignOrder
-{
-    /// <summary>A region, or -1 for home.</summary>
-    public int From { get; set; } = -1;
-    public int To { get; set; } = -1;
-    public int Good { get; set; }
-    public float Amount { get; set; }
-    public bool Repeat { get; set; }
-
-    public override string? Refusal(CampaignSim sim, int nation)
-    {
-        if (Good < 0 || Good >= sim.Data.Game.Goods.Count) return "There is no such good";
-        if (!float.IsFinite(Amount) || Amount < 0 || Amount == 0 && !Repeat) return "Say how much to send";
-        if (From == To) return "The goods are there already";
-        // One that goes on every turn can still be stopped after rail has joined them.
-        return NotYours(sim, nation, From) ?? NotYours(sim, nation, To)
-            ?? (Amount > 0 && sim.SameStock(From, To) ? "Both are on the rail grid and share one stock" : null);
-    }
-
-    internal override void Apply(CampaignSim sim, int nation)
-    {
-        // A new order for the same good between the same places takes the old one's place.
-        sim.State.Shipments.RemoveAll(s => s.Nation == nation && s.From == From && s.To == To && s.Good == Good && s.Repeat == Repeat);
-        if (Amount > 0)
-            sim.State.Shipments.Add(new Shipment { Nation = nation, From = From, To = To, Good = Good, Amount = Amount, Repeat = Repeat });
-    }
-}
-
 /// <summary>
 /// Vehicles from the pool to a region, once. They come in from home over the same links as goods, and those there is no
 /// room for stay in the pool.
@@ -132,23 +103,43 @@ public sealed class SendVehicles : CampaignOrder
         sim.State.Deployments.Add(new Deployment { Nation = nation, Region = Region, Unit = Unit, Count = Count });
 }
 
-/// <summary>How much of a good a place keeps back from being sent away.</summary>
-public sealed class Keep : CampaignOrder
+/// <summary>Who comes first when a good doesn't reach. It stays until changed; none goes back to the usual order.</summary>
+public sealed class SetUseOrder : CampaignOrder
 {
-    /// <summary>A region, or -1 for home.</summary>
-    public int Region { get; set; } = -1;
     public int Good { get; set; }
-    public float Amount { get; set; }
+    /// <summary>All six uses, the first to be served first; null for the usual order.</summary>
+    public SupplyUse[]? Order { get; set; }
 
     public override string? Refusal(CampaignSim sim, int nation)
     {
+        if (!sim.Data.Nations[nation].Def.Major) return "Only the major nations set priorities";
         if (Good < 0 || Good >= sim.Data.Game.Goods.Count) return "There is no such good";
-        if (!float.IsFinite(Amount) || Amount < 0) return "An amount can't be below zero";
-        return NotYours(sim, nation, Region);
+        return Order == null || Order.Length == CampaignSim.DefaultUseOrder.Count && CampaignSim.DefaultUseOrder.All(Order.Contains)
+            ? null : "Every use needs its place, once";
+    }
+
+    internal override void Apply(CampaignSim sim, int nation)
+    {
+        var orders = sim.State.Nations[nation].UseOrder;
+        if (Order == null || Order.SequenceEqual(CampaignSim.DefaultUseOrder)) orders.Remove(Good);
+        else orders[Good] = (SupplyUse[])Order.Clone();
+    }
+}
+
+/// <summary>Marks a project first or last among those that want the same goods.</summary>
+public sealed class SetProjectPriority : CampaignOrder
+{
+    public int Project { get; set; }
+    public Priority Priority { get; set; }
+
+    public override string? Refusal(CampaignSim sim, int nation)
+    {
+        if (Priority is not (Priority.High or Priority.Normal or Priority.Low)) return "There is no such priority";
+        return sim.State.Projects.Any(p => p.Id == Project && p.Nation == nation) ? null : "There is no such project";
     }
 
     internal override void Apply(CampaignSim sim, int nation) =>
-        sim.KeepAt(nation, Region)[Good] = Amount;
+        sim.State.Projects.First(p => p.Id == Project && p.Nation == nation).Priority = Priority;
 }
 
 /// <summary>How much of a place's vehicle plants goes to one kind of vehicle. A share of zero stops it.</summary>

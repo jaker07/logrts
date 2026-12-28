@@ -65,11 +65,11 @@ public static partial class Tests
         Check(west.Relations[LocalA] == relations + Campaign.Rules.Relations.ForDelivery, "a delivery warms relations");
         Check(sim.State.Reports.Any(r => r.Kind == ReportKind.Delivered && r.Nation == West), "and the seller hears of it");
 
-        // What is kept back stays, and only what goes is paid for.
-        west.Keep[Good("steel")] = 1600;
+        // Only what there is goes, and only that is paid for.
+        west.Goods[Good("steel")] = 100;
         money = west.Money;
         sim.Trade();
-        Near(Home(sim, "steel"), 1600, 0.5f, "what is kept stays");
+        Near(Home(sim, "steel"), 0, 0.5f, "all there was has gone");
         Near(west.Money - money, 200, 1, "paid for what went");
         Check(sim.State.Reports.Any(r => r.Kind == ReportKind.DeliveryShort && r.Note!.Contains("none to send")), "and the rest is reported");
 

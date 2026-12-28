@@ -40,6 +40,7 @@ public sealed partial class NationView
         if (_ahead != null) return _ahead;
         var copy = CampaignSave.Read(CampaignSave.Write(_sim), Data);
         copy.State.Orders.RemoveAll(o => o.Nation != Nation);
+        copy.Account = new CampaignSim.TurnAccount(Nation, Data.Game.Goods.Count);
         copy.PlayOwnTurn();
         return _ahead = copy;
     }

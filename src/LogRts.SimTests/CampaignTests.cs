@@ -205,7 +205,8 @@ public static partial class Tests
             // Some of everything else, so that all of it is played, saved and loaded. Refusals don't matter here.
             sim.Give(west, new StartResearch { Tech = Data.Techs.FindIndex(x => x.Id == (t < 10 ? "tactical_solar" : "port_handling")) });
             sim.Give(west, new Build { Region = ironmoor, Kind = ProjectKind.Road });
-            sim.Give(west, new Send { To = ironmoor, Good = Data.Good("ammunition"), Amount = 100, Repeat = true });
+            sim.Give(west, new SetUseOrder { Good = Data.Good("steel"), Order = t % 8 < 4 ? CampaignSim.DefaultUseOrder.Reverse().ToArray() : null });
+            if (sim.State.Projects.Find(p => p.Nation == west) is { } project) sim.Give(west, new SetProjectPriority { Project = project.Id, Priority = t % 2 == 0 ? Priority.High : Priority.Low });
             sim.Give(east, new BuyGoods { Good = Data.Good("steel"), Amount = 50 });
             sim.Give(east, new SetLine { Unit = Data.Unit("armed_robot"), Share = 1 + t % 3 });
             sim.Give(east, new SendVehicles { Region = corvin, Unit = Data.Unit("armed_robot"), Count = 2 });
@@ -244,7 +245,7 @@ public static partial class Tests
     static CampaignSim Quiet()
     {
         var sim = NewCampaign();
-        foreach (var n in sim.State.Nations) { Array.Clear(n.Goods); Array.Clear(n.Facilities); Array.Clear(n.Keep); }
+        foreach (var n in sim.State.Nations) { Array.Clear(n.Goods); Array.Clear(n.Facilities); }
         foreach (var r in sim.State.Regions) { Array.Clear(r.Stock); Array.Clear(r.Facilities); }
         sim.State.Lines.Clear();
         sim.State.Forces.Clear();
@@ -499,12 +500,11 @@ public static partial class Tests
         Order(sim, "norvale", 38);
         Check(Arrived(sim) == 100 && sim.State.Forces.Count == 1, "the next turn the rest join them");
 
-        // Goods sent first take their room, and the vehicles bring their fuel with them.
+        // The vehicles bring their fuel with them, and a link takes only so much.
         var shared = Pooled(100, "cadmere", "norvale");
-        Give(shared, CampaignSim.Home, ("parts", 500), ("fuel", 1000));
-        shared.State.Shipments.Add(new Shipment { Nation = West, From = CampaignSim.Home, To = At("norvale"), Good = Data.Good("parts"), Amount = 500 });
+        Give(shared, CampaignSim.Home, ("fuel", 1000));
         Order(shared, "norvale", 10);
-        Check(Arrived(shared) == 10, "ten tanks fit beside the parts");
+        Check(Arrived(shared) == 10, "ten tanks fit");
         Near(Stock(shared, "norvale", "fuel"), 240, 0.5f, "a turn's fuel for ten tanks comes with them");
         Order(shared, "norvale", 90);
         Check(Arrived(shared) < 100, "a full link took more");
@@ -527,11 +527,6 @@ public static partial class Tests
         var goods = Enumerable.Range(0, Data.Goods.Count).ToList();
         float Total(int g) => sim.State.Nations.Sum(n => n.Goods[g]) + sim.State.Regions.Sum(r => r.Stock[g]) + sim.State.OnTheWay.Where(t => t.Good == g).Sum(t => t.Amount);
         Want(sim, "tarn", "ammunition", 1500);
-        Check(sim.Give(West, new Send { To = At("stonefell"), Good = Good("steel"), Amount = 700, Repeat = true }) == null, "a send order is refused");
-        Check(sim.Give(West, new Send { To = At("merrow"), Good = Good("steel"), Amount = 700 }) != null, "goods were sent from the grid to the grid");
-        Check(sim.Give(West, new Keep { Good = Good("parts"), Amount = 900 }) == null, "a keep order is refused");
-        Check(sim.Give(West, new Send { To = At("corvin"), Good = Good("steel"), Amount = 1 }) != null, "goods were sent into the enemy's region");
-        foreach (var pending in sim.State.Orders) pending.Order.Apply(sim, pending.Nation);
         for (int turn = 0; turn < 3; turn++)
         {
             sim.Produce();
@@ -544,11 +539,6 @@ public static partial class Tests
                 && Enumerable.Range(0, sim.State.Nations.Count).All(n => sim.State.Nations[n].Goods.All(v => v >= -0.01f && v <= sim.Storage(n, CampaignSim.Home) + 0.5f)),
                 "a place holds more than it can, or less than nothing");
         }
-        Check(Stock(sim, "stonefell", "steel") >= 2099, $"a standing order sends every turn ({Stock(sim, "stonefell", "steel")})");
-        Check(Home(sim, "parts") >= 899, "what is to be kept at home stays there");
-        sim.Give(West, new Send { To = At("stonefell"), Good = Good("steel"), Amount = 0, Repeat = true });
-        sim.EndTurn();
-        Check(sim.State.Shipments.Count == 0, "zero stops a standing order");
     }
 
     static int Unit(string id) => Data.Unit(id);
@@ -1080,12 +1070,16 @@ public static partial class Tests
         {
             sim.EndTurn();
             foreach (int n in majors)
+            {
+                // The vehicle plants draw on whatever is left, so a stock may be empty; what mustn't be is that none is made either.
+                var account = sim.View(n).Account();
                 foreach (string good in essential)
                 {
                     string key = $"{Campaign.Nations[n].Def.Id} {good}";
-                    empty[key] = sim.State.Nations[n].Goods[Good(good)] < 1 ? empty.GetValueOrDefault(key) + 1 : 0;
+                    empty[key] = sim.State.Nations[n].Goods[Good(good)] < 1 && account[Good(good)].Made < 1 ? empty.GetValueOrDefault(key) + 1 : 0;
                     Check(empty[key] <= 3, $"{key} has been at nothing for {empty[key]} turns, at turn {turn + 1}");
                 }
+            }
         }
         foreach (int n in majors)
         {
@@ -1896,12 +1890,6 @@ public static partial class Tests
         Short(parts);
         sim.State.Nations[west].Goods[parts] = 1000;
         Check(Why(parts) == ShortWhy.NoWay, "there is plenty at home, so it didn't get through");
-        sim.State.Regions[region].Stock[parts] = 100;
-        sim.State.Regions[region].Keep[parts] = 100;
-        Short(parts, Data.Building("vehicle_plant"));
-        Check(Why(parts) == ShortWhy.Kept, "what is there is kept back from the plant");
-        sim.State.Reports.RemoveAt(sim.State.Reports.Count - 1);
-        sim.State.Regions[region].Stock[parts] = sim.State.Regions[region].Keep[parts] = 0;
         Empty(parts);
         Check(Why(parts) == ShortWhy.TooLittle, "the machine shops run, and it isn't enough");
         Short(steel, Data.Building("machine_shop"));

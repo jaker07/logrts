@@ -25,13 +25,11 @@ public static partial class Tests
         Check(sim.View(West).Uncovered(gift) != null, "more was spent than there is");
         Check(view.Uncovered(new GiveGift { To = gift.To, Money = 100 }) == null, "and what is left can't be spent");
 
-        // Goods: sold at home, sent from there, and the first part of a work.
+        // Goods: sold at home, and the first part of a work.
         sim.Give(West, new SellGoods { Good = steel, Amount = 300 });
         Near(view.TotalFree()[steel], view.Total()[steel] - 300, 0.01f, "sold steel");
-        sim.Give(West, new Send { To = stonefell, Good = steel, Amount = 200 });
-        Near(view.TotalFree()[steel], view.Total()[steel] - 300, 0.01f, "a shipment uses nothing up");
-        Near(view.StockFree(CampaignSim.Home)[steel], 300, 0.01f, "but it leaves its place");
-        Check(view.Uncovered(new SellGoods { Good = steel, Amount = 400 }) != null && view.Uncovered(new SellGoods { Good = steel, Amount = 300 }) == null, "sold twice");
+        Near(view.StockFree(CampaignSim.Home)[steel], 500, 0.01f, "and it is gone from home");
+        Check(view.Uncovered(new SellGoods { Good = steel, Amount = 600 }) != null && view.Uncovered(new SellGoods { Good = steel, Amount = 500 }) == null, "sold twice");
         Give(sim, stonefell, ("steel", 500));
         sim.Give(West, new Build { Region = stonefell, Building = mill });
         Near(view.StockFree(stonefell)[steel], 375, 0.5f, "a quarter of a mill's steel goes in the first turn");
@@ -39,8 +37,8 @@ public static partial class Tests
         // On the rail grid it comes out of the one stock.
         var works = new Build { Region = At("ironmoor"), Building = mill };
         sim.Give(West, works);
-        Near(view.StockFree(CampaignSim.Home)[steel], 175, 0.5f, "a mill on the grid takes from home");
-        Near(view.StockFree(At("merrow"))[steel], 175, 0.5f, "and so from every place on it");
+        Near(view.StockFree(CampaignSim.Home)[steel], 375, 0.5f, "a mill on the grid takes from home");
+        Near(view.StockFree(At("merrow"))[steel], 375, 0.5f, "and so from every place on it");
         sim.Withdraw(West, works);
 
         // What an attack takes is off the total, also where it has to be brought to the place it starts from.

@@ -39,10 +39,27 @@ public sealed partial class CampaignSim
     public float IncomeOf(int nation) => Data.Rules.Money.Home + Data.Rules.Money.PerPopulation * PeopleOf(nation);
 
     /// <summary>Runs the facilities that share a stock, for home those of the whole rail grid: power first, then what each takes, down the chain.</summary>
-    void ProduceAt(int nation, int place) => Work(nation, PlansSharing(nation, place), StockAt(nation, place), true);
+    void ProduceAt(int nation, int place)
+    {
+        var plans = PlansSharing(nation, place);
+        if (plans.Count == 0) return;
+        var stock = StockAt(nation, place);
+        // Factories take first in the turn, and leave what uses ranked above them will take, as far as it isn't made now.
+        var held = HeldBack(nation, place, SupplyUse.Factories);
+        if (held.Any(h => h > 0))
+        {
+            var made = new float[stock.Length];
+            Work(nation, plans, (float[])stock.Clone(), false, made);
+            for (int g = 0; g < held.Length; g++) held[g] = Math.Clamp(held[g] - made[g], 0, stock[g]);
+        }
+        for (int g = 0; g < held.Length; g++) stock[g] -= held[g];
+        Work(nation, plans, stock, true);
+        for (int g = 0; g < held.Length; g++) stock[g] += held[g];
+    }
 
     /// <param name="tell">False only to see what would come of it, on a copy of the stock.</param>
-    void Work(int nation, List<FacilityPlan> plans, float[] stock, bool tell)
+    /// <param name="made">What comes out is added to this, if given.</param>
+    void Work(int nation, List<FacilityPlan> plans, float[] stock, bool tell, float[]? made = null)
     {
         if (plans.Count == 0) return;
         var ratio = Burn(plans, stock);
@@ -69,7 +86,14 @@ public sealed partial class CampaignSim
                 if (Data.Nations[nation].Def.Major)
                     Report(ReportKind.Short, nation, plan.Place, lacking >= 0 ? lacking : Data.FuelGood, run, item: plan.Building);
             for (int g = 0; g < stock.Length; g++)
+            {
                 stock[g] += got.Alloc[i][g] - plan.Inputs[g] * run + plan.Outputs[g] * run;
+                if (made != null) made[g] += plan.Outputs[g] * run;
+                if (!tell || Account?.Nation != nation) continue;
+                Account.Made[g] += plan.Outputs[g] * run;
+                float fuel = g == Data.FuelGood ? plan.Fuel : 0;
+                Note(nation, SupplyUse.Factories, g, plan.Inputs[g] + fuel, plan.Inputs[g] * run + fuel * ratio[i]);
+            }
         }
         for (int g = 0; g < stock.Length; g++) stock[g] = Math.Max(0, stock[g]); // no more than rounding
     }

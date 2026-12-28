@@ -106,10 +106,11 @@ public sealed partial class CampaignSim
             var region = State.Regions[r];
             if (region.TransportDamage <= 0 && region.LabDamage <= 0 && region.Damage.All(d => d <= 0)) continue;
             var needs = RepairNeeds(region.Controller, r);
-            float[] stock = StockAt(region.Controller, r), free = FreeAt(region.Controller, r);
+            float[] stock = StockAt(region.Controller, r), free = FreeAt(region.Controller, r, SupplyUse.Repairs);
             float part = 1;
             for (int g = 0; g < needs.Length; g++)
                 if (needs[g] > 0) part = Math.Min(part, free[g] / needs[g]);
+            for (int g = 0; g < needs.Length; g++) Note(region.Controller, SupplyUse.Repairs, g, needs[g], needs[g] * Math.Max(0, part));
             if (part <= 0) continue;
             for (int g = 0; g < needs.Length; g++) TakeFrom(stock, r, g, needs[g] * part);
             float step = Data.Rules.Repair.PerTurn;
@@ -122,14 +123,15 @@ public sealed partial class CampaignSim
     /// <summary>Each project takes a turn's goods and goes forward, or waits for them.</summary>
     void Construct()
     {
-        foreach (var project in State.Projects.ToList())
+        // Those marked first before the others.
+        foreach (var project in State.Projects.OrderBy(p => Turnwise(p.Priority)).ToList())
         {
             if (project.Place != Home && State.Regions[project.Place].Controller != project.Nation)
             {
                 State.Projects.Remove(project); // what was built so far is lost with the region
                 continue;
             }
-            float[] stock = StockAt(project.Nation, project.Place), free = FreeAt(project.Nation, project.Place);
+            float[] stock = StockAt(project.Nation, project.Place), free = FreeAt(project.Nation, project.Place, SupplyUse.Construction);
             var needs = Instalment(project);
             int pace = PaceOf(project);
             int Lacking() => Array.FindLastIndex(needs.Select((v, g) => free[g] < v - 0.01f).ToArray(), l => l);
@@ -140,6 +142,7 @@ public sealed partial class CampaignSim
                 (needs, pace) = (OneTurn(project), 1);
                 lacking = Lacking();
             }
+            for (int g = 0; g < needs.Length; g++) Note(project.Nation, SupplyUse.Construction, g, needs[g], lacking < 0 ? needs[g] : 0);
             if (lacking >= 0)
             {
                 Report(ReportKind.ProjectWaits, project.Nation, project.Place, lacking, item: project.Building, note: project.Kind.ToString());

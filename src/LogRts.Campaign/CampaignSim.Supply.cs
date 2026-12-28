@@ -10,9 +10,9 @@ public sealed partial class CampaignSim
     public IReadOnlyList<float> Shipped => _shipped;
 
     /// <summary>
-    /// Step 5: goods go by road to where they will be needed next turn, and what is made off the rail grid comes back. They are there
-    /// when the turn is over. On the grid nothing has to be moved. Requests are served in turn: forces, what an attack by them would
-    /// take, works and factories, and goods sent by order. Vehicles go last and bring their first goods along.
+    /// Step 5: goods go by road to where they will be needed next turn, and what isn't needed there comes back. They are there
+    /// when the turn is over. On the grid nothing has to be moved. Uses are served in each good's order, and vehicles go last and
+    /// bring their first goods along.
     /// </summary>
     internal void Supply()
     {
@@ -20,31 +20,32 @@ public sealed partial class CampaignSim
         State.Flows.Clear();
         var network = _network ??= new Network(this);
 
-        for (int n = 0; n < State.Nations.Count; n++)
-            foreach (int r in Posts(n)) BringToForces(network, n, r, false);
-        for (int n = 0; n < State.Nations.Count; n++)
-            foreach (int r in Posts(n)) BringToForces(network, n, r, true);
+        // Each pass serves the use that stands at that rank for a good: within it, what is marked first, over all places.
+        for (int k = 0; k < Uses6; k++)
+            foreach (var priority in new[] { Priority.High, Priority.Normal, Priority.Low })
+                for (int n = 0; n < State.Nations.Count; n++)
+                    foreach (int r in Posts(n).Union(Held(n).Where(r => !OnGrid(r))).Order().ToList())
+                    {
+                        var wants = network.Wants(n, r);
+                        for (int g = 0; g < Data.Game.Goods.Count; g++)
+                        {
+                            var order = UseOrderOf(n, g);
+                            var use = order[k];
+                            if (wants.Next[(int)use][g] <= 0 || wants.Rank[(int)use][g] != priority) continue;
+                            float target = 0;
+                            for (int i = 0; i <= k; i++) target += wants.Next[(int)order[i]][g];
+                            Bring(network, n, r, g, target, use);
+                        }
+                    }
 
-        // Works and factories: those of high priority first, over all places.
-        foreach (var rank in new[] { Priority.High, Priority.Normal, Priority.Low })
-            for (int n = 0; n < State.Nations.Count; n++)
-                foreach (int r in Held(n))
-                {
-                    if (OnGrid(r)) continue;
-                    var wants = network.Wants(n, r);
-                    for (int g = 0; g < wants.Inputs.Length; g++)
-                        if (wants.Inputs[g] > 0 && wants.Rank[g] == rank)
-                            Bring(network, n, r, g, wants.Forces[g] + wants.Attack[g] + wants.Inputs[g], false);
-                }
-
-        SendByOrder(network);
         Deploy(network);
         SendBack(network);
         network.KeepFlows(State.Flows);
         _network = null;
     }
 
-    /// <summary>What is made off the grid goes to it, beyond what is needed there; so does what forces that have left didn't use.</summary>
+    /// <summary>What a place off the grid has beyond what is wanted there goes back to the grid's stock: what is made there, what was
+    /// left over and what forces that have left didn't use.</summary>
     void SendBack(Network network)
     {
         for (int n = 0; n < State.Nations.Count; n++)
@@ -54,66 +55,75 @@ public sealed partial class CampaignSim
             {
                 if (OnGrid(r)) continue;
                 for (int g = 0; g < Data.Game.Goods.Count; g++)
-                    if (network.Wants(n, r).Makes[g] || g == Data.FuelGood || g == Data.Ammunition || g == Data.Drones)
-                        Move(network, n, g, network.Spare(n, r, g), r, Home);
+                    Move(network, n, g, network.Spare(n, r, g), r, Home);
             }
         }
     }
 
-    /// <summary>What the forces in a place off the grid will use next turn, and what an attack by them would take, if there is an enemy to attack.</summary>
-    void BringToForces(Network network, int nation, int place, bool attack)
+    /// <summary>Sends for what a place will lack of a good next turn, counting what this turn leaves of it there and what is on the way.</summary>
+    void Bring(Network network, int nation, int place, int good, float target, SupplyUse use)
     {
         var wants = network.Wants(nation, place);
-        for (int g = 0; g < wants.Forces.Length; g++)
-            if ((attack ? wants.Attack[g] : wants.Forces[g]) > 0)
-                Bring(network, nation, place, g, wants.Forces[g] + (attack ? wants.Attack[g] : 0), true);
+        float left = Math.Max(0, StockAt(nation, place)[good] - wants.Now.Sum(u => u[good]));
+        Fill(network, nation, place, good, target - left - Coming(nation, place, good), use, Ship);
     }
 
-    /// <summary>Sends for what a place will lack of a good next turn, counting what this turn leaves of it there and what is on the way.</summary>
-    void Bring(Network network, int nation, int place, int good, float target, bool fighting)
-    {
-        float left = Math.Max(0, StockAt(nation, place)[good] - network.Wants(nation, place).Now[good]);
-        Fill(network, nation, place, good, target - left - Coming(nation, place, good), fighting, Ship);
-    }
-
-    /// <summary>What a place wants. For home that is the whole grid.</summary>
+    /// <summary>What a place wants, by use. For home that is the whole grid.</summary>
     /// <param name="battle">The turn is past its upkeep: only the operation still takes something.</param>
     Wants WantsOf(int nation, int place, bool battle)
     {
         int goods = Data.Game.Goods.Count, fuel = Data.FuelGood;
         bool pooled = place == Home, held = pooled || Holds(nation, place);
         var here = pooled ? GridOf(nation).ToList() : new List<int> { place };
-        float[] fighting = SetAside(nation, place), forces = new float[goods], attack = new float[goods];
-        if (!battle)
-            foreach (int r in here) Add(fighting, UpkeepAt(nation, r));
-        var now = (float[])fighting.Clone();
+        float[][] now = Blank(goods), next = Blank(goods);
+        var rank = DefaultUseOrder.Select(u => Enumerable.Repeat(u is SupplyUse.Operation or SupplyUse.Forces ? Priority.Normal : Priority.Low, goods).ToArray()).ToArray();
+        void Want(SupplyUse use, int good, float amount, Priority priority)
+        {
+            if (amount <= 0) return;
+            next[(int)use][good] += amount;
+            rank[(int)use][good] = Higher(rank[(int)use][good], priority);
+        }
+
+        foreach (var use in DefaultUseOrder)
+            if (use == SupplyUse.Operation || !battle && use != SupplyUse.Factories)
+                now[(int)use] = DemandNow(nation, place, use);
+
         if (!pooled)
         {
             var coming = Sum(State.Forces.Where(f => f.Nation == nation && HeadedFor(f) == place));
-            forces = Uses(nation, coming, Data.Rules.Upkeep.Tanks, Data.Rules.Upkeep.Loads, place);
-            if (Data.Theater.Regions[place].Neighbors.Any(r => !Friendly(State.Regions[r].Controller, nation))) attack = OperationNeeds(nation, coming, place);
+            next[(int)SupplyUse.Forces] = Uses(nation, coming, Data.Rules.Upkeep.Tanks, Data.Rules.Upkeep.Loads, place);
+            if (Data.Theater.Regions[place].Neighbors.Any(r => !Friendly(State.Regions[r].Controller, nation)))
+                next[(int)SupplyUse.Operation] = OperationNeeds(nation, coming, place);
         }
 
-        float[] takes = new float[goods], makes = new float[goods];
-        var rank = new Priority[goods];
-        Array.Fill(rank, Priority.Low);
+        var makes = new float[goods];
         if (held)
             foreach (var plan in PlansSharing(nation, place))
             {
-                Add(takes, plan.Inputs);
                 Add(makes, plan.Outputs);
-                takes[fuel] += plan.Fuel;
-                for (int g = 0; g < goods; g++)
-                    if (plan.Inputs[g] > 0 || g == fuel && plan.Fuel > 0) rank[g] = Higher(rank[g], plan.Priority);
+                for (int g = 0; g < goods; g++) Want(SupplyUse.Factories, g, plan.Inputs[g], plan.Priority);
+                Want(SupplyUse.Factories, fuel, plan.Fuel, plan.Priority);
             }
         // On the grid works take what they need this turn, and next turn there will be more; elsewhere next turn's has to be sent for now.
-        foreach (int r in here)
-            if (Holds(nation, r)) AddWorks(nation, r, battle ? null : now, pooled ? null : takes, rank);
-        // What is made here needn't be brought, except fuel: power is drawn before anything is made.
-        var inputs = new float[goods];
-        for (int g = 0; g < goods; g++) inputs[g] = g == fuel ? takes[g] : Math.Max(0, takes[g] - makes[g]);
-        return new Wants(now, fighting, forces, attack, inputs, makes.Select(m => m > 0).ToArray(), rank);
+        if (!pooled && Holds(nation, place)) AddWorks(nation, place, Want);
+
+        // What is made here needn't be brought, except fuel: power is drawn before anything is made. It goes to uses in their order.
+        for (int g = 0; g < goods; g++)
+        {
+            if (g == fuel) continue;
+            float left = makes[g];
+            foreach (var use in UseOrderOf(nation, g))
+            {
+                if (use is SupplyUse.Operation or SupplyUse.Forces) continue;
+                float covered = Math.Min(left, next[(int)use][g]);
+                next[(int)use][g] -= covered;
+                left -= covered;
+            }
+        }
+        return new Wants(now, next, rank);
     }
+
+    static float[][] Blank(int goods) => DefaultUseOrder.Select(_ => new float[goods]).ToArray();
 
     static void Add(float[] to, float[] from)
     {
@@ -150,12 +160,12 @@ public sealed partial class CampaignSim
 
     /// <summary>Brings an amount of a good to a place from wherever is nearest, along as many routes as it takes.</summary>
     /// <param name="by">How: <see cref="Ship"/> or <see cref="Carry"/>.</param>
-    void Fill(Network network, int nation, int place, int good, float amount, bool fighting, Func<Network, int, int, float, Network.Path, float> by)
+    void Fill(Network network, int nation, int place, int good, float amount, SupplyUse use, Func<Network, int, int, float, Network.Path, float> by)
     {
         while (amount > Trifle)
         {
-            if (network.Route(nation, place, from => !SameStock(from, place) && network.Spare(nation, from, good, fighting) > Trifle) is not { } route) return;
-            float moved = by(network, nation, good, Math.Min(amount, network.Spare(nation, route.Source, good, fighting)), route);
+            if (network.Route(nation, place, from => !SameStock(from, place) && network.Spare(nation, from, good, use) > Trifle) is not { } route) return;
+            float moved = by(network, nation, good, Math.Min(amount, network.Spare(nation, route.Source, good, use)), route);
             if (moved <= Trifle) return;
             amount -= moved;
         }
@@ -285,11 +295,20 @@ public sealed partial class CampaignSim
             }
             network.Forget(n, order.Region);
             if (OnGrid(order.Region)) continue;
-            var fighting = network.Wants(n, order.Region).Fighting;
-            for (int g = 0; g < fighting.Length; g++)
-                if (fighting[g] > 0) Fill(network, n, order.Region, g, fighting[g] - StockAt(n, order.Region)[g], true, Carry);
-            BringToForces(network, n, order.Region, false);
-            BringToForces(network, n, order.Region, true);
+            var wants = network.Wants(n, order.Region);
+            for (int g = 0; g < Data.Game.Goods.Count; g++)
+            {
+                float fighting = wants.Now[(int)SupplyUse.Operation][g] + wants.Now[(int)SupplyUse.Forces][g];
+                if (fighting > 0) Fill(network, n, order.Region, g, fighting - StockAt(n, order.Region)[g], SupplyUse.Forces, Carry);
+                // And what they will use next turn, and what an attack would take.
+                float target = 0;
+                foreach (var use in new[] { SupplyUse.Forces, SupplyUse.Operation })
+                {
+                    if (wants.Next[(int)use][g] <= 0) continue;
+                    target += wants.Next[(int)use][g];
+                    Bring(network, n, order.Region, g, target, use);
+                }
+            }
         }
         State.Deployments.Clear();
     }
@@ -299,24 +318,5 @@ public sealed partial class CampaignSim
     {
         var forces = op.Forces.Select(FindForce).OfType<Force>().Where(f => f.Nation == nation && f.Region == op.Region);
         return OperationNeeds(nation, Committed(op.Kind, forces, op.Leave), op.Region);
-    }
-
-    void SendByOrder(Network network)
-    {
-        foreach (var shipment in State.Shipments.ToList())
-        {
-            int n = shipment.Nation;
-            if (SameStock(shipment.From, shipment.To))
-            {
-                // Rail has joined them since it was ordered.
-                if (!shipment.Repeat) State.Shipments.Remove(shipment);
-                continue;
-            }
-            bool yours = (shipment.From == Home || Holds(n, shipment.From)) && (shipment.To == Home || Holds(n, shipment.To));
-            float amount = yours ? Math.Min(shipment.Amount, network.Spare(n, shipment.From, shipment.Good)) : 0;
-            float arrived = yours ? Move(network, n, shipment.Good, amount, shipment.From, shipment.To) : 0;
-            if (arrived < shipment.Amount - 0.5f) Report(ReportKind.SentShort, n, shipment.To, shipment.Good, arrived);
-            if (!shipment.Repeat) State.Shipments.Remove(shipment);
-        }
     }
 }

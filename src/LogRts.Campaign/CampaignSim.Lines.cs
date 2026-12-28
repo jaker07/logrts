@@ -28,41 +28,67 @@ public sealed partial class CampaignSim
         return lines.Select(l => seconds * l.Share / total / Data.Game.Units[l.Unit].BuildSeconds).ToArray();
     }
 
-    void ProduceLines(int nation, int place)
+    /// <summary>How many vehicles the lines can be crewed for, out of those they could make, shared among the lines that need people.</summary>
+    /// <param name="noCrews">Lines that were held back for want of people are added to this, if given.</param>
+    float[] Crewed(int nation, List<ProductionLine> lines, float[] make, List<int>? noCrews = null)
+    {
+        var owner = State.Nations[nation];
+        make = (float[])make.Clone();
+        float crews = 0;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            int crew = Data.Game.Units[lines[i].Unit].Crew;
+            if (crew == 0) continue;
+            float room = Math.Max(0, MathF.Floor(owner.Manpower / crew) - lines[i].Progress);
+            if (room < make[i])
+            {
+                make[i] = room;
+                noCrews?.Add(i);
+            }
+            crews += (make[i] + lines[i].Progress) * crew;
+        }
+        if (crews > owner.Manpower && crews > 0)
+            for (int i = 0; i < lines.Count; i++)
+                if (Data.Game.Units[lines[i].Unit].Crew > 0) make[i] *= owner.Manpower / crews;
+        return make;
+    }
+
+    /// <summary>What each plant of a place asks for in a turn with full power, by good.</summary>
+    IEnumerable<(int Plant, float[] Needs)> LineNeeds(int nation, int place)
+    {
+        var stats = Stats(nation);
+        foreach (var (plant, lines) in LinesAt(nation, place))
+        {
+            var needs = new float[Data.Game.Goods.Count];
+            needs[Data.FuelGood] = FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant, place);
+            var make = Crewed(nation, lines, Capacity(nation, place, plant, lines));
+            for (int i = 0; i < lines.Count; i++)
+                for (int g = 0; g < needs.Length; g++) needs[g] += stats.UnitCosts[lines[i].Unit][g] * make[i];
+            yield return (plant, needs);
+        }
+    }
+
+    void ProduceLines(int nation, int place, Priority rank)
     {
         var stats = Stats(nation);
         var stock = StockAt(nation, place);
         var owner = State.Nations[nation];
-        foreach (var (plant, lines) in LinesAt(nation, place).ToList())
+        foreach (var (plant, lines) in LinesAt(nation, place).Where(p => PrioritiesAt(nation, place)[p.Plant] == rank).ToList())
         {
             float fuel = FacilitiesAt(nation, place)[plant] * (1 - DamageAt(place, plant)) * PowerFuel(nation, plant, place);
-            float powered = fuel > 0 ? Math.Min(1, FreeAt(nation, place)[Data.FuelGood] / fuel) : 1;
+            float powered = fuel > 0 ? Math.Min(1, FreeAt(nation, place, SupplyUse.Plants)[Data.FuelGood] / fuel) : 1;
+            Note(nation, SupplyUse.Plants, Data.FuelGood, fuel, fuel * powered);
             stock[Data.FuelGood] = Math.Max(0, stock[Data.FuelGood] - fuel * powered);
             if (powered < 0.999f) Report(ReportKind.Short, nation, place, Data.FuelGood, powered, item: plant);
 
             var make = Capacity(nation, place, plant, lines).Select(v => v * powered).ToArray();
 
-            // No more than can be crewed, shared among the lines that need people.
-            float crews = 0;
-            for (int i = 0; i < lines.Count; i++)
-            {
-                int crew = Data.Game.Units[lines[i].Unit].Crew;
-                if (crew == 0) continue;
-                float room = Math.Max(0, MathF.Floor(owner.Manpower / crew) - lines[i].Progress);
-                if (room < make[i])
-                {
-                    make[i] = room;
-                    Report(ReportKind.NoCrews, nation, place, item: lines[i].Unit);
-                }
-                crews += (make[i] + lines[i].Progress) * crew;
-            }
-            if (crews > owner.Manpower && crews > 0)
-                for (int i = 0; i < lines.Count; i++)
-                    if (Data.Game.Units[lines[i].Unit].Crew > 0) make[i] *= owner.Manpower / crews;
+            // No more than can be crewed.
+            var noCrews = new List<int>();
+            make = Crewed(nation, lines, make, noCrews);
+            foreach (int i in noCrews) Report(ReportKind.NoCrews, nation, place, item: lines[i].Unit);
 
-            // What the place is told to keep is left alone, and what the operation needs.
-            var keep = KeepAt(nation, place);
-            var free = FreeAt(nation, place).Select((v, g) => Math.Max(0, v - keep[g])).ToArray();
+            var free = FreeAt(nation, place, SupplyUse.Plants);
 
             // Goods are shared in proportion to what each line wants of them.
             var wanted = new float[stock.Length];
@@ -92,6 +118,7 @@ public sealed partial class CampaignSim
                 var line = lines[i];
                 var cost = stats.UnitCosts[line.Unit];
                 float made = make[i] * part[i];
+                for (int g = 0; g < stock.Length; g++) Note(nation, SupplyUse.Plants, g, cost[g] * make[i], cost[g] * made);
                 for (int g = 0; g < stock.Length; g++) stock[g] = Math.Max(0, stock[g] - cost[g] * made);
 
                 line.Progress += made;

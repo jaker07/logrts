@@ -50,8 +50,8 @@ public sealed partial class CampaignSim
 
     /// <summary>
     /// The supply an operation would have, 0 to 1, if its nation gave no more orders. It has what is in the stock it draws on once the
-    /// factories have run, on the rail grid all of the nation's: what is sent by road now comes too late. The upkeep of the forces that
-    /// share that stock is used up before the operation gets anything.
+    /// factories have run, on the rail grid all of the nation's: what is sent by road now comes too late. It and the upkeep of the forces
+    /// that share that stock are served in the good's order.
     /// </summary>
     internal float SupplyExpected(int nation, OperationKind kind, int from, IReadOnlyList<Force> forces, float leave = 0)
     {
@@ -63,8 +63,12 @@ public sealed partial class CampaignSim
         foreach (int r in OnGrid(from) ? GridOf(nation) : new[] { from }) Add(upkeep, UpkeepAt(nation, r));
         float Got(int good)
         {
-            float usual = upkeep[good] <= 0 ? 1 : Math.Min(1, stock[good] / upkeep[good]);
-            return needs[good] <= 0 ? usual : Math.Min(usual, Math.Max(0, stock[good] - upkeep[good]) / needs[good]);
+            // Whichever comes first in the good's order is served before the other.
+            bool first = RankOf(nation, good, SupplyUse.Operation) < RankOf(nation, good, SupplyUse.Forces);
+            float left = first ? Math.Max(0, stock[good] - needs[good]) : stock[good];
+            float usual = upkeep[good] <= 0 ? 1 : Math.Min(1, left / upkeep[good]);
+            if (needs[good] <= 0) return usual;
+            return Math.Min(usual, (first ? stock[good] : Math.Max(0, stock[good] - upkeep[good])) / needs[good]);
         }
         return Math.Min(Got(Data.FuelGood), AmmunitionShare(nation, units, Got(Data.Ammunition), Got(Data.Drones)));
     }

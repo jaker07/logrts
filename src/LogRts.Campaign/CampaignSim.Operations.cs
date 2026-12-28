@@ -392,11 +392,9 @@ public sealed partial class CampaignSim
         if (now != before) region.Since = State.Turn;
         region.Unsettled = now == region.Owner ? 0 : Data.Rules.Operations.Capture.Turns;
         region.Fortification = Math.Max(0, region.Fortification - 1);
-        Array.Clear(region.Keep);
         Array.Clear(region.Priorities);
         StructuresChangeHands(target, before, now);
         State.Projects.RemoveAll(p => p.Place == target);
-        State.Shipments.RemoveAll(s => s.From == target || s.To == target);
         Settle(); // others may be cut off by it, or joined
         Report(ReportKind.Taken, now, target, item: before);
         CountRegion(target, before, now);

@@ -224,8 +224,6 @@ public sealed class NationDef
     public List<string> Traits { get; set; } = new();
     /// <summary>Shares of the home vehicle plant's time at the start, by unit id.</summary>
     public Dictionary<string, float> Lines { get; set; } = new();
-    /// <summary>What is to be kept in stock at home, by good id.</summary>
-    public Dictionary<string, float> Keep { get; set; } = new();
     /// <summary>What a local nation sends an ally every few turns: vehicles by unit id.</summary>
     public Dictionary<string, int> Aid { get; set; } = new();
     /// <summary>What stands in its regions at the start: vehicles by unit id, by region id.</summary>
@@ -242,8 +240,6 @@ public sealed class Nation
     public required int[] Deposits { get; init; }
     /// <summary>Level of the home facility by building type; zero for none.</summary>
     public required int[] Facilities { get; init; }
-    /// <summary>What it keeps in stock at home from the start, by good.</summary>
-    public required float[] Keep { get; init; }
     /// <summary>What a local nation buys, by good and turn; zero for what it doesn't.</summary>
     public required float[] Wants { get; init; }
 }
@@ -441,13 +437,6 @@ public sealed partial class CampaignData
             if (!(share >= 0)) throw Bad($"the line for '{unit}' can't have a share below zero");
         }
 
-        var keep = new float[Game.Goods.Count];
-        foreach (var (id, amount) in n.Keep)
-        {
-            if (!float.IsFinite(amount) || amount < 0) throw Bad($"keep '{id}' can't be {amount}");
-            keep[Known(Game.Good, id, Bad)] = amount;
-        }
-
         var wants = new float[Game.Goods.Count];
         foreach (var (id, amount) in n.Wants)
         {
@@ -456,7 +445,7 @@ public sealed partial class CampaignData
             wants[Known(Game.Good, id, Bad)] = amount;
         }
 
-        return new Nation { Def = n, Goods = goods, Deposits = deposits, Facilities = facilities, Keep = keep, Wants = wants };
+        return new Nation { Def = n, Goods = goods, Deposits = deposits, Facilities = facilities, Wants = wants };
     }
 
     // GameData names the id it doesn't know; the file and what it is in are added here.

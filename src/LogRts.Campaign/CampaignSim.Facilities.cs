@@ -17,8 +17,6 @@ public sealed partial class CampaignSim
     /// <summary>The goods in a place. All places on a nation's rail grid share its home's.</summary>
     internal float[] StockAt(int nation, int place) =>
         place == Home ? State.Nations[nation].Goods : State.Regions[place].Grid is >= 0 and var grid ? State.Nations[grid].Goods : State.Regions[place].Stock;
-    /// <summary>What a stock is told to keep back.</summary>
-    internal float[] KeepAt(int nation, int place) => StockPlace(place) == Home ? State.Nations[nation].Keep : State.Regions[place].Keep;
     int[] FacilitiesAt(int nation, int place) => place == Home ? State.Nations[nation].Facilities : State.Regions[place].Facilities;
     Priority[] PrioritiesAt(int nation, int place) => place == Home ? State.Nations[nation].Priorities : State.Regions[place].Priorities;
     /// <summary>The part of a facility that isn't working: wrecked, or not yet running for a new controller.</summary>

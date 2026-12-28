@@ -90,13 +90,12 @@ public sealed partial class CampaignSim
         return port > rail ? new(0, 0, port) : new(0, rail, 0);
     }
 
-    /// <summary>What a stock is needed for, by good. For home it counts for the whole grid.</summary>
-    /// <param name="Now">Still to be used this turn, by the operation, the forces, repairs and works.</param>
-    /// <param name="Fighting">The part of that which the operation and the forces use.</param>
-    /// <param name="Forces">What the forces will use next turn. Off the grid only, as on it what is there next turn will do.</param>
-    /// <param name="Attack">What an attack by them would take on top: off the grid it has to be there before it is ordered.</param>
-    /// <param name="Inputs">What industry, repairs and works will take next turn beyond what is made there.</param>
-    sealed record Wants(float[] Now, float[] Fighting, float[] Forces, float[] Attack, float[] Inputs, bool[] Makes, Priority[] Rank);
+    /// <summary>What a stock is needed for, by use and then by good. For home it counts for the whole grid.</summary>
+    /// <param name="Now">Still to be used this turn.</param>
+    /// <param name="Next">What has to be there for next turn, beyond what is made there; on the grid only what factories take, as
+    /// what is there next turn will do for the rest.</param>
+    /// <param name="Rank">The highest priority among those that want it.</param>
+    sealed record Wants(float[][] Now, float[][] Next, Priority[][] Rank);
 
     /// <summary>The region network during one turn: what each link has left, and what each place keeps for itself.</summary>
     sealed class Network
@@ -139,15 +138,26 @@ public sealed partial class CampaignSim
         /// <summary>Works a place's wants out anew, once something has come to it.</summary>
         public void Forget(int nation, int place) => _wants.Remove((nation, _sim.StockPlace(place)));
 
-        /// <summary>What a place, or the grid, has of a good beyond its own needs and what it has been told to keep.</summary>
-        /// <param name="fighting">It is for forces elsewhere: they come before the works and factories here.</param>
-        public float Spare(int nation, int place, int good, bool fighting = false)
+        /// <summary>What a place, or the grid, has of a good beyond its own needs.</summary>
+        /// <param name="use">What it is wanted for elsewhere: of the grid's own needs only those ranked no lower are left there.
+        /// Null to leave all of them but what the vehicle plants take.</param>
+        public float Spare(int nation, int place, int good, SupplyUse? use = null)
         {
             var wants = Wants(nation, place);
-            float needed = fighting && _sim.StockPlace(place) == Home ? wants.Fighting[good]
-                : wants.Now[good] + wants.Forces[good] + wants.Attack[good] + wants.Inputs[good];
-            return Math.Max(0, _sim.StockAt(nation, place)[good] - needed - _sim.KeepAt(nation, place)[good]);
+            bool home = _sim.StockPlace(place) == Home;
+            float needed = 0;
+            foreach (var other in DefaultUseOrder)
+            {
+                // Off the grid a place sees to all of its own first. The grid's plants take what is left, unless they rank higher.
+                // What the grid's forces and operation use this turn is never sent off to be used by others next turn.
+                if (home && (use == null ? other == SupplyUse.Plants
+                    : _sim.RankOf(nation, good, other) > _sim.RankOf(nation, good, use.Value) && !(Fights(other) && Fights(use.Value)))) continue;
+                needed += wants.Now[(int)other][good] + wants.Next[(int)other][good];
+            }
+            return Math.Max(0, _sim.StockAt(nation, place)[good] - needed);
         }
+
+        static bool Fights(SupplyUse use) => use is SupplyUse.Operation or SupplyUse.Forces;
 
         int Node(int place) => place == Home ? _home : place;
         int Place(int node) => node == _home ? Home : node;

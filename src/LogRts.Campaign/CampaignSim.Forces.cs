@@ -169,13 +169,14 @@ public sealed partial class CampaignSim
         foreach (var here in State.Forces.Where(f => f.Health.Length > 0 && Holds(f.Nation, f.Region)).GroupBy(f => (f.Nation, f.Region)).ToList())
         {
             var needs = ForceRepairNeeds(here.Key.Nation, here.Key.Region);
-            float[] stock = StockAt(here.Key.Nation, here.Key.Region), free = FreeAt(here.Key.Nation, here.Key.Region);
+            float[] stock = StockAt(here.Key.Nation, here.Key.Region), free = FreeAt(here.Key.Nation, here.Key.Region, SupplyUse.Repairs);
             float part = 1;
             for (int g = 0; g < needs.Length; g++)
                 if (needs[g] > 0) part = Math.Min(part, free[g] / needs[g]);
             // Local nations look after their own: they have no industry for it in the campaign.
             if (!Data.Nations[here.Key.Nation].Def.Major) part = 1;
-            else for (int g = 0; g < needs.Length; g++) TakeFrom(stock, here.Key.Region, g, needs[g] * part);
+            else for (int g = 0; g < needs.Length; g++) Note(here.Key.Nation, SupplyUse.Repairs, g, needs[g], needs[g] * part);
+            if (Data.Nations[here.Key.Nation].Def.Major) for (int g = 0; g < needs.Length; g++) TakeFrom(stock, here.Key.Region, g, needs[g] * part);
             foreach (var force in here)
             {
                 for (int u = 0; u < force.Units.Length; u++)

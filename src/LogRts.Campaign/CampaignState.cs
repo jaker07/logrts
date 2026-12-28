@@ -16,8 +16,6 @@ public sealed partial class CampaignState
     public List<RegionState> Regions { get; set; } = new();
     /// <summary>Given this turn and not yet carried out.</summary>
     public List<PendingOrder> Orders { get; set; } = new();
-    /// <summary>Goods sent by order that haven't gone yet, or go every turn.</summary>
-    public List<Shipment> Shipments { get; set; } = new();
     /// <summary>By good: the market price as a share of the base price.</summary>
     public float[] Prices { get; set; } = Array.Empty<float>();
     public List<Agreement> Agreements { get; set; } = new();
@@ -67,8 +65,6 @@ public sealed class NationState
     public int[] Relations { get; set; } = Array.Empty<int>();
     /// <summary>Nations this one won't trade with or let through, by nation.</summary>
     public bool[] Embargoes { get; set; } = Array.Empty<bool>();
-    /// <summary>By good: what is not to be sent away from home, or used by its vehicle plants.</summary>
-    public float[] Keep { get; set; } = Array.Empty<float>();
     /// <summary>By good: the order its uses are served in when there isn't enough, where the player changed it.</summary>
     public Dictionary<int, SupplyUse[]> UseOrder { get; set; } = new();
     public float Money { get; set; }
@@ -127,8 +123,6 @@ public sealed class RegionState
     public int Grid { get; set; } = -1;
     /// <summary>What it has of its own, by good: nothing while it is on the grid.</summary>
     public float[] Stock { get; set; } = Array.Empty<float>();
-    /// <summary>By good: what is not to be sent away from here, or used by vehicle plants.</summary>
-    public float[] Keep { get; set; } = Array.Empty<float>();
     /// <summary>0 to 1: how badly roads, rail and port are wrecked.</summary>
     public float TransportDamage { get; set; }
     public int Road { get; set; }
@@ -330,6 +324,8 @@ public sealed class Project
     public int TurnsLeft { get; set; }
     /// <summary>The level it raises a railway to, as the first costs less; 0 for whichever is next.</summary>
     public int Level { get; set; }
+    /// <summary>First, usual or last among the works that want the same goods.</summary>
+    public Priority Priority { get; set; }
 }
 
 /// <summary>One kind of vehicle made by a nation's plants in a place. Places are regions, or -1 for home.</summary>

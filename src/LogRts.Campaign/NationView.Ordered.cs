@@ -38,8 +38,7 @@ public sealed partial class NationView
     public float ManpowerFree => Math.Max(0, Own.Manpower - Open.Sum(CrewsOf));
 
     /// <summary>
-    /// The goods each waiting order takes, and where from. Works take a part each turn: this is the first. Shipments only move goods, so they
-    /// count for the place and not for the nation.
+    /// The goods each waiting order takes, and where from. Works take a part each turn: this is the first.
     /// </summary>
     public IReadOnlyList<(CampaignOrder Order, int Place, float[] Goods)> GoodsOrdered()
     {
@@ -51,7 +50,6 @@ public sealed partial class NationView
             {
                 case SellGoods sell: list.Add((sell, CampaignSim.Home, One(sell.Good, sell.Amount))); break;
                 case GiveGift { Good: >= 0 } gift: list.Add((gift, CampaignSim.Home, One(gift.Good, gift.Amount))); break;
-                case Send { Amount: > 0 } send: list.Add((send, send.From, One(send.Good, send.Amount))); break;
                 case ChooseEvent choose:
                     foreach (var e in EffectsOf(choose).Where(e => e.Does == EventEffectKind.Goods && e.Amount < 0))
                         list.Add((choose, CampaignSim.Home, One(Data.Game.Good(e.Good!), -e.Amount)));
@@ -77,7 +75,7 @@ public sealed partial class NationView
         Less(StockOf(place), GoodsOrdered().Where(o => SameStock(o.Place, place) && (operation || o.Order is not PlanOperation)));
 
     /// <summary>What the waiting orders leave of everything there is, by good. What a place lacks for an attack or a work is brought from the others.</summary>
-    public float[] TotalFree() => Less(Total(), GoodsOrdered().Where(o => o.Order is not Send));
+    public float[] TotalFree() => Less(Total(), GoodsOrdered());
 
     static float[] Less(float[] stock, IEnumerable<(CampaignOrder Order, int Place, float[] Goods)> taken)
     {
