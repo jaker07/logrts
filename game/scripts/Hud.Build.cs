@@ -46,12 +46,14 @@ public partial class Hud
         _sidePane.Box = Ui.Spaced(new HBoxContainer(), 0);
         _sidePane.Box.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
         column.AddChild(_sidePane.Box);
-        var tools = Ui.Spaced(new HBoxContainer(), 4);
+        // Five tools have to fit the column's width, or a long convoy no longer fits the bar.
+        var tools = Ui.Spaced(new HBoxContainer(), 0);
         tools.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
         column.AddChild(tools);
         void AddTool(string name, string icon, Tool tool, string tip, string key, Func<bool> active)
         {
-            var b = Ui.Glyph(name, icon, 26, () => _input.SetTool(active() ? Tool.None : tool), tip, toggle: true, key);
+            var b = Ui.Glyph(name, icon, 24, () => _input.SetTool(active() ? Tool.None : tool), tip, toggle: true, key);
+            if (key != "") b.CustomMinimumSize = new Vector2(34, 0); // as wide as the others: the key sits in the corner
             _toolButtons.Add((b, active));
             tools.AddChild(b);
         }
