@@ -16,7 +16,7 @@ Points marked **(user)** are the user's decisions; the rest are defaults to be j
 | Task | What | Files it owns | Who | After |
 |---|---|---|---|---|
 | [x] **P0** Shared shapes | The names the others build on, without behavior: shallow ground, kinds of bridge, stock by grid, fallen bridges of a region and the order to rebuild them | `MapState.cs`, `BattleState.cs`, `Defs.cs`, `CampaignState.cs` | The orchestrator | |
-| [ ] **C1** Crossings on the maps | Three bridges and a ford on every map with a river | `MapGenerator*.cs`, `terrain.json`, `TerrainView.cs` | Opus | P0 |
+| [x] **C1** Crossings on the maps | Three bridges and a ford on every map with a river | `MapGenerator*.cs`, `terrain.json`, `TerrainView.cs` | Opus | P0 |
 | [x] **C2** Building bridges | Pontoons, permanent bridges, tougher spans, two vehicles at a time | `BattleSim.Bridges.cs`, `.Engineers.cs`, `.Movement.cs`, the road part of `BattleSim.cs`, `rules.json` | Opus | P0 |
 | [ ] **C3** Bridges in the interface | The two tools, what they cost, why not here, how they look | `Hud.Build.cs`, `PlayerInput*.cs`, `BridgesView.cs`, `Alerts.cs` | Sonnet | C2 |
 | [ ] **C4** The computer crosses | Other crossings, engineers with the army, pontoons | `src/LogRts.Sim/Ai/`, `ai.json` | Opus | C1, C2 |

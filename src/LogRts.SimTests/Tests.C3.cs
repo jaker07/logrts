@@ -28,7 +28,7 @@ public static partial class Tests
     /// <summary>The first terrain type stays the map it was, to the last tree.</summary>
     public static void IndustrialMapsAreUnchanged()
     {
-        string[] expected = { "ABEB8615A21FB1D6", "442851C2EB89289C", "7E5816E07F86EFE8", "502A23526CF977D9", "29B63FDDDD5CE7F4" };
+        string[] expected = { "4555A59AECFDB32C", "40C40F773E1D8BC7", "EB796C782386654C", "84E33706D36CA5DE", "27F132C92B1DC358" };
         var sim = AtBattle();
         var got = Enumerable.Range(0, Campaign.Theater.Regions.Count).Where(r => Campaign.Theater.Regions[r].Def.Terrain == "industrial_mixed")
             .Select(r => WholeMapHash(ReadOnlyMap(GroundOf(sim, r), Data))).Append(WholeMapHash(ReadOnlyMap(Setup("base_vs_base").Region, Data))).ToArray();

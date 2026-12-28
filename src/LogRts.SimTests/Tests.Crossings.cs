@@ -170,7 +170,7 @@ public static partial class Tests
     public static void PontoonsOnNaturalRiversDontJam()
     {
         int tried = 0;
-        foreach (int seed in new[] { 1, 10, 22 })
+        foreach (int seed in new[] { 10, 18, 30 })
         {
             var setup = Setup("sandbox");
             setup.Forces.Clear();

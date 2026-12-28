@@ -166,7 +166,7 @@ public sealed class SideView
     public bool Crossable(int cell) => Map.Blocked[cell] == 0 && (Map.Deck[cell] != MapState.NoDeck || OldRoad(cell) || Map.GroundAt(cell) is not (Ground.Water or Ground.Rock))
         && !Reshaped.Contains(cell);
     /// <summary>How slow it is to cross, 1 for open ground.</summary>
-    public float GroundCost(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing ? 0.7f : Map.GroundAt(cell) == Ground.Forest ? 1.8f : 1;
+    public float GroundCost(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing ? 0.7f : Map.GroundAt(cell) switch { Ground.Forest => 1.8f, Ground.Ford => 3, _ => 1 };
     /// <summary>A road that was there before the battle.</summary>
     public bool OldRoad(int cell) => Map.RoadCells[cell] == (byte)RoadKind.Existing;
     /// <summary>A bridge that was there before the battle. Those that were built are for the other side to find.</summary>

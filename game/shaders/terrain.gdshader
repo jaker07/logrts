@@ -9,8 +9,8 @@ uniform sampler2D road_tex : filter_linear, repeat_disable;
 // One layer per terrain type (see TerrainView.Layers).
 uniform sampler2DArray albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray normal_tex : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 layer_average[7];
-uniform float layer_meters[7];
+uniform vec3 layer_average[8];
+uniform float layer_meters[8];
 uniform sampler2D gravel_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float world_size;
 uniform bool show_grid = false;
@@ -78,12 +78,13 @@ void fragment() {
 	vec2 base = floor(cell), f = smoothstep(0.2, 0.8, fract(cell));
 	int cells = textureSize(type_tex, 0).x;
 	vec3 detail = vec3(0.0), bumps = vec3(0.0);
-	float grassland = 0.0;
+	float grassland = 0.0, ford = 0.0;
 	for (int k = 0; k < 4; k++) {
 		ivec2 c = clamp(ivec2(base) + ivec2(k & 1, k >> 1), ivec2(0), ivec2(cells - 1));
 		float weight = ((k & 1) == 1 ? f.x : 1.0 - f.x) * ((k >> 1) == 1 ? f.y : 1.0 - f.y);
 		int layer = int(texelFetch(type_tex, c, 0).r * 255.0 + 0.5);
 		if (layer < 2) grassland += weight;
+		if (layer == 7) ford += weight;
 		if (weight > 0.001) sample_layer(layer, weight, detail, bumps);
 	}
 	// Steep banks and slopes show rock.
@@ -108,6 +109,13 @@ void fragment() {
 	if (shore > 0.0) color = mix(color, texture(gravel_tex, world.xz / 9.0).rgb * vec3(0.3, 0.26, 0.2), shore * 0.85);
 	// Wet ground darkens toward the water.
 	color *= mix(0.55, 1.0, smoothstep(-0.3, 1.2, world.y));
+	// A ford is a stretch of light, shallow water: pale gravel seen through it, in patches, with a ragged edge.
+	if (ford > 0.0) {
+		float shoal = smoothstep(0.25, 0.75, ford + 0.7 * (noise(world.xz / 6.0) - 0.5));
+		float patches = noise(world.xz / 13.0) * 0.6 + noise(world.xz / 4.0) * 0.4;
+		vec3 bed = texture(gravel_tex, world.xz / 7.0).rgb * mix(vec3(0.16, 0.30, 0.31), vec3(0.42, 0.56, 0.52), patches);
+		color = mix(color, bed, shoal * 0.92);
+	}
 
 	// Higher ground is a little drier and paler than the valley bottoms.
 	color *= mix(vec3(0.86, 0.9, 0.9), vec3(1.14, 1.08, 0.98), smoothstep(4.0, 34.0, world.y));
