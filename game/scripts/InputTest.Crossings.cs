@@ -28,10 +28,14 @@ public sealed partial class InputTest
             await Frames(20);
             await Snap($"ford_{far}");
         }
-        _main.Rig.LookAtPoint(new Vector2(map.WorldSize / 2, middle.Y));
-        _main.Rig.Set(1500, 0);
+        // The river along the width of the screen, whichever way it runs.
+        var spans = Sim.State.Bridges.Select(b => map.Center(b.Cells[b.Cells.Count / 2])).Select(p => new Vector2(p.X, p.Y)).ToList();
+        bool down = spans.Max(s => s.Y) - spans.Min(s => s.Y) > spans.Max(s => s.X) - spans.Min(s => s.X);
+        _main.Rig.LookAtPoint((new Vector2(spans.Min(s => s.X), spans.Min(s => s.Y)) + new Vector2(spans.Max(s => s.X), spans.Max(s => s.Y))) / 2);
+        _main.Rig.Set(1500, down ? 90 : 0);
         await Frames(20);
         await Snap("three_bridges");
+        _main.Rig.Set(1500, 0);
         foreach (var fog in fogs) fog.Visible = true;
         _main.Paused = paused;
     }
