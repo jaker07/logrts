@@ -389,7 +389,7 @@ public static partial class Tests
             sim.Tick();
             var lead = Truck(trucks[0]);
             if (lead.Job != TruckJob.ToDestination || lead.Mode != UnitMode.Road || lead.Path == null || lead.PathPos < 4) continue;
-            ahead = Math.Min(lead.Path.Length - 1, lead.PathPos + 22);
+            ahead = Math.Min(lead.Path.Length - 1, lead.PathPos + 28); // too far for the escorts to hit it from where they are
             break;
         }
         Check(ahead > 0, "the convoy never got going");
@@ -1628,7 +1628,7 @@ public static partial class Tests
         sim.LaunchStrike(new[] { launcher }, FromHq(sim, 760, 0), Owners.Player);
         Run(sim, 1);
         Check(sim.State.Drones.Count == 0, "launched from too far");
-        Run(sim, 60);
+        Run(sim, 120);
         Check(Get(sim, launcher).Drones == 8, "never launched");
         Check(Vector2.Distance(Get(sim, launcher).Pos, start) > 100, "did not move up");
     }

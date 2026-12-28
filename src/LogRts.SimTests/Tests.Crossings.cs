@@ -67,6 +67,10 @@ public static partial class Tests
         var field = new FlowField();
         field.Build(down, gates[0]);
         if (!field.Reaches(gates[1])) bad.Add($"{name}: with all bridges down the headquarters are cut off");
+        // And over the ford only: the river isn't filled in anywhere.
+        foreach (int c in fords[0]) cost[c] = 0;
+        field.Build(down, gates[0]);
+        if (field.Reaches(gates[1])) bad.Add($"{name}: there is a way over the river besides the bridges and the ford");
     }
 
     static void CheckFairCrossings(MapState map, string name, ConcurrentBag<string> bad)

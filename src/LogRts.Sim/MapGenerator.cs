@@ -28,7 +28,11 @@ public static partial class MapGenerator
             {
                 var builder = new Builder(region.Variation(k * 100003), data);
                 var map = builder.Run();
-                if (!builder.FordHolds()) continue;
+                if (!builder.OnlyTheFordHolds())
+                {
+                    failed ??= new InvalidDataException($"Seed {region.Seed}: the river can be crossed anywhere, or not at all");
+                    continue;
+                }
                 if (region.Layout == "frontier" || builder.Fair()) return map;
                 first ??= map;
             }

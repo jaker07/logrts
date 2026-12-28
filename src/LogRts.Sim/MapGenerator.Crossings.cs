@@ -226,8 +226,9 @@ public static partial class MapGenerator
             }
         }
 
-        /// <summary>Whether the headquarters reach each other with every bridge down.</summary>
-        public bool FordHolds()
+        /// <summary>Whether, with every bridge down, the headquarters reach each other over the ford and no other way: a place that was
+        /// leveled can have filled a stretch of the river.</summary>
+        public bool OnlyTheFordHolds()
         {
             if (_river.Length == 0 || _bridges.Count == 0) return true;
             var standing = (byte[])_m.Deck.Clone();
@@ -236,7 +237,12 @@ public static partial class MapGenerator
             var field = new FlowField();
             field.Build(_m, RoadStart);
             bool holds = field.Reaches(EnemyRoadStart);
-            _m.Deck = standing;
+            var ground = (byte[])_m.GroundCells.Clone();
+            for (int c = 0; c < ground.Length; c++) if (_m.GroundAt(c) == Ground.Ford) _m.GroundCells[c] = (byte)Ground.Water;
+            _m.RebuildCosts();
+            field.Build(_m, RoadStart);
+            holds &= !field.Reaches(EnemyRoadStart);
+            (_m.GroundCells, _m.Deck) = (ground, standing);
             _m.RebuildCosts();
             return holds;
         }
