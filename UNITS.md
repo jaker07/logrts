@@ -89,6 +89,10 @@ Company vehicles that run short go to the support vehicles standing with their c
 - **Small strike drones and loitering munitions are launched, not commanded.** Carrier and
   launcher vehicles launch them at a target area; they hunt enemies within a leash range on
   their own. The player orders the launcher, not each drone.
+  Drones reach 500 m, more than twice as far as a tank's gun. On an attack-move a launcher stops
+  as soon as an enemy its side can see is that near and launches as many as it takes, while the
+  rest of its company fights on; it follows when they are gone. It sees only 150 m itself, so
+  it needs others in the network to look ahead.
 - **They are goods.** Strike drones are produced in the economy (Electronics + Parts +
   Explosives at a drone factory), carried to the front like ammunition, and used up when
   launched.

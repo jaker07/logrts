@@ -60,11 +60,17 @@ public sealed partial class BattleSim
         for (int i = 0; i < State.UnitCount; i++)
         {
             ref var u = ref State.Units[i];
-            if (u.Salvo <= 0 || u.Mode == UnitMode.Docked || u.Health <= 0) continue;
+            if (u.Mode == UnitMode.Docked || u.Health <= 0 || !IsLauncher(u)) { u.HoldsBack = false; continue; }
             var rack = Data.Units[u.Type].Drones!;
+            HoldBack(ref u, rack);
+            if (u.Salvo <= 0) continue;
             u.Cooldown = MathF.Max(0, u.Cooldown - TickSeconds);
-            if (Vector2.DistanceSquared(u.Pos, u.StrikeAt) > rack.Range * rack.Range) { Chase(ref u, u.StrikeAt); continue; }
-            u.Mode = UnitMode.Idle;
+            // On an attack-move it stands where it can reach them, and drives on when they are gone.
+            if (u.Order != UnitOrder.AttackMove)
+            {
+                if (Vector2.DistanceSquared(u.Pos, u.StrikeAt) > rack.Range * rack.Range) { Chase(ref u, u.StrikeAt); continue; }
+                u.Mode = UnitMode.Idle;
+            }
             if (u.Cooldown > 0 || State.Drones.Count >= Data.Rules.MaxDrones) continue;
             u.Cooldown = 60 / rack.FireRate;
             u.Drones = MathF.Max(0, u.Drones - 1);
@@ -80,6 +86,45 @@ public sealed partial class BattleSim
             State.Drones[i] = State.Drones[^1];
             State.Drones.RemoveAt(State.Drones.Count - 1);
         }
+    }
+
+    /// <summary>On an attack-move a launcher stops as soon as an enemy its side can see is in its drones' reach, which is well outside
+    /// that of guns, and launches at it by itself.</summary>
+    void HoldBack(ref Unit u, DroneRackDef rack)
+    {
+        if (u.Order == UnitOrder.AttackMove && u.Mode != UnitMode.Moving) u.Order = UnitOrder.None;
+        if (u.Order != UnitOrder.AttackMove) { u.HoldsBack = false; return; }
+        if ((State.Tick + u.Id) % RetargetTicks != 0) return;
+        int target = FindTarget(u, rack.Range);
+        u.HoldsBack = target != 0;
+        if (target == 0 || u.Salvo > 0 || u.Drones < 1 || !TargetPosition(target, out var at)) return;
+        int wanted = Math.Min(DronesFor(u, rack, target, at) - DronesComing(u.Owner, at, rack.Leash), Math.Min(rack.Salvo, (int)(u.Drones + 1e-3f)));
+        if (wanted <= 0) return;
+        u.Salvo = wanted;
+        u.StrikeAt = at;
+    }
+
+    /// <summary>The drones it takes to destroy the enemies in sight round a point; for a building, a salvo.</summary>
+    int DronesFor(in Unit u, DroneRackDef rack, int target, Vector2 at)
+    {
+        if (UnitIndex(target) < 0) return rack.Salvo;
+        int sum = 0;
+        for (int i = 0; i < State.UnitCount; i++)
+        {
+            ref var o = ref State.Units[i];
+            if (o.Owner == u.Owner || o.Health <= 0 || o.Mode == UnitMode.Docked || Vector2.DistanceSquared(o.Pos, at) > rack.Leash * rack.Leash || !CanSee(u, o)) continue;
+            sum += (int)MathF.Ceiling(o.Health * StatsOf(o).MaxHealth / (rack.Damage * ArmorFactor(StatsOf(o).Armor, rack.Piercing)));
+        }
+        return sum;
+    }
+
+    /// <summary>A side's drones on their way to a place, and those about to be launched at it.</summary>
+    int DronesComing(int owner, Vector2 at, float within)
+    {
+        int sum = State.Drones.Count(d => d.Owner == owner && Vector2.DistanceSquared(d.Area, at) <= within * within);
+        for (int i = 0; i < State.UnitCount; i++)
+            if (State.Units[i].Owner == owner && State.Units[i].Salvo > 0 && Vector2.DistanceSquared(State.Units[i].StrikeAt, at) <= within * within) sum += State.Units[i].Salvo;
+        return sum;
     }
 
     /// <summary>Puts a drone in the air. Orders go through <see cref="LaunchStrike"/>; this is also used by the benchmark.</summary>

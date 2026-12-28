@@ -312,7 +312,7 @@ public sealed partial class BattleSim
             u.Stuck = 0;
         }
         var dir = Vector2.Zero;
-        bool moving = u.Mode == UnitMode.Moving && !u.Engaged && FindHeading(ref u, out dir);
+        bool moving = u.Mode == UnitMode.Moving && !u.Engaged && !u.HoldsBack && FindHeading(ref u, out dir);
         var steer = Vector2.Zero;
         var push = Vector2.Zero;
         var right = RightOf(dir);

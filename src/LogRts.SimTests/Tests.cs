@@ -1631,6 +1631,48 @@ public static partial class Tests
         Check(Vector2.Distance(Get(sim, launcher).Pos, start) > 100, "did not move up");
     }
 
+    public static void ALauncherOnAnAttackMoveStaysOutOfGunRange()
+    {
+        var sim = Sandbox();
+        int launcher = Add(sim, "drone_launcher", Owners.Player, FromHq(sim, 40, 0));
+        // It sees nothing that far itself: the scout beside the enemy's way does, and the command post passes it on.
+        Add(sim, "recon_vehicle", Owners.Player, FromHq(sim, 660, 230));
+        Add(sim, "mobile_command_post", Owners.Player, FromHq(sim, 500, 230));
+        int enemy = Add(sim, "main_battle_tank", Owners.Enemy, FromHq(sim, 700, 0));
+        int gun = Data.Unit("main_battle_tank");
+        sim.AttackMove(new[] { launcher }, FromHq(sim, 700, 0), Owners.Player);
+        float nearest = float.MaxValue;
+        for (int s = 0; s < 90 && sim.UnitIndex(enemy) >= 0; s++)
+        {
+            Run(sim, 1);
+            if (sim.UnitIndex(enemy) >= 0) nearest = MathF.Min(nearest, Vector2.Distance(Get(sim, launcher).Pos, Get(sim, enemy).Pos));
+        }
+        Check(sim.UnitIndex(enemy) < 0, "the tank was not destroyed");
+        Check(nearest > Data.Units[gun].Weapon!.Range * 2, $"came within {nearest:0} m");
+        Check(Get(sim, launcher).Health == 1, "was hit");
+        Check(Get(sim, launcher).Drones == 8, $"{Get(sim, launcher).Drones} left: used more than it takes");
+        Run(sim, 60);
+        Check(Vector2.Distance(Get(sim, launcher).Pos, FromHq(sim, 700, 0)) < 40, "did not drive on afterwards");
+    }
+
+    public static void ACompanyFightsOnWhileItsLauncherHoldsBack()
+    {
+        var sim = Sandbox();
+        var tanks = Enumerable.Range(0, 3).Select(k => Add(sim, "main_battle_tank", Owners.Player, FromHq(sim, 60, k * 14))).ToList();
+        int launcher = Add(sim, "drone_launcher", Owners.Player, FromHq(sim, 40, 14));
+        sim.State.Units[sim.UnitIndex(launcher)].Drones = 0;
+        int enemy = Add(sim, "main_battle_tank", Owners.Enemy, FromHq(sim, 700, 0));
+        Add(sim, "recon_vehicle", Owners.Player, FromHq(sim, 660, 230));
+        Add(sim, "mobile_command_post", Owners.Player, FromHq(sim, 500, 230));
+        sim.AttackMove(tanks.Append(launcher).ToList(), FromHq(sim, 700, 0), Owners.Player);
+        for (int s = 0; s < 120 && sim.UnitIndex(enemy) >= 0; s++)
+        {
+            Run(sim, 1);
+            if (sim.UnitIndex(enemy) >= 0) Check(Vector2.Distance(Get(sim, launcher).Pos, Get(sim, enemy).Pos) > 400, "the empty launcher drove in among them");
+        }
+        Check(sim.UnitIndex(enemy) < 0, "the tanks waited for the launcher");
+    }
+
     public static void EmptyRacksRefillFromADepotStock()
     {
         var sim = Sandbox();

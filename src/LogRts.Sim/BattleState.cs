@@ -65,6 +65,8 @@ public struct Unit
     public int OrderTarget, Target;
     /// <summary>Has stopped to shoot.</summary>
     public bool Engaged;
+    /// <summary>A drone launcher on an attack-move that has stopped with an enemy in its drones' reach. The rest of its company fights on.</summary>
+    public bool HoldsBack;
 
     /// <summary>The company (1..10) the player has put this vehicle in, or 0.</summary>
     public int Company;

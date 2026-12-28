@@ -56,8 +56,9 @@ public sealed partial class BattleSim
         UpdateGuides();
     }
 
-    /// <summary>Whether the others hold back for it: not if its way isn't known, it is wedged, or it crawls along empty.</summary>
-    bool WaitedFor(in Unit u) => u.ToGo >= 0 && u.Stuck <= GiveUpOn && SpeedFactor(u) >= 1;
+    /// <summary>Whether the others hold back for it: not if its way isn't known, it is wedged, it crawls along empty, or
+    /// it is a drone launcher that has stopped to launch.</summary>
+    bool WaitedFor(in Unit u) => u.ToGo >= 0 && !u.HoldsBack && u.Stuck <= GiveUpOn && SpeedFactor(u) >= 1;
 
     /// <summary>A point on the last stretch of the route from a place to a goal cell.</summary>
     Vector2 ApproachFrom(Vector2 from, int goal)
