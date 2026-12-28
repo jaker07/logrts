@@ -1,6 +1,6 @@
 # River crossings and the rail grid
 
-Planned 2026-12-27 from the user's playtest. **Being built since 2026-12-27, on the user's word.**
+Planned 2026-12-27 from the user's playtest. **Built 2026-12-27 and 28 on branch `rail-grid` (with `crossings` in it); waits for the user's playtest.**
 Points marked **(user)** are the user's decisions; the rest are defaults to be judged in the playtest. All figures go in `rules.json`, `campaign/rules.json` or `terrain.json`.
 
 **Why.**
@@ -28,7 +28,7 @@ Points marked **(user)** are the user's decisions; the rest are defaults to be j
 | [x] **R6** Bridges cut the grid | Fallen bridges stay down between battles, cut a region off, and are rebuilt by order | `CampaignSim.Battle.Damage.cs`, `.Battle.Structures.cs`, `.Construction.cs`, `CampaignOrders.Construction.cs` | Sonnet | C1, R2 |
 | [x] **R7** The computer's railways | It lays rail, sets priorities, rebuilds bridges | `StrategicAi*.cs`, `campaign/ai.json` | Opus | R3, R6 |
 | [x] **D1** Documents and tour | `CAMPAIGN.md`, `UNITS.md`, `UI_GUIDE.md`, `AI_OPPONENT.md`, the tour's and help's words | Those, `CampaignScreen.Tour.cs`, `.Guide.cs` | Haiku | all others |
-| [ ] **P1** Balance and handing over | Whole campaigns between computers, duels, pictures, the playtest copy | | The orchestrator | all |
+| [x] **P1** Balance and handing over | Whole campaigns between computers, duels, pictures, the playtest copy | | The orchestrator | all |
 
 **Models.** Opus where a mistake is hard to see or the design is open; Sonnet for work with a clear description; Haiku for data and words. A Haiku task is read line by line before it is merged.
 
@@ -134,6 +134,23 @@ It joins regions to the grid where that brings most: mines and factories first, 
 
 ## P1 Balance and handing over
 Whole campaigns and the campaign's battles before and after; how long a defense lasts with all bridges shot down; duels; all rule tests and in-game sections; pictures of every new screen. Then a new playtest copy with its own save folder, and the exact command.
+
+**Measured 2026-12-28** (everything together):
+
+| Whole campaigns, 400 at equal levels and 400 of hard against easy | Before | Now | Limit |
+|---|---|---|---|
+| Turns a war takes | 30.4 | 27.7 | |
+| A winner between turns 25 and 60 | 327 | **257** | 300 |
+| Most wins for one nation at equal levels | 233 | 257 | at most 275 |
+| Hard beats easy | 342 | **293** | 300 |
+| No essential good at nothing for more than 5 turns | 390 | **255** | 350 |
+| The same, without turns when only the vehicle plants went short | | 334 | |
+| At least 10 regions change hands | 367 | 380 | 350 |
+
+- Wars end a little sooner: goods are at the front at once. With no *Keep* any more, vehicle plants use electronics up.
+- **All bridges down no longer saves a defense** (`campaigns --battles --kind=defense --bridgesdown`, 12 battles): the attacker won 8 of 12 with the bridges standing and 8 of 12 with all of them down.
+  In most the fight ended as fast; in one it took 33 minutes instead of 17.
+- `duel --check=3` holds. The computer took other ways only in the rule tests: in eight logged duels no bridge fell.
 
 ## Risks
 - **A slow start.** Fewer rails and a turn on the road could starve the first turns. The starting stock and the first rail's price are the two figures to turn.

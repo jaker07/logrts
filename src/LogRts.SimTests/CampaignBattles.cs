@@ -11,6 +11,7 @@ namespace LogRts.SimTests;
 /// Shows how long they take, whether the side auto-resolve expects to win does, and whether the attacker got to the enemy's base.
 /// --help=0.6 lets as many vehicles as that share of the defenders come late, whatever the campaign would have sent; for the figure
 /// "worth" of the rules' help. 0 leaves out all help.
+/// --bridgesdown starts each with all the map's own bridges down: what the river does for the defender.
 /// With --kind, only battles of that kind: the player's attacks and raids, or the enemy's (defense, raided). Each seed then looks for
 /// one from another turn on, 1 to 12, so that the battles differ. --log writes what each side's commander did.
 /// Each is also worked out many times, as when the player leaves it to the computer: how often the attacker wins then, and
@@ -47,6 +48,8 @@ static class CampaignBattles
             byte[] before = CampaignSave.Write(sim);
             var setup = sim.BattleSetup();
             setup.Commanders.Add(new CommanderSpec { Owner = Owners.Player, Difficulty = Value("a") ?? "normal" });
+            if (args.Contains("--bridgesdown"))
+                setup.Bridges.AddRange(BattleSim.New(Tests.Data, setup).Result().Bridges.Where(b => !b.Built).Select(b => new BridgeSpec { X = b.X, Z = b.Z, Health = 0, Down = true }));
             var battle = BattleSim.New(Tests.Data, setup);
             var attack = new Attack(battle);
             while (battle.State.Outcome == BattleOutcome.None && clock.Elapsed.TotalSeconds < stop)
