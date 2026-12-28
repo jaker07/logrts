@@ -21,10 +21,12 @@ public sealed class RaidHandler : IOperationHandler
     readonly CommanderLog _log;
     readonly Repairs _repairs;
     readonly ElectronicWarfare _electronic;
+    readonly Crossings _crossings;
 
     public RaidHandler(CommanderState state, SideView view, Orders orders, CommanderLog log, Squads squads, Strength strength, Scouts scouts, Func<MapAnalysis> map,
-        OperationRunner runner, DangerMap danger, Repairs repairs, ElectronicWarfare electronic)
+        OperationRunner runner, DangerMap danger, Repairs repairs, ElectronicWarfare electronic, Crossings crossings)
     {
+        _crossings = crossings;
         _electronic = electronic;
         _repairs = repairs;
         _log = log;
@@ -154,7 +156,11 @@ public sealed class RaidHandler : IOperationHandler
             Kind = OperationKind.Raid, Company = company, Target = chosen.At, TargetBuilding = chosen.Building, Signal = chosen.Signal,
             Units = going.Select(u => u.Id).ToList(), StrengthAtStart = _strength.Of(going), Why = chosen.What,
         };
-        Plan(op, from);
+        if (!Plan(op, from))
+        {
+            _log.Again("No raid: it knows of no way over the water", op.Target);
+            return false;
+        }
         if (_state.Raided.Count == 0 && !_state.Timeline.Exists(m => m.Text.StartsWith("First raid")))
             _log.Moment($"First raid, on {(chosen.Building != 0 ? Words.Place(chosen.What, chosen.At, _view.EnemyHome) : Words.Yours(chosen.What))}");
         _state.Raided.Add(new TargetSeen { At = chosen.At, Tick = _view.Tick });
@@ -164,8 +170,8 @@ public sealed class RaidHandler : IOperationHandler
         return true;
     }
 
-    /// <summary>Where it gathers, the way it goes, and where it waits.</summary>
-    void Plan(Operation op, Vector2 from)
+    /// <summary>Where it gathers, the way it goes, and where it waits. False if there is no way there.</summary>
+    bool Plan(Operation op, Vector2 from)
     {
         var target = op.Target;
         // A road is watched from beside it, out of the trees for choice.
@@ -186,14 +192,26 @@ public sealed class RaidHandler : IOperationHandler
         }
         op.Staging = _squads.Post(1);
         // Round what is known to be dangerous rather than up the road between the two headquarters.
-        var last = op.Staging;
-        foreach (var p in _map().QuietWay(op.Staging, wait, Danger()) ?? Array.Empty<Vector2>())
+        return Way(op, op.Staging, wait);
+    }
+
+    /// <summary>The waypoints from a place to where it waits, by the bridges it knows to stand. False if there is no way.</summary>
+    bool Way(Operation op, Vector2 from, Vector2 wait)
+    {
+        var way = _crossings.Plan(from, wait, Danger(), pontoon: false)?.Points;
+        if (way == null && _view.Decks.Any(d => d.Down)) return false;
+        op.Waypoints.Clear();
+        op.NextWaypoint = 0;
+        op.Over = _crossings.Over(way ?? new());
+        var last = from;
+        foreach (var p in way ?? new())
         {
             if (Vector2.Distance(p, last) < Rules.WaypointMeters || Vector2.Distance(p, wait) < Rules.WaypointMeters / 2) continue;
             op.Waypoints.Add(p);
             last = p;
         }
         op.Waypoints.Add(wait);
+        return true;
     }
 
     /// <summary>How much to avoid a place: for their headquarters, the depots it knows of, the guns it has seen lately,
@@ -251,6 +269,18 @@ public sealed class RaidHandler : IOperationHandler
         bool idle = present.All(u => u.Mode != UnitMode.Moving && !u.Engaged);
         if (op.Phase == OperationPhase.Approach)
         {
+            if (_crossings.Cut(op))
+            {
+                if (!Way(op, centre, op.Waypoints[^1]))
+                {
+                    _runner.Advance(op, OperationPhase.Withdraw, "a bridge has fallen, and there is no other way");
+                    Order(op, () => _orders.Move(ids, _squads.NearestPost(centre), Formation.Column));
+                    return;
+                }
+                _log.Write($"Raid {op.Id}: a bridge on its way has fallen; it takes another", centre);
+                Order(op, () => _orders.AttackMove(ids, op.Waypoints[0], Shape(op)));
+                return;
+            }
             // Trucks met on the way are what it came for.
             if (op.TargetBuilding == 0 && Prey(op, centre).Count > 0)
             {

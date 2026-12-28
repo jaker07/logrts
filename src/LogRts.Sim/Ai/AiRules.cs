@@ -19,6 +19,7 @@ public sealed class AiRules
     public StrategistRules Strategist { get; set; } = new();
     public AssaultRules Assaults { get; set; } = new();
     public DangerRules Danger { get; set; } = new();
+    public CrossingRules Crossings { get; set; } = new();
     public JudgmentRules Judgment { get; set; } = new();
     public FeintRules Feints { get; set; } = new();
     public ElectronicRules Electronic { get; set; } = new();
@@ -440,6 +441,38 @@ public sealed class AiRules
     }
 
     /// <summary>Where it has lost vehicles (section 9, danger map): a figure for each square that halves as time goes by.</summary>
+    public sealed class CrossingRules
+    {
+        /// <summary>A bridge with so much of the enemy's strength this close to it is strongly watched, and costs so much more to use.</summary>
+        public float WatchMeters { get; set; } = 200;
+        public float WatchStrength { get; set; } = 150;
+        public float WatchCost { get; set; } = 10;
+        /// <summary>Another crossing will do up to so many times the usual way; beyond that it lays a pontoon bridge.</summary>
+        public float Detour { get; set; } = 1.5f;
+        /// <summary>What a cell of a pontoon bridge counts for on a way, in cells of open ground: few can be on it at once. And the work of laying it.</summary>
+        public float PontoonCell { get; set; } = 8;
+        public float PontoonWork { get; set; } = 40;
+        public int Tries { get; set; } = 40;
+        /// <summary>Engineers that go with an assault that needs one, and how long it waits for the first.</summary>
+        public int Engineers { get; set; } = 2;
+        public float EngineerSeconds { get; set; } = 120;
+        /// <summary>The bank is held when no enemy that shoots has been seen so near for so long.</summary>
+        public float ClearMeters { get; set; } = 250;
+        public float ClearSeconds { get; set; } = 10;
+        /// <summary>How long a force tries to hold a bank before it gives the place up, twice that once work has begun.</summary>
+        public float BankSeconds { get; set; } = 90;
+        /// <summary>It stops so far short of the bank, and draws up again so far beyond the other.</summary>
+        public float BankMeters { get; set; } = 40;
+        public float BeyondMeters { get; set; } = 80;
+        /// <summary>A place given up isn't tried again within so many meters for so long.</summary>
+        public float FailedMeters { get; set; } = 150;
+        public float FailedMinutes { get; set; } = 10;
+        /// <summary>An assault lays no more once so many were shot down.</summary>
+        public int MostSunk { get; set; } = 2;
+        /// <summary>From so much danger no engineer is sent to a crossing.</summary>
+        public float EngineersAvoid { get; set; } = 60;
+    }
+
     public sealed class DangerRules
     {
         public float Square { get; set; } = 64;
@@ -447,6 +480,9 @@ public sealed class AiRules
         /// <summary>A loss counts for the vehicle's strength, at least this much; the squares round it for this share.</summary>
         public float LeastLoss { get; set; } = 30;
         public float Around { get; set; } = 0.5f;
+        /// <summary>What an engineer lost within so many meters of water counts for.</summary>
+        public float EngineerAtCrossing { get; set; } = 120;
+        public float CrossingMeters { get; set; } = 60;
         /// <summary>A loss older than this is forgotten.</summary>
         public float ForgetMinutes { get; set; } = 40;
         /// <summary>How much dearer a way is for each point of danger on it.</summary>

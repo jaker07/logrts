@@ -64,8 +64,8 @@ public sealed class Forces
         _electronic.Listen();
     }
 
-    /// <summary>What a group has of what is planned for it: jammers and detectors and battery carriers come on top.</summary>
-    int Filled(int company) => _squads.Members(company).Count(u => !_electronic.Uses(u) && !_drives.Carrier(u));
+    /// <summary>What a group has of what is planned for it: jammers and detectors, battery carriers and engineers come on top.</summary>
+    int Filled(int company) => _squads.Members(company).Count(u => !_electronic.Uses(u) && !_drives.Carrier(u) && _view.Data.Units[u.Type].Role != "engineer");
 
     /// <summary>The groups being filled: of the raiders, and of the main force, only one that isn't ready at a time.</summary>
     List<AiRules.GroupDef> Filling()

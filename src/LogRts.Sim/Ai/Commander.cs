@@ -31,22 +31,23 @@ public sealed class Commander
         var sites = new BasePlanner(View, () => Map, Log, Strength);
         Quartermaster = new Quartermaster(state, View, Orders, Log, sites);
         Danger = new DangerMap(state, View);
-        Logistics = new Logistics(state, View, Orders, Log, Quartermaster, Danger);
+        var squads = new Squads(View);
+        Crossings = new Crossings(state, View, Orders, Log, squads, Strength, Danger, Quartermaster, () => Map);
+        Logistics = new Logistics(state, View, Orders, Log, Quartermaster, Danger, Crossings);
         Expansion = new Expansion(state, View, Quartermaster, () => Map, sites);
         Rescues = new RescueRule(state, View, Orders, Log, Quartermaster);
         Operations = new OperationRunner(state, View, Log);
-        var squads = new Squads(View);
         Electronic = new ElectronicWarfare(state, View, Orders, Log, squads);
         Repairs = new Repairs(state, View, Orders, Log, squads, Strength, Quartermaster);
         Scouts = new Scouts(state, View, Orders, Log, squads, () => Map, Operations, Danger);
         Drives = new Drives(state, View, squads, Quartermaster);
         Forces = new Forces(state, View, Orders, Log, squads, Quartermaster, Scouts, Repairs, Electronic, Drives);
         Defense = new DefendHandler(state, View, Orders, Log, squads, Strength, Logistics, Operations, Electronic);
-        Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger, Repairs, Electronic);
+        Raids = new RaidHandler(state, View, Orders, Log, squads, Strength, Scouts, () => Map, Operations, Danger, Repairs, Electronic, Crossings);
         Targets = new Targets(state, View, Strength, squads);
         Staging = new Staging(state, View, Orders, squads, Quartermaster, () => Map, sites);
         Feints = new FeintHandler(state, View, Orders, Log, squads, Strength, () => Map, Operations);
-        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, Feints, () => Map, Operations, Repairs, Electronic);
+        Assaults = new AssaultHandler(state, View, Orders, Log, squads, Strength, Targets, Staging, Danger, Quartermaster, Scouts, Feints, Operations, Repairs, Electronic, Crossings);
         sites.Guards = Assaults.Guarding;
         Strategist = new Strategist(state, View, Log, squads, Strength, Raids, Assaults, Feints, Quartermaster, Operations);
         Operations.Add(Scouts);
@@ -75,6 +76,7 @@ public sealed class Commander
     public DefendHandler Defense { get; }
     public RaidHandler Raids { get; }
     public DangerMap Danger { get; }
+    public Crossings Crossings { get; }
     public Targets Targets { get; }
     public Staging Staging { get; }
     public AssaultHandler Assaults { get; }
@@ -97,7 +99,7 @@ public sealed class Commander
         {
             // Losses and trucks are only noted: they need no look of their own.
             Turn("Defense", () => { Strategist.Watch(); Defense.Watch(); Raids.Watch(); });
-            Turn("Operations", Operations.Tick);
+            Turn("Operations", () => { Operations.Tick(); Crossings.Tidy(); });
             Turn("Electronic", Electronic.Think);
         }
         if (Due(rhythm.Strategist, StrategistTick)) Turn("Strategist", Strategist.Think);

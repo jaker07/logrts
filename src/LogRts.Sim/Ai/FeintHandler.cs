@@ -44,7 +44,8 @@ public sealed class FeintHandler : IOperationHandler
     /// </summary>
     public Operation? Plan(Operation assault)
     {
-        var routes = _map().Routes;
+        // Not one whose bridge it knows to have fallen.
+        var routes = _map().Routes.Where(r => r.Points.All(p => _view.Passable(_view.CellAt(p)))).ToList();
         if (routes.Count < 2) { _log.Again("No feint: the map has only one way"); return null; }
         int type = _view.Data.Unit(Rules.Unit);
         // The raider group with the most vehicles of the kind to spare.
