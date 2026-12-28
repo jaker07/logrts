@@ -51,6 +51,12 @@ public sealed partial class InputTest
         await Until(() => Sim.RaidTargetsLeft == 3);
         await Frames(15);
         Check(Goal().Contains("3 of 4"), $"and counts one that is lost ({Goal()})");
+        Check(_main.Hud.GoalOther == "", $"with nothing else lost ({_main.Hud.GoalOther})");
+        // A base that doesn't count
+        Sim.State.BuildingsLost.Add(First().Type);
+        await Frames(15);
+        Check(Goal().Contains("3 of 4") && _main.Hud.GoalOther.Contains("1 base that isn't a raid target"), $"a lost base that doesn't count is named apart ({_main.Hud.GoalOther})");
+        await Snap("raid_other_base");
         long saved = Sim.State.Tick;
         await Press(Key.F5);
         await Until(() => Sim.State.Tick > saved + 20);

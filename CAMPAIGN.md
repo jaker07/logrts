@@ -426,14 +426,15 @@ When the player returns to a region:
 - **Where something is in the way**, the saved building stays and the region's industry and bunkers go round it; industry that finds no room is left out of that battle,
   unharmed. Only an entry point that is open now and was closed before goes first: the building under it is left out of that battle, and kept.
 - **Left to the computer,** an enemy raid that gets through takes as much health from every saved building as from a facility (40%); one at nothing is gone.
-- **In an enemy raid** they don't count among the bases to keep, and their labels say so. Otherwise a player with more bases would be easier to beat.
+- **In an enemy raid** they don't count among the bases to keep, and their labels say so (below). Otherwise a player with more bases would be easier to beat.
 - **In the campaign** they make nothing. The region's panel shows what stands there, with the full list in the tooltip.
 
 **What stands in a region already** (built), put on the map after the ground is made, so no level ever moves a hill, a river or a deposit:
 
 - **Industry:** its facilities as working buildings of whoever holds the region, as damaged as they are in the campaign. A facility of several
   levels is several buildings, six in all at most and one of each kind first. They share a forward operating base and generators, by the
-  region's deposit when there is a mine. They can be destroyed, not taken over. In a raid that base doesn't count as a target, and says so.
+  region's deposit when there is a mine. They can be destroyed, not taken over. In a raid that base doesn't count as a target.
+  In every raid the bases that count are labeled "raid target" and the others "not a raid target", and the goal names lost ones that don't count on a line of their own.
 - **Roads:** level 0 leaves only the road from the map's edge to each headquarters, 1 adds the one between them, 2 is the full network, and 3 adds a
   second main road and one to every deposit. A change that would make an even map unfair is left out. **Rail:** a line with sidings by level; nothing runs on it.
 - **Fortification:** two bunkers for each level round the holder's headquarters, facing the attacker. They have no guns, can't be built or repaired, and the

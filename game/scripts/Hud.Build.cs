@@ -355,7 +355,9 @@ public partial class Hud
         words.AddChild(status);
         Label? level = null;
         if (def.Levels.Count > 0) { level = Ui.Text("", 13, Ui.Dim); words.AddChild(level); }
-        if (_sim.NoRaidTarget(b)) words.AddChild(Ui.Text(_sim.Restored(b.Id) ? "From an earlier battle, not a raid target" : "Serves the industry, not a raid target", 13, Ui.Dim));
+        if (_sim.RaidTarget(b) is { } counts)
+            words.AddChild(Ui.Text(counts ? "Raid target" : _sim.Restored(b.Id) ? "From an earlier battle, not a raid target"
+                : b.Id >= _sim.State.FirstBuiltId ? "Built in this battle, not a raid target" : "Serves the industry, not a raid target", 13, Ui.Dim));
         bool own = b.Owner == Owners.Player;
         var health = Ui.Spaced(new HBoxContainer(), 8);
         health.MouseFilter = Control.MouseFilterEnum.Stop;

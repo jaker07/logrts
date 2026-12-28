@@ -308,7 +308,7 @@ Where things are (the places in section 2 stay):
   practice has no enemy.
 - **In a campaign's battle** a panel at the top left holds the goal, the time left (yellow under 15 minutes, red under 5) and
   Retreat, which asks first and says what it costs ("Tarn Crossing falls to the enemy"). In a defense its edge and title are red, and it says what is at stake and counts down
-  to help on its way. The battle's menu offers nothing that would leave the campaign, and the result leads back to it.
+  to help on its way. In a raid it counts the raid targets; the bases that count are labeled "raid target", the others "not a raid target", and lost ones that don't count get a dim line of their own. The battle's menu offers nothing that would leave the campaign, and the result leads back to it.
 - **The first turn** has a tour: seven steps in a small panel beside the part of the screen each is about, framed in amber. It blocks nothing, can be skipped, comes by itself only
   once, and is in the menu as *Show me around*. *How the war is played* is there too.
 - **The bar by mode.** Buttons stand in groups under small headings. The campaign starts in *Military*: the operation of the turn, forces and reserves, reports, then the

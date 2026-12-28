@@ -7,11 +7,13 @@ namespace LogRts.Game;
 // What a battle is about; in one of the campaign also how long is left, and the way out of it.
 public partial class Hud
 {
-    Label? _goalText, _goalTime, _goalHelp;
+    Label? _goalText, _goalTime, _goalHelp, _goalOther;
     Question _retreat = null!;
 
     public bool RetreatAsked => _retreat.Open;
     public string GoalText => _goalText?.Text ?? "";
+    /// <summary>What the goal says of lost bases that don't count; empty when there are none.</summary>
+    public string GoalOther => _goalOther is { Visible: true } ? _goalOther.Text : "";
     public void CloseRetreat() => _retreat.Close();
     public void ConfirmRetreat() => _retreat.Accept();
 
@@ -41,6 +43,9 @@ public partial class Hud
             _goalText.Text = AloneGoal;
             return;
         }
+        _goalOther = Ui.Text("", 14, Ui.Dim);
+        _goalOther.Visible = false;
+        column.AddChild(_goalOther);
         var row = Ui.Spaced(new HBoxContainer(), 8);
         column.AddChild(row);
         row.AddChild(Ui.Picture("clock", 16, Ui.Dim));
@@ -71,8 +76,15 @@ public partial class Hud
         bool raided = goal.Raid > 0 && _sim.State.Setup.PlayerRaided;
         int bases = raided ? _sim.RaidTargetsLeft : 0, keep = _sim.State.RaidTargets - goal.Raid + 1;
         _goalText.Modulate = raided && bases <= keep ? Ui.Warn : Colors.White;
-        _goalText.Text = raided ? $"Keep {keep} of your forward operating bases: {bases} of {_sim.State.RaidTargets} left" : goal.Raid > 0 ? $"Destroy {_sim.RaidLeft} more enemy forward operating base{(_sim.RaidLeft == 1 ? "" : "s")}"
+        _goalText.Text = raided ? $"Keep {keep} of your raid targets (forward operating bases): {bases} of {_sim.State.RaidTargets} left"
+            : goal.Raid > 0 ? $"Destroy {_sim.RaidLeft} more raid target{(_sim.RaidLeft == 1 ? "" : "s")} (enemy forward operating bases)"
             : attacking ? "Destroy the enemy headquarters" : "Hold your headquarters, or destroy theirs";
+        if (_goalOther != null)
+        {
+            int others = _sim.OtherBasesLost;
+            _goalOther.Visible = others > 0;
+            _goalOther.Text = $"Also {(raided ? "lost" : "destroyed")}: {others} base{(others == 1 ? " that isn't a raid target" : "s that aren't raid targets")}";
+        }
         if (_goalHelp != null)
         {
             var help = _sim.HelpComing(Owners.Player);

@@ -252,9 +252,14 @@ public static partial class Tests
         Check(raid.State.RaidTargets == 4 && raid.RaidTargetsLeft == 4 && raid.NoRaidTarget(depot), $"{raid.State.RaidTargets} targets");
         var raiders = new SideView(raid, Owners.Enemy);
         Check(raiders.NoRaidTarget(depot.Id) && !raiders.OfTheSite(depot.Id) && Bases(raid).All(b => !raiders.NoRaidTarget(b.Id)), "the raiders would go for it");
+        Check(raid.RaidTarget(depot) == false && Bases(raid).All(b => raid.RaidTarget(b) == true) && raid.OtherBasesLost == 0, "the player can't tell which bases count");
+        Check(raid.State.Buildings.Where(b => b.Owner == Owners.Enemy || Data.Buildings[b.Type].Id != "depot").All(b => raid.RaidTarget(b) == null), "something else is marked for the raid");
         Destroy(raid, depot);
+        Check(raid.OtherBasesLost == 1 && raid.RaidTargetsLeft == 4, $"{raid.OtherBasesLost} others lost, {raid.RaidTargetsLeft} targets left");
         Check(raid.RaidLeft == 3 && raid.State.Outcome == BattleOutcome.None, "it counted");
         Check(raiders.NoRaidTarget(depot.Id), "one that fell unseen turns into a target");
+        Destroy(raid, Bases(raid)[0]);
+        Check(raid.OtherBasesLost == 1 && raid.RaidTargetsLeft == 3, $"a target counts among the others: {raid.OtherBasesLost}, {raid.RaidTargetsLeft} left");
     }
 
     public static void BasesInTenRegionsAreSaved()

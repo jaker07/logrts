@@ -155,8 +155,15 @@ public sealed partial class BattleSim
     }
 
     /// <summary>The raided side's first depots and works that still stand, for a raid.</summary>
-    public int RaidTargetsLeft => State.Buildings.Count(b => b.Owner == (State.Setup.PlayerRaided ? Owners.Player : Owners.Enemy) && (State.FirstBuiltId == 0 || b.Id < State.FirstBuiltId) && b.EntryPoint == null && Def(b).Id != "headquarters"
-        && !State.Structures.Exists(s => s.Id == b.Id));
+    public int RaidTargetsLeft => State.Buildings.Count(b => b.Owner == Raided && Counts(b));
+    int Raided => State.Setup.PlayerRaided ? Owners.Player : Owners.Enemy;
+    bool Counts(Building b) => (State.FirstBuiltId == 0 || b.Id < State.FirstBuiltId) && b.EntryPoint == null && Def(b).Id != "headquarters" && !State.Structures.Exists(s => s.Id == b.Id);
+    /// <summary>For the raided side's forward operating bases in a raid: whether this one counts. Null for everything else. Those that
+    /// don't are the industry's, those of earlier battles and those built in this one.</summary>
+    public bool? RaidTarget(Building b) => State.Setup.Goal is { Raid: > 0 } && b.Owner == Raided && b.EntryPoint == null && Def(b).Id == "depot" ? Counts(b) : null;
+    /// <summary>The raided side's forward operating bases that were destroyed without counting.</summary>
+    public int OtherBasesLost => State.Setup.Goal is not { Raid: > 0 } ? 0
+        : Math.Max(0, (State.Setup.PlayerRaided ? State.BuildingsLost : State.EnemyBuildingsLost).Count(t => Data.Buildings[t].Id == "depot") - (State.RaidTargets - RaidTargetsLeft));
     /// <summary>Whether the player built it here in an earlier battle.</summary>
     public bool Restored(int building) => State.Structures.FindIndex(s => s.Id == building) is >= 0 and var k && State.Setup.Structures[k].Tag == StructureSpec.RestoredTag;
     /// <summary>In a raid, a base that looks like the others but isn't one of those that count: the one of the region's own industry,
