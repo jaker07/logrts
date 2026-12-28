@@ -117,7 +117,7 @@ public partial class CampaignScreen
         if (home)
         {
             _info.AddChild(Line("flag", $"{NationName(Me)}, off the map", Ui.Dim, 0, 14));
-            _info.AddChild(Line("", $"Stores {Data.Rules.Storage.Home:N0} of each good", Ui.Dim, 0, 14));
+            _info.AddChild(Line("", $"Stores {V.Storage(CampaignSim.Home):N0} of each good", Ui.Dim, 0, 14));
             _info.AddChild(Line("", $"Vehicles in reserve: {V.Reserves}", Ui.Dim, 0, 14));
             return;
         }
