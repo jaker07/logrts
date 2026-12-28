@@ -40,7 +40,9 @@
     "port": { "cost": { "steel": 1000, "parts": 300 }, "turns": 4 },
     "fortification": { "cost": { "steel": 600, "parts": 100 }, "turns": 2 },
     // A research laboratory: one a region, never at home; each adds "labShare" of the home research points.
-    "lab": { "cost": { "steel": 800, "parts": 400, "electronics": 200 }, "turns": 4 }
+    "lab": { "cost": { "steel": 800, "parts": 400, "electronics": 200 }, "turns": 4 },
+    // Putting back all the fallen bridges of a region, by order.
+    "bridges": { "cost": { "steel": 400, "parts": 100 }, "turns": 2 }
   },
   "repair": { "perTurn": 0.25, "transport": { "steel": 400, "parts": 100 } },
   // Vehicles are mended a part at a time, for a share of what they cost to make. Forces go this many regions by rail.

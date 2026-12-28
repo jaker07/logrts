@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace LogRts.Sim;
 
-public enum Ground : byte { Grass, DryGrass, Dirt, Forest, Urban, Rock, Water }
+/// <summary>A ford is shallow water: vehicles cross it slowly, and nothing is built on it.</summary>
+public enum Ground : byte { Grass, DryGrass, Dirt, Forest, Urban, Rock, Water, Ford }
 public enum RoadKind : byte { None, Existing, Built }
 
 /// <summary>A neutral, weathered structure placed by the generator. Scenery that blocks movement (rail lines don't). The cells of a
@@ -127,6 +128,7 @@ public sealed class MapState
         {
             Ground.Water or Ground.Rock => 0,
             Ground.Forest => 18,
+            Ground.Ford => 30,
             _ => 10,
         };
     }

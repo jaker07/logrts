@@ -1,6 +1,6 @@
 # River crossings and the rail grid
 
-Planned 2026-12-27 from the user's playtest. **Not started: waits for the user's word.**
+Planned 2026-12-27 from the user's playtest. **Being built since 2026-12-27, on the user's word.**
 Points marked **(user)** are the user's decisions; the rest are defaults to be judged in the playtest. All figures go in `rules.json`, `campaign/rules.json` or `terrain.json`.
 
 **Why.**
@@ -15,7 +15,7 @@ Points marked **(user)** are the user's decisions; the rest are defaults to be j
 
 | Task | What | Files it owns | Who | After |
 |---|---|---|---|---|
-| [ ] **P0** Shared shapes | The names the others build on, without behavior: shallow ground, kinds of bridge, stock by grid, fallen bridges of a region and the order to rebuild them | `MapState.cs`, `BattleState.cs`, `Defs.cs`, `CampaignState.cs` | The orchestrator | |
+| [x] **P0** Shared shapes | The names the others build on, without behavior: shallow ground, kinds of bridge, stock by grid, fallen bridges of a region and the order to rebuild them | `MapState.cs`, `BattleState.cs`, `Defs.cs`, `CampaignState.cs` | The orchestrator | |
 | [ ] **C1** Crossings on the maps | Three bridges and a ford on every map with a river | `MapGenerator*.cs`, `terrain.json`, `TerrainView.cs` | Opus | P0 |
 | [ ] **C2** Building bridges | Pontoons, permanent bridges, tougher spans, two vehicles at a time | `BattleSim.Bridges.cs`, `.Engineers.cs`, `.Movement.cs`, the road part of `BattleSim.cs`, `rules.json` | Opus | P0 |
 | [ ] **C3** Bridges in the interface | The two tools, what they cost, why not here, how they look | `Hud.Build.cs`, `PlayerInput*.cs`, `BridgesView.cs`, `Alerts.cs` | Sonnet | C2 |

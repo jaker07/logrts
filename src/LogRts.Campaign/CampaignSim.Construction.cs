@@ -22,6 +22,8 @@ public sealed partial class CampaignSim
         ProjectKind.Rail => State.Regions[place].Rail,
         ProjectKind.Port => State.Regions[place].Port,
         ProjectKind.Lab => State.Regions[place].Lab,
+        // Whole bridges are the one level there is.
+        ProjectKind.Bridges => State.Regions[place].BridgesOut ? 0 : 1,
         _ => State.Regions[place].Fortification,
     };
 
@@ -131,6 +133,7 @@ public sealed partial class CampaignSim
                 else if (project.Kind == ProjectKind.Rail) region.Rail++;
                 else if (project.Kind == ProjectKind.Port) region.Port++;
                 else if (project.Kind == ProjectKind.Lab) (region.Lab, region.LabDamage) = (1, 0);
+                else if (project.Kind == ProjectKind.Bridges) { region.BridgesOut = false; region.Bridges.Clear(); }
                 else region.Fortification++;
             }
             Report(ReportKind.Completed, project.Nation, project.Place, item: project.Building, note: project.Kind.ToString());

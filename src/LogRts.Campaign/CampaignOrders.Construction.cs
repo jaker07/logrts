@@ -28,7 +28,8 @@ public sealed class Build : CampaignOrder
             if (!Enum.IsDefined(Kind)) return "There is no such work";
             if (Region == CampaignSim.Home) return "That is built in the theater";
             if (Kind == ProjectKind.Port && !sim.Data.Theater.Regions[Region].Coastal) return "A port needs a coast";
-            if (Kind == ProjectKind.Lab) most = 1;
+            if (Kind == ProjectKind.Bridges && !sim.State.Regions[Region].BridgesOut) return "The bridges there are standing";
+            if (Kind is ProjectKind.Lab or ProjectKind.Bridges) most = 1;
         }
         int queued = sim.State.Projects.Count(p => p.Nation == nation && p.Place == Region && p.Kind == Kind && p.Building == ProjectBuilding);
         return sim.LevelOf(nation, Region, Kind, Building) + queued < most ? null : "It can't be raised any further";

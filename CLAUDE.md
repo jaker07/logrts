@@ -14,7 +14,7 @@ Built for one player on one PC; no multiplayer, no Mac/Linux.
 - `PHASE5.md`: the campaign and its battles joined: tasks, decisions and what was built (finished, in `main`)
 - `STRATEGY_UI.md`: the overhaul of the strategic screen after the second playtest: tasks, decisions and what was built (finished, waits for its playtest)
 - `PLAYTEST_FIXES.md`: fixes and additions after the Phase 5 playtest: tasks, decisions and figures (finished, in `main`)
-- `CROSSINGS_AND_RAIL.md`: plan for river crossings (three bridges, fords, pontoons) and the rail grid with one shared stock (nothing built; don't start before the user says so)
+- `CROSSINGS_AND_RAIL.md`: plan for river crossings (three bridges, fords, pontoons) and the rail grid with one shared stock (being built on branches `crossings` and `rail-grid`)
 - `LINES_AND_BASES.md`: plan for power lines, pipelines and stronger bases (approved, nothing built; don't start before the user says so)
 - `PHASE4.md`: the strategic layer's build plan (finished, a record), with what of Phase 5 is already built under F4
 - `LOGISTICS_PLAN.md`: the build plan for logistics and repairs (convoys, the Vehicle Repair Depot, field repair): task order, decisions and progress

@@ -67,6 +67,8 @@ public sealed class NationState
     public bool[] Embargoes { get; set; } = Array.Empty<bool>();
     /// <summary>By good: what is not to be sent away from home, or used by its vehicle plants.</summary>
     public float[] Keep { get; set; } = Array.Empty<float>();
+    /// <summary>By good: the order its uses are served in when there isn't enough, where the player changed it.</summary>
+    public Dictionary<int, SupplyUse[]> UseOrder { get; set; } = new();
     public float Money { get; set; }
     /// <summary>The share of its crews' pay that was missing last turn, 0 to 1. Its vehicle plants stand while it is above 0.</summary>
     public float CrewsUnpaid { get; set; }
@@ -143,6 +145,10 @@ public sealed class RegionState
     public List<CellSpec> BuiltRoads { get; set; } = new();
     /// <summary>The bridges of those roads that were left damaged or down.</summary>
     public List<BridgeSpec> BuiltBridges { get; set; } = new();
+    /// <summary>The map's own bridges that a battle left damaged or down; the others are whole.</summary>
+    public List<BridgeSpec> Bridges { get; set; } = new();
+    /// <summary>All of the map's own bridges are down: the region is off the rail grid until they are rebuilt.</summary>
+    public bool BridgesOut { get; set; }
 }
 
 /// <summary>What a nation last knew of the forces in a region that isn't its own.</summary>
@@ -295,7 +301,8 @@ public sealed class Offer
     public int Expires { get; set; }
 }
 
-public enum ProjectKind { Facility, Road, Rail, Port, Fortification, Lab }
+/// <summary>What is built. Bridges are no level: that work puts back a region's fallen ones.</summary>
+public enum ProjectKind { Facility, Road, Rail, Port, Fortification, Lab, Bridges }
 
 /// <summary>A level of something being built. Places are regions, or -1 for home.</summary>
 public sealed class Project
@@ -361,6 +368,9 @@ public sealed class Force
         Health[unit] = Math.Clamp(health, 0, 1);
     }
 }
+
+/// <summary>What goods are used for, in the order they are served in unless the nation says otherwise.</summary>
+public enum SupplyUse { Operation, Forces, Repairs, Factories, Construction, Plants }
 
 /// <summary>Who is served first when inputs are short.</summary>
 public enum Priority { Normal, High, Low, Off }

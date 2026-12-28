@@ -170,9 +170,13 @@ public enum BuildingStatus : byte
     WaitingForEngineer, Paused,
 }
 
+/// <summary>A steel bridge of the map or one that engineers built, or a pontoon bridge, which is gone after the battle.</summary>
+public enum BridgeKind { Steel, Built, Pontoon }
+
 public sealed class Bridge
 {
     public int Id { get; set; }
+    public BridgeKind Kind { get; set; }
     /// <summary>The decked cells, road and verges alike.</summary>
     public List<int> Cells { get; set; } = new();
     /// <summary>1 is undamaged, 0 fallen.</summary>

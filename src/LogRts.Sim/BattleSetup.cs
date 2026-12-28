@@ -203,6 +203,7 @@ public sealed class CellSpec
 
 public sealed class BridgeSpec
 {
+    public BridgeKind Kind { get; set; }
     /// <summary>One of its cells.</summary>
     public int X { get; set; }
     public int Z { get; set; }

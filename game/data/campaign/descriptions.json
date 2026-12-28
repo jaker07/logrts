@@ -50,7 +50,8 @@
     "rail": "Carries far more than a road, and forces move along it faster.",
     "port": "Lets goods come in and out by sea; only on the coast.",
     "fortification": "Gives cover to whoever defends the region, so attackers take losses.",
-    "lab": "Adds a tenth of your home research points. One a region; damage lowers it, and it goes with the region."
+    "lab": "Adds a tenth of your home research points. One a region; damage lowers it, and it goes with the region.",
+    "bridges": "Puts back the fallen bridges, so that the region can be reached by rail again."
   },
   "orders": {
     "priority": "Says which facility gets its inputs first when there are not enough for all.",

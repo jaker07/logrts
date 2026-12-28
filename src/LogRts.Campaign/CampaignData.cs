@@ -47,6 +47,8 @@ public sealed class ConstructionRules
     public WorksDef Port { get; set; } = new();
     public WorksDef Fortification { get; set; } = new();
     public WorksDef Lab { get; set; } = new();
+    /// <summary>Putting back all the fallen bridges of a region.</summary>
+    public WorksDef Bridges { get; set; } = new();
 
     public WorksDef Works(ProjectKind kind) => kind switch
     {
@@ -55,6 +57,7 @@ public sealed class ConstructionRules
         ProjectKind.Port => Port,
         ProjectKind.Fortification => Fortification,
         ProjectKind.Lab => Lab,
+        ProjectKind.Bridges => Bridges,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 }
@@ -310,7 +313,7 @@ public sealed partial class CampaignData
         }
         var construction = rules.Construction;
         if (!(construction.Factor > 0 && construction.Turns >= 1 && construction.MaxLevel >= 1)) throw Wrong(RulesFile, "construction needs a factor, turns and maxLevel above zero");
-        foreach (var works in new[] { construction.Road, construction.Rail, construction.Port, construction.Fortification, construction.Lab })
+        foreach (var works in new[] { construction.Road, construction.Rail, construction.Port, construction.Fortification, construction.Lab, construction.Bridges })
         {
             if (works.Turns < 1) throw Wrong(RulesFile, "every work takes at least one turn");
             foreach (var id in works.Cost.Keys) Known(game.Good, id, what => Wrong(RulesFile, what));
