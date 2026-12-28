@@ -36,7 +36,12 @@ public partial class CampaignScreen
         bool mine = Mine(Place);
         string? notYours = mine ? null : $"{NameOf(Place)} isn't yours";
         var here = Group(into, "This place");
-        here.AddChild(Act("CampaignSend", "Send", "route", () => { _to = Place == CampaignSim.Home ? V.Regions.DefaultIfEmpty(CampaignSim.Home).First() : CampaignSim.Home; _send.Show(); },
+        here.AddChild(Act("CampaignSend", "Send", "route", () =>
+            {
+                // Somewhere with a stock of its own: on the rail grid there is nothing to send.
+                _to = V.Stocks.Where(p => !V.SameStock(p, Place)).DefaultIfEmpty(Place == CampaignSim.Home ? V.Regions.DefaultIfEmpty(CampaignSim.Home).First() : CampaignSim.Home).First();
+                _send.Show();
+            },
             Data.Descriptions.Orders.GetValueOrDefault("send", ""), notYours));
         here.AddChild(Act("CampaignBuild", "Build", "wrench", () => _build.Show(), Data.Descriptions.Orders.GetValueOrDefault("build", ""), notYours));
         here.AddChild(Act("CampaignProduction", "Production", "bld_factory", () => ShowProduction(Place), "What the vehicle plants make, and what holds it up",
@@ -234,7 +239,7 @@ public partial class CampaignScreen
                 int from = Place, to = _to;
                 if (Replace(o => o.From == from && o.To == to && o.Good == good && o.Repeat == _repeat,
                     new Send { From = from, To = to, Good = good, Amount = _sendAmounts.GetValueOrDefault(good), Repeat = _repeat })) _sendAmounts.Remove(good);
-            }, $"Send to {NameOf(_to)}"));
+            }, $"Send to {NameOf(_to)}", V.SameStock(Place, _to) ? "Both are on the rail grid and share one stock" : null));
         }
 
         VehiclesToSend(into);
