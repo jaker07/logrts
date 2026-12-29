@@ -1,6 +1,6 @@
 # River crossings and the rail grid
 
-Planned 2026-12-27 from the user's playtest. **Built 2026-12-27 and 28 on branch `rail-grid` (with `crossings` in it); waits for the user's playtest.**
+Planned 2026-12-27 from the user's playtest. **Built 2026-12-27 and 28 on branch `rail-grid` (with `crossings` in it); in `main` since 2026-12-28 on the user's word, waits for their playtest.**
 Points marked **(user)** are the user's decisions; the rest are defaults to be judged in the playtest. All figures go in `rules.json`, `campaign/rules.json` or `terrain.json`.
 
 **Why.**

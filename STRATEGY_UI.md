@@ -1,6 +1,6 @@
 # Strategy mode made clear
 
-Planned 2026-12-26 from the user's playtest, approved the same day. Integration branch `strategy-ui`; `main` waits for the user.
+Planned 2026-12-26 from the user's playtest, approved the same day. Integration branch `strategy-ui`; in `main` since 2026-12-28 (the user's word).
 Points marked **(user)** are the user's decisions; the rest are defaults to be judged in the next playtest.
 
 **Why.** It is unclear what many functions do, large events happen without a chance to answer them, and actions don't explain themselves. In the
